@@ -37,9 +37,21 @@ export function WorkshopFilters({ lang, tab, view, values, statusFilter = false 
       {tab !== "inventory" && <label className={`${label} flex-1 basis-32 sm:w-48 sm:flex-none`}>{es ? "Vehículo" : "Vehicle"}
         <input name="vehicle" defaultValue={values.vehicle} className={field} placeholder={es ? "Marca, modelo o placa" : "Make, model or plate"} />
       </label>}
+      {tab === "orders" && <label className={label}>{es ? "Órdenes" : "Orders"}
+        <select className={field} name="status" defaultValue={values.status ?? ""}>
+          <option value="">{es ? "Todas" : "All"}</option>
+          <option value="active">{es ? "Activas" : "Active"}</option>
+          <option value="ready">{es ? "Listas para entregar" : "Ready for delivery"}</option>
+          {values.status === "collect" && <option value="collect">{es ? "Por cobrar" : "Awaiting payment"}</option>}
+        </select></label>}
+      {tab === "cash" && <label className={label}>{es ? "Movimientos" : "Transactions"}
+        <select className={field} name="status" defaultValue={values.status ?? ""}>
+          <option value="">{es ? "Todos" : "All"}</option><option value="income">{es ? "Ingresos" : "Income"}</option>
+        </select></label>}
       {statusFilter && <label className={`${label} min-w-32`}>{es ? "Estado" : "Status"}
         <select name="status" defaultValue={values.status || ""} className={field}>
           <option value="">{es ? "Todas" : "All"}</option>
+          <option value="pending">{es ? "Pendientes (borrador o enviada)" : "Pending (draft or sent)"}</option>
           {STATUSES.map(([status, spanish, english]) => <option key={status} value={status}>{es ? spanish : english}</option>)}
         </select>
       </label>}

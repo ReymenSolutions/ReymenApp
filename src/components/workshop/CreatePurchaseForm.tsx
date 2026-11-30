@@ -9,10 +9,10 @@ import { getErrorMessage } from "@/lib/user-error";
 type PurchaseLine = { partId: string; cantidad: string; costoUnitarioNeto: string };
 const blank = (): PurchaseLine => ({ partId: "", cantidad: "1", costoUnitarioNeto: "" });
 
-export function CreatePurchaseForm({ lang, parts }: { lang: string; parts: { id: string; sku: string; nombre: string; costoNeto: string }[] }) {
+export function CreatePurchaseForm({ lang, parts, initiallyPaid = false }: { initiallyPaid?: boolean; lang: string; parts: { id: string; sku: string; nombre: string; costoNeto: string }[] }) {
   const [lines, setLines] = useState<PurchaseLine[]>([blank()]);
   const [busy, setBusy] = useState(false);
-  const [paid, setPaid] = useState(false);
+  const [paid, setPaid] = useState(initiallyPaid);
   const router = useRouter();
   const es = lang === "es";
   const field = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";

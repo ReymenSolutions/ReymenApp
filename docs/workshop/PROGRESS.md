@@ -73,3 +73,7 @@ El sitio privado de Wolf conserva la IP del visitante cuando la petición llega 
 El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan. Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
 
 Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechable, lint y typecheck. La prueba local de Nginx confirmó dos IP distintas a través de la cadena de proxy. Se debe comprobar en el VPS que su proxy de entrada identifica al visitante. Después de actualizar la app de TEST, iniciar `deploy/test/refresh-wolf-site.sh` en el mismo bloque para recargar el sitio privado con el proxy resuelto. Si el contenedor de entrada cambia de IP, volver a ejecutar la recarga.
+
+## Panel operativo de Workshop · 30 de noviembre de 2026
+
+El panel abre en Hoy (zona horaria del taller). Cada indicador lleva a su lista filtrada. El balance es histórico y el reporte de ingresos suma todos los movimientos que coinciden con sus filtros. La gráfica tiene un periodo independiente y agrupa ingresos por hora o día local. Registrar ingreso abre las órdenes por cobrar; registrar gasto abre una compra marcada como pagada. Los accesos conservan los permisos y las validaciones de esos flujos. Validado localmente con PostgreSQL y Chromium; pendiente de revisión en el VPS de TEST.
