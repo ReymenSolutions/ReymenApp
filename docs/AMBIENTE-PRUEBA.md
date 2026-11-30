@@ -81,3 +81,13 @@ El APK de producción abre siempre `pos.reymen.mx`. Para probar el POS:
 - El ambiente de prueba no tiene reloj (cron): los recordatorios y seguimientos no corren solos ahí.
 - Los textos de las conversaciones se copian tal cual (sin teléfonos ni correos): da acceso a prueba solo a quien
   ya ve producción.
+
+### Actualizar Workshop y la web privada de Taller Wolf juntos
+
+Con el CI en verde, ejecuta en el VPS:
+
+```bash
+sudo /home/emilianorm/reymen-test/app/deploy/test/update.sh codex/workshop-wolf-site-crm && sudo /home/emilianorm/reymen-test/app/deploy/test/refresh-wolf-site.sh
+```
+
+La recarga utiliza el sitio y la contraseña ya configurados. Localiza un único contenedor nginx-proxy compatible en `proxy-net` y verifica la configuración de Nginx. Si no puede identificarlo, el sitio conserva su contenedor previo y hay que revisar el proxy. Si ese proxy se recrea y cambia de IP, vuelve a ejecutar `refresh-wolf-site.sh`. Valida el formulario en TEST con dos conexiones distintas autorizadas y comprueba que el log del sitio privado muestra IP de cliente separada.

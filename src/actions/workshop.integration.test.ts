@@ -41,6 +41,11 @@ describe("workshop tenant integration", () => {
 
   afterAll(async () => {
     if (orgA) {
+      await prisma.rateLimitHit.deleteMany({ where: { OR: [
+        { key: { startsWith: `workshop-wolf-inquiry:${orgA.id}:` } },
+        { key: `workshop-wolf-inquiry-total:${orgA.id}` },
+        { key: { startsWith: `workshop-photo:${orgA.id}:` } },
+      ] } });
       await prisma.workshopPhoto.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopCashMovement.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopInventoryMovement.deleteMany({ where: { organizationId: orgA.id } });
@@ -169,6 +174,29 @@ describe("workshop tenant integration", () => {
       delete process.env.WORKSHOP_WOLF_SITE_ORIGIN;
       delete process.env.WORKSHOP_WOLF_LANDING_ENABLED;
       delete process.env.WORKSHOP_WOLF_ORG_ID;
+    }
+  });
+
+  it("limits landing submissions per visitor without using another visitor's quota", async () => {
+    vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", "https://wolftest.example");
+    vi.stubEnv("WORKSHOP_WOLF_LANDING_ENABLED", "true");
+    vi.stubEnv("WORKSHOP_WOLF_ORG_ID", orgA.id);
+    const submit = (ip: string) => submitPublicInquiry(new Request("http://localhost/api/workshop/public/inquiries", {
+      method: "POST",
+      headers: { origin: "https://wolftest.example", "x-real-ip": ip, "content-type": "application/json" },
+      body: JSON.stringify({
+        requestKey: crypto.randomUUID(), name: "Cliente QA", phone: "8110000004",
+        marca: "Nissan", modelo: "Versa", anio: 2021, servicioFalla: "Revisar frenos", consent: true,
+      }),
+    }));
+    try {
+      for (let n = 0; n < 6; n++) expect((await submit("192.0.2.1")).status).toBe(200);
+      const denied = await submit("192.0.2.1");
+      expect(denied.status).toBe(429);
+      expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await submit("192.0.2.2")).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
@@ -425,5 +453,33 @@ describe("workshop tenant integration", () => {
     } finally {
       auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } });
     }
+  });
+
+  it("authorizes the order early and enforces the photo quota with simultaneous uploads", async () => {
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id } });
+    const quote = await prisma.workshopQuote.create({
+      data: { organizationId: orgA.id, customerId: vehicle.customerId, vehicleId: vehicle.id, servicioTitulo: "Prueba de fotos" },
+    });
+    const order = await prisma.workshopWorkOrder.create({
+      data: { organizationId: orgA.id, folio: "QA-PHOTOS", quoteId: quote.id, customerId: vehicle.customerId, vehicleId: vehicle.id, kilometrajeIngreso: 0 },
+    });
+    const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).jpeg().toBuffer();
+    const upload = (id: string) => {
+      const form = new FormData();
+      form.set("phase", "RECEPCION");
+      form.set("file", new File([image], "photo.jpg", { type: "image/jpeg" }));
+      return uploadPhoto(new Request(`http://localhost/api/workshop/orders/${id}/photos`, {
+        method: "POST", headers: { origin: "http://localhost" }, body: form,
+      }), { params: Promise.resolve({ id }) });
+    };
+    const where = { organizationId: orgA.id, workOrderId: order.id };
+    await prisma.workshopPhoto.createMany({ data: Array.from({ length: 29 }, () => ({
+      ...where, phase: "RECEPCION", contentType: "image/jpeg", bytes: new Uint8Array(image),
+    })) });
+    const invalidBody = new Request("http://localhost/photo", { method: "POST", headers: { origin: "http://localhost" }, body: "{}" });
+    expect((await uploadPhoto(invalidBody, { params: Promise.resolve({ id: "missing-order" }) })).status).toBe(404);
+    const results = await Promise.all([upload(order.id), upload(order.id)]);
+    expect(results.map((response) => response.status).sort()).toEqual([201, 422]);
+    expect(await prisma.workshopPhoto.count({ where })).toBe(30);
   });
 });

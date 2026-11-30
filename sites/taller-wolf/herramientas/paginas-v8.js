@@ -489,13 +489,13 @@ function legal(file, titleKey, tEs, tEn, desc, es, en) {
 }
 
 legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "Cómo trata Taller Wolf los datos personales de sus clientes.", `
-        <p class="note"><strong>Borrador para revisión.</strong> Antes de publicar, confirma con el taller el nombre legal del responsable y un correo de contacto, y de preferencia que lo revise un abogado.</p>
+        <p class="note"><strong>Borrador para revisión.</strong> Responsable propuesto: Ricardo Rodriguez. Correo provisional: user@gmail.com (solo referencia; no envíes datos a esa dirección). El taller debe confirmar el responsable, el canal de contacto y los plazos antes de publicar.</p>
         <h2>Responsable</h2>
         <p><strong>Taller Wolf</strong> (en adelante, "el Taller"), con domicilio en Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, México, es responsable del tratamiento de tus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
         <h2>Qué datos usamos</h2>
         <p>Solo los que tú decides compartirnos al pedir una cotización:</p>
         <ul><li>Nombre y teléfono o WhatsApp.</li><li>Datos de tu vehículo: marca, modelo, año, placas y kilometraje.</li><li>La descripción del servicio o falla que reportas.</li></ul>
-        <p>No pedimos datos sensibles ni datos bancarios en este sitio.</p>
+        <p>No pedimos datos sensibles ni bancarios en este sitio. Si realizamos el servicio, la orden puede incluir fotos del vehículo para documentar recepción, reparación y entrega.</p>
         <h2>Cómo se recaban</h2>
          <p>Al enviar el formulario, tu solicitud y los datos de tu vehículo se guardan en el sistema ReymenApp del Taller para preparar la cotización y responderte. Si eliges WhatsApp, se aplican también sus políticas.</p>
         <h2>Para qué los usamos</h2>
@@ -506,18 +506,18 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Tus derechos (ARCO)</h2>
         <p>Puedes pedir en cualquier momento acceder a tus datos, corregirlos, cancelarlos u oponerte a su uso, así como revocar tu consentimiento. Escríbenos por WhatsApp o llámanos al <a href="tel:+528711079931">871 107 9931</a> indicando tu nombre y qué necesitas; te responderemos en un plazo máximo de 20 días hábiles.</p>
         <h2>Cuánto tiempo los conservamos</h2>
-        <p>Mientras sea necesario para darte el servicio y atender la garantía, y después el tiempo que pidan las leyes fiscales y comerciales.</p>
+        <p>Propuesta para revisión: conservar las solicitudes sin orden durante 90 días desde su recepción y las fotos del vehículo durante 12 meses desde la entrega. La garantía, una reclamación o una obligación legal pueden requerir un plazo mayor. Estos plazos propuestos aún no se aplican automáticamente.</p>
         <h2>Cookies y almacenamiento</h2>
         <p>Consulta la <a href="cookies.html">política de cookies</a>.</p>
         <h2>Cambios a este aviso</h2>
         <p>Si este aviso cambia, publicaremos la nueva versión en esta misma página con su fecha de actualización.</p>`, `
-        <p class="note"><strong>Draft for review.</strong> Before publishing, confirm the business's legal name and a contact email with the shop, and ideally have a lawyer review it. The Spanish version prevails.</p>
+        <p class="note"><strong>Draft for review.</strong> Proposed controller: Ricardo Rodriguez. Placeholder email: user@gmail.com (reference only; do not send data to this address). The shop must confirm the controller, contact channel, and retention periods before publishing. The Spanish version prevails.</p>
         <h2>Data controller</h2>
         <p><strong>Taller Wolf</strong> ("the Shop"), located at Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, Mexico, is responsible for processing your personal data under Mexico's Federal Law on the Protection of Personal Data Held by Private Parties.</p>
         <h2>What data we use</h2>
         <p>Only what you choose to share with us when requesting a quote:</p>
         <ul><li>Your name and phone or WhatsApp number.</li><li>Your vehicle details: make, model, year, license plate and mileage.</li><li>A description of the service you need or the issue you're reporting.</li></ul>
-        <p>We don't ask for sensitive or banking data on this site.</p>
+        <p>We do not ask for sensitive or banking data on this site. If we service your vehicle, the work order may include photos to document arrival, repair, and delivery.</p>
         <h2>How it is collected</h2>
          <p>When you submit the form, your request and vehicle details are stored in the Shop's ReymenApp system so it can prepare a quote and reply. If you choose WhatsApp, its policies also apply.</p>
         <h2>What we use it for</h2>
@@ -528,7 +528,7 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Your rights (ARCO)</h2>
         <p>You can ask at any time to access, correct or delete your data, object to its use, or withdraw your consent. Message us on WhatsApp or call <a href="tel:+528711079931">871 107 9931</a> with your name and request; we will reply within 20 business days at most.</p>
         <h2>How long we keep it</h2>
-        <p>For as long as needed to provide the service and handle the warranty, and afterwards for the period required by tax and commercial law.</p>
+        <p>Proposal for review: keep inquiries that do not become work orders for 90 days after receipt and vehicle photos for 12 months after delivery. A warranty, claim, or legal obligation may require longer retention. These proposed periods are not yet enforced automatically.</p>
         <h2>Cookies and storage</h2>
         <p>See the <a href="cookies.html">cookie policy</a>.</p>
         <h2>Changes to this notice</h2>

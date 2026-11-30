@@ -65,3 +65,11 @@ El servidor comprueba el destino de cada avance y verifica su estado previo dent
 ## Saneamiento de copias para TEST
 
 El clon prepara y valida la base candidata antes de sustituir la activa. El saneador reemplaza fotos, referencias de vehículos y texto de Workshop, limpia metadatos y notas de contactos relacionados y conserva folios, montos y vínculos. Solo las cuentas activas indicadas en `TEST_CLONE_LOGIN_ALLOWLIST` quedan habilitadas en un clon nuevo. La base anterior se conserva para recuperación. Pasaron 18 pruebas de saneamiento e integración de Workshop con PostgreSQL desechable, lint, tipos y la comprobación de sintaxis de Bash. La guía de TEST explica la lista de cuentas y la conservación de bases anteriores.
+
+## Solicitudes, fotos y aviso de privacidad
+
+El sitio privado de Wolf conserva la IP del visitante cuando la petición llega del proxy de entrada identificado en Docker. El formulario limita a 6 solicitudes por visitante y 120 por organización por hora, y muestra un aviso bilingüe al recibir 429. Las fotos verifican orden, organización y fase antes de procesar el archivo. Se limitan a 30 por orden, 1,000 por organización y 60 intentos por usuario por hora. Cada JPEG nuevo puede ocupar hasta 2 MiB una vez normalizado. El servidor registra rechazos por cuota sin guardar imágenes ni datos del cliente en el log. La cuota se comprueba dentro de la transacción para evitar que dos cargas simultáneas superen el límite.
+
+El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan. Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
+
+Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechable, lint y typecheck. La prueba local de Nginx confirmó dos IP distintas a través de la cadena de proxy. Se debe comprobar en el VPS que su proxy de entrada identifica al visitante. Después de actualizar la app de TEST, iniciar `deploy/test/refresh-wolf-site.sh` en el mismo bloque para recargar el sitio privado con el proxy resuelto. Si el contenedor de entrada cambia de IP, volver a ejecutar la recarga.

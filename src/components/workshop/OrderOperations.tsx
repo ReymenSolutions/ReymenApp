@@ -42,6 +42,9 @@ export function OrderOperations({ id, estado, kilometrajeIngreso, nivelCombustib
     try {
       const data = new FormData(); data.set("phase", phase); data.set("file", file);
       const response = await fetch(`/api/workshop/orders/${id}/photos`, { method: "POST", body: data });
+      if (response.status === 422) throw new Error(es ? "Se alcanzó el límite de fotos. Consulta al administrador del taller." : "The photo quota was reached. Contact the shop administrator.");
+      if (response.status === 429) throw new Error(es ? "Se alcanzó el límite temporal de cargas. Intenta más tarde." : "The temporary upload limit was reached. Try again later.");
+      if (response.status === 413) throw new Error(es ? "Usa una foto más pequeña o de menor resolución." : "Use a smaller or lower resolution photo.");
       if (!response.ok) throw new Error(es ? "Revisa la foto (JPG, PNG o WebP, máximo 5 MB) y el estado de la orden" : "Check the photo (JPG, PNG or WebP, max 5 MB) and order state");
       toast.success(es ? "Foto guardada" : "Photo saved"); router.refresh();
     } catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo subir" : "Upload failed")); }

@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
+import { isIP } from "node:net";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/client-ip";
 import { UserError } from "@/lib/user-error";
 import { getWolfLandingOrg, submitWolfInquiry, wolfInquirySchema } from "@/lib/workshop/landing";
 
 const MAX_BODY_BYTES = 8 * 1024;
+const HOUR = 60 * 60 * 1000;
+
+function limited(retryAfter: number | undefined) {
+  return NextResponse.json({ error: "rate_limited" }, {
+    status: 429,
+    headers: { "Retry-After": String(retryAfter ?? HOUR / 1000), "Cache-Control": "no-store" },
+  });
+}
 
 async function smallJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
@@ -33,15 +42,18 @@ export async function POST(request: Request) {
   if (!allowedOrigins.includes(request.headers.get("origin") ?? "")) return NextResponse.json({ error: "origin" }, { status: 403 });
   const org = await getWolfLandingOrg();
   if (!org) return NextResponse.json({ error: "unavailable" }, { status: 404 });
-  const ip = clientIp(request) ?? "unknown";
-  const limit = await checkRateLimit(`workshop-wolf-inquiry:${ip}`, { limit: 6, windowMs: 60 * 60 * 1000 });
-  if (!limit.allowed) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  const ip = clientIp(request);
+  const visitor = ip && isIP(ip) ? ip : "unknown";
+  const limit = await checkRateLimit(`workshop-wolf-inquiry:${org.id}:${visitor}`, { limit: 6, windowMs: HOUR });
+  if (!limit.allowed) return limited(limit.retryAfterSeconds);
   let body: unknown;
   try { body = await smallJson(request); }
   catch { return NextResponse.json({ error: "invalid" }, { status: 400 }); }
   const parsed = wolfInquirySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
   if (parsed.data.website) return NextResponse.json({ success: true });
+  const organizationLimit = await checkRateLimit(`workshop-wolf-inquiry-total:${org.id}`, { limit: 120, windowMs: HOUR });
+  if (!organizationLimit.allowed) return limited(organizationLimit.retryAfterSeconds);
   try {
     const result = await submitWolfInquiry(org.id, parsed.data);
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });

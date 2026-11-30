@@ -84,7 +84,8 @@ finally:
         os.unlink(temp_name)
 PY
 
-tcompose up -d app wolf-site
+tcompose up -d app
 wait_healthy
+bash deploy/test/refresh-wolf-site.sh
 echo "✓ Sitio privado configurado: https://$domain"
 echo "  Usuario: wolf. Usa la contraseña que acabas de elegir. El certificado TLS puede tardar unos minutos."

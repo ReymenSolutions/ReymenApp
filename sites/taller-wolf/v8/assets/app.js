@@ -21,7 +21,7 @@
       req: "Este dato es necesario.", name: "Escribe tu nombre.", phone: "Escribe un teléfono de 10 dígitos.", year: "Escribe el año con 4 dígitos (2018).",
       km: "Escribe solo números (85000).", plates: "Escribe las placas sin símbolos.", issue: "Describe el servicio o la falla con al menos 5 caracteres.", consent: "Necesitas aceptar el aviso de privacidad para continuar.",
       chatSoon: "¡Gracias por escribir! Muy pronto podré responderte aquí. Mientras tanto, escríbenos por WhatsApp y te atendemos en minutos.",
-      bot: "Intenta de nuevo en unos segundos.", wait: "Espera {s} s para enviar otra cotización.", sending: "Enviando solicitud…", sent: "Solicitud recibida. Taller Wolf se pondrá en contacto contigo.", sendError: "No pudimos recibir tu solicitud. Revisa los datos o escríbenos por WhatsApp.", sendUnconfirmed: "No pudimos confirmar el envío. Es posible que ya haya llegado; antes de intentarlo otra vez, escríbenos por WhatsApp.",
+      bot: "Intenta de nuevo en unos segundos.", wait: "Espera {s} s para enviar otra cotización.", sending: "Enviando solicitud…", sent: "Solicitud recibida. Taller Wolf se pondrá en contacto contigo.", sendError: "No pudimos recibir tu solicitud. Revisa los datos o escríbenos por WhatsApp.", sendLimited: "Hay un límite temporal de solicitudes. Intenta más tarde o escríbenos por WhatsApp.", sendUnconfirmed: "No pudimos confirmar el envío. Es posible que ya haya llegado; antes de intentarlo otra vez, escríbenos por WhatsApp.",
       mapTitle: "Mapa: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     },
     en: {
@@ -32,7 +32,7 @@
       req: "This field is required.", name: "Enter your name.", phone: "Enter a 10-digit phone number.", year: "Enter the year with 4 digits (2018).",
       km: "Numbers only (85000).", plates: "Enter the plate without symbols.", issue: "Describe the service or issue using at least 5 characters.", consent: "You need to accept the privacy notice to continue.",
       chatSoon: "Thanks for writing! I’ll be able to answer here very soon. In the meantime, message us on WhatsApp and we’ll help you in minutes.",
-      bot: "Please try again in a few seconds.", wait: "Wait {s} s before sending another quote.", sending: "Sending request…", sent: "Request received. Taller Wolf will contact you.", sendError: "We could not receive your request. Check the details or message us on WhatsApp.", sendUnconfirmed: "We could not confirm delivery. Your request may have arrived; please message us on WhatsApp before trying again.",
+      bot: "Please try again in a few seconds.", wait: "Wait {s} s before sending another quote.", sending: "Sending request…", sent: "Request received. Taller Wolf will contact you.", sendError: "We could not receive your request. Check the details or message us on WhatsApp.", sendLimited: "There is a temporary request limit. Try again later or message us on WhatsApp.", sendUnconfirmed: "We could not confirm delivery. Your request may have arrived; please message us on WhatsApp before trying again.",
       mapTitle: "Map: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     }
   };
@@ -556,7 +556,7 @@
       status.textContent = t("sending");
       try {
         var body = JSON.stringify(Object.assign({ requestKey: requestKey }, payload));
-        var confirmed = false, rejected = false;
+        var confirmed = false, rejected = false, rateLimited = false;
         // El mismo requestKey permite repetir una petición cuya respuesta se perdió sin crear otro lead.
         for (var attempt = 0; attempt < 2 && !confirmed && !rejected; attempt++) {
           try {
@@ -565,10 +565,11 @@
             });
             var result = await response.json().catch(function () { return null; });
             confirmed = response.ok && result && result.success === true;
+            rateLimited = response.status === 429;
             rejected = response.status >= 400 && response.status < 500;
           } catch (error) { /* Es posible que el servidor haya guardado la solicitud antes de perder la respuesta. */ }
         }
-        if (!confirmed) { status.textContent = t(rejected ? "sendError" : "sendUnconfirmed"); return; }
+        if (!confirmed) { status.textContent = t(rateLimited ? "sendLimited" : rejected ? "sendError" : "sendUnconfirmed"); return; }
         store.set("tw-last-send", String(Date.now()));
         requestKey = null;
         requestSignature = null;
