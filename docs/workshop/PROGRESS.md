@@ -61,3 +61,7 @@ Los filtros navegan con Next.js y Workshop usa el mismo indicador de carga que R
 ## Validación de estados de órdenes
 
 El servidor comprueba el destino de cada avance y verifica su estado previo dentro de la transacción. La entrega conserva sus validaciones de fotos, saldo y crédito. Las 33 pruebas focalizadas de Workshop pasaron con PostgreSQL desechable. La regresión cubre entradas inválidas, falta de evidencia, permisos por rol y organización, y el avance permitido para el mecánico.
+
+## Saneamiento de copias para TEST
+
+El clon prepara y valida la base candidata antes de sustituir la activa. El saneador reemplaza fotos, referencias de vehículos y texto de Workshop, limpia metadatos y notas de contactos relacionados y conserva folios, montos y vínculos. Solo las cuentas activas indicadas en `TEST_CLONE_LOGIN_ALLOWLIST` quedan habilitadas en un clon nuevo. La base anterior se conserva para recuperación. Pasaron 18 pruebas de saneamiento e integración de Workshop con PostgreSQL desechable, lint, tipos y la comprobación de sintaxis de Bash. La guía de TEST explica la lista de cuentas y la conservación de bases anteriores.
