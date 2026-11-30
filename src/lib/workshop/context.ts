@@ -17,6 +17,7 @@ export const getWorkshopContext = cache(async () => {
   ]);
   return {
     organizationId,
+    mechanicId: session.user.role === "AGENT" ? session.user.id : null,
     orgName: org.name,
     timezone: org.timezone,
     lang,

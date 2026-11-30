@@ -352,7 +352,13 @@ export async function approveWorkshopQuote(quoteId: string, via: string) {
 /** Bloquea la cotización para que dos solicitudes no creen órdenes duplicadas. */
 export async function convertWorkshopQuote(quoteId: string) {
   const { orgId, userId } = await requireWorkshopOwner();
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(tx => convertApprovedQuote(tx, orgId, quoteId));
+  await logAudit({ organizationId: orgId, userId, action: "workshop.quote.convert", resource: "WorkshopWorkOrder", resourceId: result.id, metadata: { quoteId, folio: result.folio } });
+  revalidatePath("/portal/workshop");
+  return result;
+}
+
+async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, quoteId:string) {
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id = ${quoteId} AND "organizationId" = ${orgId} FOR UPDATE`;
     const quote = await tx.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!quote || quote.estado !== "APROBADA" || !quote.aprobadaEn || !quote.aprobadaVia) throw new UserError("Solo una cotización aprobada se puede convertir");
@@ -397,10 +403,6 @@ export async function convertWorkshopQuote(quoteId: string) {
     });
     await tx.workshopQuote.update({ where: { id: quote.id }, data: { estado: "CONVERTIDA" } });
     return order;
-  });
-  await logAudit({ organizationId: orgId, userId, action: "workshop.quote.convert", resource: "WorkshopWorkOrder", resourceId: result.id, metadata: { quoteId, folio: result.folio } });
-  revalidatePath("/portal/workshop");
-  return result;
 }
 
 const partInput = z.object({
@@ -496,7 +498,7 @@ async function requireWorkshopOperator() {
   const orgId = session?.user.organizationId;
   if (!orgId || !["OWNER", "ADMIN", "SUPER_ADMIN", "AGENT"].includes(session.user.role)) throw new UserError("No autorizado");
   await assertModuleEnabled(orgId, "WORKSHOP");
-  return { orgId, userId: session.user.id };
+  return { orgId, userId: session.user.id, assignment: session.user.role === "AGENT" ? { mecanicoAsignadoId:session.user.id } : {} };
 }
 
 const receptionInput = z.object({
@@ -510,12 +512,12 @@ const receptionInput = z.object({
 });
 
 export async function saveWorkshopReception(orderId: string, input: z.input<typeof receptionInput>) {
-  const { orgId, userId } = await requireWorkshopOperator();
+  const { orgId, userId, assignment } = await requireWorkshopOperator();
   const parsed = receptionInput.safeParse(input);
   if (!parsed.success) throw new UserError("Completa kilometraje, combustible, falla y checklist");
   const d = parsed.data;
   const updated = await prisma.workshopWorkOrder.updateMany({
-    where: { id: orderId, organizationId: orgId, estado: { in: ["RECEPCION", "DIAGNOSTICO"] } },
+    where: { ...assignment, id: orderId, organizationId: orgId, estado: { in: ["RECEPCION", "DIAGNOSTICO"] } },
     data: { kilometrajeIngreso: d.kilometrajeIngreso, nivelCombustible: d.nivelCombustible, fallaReportada: d.fallaReportada, diagnostico: d.diagnostico || null, checklistRecepcion: { danosPrevios: d.danosPrevios, testigos: d.testigos, pertenencias: d.pertenencias } },
   });
   if (!updated.count) throw new UserError("Orden no disponible para recepción");
@@ -533,13 +535,13 @@ const workshopPreviousState: Record<WorkshopAdvanceState, WorkshopOrderStatus> =
 };
 
 export async function advanceWorkshopOrder(orderId: string, requestedState: WorkshopAdvanceState) {
-  const { orgId, userId } = await requireWorkshopOperator();
+  const { orgId, userId, assignment } = await requireWorkshopOperator();
   const parsed = workshopAdvanceState.safeParse(requestedState);
   if (!parsed.success) throw new UserError("Transición de estado no permitida");
   const next = parsed.data;
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
-    const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, include: { vehicle: true, items: true } });
+    const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!order) throw new UserError("Orden no encontrada");
     if (order.estado !== workshopPreviousState[next]) throw new UserError("Transición de estado no permitida");
     if (next === "DIAGNOSTICO") {
@@ -567,7 +569,7 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "PROCESO" } });
       if (!photos) throw new UserError("Sube al menos una foto del trabajo realizado");
     }
-    await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { estado: next } });
+    await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { estado: next, ...(next === "LISTA_PARA_ENTREGA" ? { listaEn: new Date() } : {}) } });
     return next;
   });
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.advance", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { estado: result } });
@@ -660,15 +662,7 @@ export async function recordWorkshopOrderPayment(orderId: string, input: z.input
   if (existing) return existing;
   let result;
   try {
-    result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true } });
-      if (!order || order.estado === "CANCELADA" || (order.estado === "ENTREGADA" && !order.creditoAutorizadoEn)) throw new UserError("Orden no disponible para cobro");
-      if (amount.gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
-      const cash = await tx.workshopCashMovement.create({ data: { organizationId: orgId, requestKey: d.requestKey, tipo: "INGRESO", concepto: "Pago de orden", monto: amount, metodo: d.metodo, workOrderId: orderId, registradoPorId: userId }, select: { id: true } });
-      await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { anticipo: { increment: amount }, saldo: { decrement: amount } } });
-      return cash;
-    });
+    result = await prisma.$transaction(tx => postOrderPayment(tx, orgId, userId, orderId, amount, d));
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const duplicate = await prisma.workshopCashMovement.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } }, select: { id: true } });
@@ -679,6 +673,39 @@ export async function recordWorkshopOrderPayment(orderId: string, input: z.input
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.payment", resource: "WorkshopCashMovement", resourceId: result.id, metadata: { orderId, monto: amount.toFixed(2) } });
   revalidatePath("/portal/workshop");
   return result;
+}
+
+async function postOrderPayment(tx: Prisma.TransactionClient, orgId:string, userId:string, orderId:string, amount:Prisma.Decimal, d:z.infer<typeof paymentInput>) {
+      await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
+      const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true } });
+      if (!order || order.estado === "CANCELADA" || (order.estado === "ENTREGADA" && !order.creditoAutorizadoEn)) throw new UserError("Orden no disponible para cobro");
+      if (amount.gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
+      const cash = await tx.workshopCashMovement.create({ data: { organizationId: orgId, requestKey: d.requestKey, tipo: "INGRESO", concepto: "Pago de orden", monto: amount, metodo: d.metodo, workOrderId: orderId, registradoPorId: userId }, select: { id: true } });
+      await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { anticipo: { increment: amount }, saldo: { decrement: amount } } });
+      return cash;
+}
+
+/** Conversion and settlement share one transaction. Replays of the same receipt return the original movement. */
+export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof paymentInput>) {
+  const { orgId,userId } = await requireWorkshopOwner();
+  const d = paymentInput.parse(input);
+  const amount = new Prisma.Decimal(d.monto);
+  if(!amount.isFinite() || amount.lte(0) || amount.decimalPlaces()>2) throw new UserError("Monto de pago inválido");
+  const receipt = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${quoteId} AND "organizationId"=${orgId} FOR UPDATE`;
+    const quote = await tx.workshopQuote.findFirst({where:{id:quoteId,organizationId:orgId},select:{estado:true,workOrder:{select:{id:true}}}});
+    if(!quote || !["APROBADA","CONVERTIDA"].includes(quote.estado)) throw new UserError("Solo una cotización aprobada se puede convertir");
+    const order = quote.workOrder ?? await convertApprovedQuote(tx,orgId,quoteId);
+    await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id=${order.id} AND "organizationId"=${orgId} FOR UPDATE`;
+    const existing = await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
+    if(existing && existing.workOrderId===order.id && existing.tipo==="INGRESO" && existing.monto.eq(amount) && existing.metodo===d.metodo) return {id:existing.id};
+    const current = await tx.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id},select:{saldo:true}});
+    if(!amount.eq(current.saldo)) throw new UserError("Revisa el pago");
+    return postOrderPayment(tx,orgId,userId,order.id,amount,d);
+  });
+  await logAudit({organizationId:orgId,userId,action:"workshop.quote.settle",resource:"WorkshopCashMovement",resourceId:receipt.id,metadata:{quoteId}});
+  revalidatePath("/portal/workshop");
+  return receipt;
 }
 
 export async function authorizeWorkshopCredit(orderId: string, note: string) {
@@ -737,11 +764,11 @@ export async function setWorkshopNextService(vehicleId: string, rawKm: number | 
 }
 
 export async function deliverWorkshopOrder(orderId: string, kilometrajeEntrega: number, refaccionesEntregadas: boolean) {
-  const { orgId, userId } = await requireWorkshopOperator();
+  const { orgId, userId, assignment } = await requireWorkshopOperator();
   if (!Number.isInteger(kilometrajeEntrega) || kilometrajeEntrega < 0) throw new UserError("Kilometraje de entrega inválido");
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
-    const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true, creditoAutorizadoNota: true, vehicleId: true, kilometrajeIngreso: true } });
+    const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true, creditoAutorizadoNota: true, vehicleId: true, kilometrajeIngreso: true } });
     if (!order || order.estado !== "LISTA_PARA_ENTREGA") throw new UserError("La orden no está lista para entregar");
     if (kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
     if (order.saldo.gt(0) && (!order.creditoAutorizadoEn || !order.creditoAutorizadoNota)) throw new UserError("Cobra el saldo o registra crédito explícito antes de entregar");
@@ -753,4 +780,30 @@ export async function deliverWorkshopOrder(orderId: string, kilometrajeEntrega: 
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.deliver", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { kilometrajeEntrega, refaccionesEntregadas } });
   revalidatePath("/portal/workshop");
   return result;
+}
+
+export async function toggleWorkshopCash(form: FormData) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  const opening = form.get("action") === "open";
+  const previous = form.get("opened");
+  const expected = previous ? z.string().datetime().parse(previous) : null;
+  if (!opening && !expected) return;
+  const changed = await prisma.$transaction(async tx => {
+    await tx.workshopSettings.upsert({ where: { organizationId: orgId }, create: { organizationId: orgId }, update: {} });
+    const result = await tx.workshopSettings.updateMany({
+      where: { organizationId: orgId, cajaAbiertaEn: expected ? new Date(expected) : null,
+        ...(opening && expected ? { cajaCerradaEn: { not: null } } : { cajaCerradaEn: null }) },
+      data: opening ? { cajaAbiertaEn: new Date(), cajaCerradaEn: null } : { cajaCerradaEn: new Date() },
+    });
+    return result.count;
+  });
+  if (changed) await logAudit({ organizationId: orgId, userId, action: opening ? "workshop.cash.open" : "workshop.cash.close", resource: "WorkshopSettings", resourceId: orgId });
+  revalidatePath("/portal/workshop");
+}
+
+export async function takeWorkshopOrder(form: FormData) {
+  const { orgId, userId } = await requireWorkshopOperator();
+  const id = z.string().parse(form.get("id"));
+  await prisma.workshopWorkOrder.updateMany({where:{organizationId: orgId, id, mecanicoAsignadoId:null, estado:{notIn:["ENTREGADA","CANCELADA"]}},data:{mecanicoAsignadoId:userId}});
+  revalidatePath("/portal/workshop");
 }

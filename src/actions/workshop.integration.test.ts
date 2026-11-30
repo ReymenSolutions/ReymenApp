@@ -10,7 +10,7 @@ vi.mock("@/lib/auth", () => ({ auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 
-const { createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
+const { settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
 const { seedWorkshopServices } = await import("@/lib/workshop/services");
 const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/pdf/route");
 const { GET: downloadOrderPdf } = await import("@/app/api/workshop/orders/[id]/pdf/route");
@@ -37,6 +37,21 @@ describe("workshop tenant integration", () => {
     customerB = await prisma.customer.create({ data: { organizationId: orgB.id, phone: "+528110000002", phoneKey: "8110000002", name: "Client B" } });
     ownerId = (await createTestUser(orgA.id, "OWNER", "workshop-owner")).id;
     auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } });
+  });
+
+  it("keeps shift changes idempotent and separate from cash income", async () => {
+    const open = new FormData(); open.set("action","open");
+    await toggleWorkshopCash(open);
+    const read = () => prisma.workshopSettings.findUniqueOrThrow({where:{organizationId:orgA.id}});
+    const started = (await read()).cajaAbiertaEn!;
+    await toggleWorkshopCash(open);
+    const close = new FormData(); close.set("action","close"); close.set("opened",started.toISOString());
+    await toggleWorkshopCash(close);
+    const ended = (await read()).cajaCerradaEn;
+    expect(ended).toBeInstanceOf(Date);
+    await toggleWorkshopCash(close);
+    expect((await read()).cajaCerradaEn).toEqual(ended);
+    expect(await prisma.workshopCashMovement.count({where:{organizationId:orgA.id}})).toBe(0);
   });
 
   afterAll(async () => {
@@ -361,6 +376,15 @@ describe("workshop tenant integration", () => {
     const advanceFromClient = advanceWorkshopOrder as (id: string, state: unknown) => Promise<void>;
     auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
     try {
+      await expect(advanceWorkshopOrder(order.id,"LISTA_PARA_ENTREGA")).rejects.toThrow(/Orden no encontrada/);
+      const claim = new FormData();
+      claim.set("id",order.id);
+      await takeWorkshopOrder(claim);
+      const other = await createTestUser(orgA.id,"AGENT","workshop-other");
+      auth.mockResolvedValue({user:{id:other.id,role:"AGENT",organizationId:orgA.id}});
+      await takeWorkshopOrder(claim);
+      await expect(advanceWorkshopOrder(order.id,"LISTA_PARA_ENTREGA")).rejects.toThrow(/Orden no encontrada/);
+      auth.mockResolvedValue({user:{id:ownerId,role:"AGENT",organizationId:orgA.id}});
       for (const input of ["ESTADO_DESCONOCIDO", { state: "LISTA_PARA_ENTREGA" }]) {
         await expect(advanceFromClient(order.id, input)).rejects.toThrow(/Transición de estado no permitida/i);
       }
@@ -482,4 +506,23 @@ describe("workshop tenant integration", () => {
     expect(results.map((response) => response.status).sort()).toEqual([201, 422]);
     expect(await prisma.workshopPhoto.count({ where })).toBe(30);
   });
+  it("settles an approved quote atomically and posts one income for concurrent retries", async () => {
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const quote = await createWorkshopQuote({vehicleId:vehicle.id,servicioTitulo:"Servicio de prueba local",items:[{tipo:"SERVICIO",concepto:"Servicio",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100"}]});
+    await issueWorkshopQuote(quote.id);
+    await markWorkshopQuoteSent(quote.id);
+    const payment = {requestKey:crypto.randomUUID(),metodo:"TARJETA" as const,monto:"116.00"};
+    await expect(settleWorkshopQuote(quote.id,payment)).rejects.toThrow();
+    await approveWorkshopQuote(quote.id,"WhatsApp");
+    await expect(settleWorkshopQuote(quote.id,{...payment,monto:"115"})).rejects.toThrow();
+    expect(await prisma.workshopWorkOrder.findUnique({where:{quoteId:quote.id}})).toBeNull();
+    const [one,two] = await Promise.all([settleWorkshopQuote(quote.id,payment),settleWorkshopQuote(quote.id,payment)]);
+    expect(one.id).toBe(two.id);
+    const order = await prisma.workshopWorkOrder.findUniqueOrThrow({where:{quoteId:quote.id},include:{cashMovements:true}});
+    expect(order.saldo.toFixed(2)).toBe("0.00");
+    expect(order.cashMovements).toHaveLength(1);
+    expect(order.cashMovements[0].monto.toFixed(2)).toBe("116.00");
+    expect(order.cashMovements[0].tipo).toBe("INGRESO");
+  });
+
 });

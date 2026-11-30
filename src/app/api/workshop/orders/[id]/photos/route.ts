@@ -56,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!orgId) return new Response(null, { status: 401 });
   if (!["OWNER", "ADMIN", "SUPER_ADMIN", "AGENT"].includes(session.user.role) || !(await hasModule(orgId, "WORKSHOP"))) return new Response(null, { status: 403 });
   const { id } = await params;
-  const where = { id, organizationId: orgId };
+  const where = { id, organizationId: orgId, ...(session.user.role==="AGENT"?{mecanicoAsignadoId:session.user.id}:{}) };
   const order = await prisma.workshopWorkOrder.findFirst({ where, select: { estado: true } });
   if (!order) return new Response(null, { status: 404 });
   const expectedPhase = phaseFor(order.estado);

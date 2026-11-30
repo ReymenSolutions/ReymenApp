@@ -37,7 +37,7 @@ export function WorkshopTabs({ tabs, selected, lang, pending }: { tabs: Tab[]; s
               ? "border-[#ef1646] font-semibold text-slate-950"
               : "border-transparent font-medium text-slate-800 hover:text-slate-950"}`}
           >
-            {Icon && <Icon aria-hidden size={23} strokeWidth={1.5} className={active ? "text-[#fb365d]" : undefined} />}
+            {Icon && <Icon aria-hidden size={23} strokeWidth={1.5}  />}
             {es ? tab.es : tab.en}
             {tab.id === "quotes" && pending > 0 && <span className="ml-1 rounded-full bg-[#B4232D] px-1.5 py-0.5 text-[10px] text-[#FFFFFF]">{pending}</span>}
           </Link>

@@ -1427,6 +1427,8 @@ enum WorkshopPaymentMethod {
 }
 
 model WorkshopSettings {
+  cajaAbiertaEn DateTime?
+  cajaCerradaEn DateTime?
   id String @id @default(cuid())
   organizationId String @unique
   vigenciaDias Int @default(15)
@@ -1579,6 +1581,7 @@ model WorkshopQuoteItem {
 }
 
 model WorkshopWorkOrder {
+  listaEn DateTime?
   id String @id @default(cuid())
   organizationId String
   folio String

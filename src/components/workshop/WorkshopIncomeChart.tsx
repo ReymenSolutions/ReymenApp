@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  CartesianGrid,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -29,7 +28,6 @@ export function WorkshopIncomeChart({
           accessibilityLayer
           margin={{ left: 0, right: 16, top: 10, bottom: 0 }}
         >
-          <CartesianGrid stroke="#435568" strokeDasharray="3 3" />
           <XAxis
             dataKey="label"
             tick={{ fill: "#b7c9db", fontSize: 11 }}

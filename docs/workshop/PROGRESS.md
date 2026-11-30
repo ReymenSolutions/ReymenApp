@@ -77,3 +77,13 @@ Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechab
 ## Panel operativo de Workshop · 30 de noviembre de 2026
 
 El panel abre en Hoy (zona horaria del taller). Cada indicador lleva a su lista filtrada. El balance es histórico y el reporte de ingresos suma todos los movimientos que coinciden con sus filtros. La gráfica tiene un periodo independiente y agrupa ingresos por hora o día local. Registrar ingreso abre las órdenes por cobrar; registrar gasto abre una compra marcada como pagada. Los accesos conservan los permisos y las validaciones de esos flujos. Validado localmente con PostgreSQL y Chromium; pendiente de revisión en el VPS de TEST.
+
+## Flujo guiado del piloto · 30 de noviembre de 2026
+
+El Panel prioriza solicitudes por atender (misma consulta que el contador de navegación), entregas y alertas independientemente del periodo de ingresos. El buscador lleva a vehículos por placa, modelo, color, nombre o teléfono. La gráfica sin cuadrícula aparece cuando hay movimientos. La guía inicial se basa en apertura de caja, servicio con precio y primera cotización. La práctica local usa estado del navegador y ejemplos aislados.
+
+La captura avanza por vehículo, servicio y precio a una pantalla de envío. Las plantillas toman el precio y costo netos del catálogo de la organización. El enlace de WhatsApp prepara conceptos, folio, importe y solicitud de autorización. Tras enviar y recibir la respuesta, el taller registra envío y aprobación. Marcar como pagada requiere confirmar saldo y medio de pago; conversión y liquidación son una transacción, con bloqueo y clave de idempotencia. La caja puede abrirse y cerrarse sin crear ingresos o egresos.
+
+El rol AGENT toma órdenes disponibles y ve sus trabajos abiertos, incluyendo arrastres de días anteriores. La recepción, avance, entrega y acceso a fotos requieren asignación. Se alerta por vencimientos en las próximas 48 horas, órdenes listas hace más de 48 horas y caja abierta desde un día anterior en la zona del taller. La migración recupera fechas históricas de lista para entregar cuando existe evidencia de auditoría.
+
+Verificación local con PostgreSQL desechable y navegador móvil autenticado: flujo de plantilla a pago, apertura y cierre, demo aislada y confirmaciones concurrentes de un mismo cobro. Pendiente recorrido en TEST con el personal del taller.

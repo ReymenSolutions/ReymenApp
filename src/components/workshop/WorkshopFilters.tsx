@@ -42,6 +42,7 @@ export function WorkshopFilters({ lang, tab, view, values, statusFilter = false 
           <option value="">{es ? "Todas" : "All"}</option>
           <option value="active">{es ? "Activas" : "Active"}</option>
           <option value="ready">{es ? "Listas para entregar" : "Ready for delivery"}</option>
+          {values.status === "handover" && <option value="handover">{es?"Cobrar / entregar":"Collect / deliver"}</option>}
           {values.status === "collect" && <option value="collect">{es ? "Por cobrar" : "Awaiting payment"}</option>}
         </select></label>}
       {tab === "cash" && <label className={label}>{es ? "Movimientos" : "Transactions"}
@@ -51,6 +52,7 @@ export function WorkshopFilters({ lang, tab, view, values, statusFilter = false 
       {statusFilter && <label className={`${label} min-w-32`}>{es ? "Estado" : "Status"}
         <select name="status" defaultValue={values.status || ""} className={field}>
           <option value="">{es ? "Todas" : "All"}</option>
+          {values.status==="expiring" && <option value="expiring">{es?"Por vencer":"Expiring soon"}</option>}
           <option value="pending">{es ? "Pendientes (borrador o enviada)" : "Pending (draft or sent)"}</option>
           {STATUSES.map(([status, spanish, english]) => <option key={status} value={status}>{es ? spanish : english}</option>)}
         </select>

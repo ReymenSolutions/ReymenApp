@@ -1,7 +1,8 @@
+import { toggleWorkshopCash } from "@/actions/workshop";
+import { WorkshopPractice } from "./WorkshopPractice";
 import Link from "next/link";
 import {
   ArrowRight,
-  Box,
   Calculator,
   CalendarDays,
   CarFront,
@@ -11,8 +12,6 @@ import {
   Coins,
   CreditCard,
   ReceiptText,
-  ShoppingCart,
-  SquareCheck,
   TrendingUp,
   Zap,
 } from "lucide-react";
@@ -39,7 +38,8 @@ type Props = {
   organizationId: string;
   timezone: string;
   es: boolean;
-  counts: number[];
+  ready: number;
+  pending: number;
   balance: string;
   income: string;
   params: Record<string, string>;
@@ -52,7 +52,8 @@ export async function WorkshopPanel({
   organizationId,
   timezone,
   es,
-  counts,
+  ready,
+  pending,
   balance,
   income,
   params,
@@ -73,7 +74,16 @@ export async function WorkshopPanel({
     now,
   );
   const hourly = period.key === "today";
-  const [orders, amounts] = await Promise.all([
+  const [
+    orders,
+    amounts,
+    settings,
+    pricedService,
+    firstQuote,
+    firstOrder,
+    lateReady,
+    expiring,
+  ] = await Promise.all([
     prisma.workshopWorkOrder.findMany({
       where: { organizationId, createdAt: dateRange },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -91,6 +101,32 @@ export async function WorkshopPanel({
       SELECT to_char((fecha AT TIME ZONE 'UTC') AT TIME ZONE ${timezone}, ${hourly ? "HH24" : "YYYY-MM-DD"}) AS bucket, SUM(monto)::float8 AS amount
       FROM "WorkshopCashMovement" WHERE "organizationId" = ${organizationId} AND tipo = 'INGRESO' AND fecha >= ${period.from} AND fecha < ${period.to}
       GROUP BY 1`,
+    prisma.workshopSettings.findUnique({
+      where: { organizationId },
+      select: { cajaAbiertaEn: true, cajaCerradaEn: true },
+    }),
+    prisma.workshopService.findFirst({
+      where: { organizationId, active: true, precioVentaNeto: { not: null } },
+      select: { id: true },
+    }),
+    prisma.workshopQuote.findFirst({
+      where: { organizationId },
+      select: { id: true },
+    }),
+    prisma.workshopWorkOrder.findFirst({
+      where: { organizationId },
+      select: { id: true },
+    }),
+    prisma.workshopWorkOrder.count({
+      where: {
+        organizationId,
+        estado: "LISTA_PARA_ENTREGA",
+        listaEn: { lt: new Date(now.getTime() - 2 * 86400000) },
+      },
+    }),
+    prisma.$queryRaw<
+      { count: number }[]
+    >`SELECT count(*)::int AS count FROM "WorkshopQuote" WHERE "organizationId"=${organizationId} AND estado='ENVIADA' AND "enviadaEn" + "vigenciaDias" * interval '1 day' BETWEEN ${now} AND ${new Date(now.getTime() + 2 * 86400000)}`,
   ]);
   const values = new Map(amounts.map((row) => [row.bucket, row.amount]));
   const buckets = hourly
@@ -102,93 +138,182 @@ export async function WorkshopPanel({
   }));
   const href = (tab: string, extra: Record<string, string> = {}) =>
     base + "?" + new URLSearchParams({ ...params, tab, ...extra });
-  const metrics = [
-    {
-      label: t("Órdenes activas", "Active orders"),
-      icon: ClipboardList,
-      url: href("orders", { status: "active" }),
-    },
-    {
-      label: t("Listas para entregar", "Ready for delivery"),
-      icon: SquareCheck,
-      url: href("orders", { status: "ready" }),
-    },
-    {
-      label: t("Cotizaciones pendientes", "Pending quotes"),
-      icon: ReceiptText,
-      url: href("quotes", { view: "mine", status: "pending" }),
-    },
-    {
-      label: t("Vehículos", "Vehicles"),
-      icon: CarFront,
-      url: href("vehicles"),
-    },
-    {
-      label: t("Compras", "Purchases"),
-      icon: ShoppingCart,
-      url: href("purchases"),
-    },
-  ];
+  const cashOpen = !!settings?.cajaAbiertaEn && !settings.cajaCerradaEn;
+  const closedToday =
+    !!settings?.cajaCerradaEn &&
+    settings.cajaCerradaEn >= resolvePeriod({ p: "today" }, timezone, now).from;
+  const overdueCash =
+    cashOpen &&
+    settings!.cajaAbiertaEn! <
+      resolvePeriod({ p: "today" }, timezone, now).from;
+  const register = base + "?tab=vehicles#new-vehicle";
   const shortcuts = [
+    {
+      label: t("Registrar auto que llegó", "Check in vehicle"),
+      icon: CarFront,
+      url: register,
+    },
     {
       label: t("Nueva cotización", "New quote"),
       icon: ReceiptText,
       url: base + "/quotes/new",
     },
     {
-      label: t("Nuevo vehículo", "New vehicle"),
-      icon: CarFront,
-      url: base + "?tab=vehicles#new-vehicle",
-    },
-    {
-      label: t("Crear compra", "Create purchase"),
-      icon: ShoppingCart,
-      url: base + "?tab=purchases#new-purchase",
-    },
-    {
-      label: t("Registrar ingreso", "Record income"),
+      label: t("Cobrar / entregar auto", "Collect / deliver vehicle"),
       icon: Coins,
-      url: base + "?tab=orders&status=collect",
+      url: base + "?tab=orders&status=handover",
     },
     {
       label: t("Registrar gasto", "Record expense"),
       icon: CreditCard,
       url: base + "?tab=purchases&view=paid#new-purchase",
     },
+  ];
+  const checklist = [
     {
-      label: t("Ver inventario", "View inventory"),
-      icon: Box,
-      url: base + "?tab=inventory",
+      done: !!settings?.cajaAbiertaEn,
+      label: t("Abre caja", "Open cash box"),
+      url: "#cash-shift",
+    },
+    {
+      done: !!pricedService,
+      label: t("Agrega tus servicios con precio", "Set your service prices"),
+      url: base + "?tab=settings",
+    },
+    {
+      done: !!firstQuote,
+      label: t("Haz tu primera cotización", "Make your first quote"),
+      url: base + "/quotes/new",
     },
   ];
   return (
     <div className="space-y-4 text-[#f8fafc]">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {metrics.map(({ label, icon: Icon, url }, i) => (
+      <section className={card + " space-y-3"}>
+        <h1 className="text-2xl font-semibold">
+          {t("Workshop · ¿Qué hago hoy?", "Workshop · What should I do today?")}
+        </h1>
+        <form
+          action={base + "#workshop-results"}
+          className="flex flex-wrap gap-2"
+        >
+          <input type="hidden" name="tab" value="vehicles" />
+          <input
+            name="q"
+            type="search"
+            aria-label={t("Buscar auto", "Find vehicle")}
+            placeholder={t(
+              "Busca por placa, nombre o teléfono",
+              "Search by plate, name or phone",
+            )}
+            className="min-w-0 grow rounded-lg bg-white px-4 py-3 text-base text-slate-900"
+          />
+          <button className={button}>{t("Buscar", "Search")}</button>
+        </form>
+        {pending > 0 && (
           <Link
-            key={label}
-            href={url}
-            className={
-              card +
-              " flex items-center gap-4 transition-colors hover:border-sky-400 focus-visible:outline-sky-400"
-            }
+            className={button + " w-full justify-between"}
+            href={base + "?tab=quotes&view=pending"}
           >
-            <Icon size={35} strokeWidth={1.45} aria-hidden />
-            <div className="flex-1">
-              <p className="text-xs uppercase">{label}</p>
-              <strong className="text-2xl">{counts[i]}</strong>
-            </div>
-            <ChevronRight size={17} />
+            {pending} {t("por atender", "awaiting quote")}{" "}
+            <strong>{t("Cotizar →", "Quote →")}</strong>
           </Link>
-        ))}
-      </div>
+        )}
+        {ready > 0 && (
+          <Link
+            className={button + " w-full justify-between"}
+            href={base + "?tab=orders&status=ready"}
+          >
+            {ready}{" "}
+            {t("autos listos para entregar", "vehicles ready for pickup")}{" "}
+            {lateReady > 0 && (
+              <span>
+                {lateReady} · {t("más de 2 días", "over 2 days")}
+              </span>
+            )}
+          </Link>
+        )}
+        {expiring[0]?.count > 0 && (
+          <Link
+            className={button}
+            href={base + "?tab=quotes&view=mine&status=expiring"}
+          >
+            {expiring[0].count} ·{" "}
+            {t(
+              "Cotizaciones que vencen en 48 h",
+              "Quotes expiring within 48 h",
+            )}
+          </Link>
+        )}
+        <form
+          id="cash-shift"
+          action={toggleWorkshopCash}
+          className="flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            {cashOpen
+              ? overdueCash
+                ? t(
+                    "Caja pendiente de cierre de un día anterior",
+                    "Cash box still open from a previous day",
+                  )
+                : t("Caja abierta", "Cash box open")
+              : closedToday
+                ? t("Caja cerrada por hoy", "Cash box closed today")
+                : t("Caja sin abrir", "Cash box closed")}
+          </span>
+          <input
+            type="hidden"
+            name="opened"
+            value={settings?.cajaAbiertaEn?.toISOString() ?? ""}
+          />
+          <button
+            name="action"
+            value={cashOpen ? "close" : "open"}
+            className={button}
+          >
+            {cashOpen
+              ? t("Cerrar caja", "Close cash box")
+              : t("Abrir caja", "Open cash box")}
+          </button>
+        </form>
+        {!pending &&
+          !ready &&
+          !expiring[0]?.count &&
+          (cashOpen || closedToday) &&
+          !overdueCash && (
+            <p>
+              {t(
+                "No tienes pendientes. ¿Llegó un auto?",
+                "All caught up. Has a vehicle arrived?",
+              )}{" "}
+              <Link href={register} className={button}>
+                {t("Registrar auto", "Register vehicle")}
+              </Link>
+            </p>
+          )}
+      </section>
+      {checklist.some((item) => !item.done) && (
+        <section className={card}>
+          <h2 className="font-bold">{t("Primer uso", "Getting started")}</h2>
+          <ol>
+            {checklist.map((item, i) => (
+              <li key={item.url}>
+                <Link href={item.url} className="block py-2">
+                  {item.done ? "✓" : "○"} {i + 1}. {item.label}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <WorkshopPractice es={es} />
       <div className="grid gap-4 md:grid-cols-2">
         {[
           {
             label: t("Balance de caja", "Cash balance"),
             value: balance,
             icon: Coins,
-            action: t("Abrir caja", "Open cash box"),
+            action: t("Ver caja", "View cash box"),
             actionIcon: Calculator,
             url: base + "?tab=cash",
           },
@@ -238,7 +363,17 @@ export async function WorkshopPanel({
           </div>
           {orders.length === 0 && (
             <p className="text-sm text-[#b7c9db]">
-              {t("Sin órdenes en este periodo.", "No orders in this period.")}
+              <Link
+                className={button}
+                href={base + "?tab=quotes&view=mine&status=APROBADA"}
+              >
+                {firstOrder
+                  ? t(
+                      "Crear orden desde cotización aprobada",
+                      "Create order from approved quote",
+                    )
+                  : t("Haz tu primera orden", "Create your first order")}
+              </Link>
             </p>
           )}
           {orders.map((o) => (
@@ -308,19 +443,30 @@ export async function WorkshopPanel({
               ))}
             </nav>
           </div>
-          <WorkshopIncomeChart points={points} es={es} />
+          {amounts.length ? (
+            <WorkshopIncomeChart points={points} es={es} />
+          ) : (
+            <p className="py-6">
+              {hourly
+                ? t("Aún no hay ingresos hoy", "No income yet today")
+                : t(
+                    "Aún no hay ingresos en este periodo",
+                    "No income in this period yet",
+                  )}
+            </p>
+          )}
         </section>
         <section className={card}>
           <h2 className="mb-4 flex items-center gap-2 font-semibold">
             <Zap />
             {t("Accesos rápidos", "Quick actions")}
           </h2>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             {shortcuts.map(({ label, icon: Icon, url }) => (
               <Link
                 key={label}
                 href={url}
-                className={button + " flex-col px-1 text-center"}
+                className={button + " min-h-24 flex-col px-2 text-center"}
               >
                 <Icon size={23} strokeWidth={1.5} />
                 {label}

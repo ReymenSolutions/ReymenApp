@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import vehicleCatalog from "@/lib/workshop/vehicle-catalog.json";
 import { VehicleCatalogPicker } from "./VehicleCatalogPicker";
 
 export function CreateVehicleForm({ lang, customers }: { lang: string; customers: { id: string; name: string | null; phone: string }[] }) {
+  const [savedId,setSavedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
@@ -21,7 +23,7 @@ export function CreateVehicleForm({ lang, customers }: { lang: string; customers
     const data = new FormData(form);
     setBusy(true);
     try {
-      await createWorkshopVehicle({
+      const saved = await createWorkshopVehicle({
         customerId: String(data.get("customerId") ?? ""),
         placas: String(data.get("placas") ?? ""),
         vin: String(data.get("vin") ?? ""),
@@ -31,6 +33,7 @@ export function CreateVehicleForm({ lang, customers }: { lang: string; customers
         kilometrajeActual: String(data.get("kilometrajeActual") ?? ""),
       });
       toast.success(es ? "Vehículo guardado" : "Vehicle saved");
+      setSavedId(saved.id);
       form.reset();
       setMake("");
       setModel("");
@@ -56,6 +59,7 @@ export function CreateVehicleForm({ lang, customers }: { lang: string; customers
       <label className="text-sm text-slate-700">{es ? "Año" : "Year"}<input className={field} name="anio" type="number" min={1900} max={2100} required /></label>
       <label className="text-sm text-slate-700">{es ? "Kilometraje actual (opcional)" : "Current mileage (optional)"}<input className={field} name="kilometrajeActual" type="number" min={0} /></label>
     </div>
+    {savedId && <Link className="mr-3 inline-block rounded-lg bg-[#245A9F] px-4 py-3 text-[#fff]" href={`/portal/workshop/quotes/new?vehicleId=${savedId}`}>{es?"Cotizar este auto":"Quote this vehicle"}</Link>}
     <button disabled={busy || customers.length === 0} className="mt-4 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? (es ? "Guardando…" : "Saving…") : (es ? "Guardar vehículo" : "Save vehicle")}</button>
   </form>;
 }
