@@ -42,9 +42,9 @@ export function CreateVehicleForm({ lang, customers }: { lang: string; customers
     }
   }
 
-  const field = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+  const field = "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500";
   const models = Object.entries(vehicleCatalog).find(([name]) => name.toLocaleLowerCase() === make.trim().toLocaleLowerCase())?.[1] ?? [];
-  return <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-4">
+  return <form onSubmit={submit} className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
     <h2 className="font-semibold text-slate-900">{es ? "Agregar vehículo" : "Add vehicle"}</h2>
     <p className="mt-1 text-xs text-slate-500">{es ? "Selecciona primero un cliente registrado en el CRM." : "Select a customer already registered in the CRM."}</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">

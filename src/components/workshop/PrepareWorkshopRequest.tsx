@@ -21,7 +21,7 @@ export function PrepareWorkshopRequest({ requestId, lang, name, phone, vehicle }
     } catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo preparar la solicitud" : "Could not prepare request")); }
     finally { setBusy(false); }
   }
-  const field = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+  const field = "w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500";
   return <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-300 bg-white p-5">
     <div><h2 className="font-semibold text-slate-900">{es ? "Preparar cliente y vehículo" : "Prepare customer and vehicle"}</h2><p className="mt-1 text-sm text-slate-700">{name} · {phone || "—"} · {vehicle}</p></div>
     <p className="text-sm text-slate-600">{es ? "Confirma la identidad antes de vincular la solicitud. VIN, placas y kilometraje se pueden completar después; serán necesarios para emitir el PDF con folio." : "Confirm identity before linking the request. VIN, plates and mileage can be completed later; they are required to issue the numbered PDF."}</p>

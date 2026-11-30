@@ -33,16 +33,16 @@ export function WorkshopRequests({ lang, requests, canManage, canReview, now }: 
     catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo descartar" : "Could not discard request")); }
     finally { setBusyId(null); }
   }
-  return <section className="rounded-xl border border-slate-300 bg-white p-4">
+  return <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
     {!requests.length && <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-700">{es ? "No hay solicitudes por atender." : "No requests to review."}</p>}
     <ul className="space-y-4">{requests.map((request) => {
       const phone = request.lead.phone?.replace(/\D/g, "") ?? "";
       const minutes = Math.max(0, Math.floor((now.getTime() - new Date(request.createdAt).getTime()) / 60_000));
       const urgency = minutes > 240 ? "text-red-700" : minutes >= 60 ? "text-amber-700" : "text-slate-700";
-      return <li key={request.id} className="rounded-xl border border-slate-400 bg-white p-4 shadow-sm">
+      return <li key={request.id} className="rounded-card border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-slate-300">
         <details>
           <summary onClick={() => { if (!request.viewedAt && canReview && busyId === null) void markViewed(request.id); }} className="cursor-pointer list-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
-            <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="text-lg font-bold text-slate-950">{request.lead.name}</p><p className="text-sm text-slate-700">{request.lead.phone || "—"}</p></div><div className="flex gap-2"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">Web</span><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${request.viewedAt ? "bg-blue-100 text-blue-800" : "bg-green-100 text-green-800"}`}>{request.viewedAt ? (es ? "Vista" : "Viewed") : (es ? "Nueva" : "New")}</span></div></div>
+            <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-semibold text-slate-900">{request.lead.name}</p><p className="text-sm text-slate-700">{request.lead.phone || "—"}</p></div><div className="flex gap-2"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">Web</span><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${request.viewedAt ? "bg-blue-100 text-blue-800" : "bg-green-100 text-green-800"}`}>{request.viewedAt ? (es ? "Vista" : "Viewed") : (es ? "Nueva" : "New")}</span></div></div>
             <div className="mt-3 grid gap-2 text-sm text-slate-800 sm:grid-cols-2"><p><strong>{es ? "Vehículo:" : "Vehicle:"}</strong> {request.marca} {request.modelo} {request.anio}{request.placas ? ` · ${request.placas}` : ""}</p><p className={urgency}><strong>{es ? "Recibida:" : "Received:"}</strong> <time dateTime={new Date(request.createdAt).toISOString()} title={new Date(request.createdAt).toLocaleString(es ? "es-MX" : "en-US")}>{relativeTime(request.createdAt, now, es)}</time></p></div>
             <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm leading-relaxed text-slate-800"><strong>{es ? "Servicio solicitado:" : "Requested service:"}</strong> {request.servicioFalla}</p>
           </summary>

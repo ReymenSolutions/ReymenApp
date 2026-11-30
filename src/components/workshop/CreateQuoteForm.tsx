@@ -16,7 +16,7 @@ export function CreateQuoteForm({ lang, vehicles, parts, services, initialVehicl
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId ?? "");
   const router = useRouter();
   const es = lang === "es";
-  const field = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+  const field = "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500";
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId);
 
   function change(index: number, key: keyof Line, value: string) {
@@ -50,7 +50,7 @@ export function CreateQuoteForm({ lang, vehicles, parts, services, initialVehicl
     }
   }
 
-  return <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+  return <form onSubmit={submit} className="space-y-4 rounded-card border border-slate-200 bg-white p-4 shadow-card">
     <div><p className="text-xs text-slate-600">{es ? "Se guarda como borrador sin folio. Captura precios y costos sin IVA." : "Saved as a draft without a reference number. Enter prices and costs before tax."}</p></div>
     <label className="flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm font-semibold text-slate-900"><input type="checkbox" checked={incluyeIva} onChange={(event) => setIncluyeIva(event.target.checked)} className="h-4 w-4 accent-[#245A9F]" />{es ? "Incluye IVA (16%)" : "Includes VAT (16%)"}</label>
     {!incluyeIva && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{es ? "Total sin IVA. Si el cliente pidió factura, revisa esta elección antes de enviar la cotización." : "Total without VAT. If the customer requested an invoice, review this choice before sending the quote."}</p>}

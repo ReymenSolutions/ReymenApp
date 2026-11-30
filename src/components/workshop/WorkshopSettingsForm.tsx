@@ -21,7 +21,7 @@ export function WorkshopSettingsForm({ lang, defaults }: { lang: string; default
     finally { setBusy(false); }
   }
   const field = "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
-  return <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-4">
+  return <form onSubmit={submit} className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
     <h2 className="font-semibold">{es ? "Vigencia y garantía por defecto" : "Default validity and warranty"}</h2>
     <p className="mt-1 text-xs text-slate-600">{es ? "Se aplican a cotizaciones nuevas; las anteriores conservan sus condiciones." : "Applies to new quotes; older quotes keep their terms."}</p>
     <div className="mt-4 grid gap-3 sm:grid-cols-3">

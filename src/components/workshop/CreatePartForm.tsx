@@ -26,7 +26,7 @@ export function CreatePartForm({ lang }: { lang: string }) {
     finally { setBusy(false); }
   }
 
-  return <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-4"><h2 className="font-semibold">{es ? "Agregar refacción" : "Add part"}</h2><p className="text-xs text-slate-500">{es ? "Costo y precio sin IVA. Las existencias se actualizan solo con movimientos." : "Cost and price before tax. Stock changes only through movements."}</p><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  return <form onSubmit={submit} className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Agregar refacción" : "Add part"}</h2><p className="text-xs text-slate-500">{es ? "Costo y precio sin IVA. Las existencias se actualizan solo con movimientos." : "Cost and price before tax. Stock changes only through movements."}</p><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     <label className="text-sm">SKU<input className={field} name="sku" required maxLength={60} /></label>
     <label className="text-sm">{es ? "Nombre" : "Name"}<input className={field} name="nombre" required maxLength={160} /></label>
     <label className="text-sm">{es ? "Unidad" : "Unit"}<input className={field} name="unidad" defaultValue="pza" required /></label>

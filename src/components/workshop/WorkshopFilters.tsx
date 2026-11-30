@@ -1,20 +1,50 @@
-type Values = { q?: string; client?: string; vehicle?: string; from?: string; to?: string; status?: string };
+import Form from "next/form";
+import Link from "next/link";
 
-const STATUSES = ["BORRADOR", "ENVIADA", "APROBADA", "RECHAZADA", "VENCIDA", "CONVERTIDA"] as const;
+type Values = { q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; status?: string };
+
+const STATUSES = [
+  ["BORRADOR", "Borrador", "Draft"], ["ENVIADA", "Enviada", "Sent"],
+  ["APROBADA", "Aprobada", "Approved"], ["RECHAZADA", "Rechazada", "Rejected"],
+  ["VENCIDA", "Vencida", "Expired"], ["CONVERTIDA", "Convertida", "Converted"],
+] as const;
 
 export function WorkshopFilters({ lang, tab, view, values, statusFilter = false }: { lang: string; tab: string; view?: string; values: Values; statusFilter?: boolean }) {
   const es = lang === "es";
-  const field = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
-  return <form method="get" className="mx-auto w-full max-w-6xl rounded-xl border border-slate-300 bg-white p-4">
-    <input type="hidden" name="tab" value={tab} />{view && <input type="hidden" name="view" value={view} />}
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <label className="text-xs font-semibold text-slate-700">{es ? "Buscar" : "Search"}<input name="q" defaultValue={values.q} className={field} placeholder={es ? "Folio, servicio, teléfono…" : "Number, service, phone…"} /></label>
-      {tab !== "inventory" && <label className="text-xs font-semibold text-slate-700">{es ? "Cliente" : "Customer"}<input name="client" defaultValue={values.client} className={field} placeholder={es ? "Nombre o teléfono" : "Name or phone"} /></label>}
-      {tab !== "inventory" && <label className="text-xs font-semibold text-slate-700">{es ? "Vehículo" : "Vehicle"}<input name="vehicle" defaultValue={values.vehicle} className={field} placeholder={es ? "Marca, modelo o placas" : "Make, model or plate"} /></label>}
-      {statusFilter && <label className="text-xs font-semibold text-slate-700">{es ? "Estado" : "Status"}<select name="status" defaultValue={values.status || ""} className={field}><option value="">{es ? "Todas" : "All"}</option>{STATUSES.map((status) => <option key={status} value={status}>{status.charAt(0) + status.slice(1).toLocaleLowerCase(es ? "es-MX" : "en-US")}</option>)}</select></label>}
-      <label className="text-xs font-semibold text-slate-700">{es ? "Desde" : "From"}<input type="date" name="from" defaultValue={values.from} className={field} /></label>
-      <label className="text-xs font-semibold text-slate-700">{es ? "Hasta" : "To"}<input type="date" name="to" defaultValue={values.to} className={field} /></label>
-    </div>
-    <div className="mt-3 flex flex-wrap gap-2"><button className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]">{es ? "Filtrar" : "Filter"}</button><a href={`/portal/workshop?tab=${tab}${view ? `&view=${view}` : ""}`} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50">{es ? "Limpiar" : "Clear"}</a></div>
-  </form>;
+  const field = "h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-800 placeholder:text-slate-500";
+  const label = "flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500";
+  const clear = new URLSearchParams({ tab });
+  if (view) clear.set("view", view);
+  for (const key of ["p", "from", "to"] as const) if (values[key]) clear.set(key, values[key]);
+  const searchPlaceholder = {
+    quotes: statusFilter ? (es ? "Folio, servicio, placa o cliente" : "Number, service, plate or customer") : (es ? "Servicio, cliente o teléfono" : "Service, customer or phone"),
+    orders: es ? "Folio o falla" : "Number or reported issue",
+    vehicles: es ? "Marca, modelo, placa o VIN" : "Make, model, plate or VIN",
+    contacts: es ? "Nombre o teléfono" : "Name or phone",
+    inventory: es ? "SKU o refacción" : "SKU or part",
+    purchases: es ? "Proveedor o folio" : "Supplier or number",
+    cash: es ? "Concepto" : "Description",
+  }[tab];
+  return (
+    <Form action="/portal/workshop" scroll={false} className="mb-5 flex flex-wrap items-end gap-2">
+      {[...clear].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      <label className={`${label} w-full sm:w-48`}>{es ? "Buscar" : "Search"}
+        <input name="q" defaultValue={values.q} className={field} placeholder={searchPlaceholder} />
+      </label>
+      {tab !== "inventory" && <label className={`${label} flex-1 basis-32 sm:w-48 sm:flex-none`}>{es ? "Cliente" : "Customer"}
+        <input name="client" defaultValue={values.client} className={field} placeholder={es ? "Nombre o teléfono" : "Name or phone"} />
+      </label>}
+      {tab !== "inventory" && <label className={`${label} flex-1 basis-32 sm:w-48 sm:flex-none`}>{es ? "Vehículo" : "Vehicle"}
+        <input name="vehicle" defaultValue={values.vehicle} className={field} placeholder={es ? "Marca, modelo o placa" : "Make, model or plate"} />
+      </label>}
+      {statusFilter && <label className={`${label} min-w-32`}>{es ? "Estado" : "Status"}
+        <select name="status" defaultValue={values.status || ""} className={field}>
+          <option value="">{es ? "Todas" : "All"}</option>
+          {STATUSES.map(([status, spanish, english]) => <option key={status} value={status}>{es ? spanish : english}</option>)}
+        </select>
+      </label>}
+      <button type="submit" className="h-9 rounded-md bg-[#245A9F] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1C4A84]">{es ? "Filtrar" : "Filter"}</button>
+      <Link scroll={false} href={`/portal/workshop?${clear}`} className="px-2 py-2 text-xs font-medium text-slate-600 hover:underline">{es ? "Limpiar" : "Clear"}</Link>
+    </Form>
+  );
 }

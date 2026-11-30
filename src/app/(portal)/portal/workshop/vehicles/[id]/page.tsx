@@ -39,17 +39,17 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
   return <main className="space-y-5">
     <Link href="/portal/workshop?tab=vehicles" className="text-sm font-medium text-blue-800 underline">{es ? "Volver a vehículos" : "Back to vehicles"}</Link>
     <header className="rounded-xl bg-gradient-to-br from-[#111111] via-[#2B1113] to-[#7F171C] p-6 text-white">
-      <p className="text-xs font-semibold uppercase tracking-wider text-slate-200">{es ? "Historial del vehículo" : "Vehicle history"}</p>
-      <h1 className="mt-2 text-2xl font-bold">{vehicle.placas ?? vehicle.vin ?? (es ? "Vehículo" : "Vehicle")}</h1>
+      <p className="text-xs font-semibold uppercase tracking-wider text-[#FF858C]">{es ? "Historial del vehículo" : "Vehicle history"}</p>
+      <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{vehicle.placas ?? vehicle.vin ?? (es ? "Vehículo" : "Vehicle")}</h1>
       <p className="mt-2 text-sm text-white/80">{[vehicle.marca, vehicle.modelo, vehicle.anio].filter(Boolean).join(" ")} · VIN {vehicle.vin ?? "—"}</p>
     </header>
-    <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+    <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card text-sm text-slate-700">
       <p>{es ? "Cliente" : "Customer"}: {vehicle.customer.name ?? "—"}</p>
       <p>{es ? "Kilometraje actual" : "Current mileage"}: {vehicle.kilometrajeActual ?? "—"} km</p>
       {(vehicle.proximoServicioKm !== null || vehicle.proximoServicioFecha) && <p>{es ? "Próximo servicio" : "Next service"}: {vehicle.proximoServicioKm !== null ? `${vehicle.proximoServicioKm} km` : ""}{vehicle.proximoServicioFecha ? ` · ${vehicle.proximoServicioFecha.toLocaleDateString(es ? "es-MX" : "en-US")}` : ""}</p>}
     </section>
     {ctx.canManageFinancials && <WorkshopNextServiceForm vehicleId={vehicle.id} km={vehicle.proximoServicioKm} date={vehicle.proximoServicioFecha?.toISOString().slice(0, 10) ?? null} lang={ctx.lang} />}
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
       <h2 className="font-semibold text-slate-900">{es ? "Qué conviene revisar" : "Suggested checks"}</h2>
       <p className="mt-1 text-xs text-slate-500">{es ? "Sugerencias basadas en el historial registrado; confirma el estado del vehículo con el cliente." : "Suggestions based on recorded history; confirm the vehicle condition with the customer."}</p>
       {recommendations.length ? <ul className="mt-3 space-y-2">{recommendations.map((item) => <li key={item.kind} className="rounded-lg border border-slate-200 p-3 text-sm">
@@ -57,7 +57,7 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
         <span className="ml-2 text-slate-600">{item.date ? item.date.toLocaleDateString(es ? "es-MX" : "en-US", { timeZone: "UTC" }) : `${item.km} km`} · {item.due ? (es ? "Revisar ahora" : "Check now") : (es ? "Programado" : "Scheduled")}</span>
       </li>)}</ul> : <p className="mt-3 text-sm text-slate-600">{es ? "Todavía no hay servicios entregados ni próximos servicios registrados." : "No delivered services or upcoming services have been recorded yet."}</p>}
     </section>
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
       <h2 className="font-semibold text-slate-900">{es ? "Cotizaciones y órdenes" : "Quotes and orders"}</h2>
       {rows.length ? <ol className="mt-3 divide-y divide-slate-100">{rows.map((row) => <li key={`${row.kind}-${row.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><div><p className="font-semibold text-slate-900">{row.kind === "quote" ? (es ? "Cotización" : "Quote") : (es ? "Orden" : "Order")} · {row.folio ?? (es ? "Sin folio" : "No number")}</p><p className="text-slate-600">{row.title} · {row.estado} · {row.createdAt.toLocaleDateString(es ? "es-MX" : "en-US")}</p></div>{row.kind === "quote" && row.folio && ctx.canManageFinancials && <a href={`/api/workshop/quotes/${row.id}/pdf`} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold">PDF</a>}</li>)}</ol> : <p className="mt-3 text-sm text-slate-600">{es ? "Aún no hay cotizaciones ni órdenes para este vehículo." : "No quotes or orders for this vehicle yet."}</p>}
     </section>

@@ -21,7 +21,7 @@ export function WorkshopNextServiceForm({ vehicleId, km, date, lang }: { vehicle
     } catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo guardar" : "Could not save")); }
     finally { setBusy(false); }
   }
-  return <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-4">
+  return <form onSubmit={submit} className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
     <h2 className="font-semibold">{es ? "Próximo servicio" : "Next service"}</h2>
     <p className="mt-1 text-xs text-slate-600">{es ? "Dato interno para seguimiento. No envía recordatorios automáticos todavía." : "Internal follow-up detail. Automatic reminders are not sent yet."}</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-sm">{es ? "Kilometraje" : "Mileage"}<input className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2" name="km" type="number" min={0} max={10000000} defaultValue={km ?? ""} /></label><label className="text-sm">{es ? "Fecha" : "Date"}<input className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2" name="date" type="date" defaultValue={date ?? ""} /></label></div>
