@@ -219,7 +219,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       </div>}
       {tab.id === "vehicles" && ctx.canManageFinancials && <CreateVehicleForm lang={ctx.lang} customers={customers} />}
       {tab.id === "quotes" && <>
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-900 dark:text-white">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href="/portal/workshop/quotes/new" className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href="/portal/workshop/quotes/new" className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>
         <WorkshopQuoteSections lang={ctx.lang} view={quoteView} pending={pendingRequests} />
         {periodFilters}
         <WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab="quotes" view={quoteView} values={filterValues} statusFilter={quoteView === "mine"} />
