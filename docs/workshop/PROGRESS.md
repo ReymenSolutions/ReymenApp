@@ -57,3 +57,7 @@ Validación local del 27 nov 2026: se aplicaron las 110 migraciones a una base P
 Workshop usa el estilo de encabezado, indicadores, tarjetas, pestañas y filtros de Real Estate. El acento del módulo es rojo, los botones operativos siguen azules y «Nueva» conserva su color de estado. Los periodos Hoy, 7 días, 30 días, Mes y Rango usan la zona horaria de la organización. El rango personalizado y los filtros de texto, cliente, vehículo y estado se conservan en la URL. La vista inicial conserva el historial completo y el saldo de caja sigue representando el acumulado.
 
 Los filtros navegan con Next.js y Workshop usa el mismo indicador de carga que Real Estate. La bandeja sin filtros reaprovecha el contador de pendientes. Órdenes carga los saldos autorizados en la consulta de la lista y consulta el catálogo en paralelo. Estas son reducciones de consultas verificables en el código. La latencia percibida en el VPS se valida en TEST.
+
+## Validación de estados de órdenes
+
+El servidor comprueba el destino de cada avance y verifica su estado previo dentro de la transacción. La entrega conserva sus validaciones de fotos, saldo y crédito. Las 33 pruebas focalizadas de Workshop pasaron con PostgreSQL desechable. La regresión cubre entradas inválidas, falta de evidencia, permisos por rol y organización, y el avance permitido para el mecánico.

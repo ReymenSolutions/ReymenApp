@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { UserError } from "@/lib/user-error";
 import { logAudit } from "@/lib/audit";
 import { calculateNetLines } from "@/lib/workshop/money";
-import { Prisma } from "@prisma/client";
+import { Prisma, type WorkshopOrderStatus } from "@prisma/client";
 import { workshopStock } from "@/lib/workshop/inventory";
 
 const serviceInput = z.object({
@@ -523,14 +523,25 @@ export async function saveWorkshopReception(orderId: string, input: z.input<type
   revalidatePath("/portal/workshop");
 }
 
-export async function advanceWorkshopOrder(orderId: string, next: "DIAGNOSTICO" | "EN_REPARACION" | "LISTA_PARA_ENTREGA") {
+const workshopAdvanceState = z.enum(["DIAGNOSTICO", "EN_REPARACION", "LISTA_PARA_ENTREGA"]);
+type WorkshopAdvanceState = z.infer<typeof workshopAdvanceState>;
+
+const workshopPreviousState: Record<WorkshopAdvanceState, WorkshopOrderStatus> = {
+  DIAGNOSTICO: "RECEPCION",
+  EN_REPARACION: "DIAGNOSTICO",
+  LISTA_PARA_ENTREGA: "EN_REPARACION",
+};
+
+export async function advanceWorkshopOrder(orderId: string, requestedState: WorkshopAdvanceState) {
   const { orgId, userId } = await requireWorkshopOperator();
+  const parsed = workshopAdvanceState.safeParse(requestedState);
+  if (!parsed.success) throw new UserError("Transición de estado no permitida");
+  const next = parsed.data;
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
     const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!order) throw new UserError("Orden no encontrada");
-    const expected = next === "DIAGNOSTICO" ? "RECEPCION" : next === "EN_REPARACION" ? "DIAGNOSTICO" : "EN_REPARACION";
-    if (order.estado !== expected) throw new UserError("Transición de estado no permitida");
+    if (order.estado !== workshopPreviousState[next]) throw new UserError("Transición de estado no permitida");
     if (next === "DIAGNOSTICO") {
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "RECEPCION" } });
       if (!photos || !order.checklistRecepcion || !order.nivelCombustible || !order.fallaReportada || !order.vehicle.placas || !order.vehicle.vin) throw new UserError("Completa recepción, checklist y fotos antes del diagnóstico");

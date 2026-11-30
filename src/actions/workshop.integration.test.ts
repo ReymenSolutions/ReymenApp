@@ -325,6 +325,27 @@ describe("workshop tenant integration", () => {
     await advanceWorkshopOrder(order.id, "EN_REPARACION");
     expect(await getWorkshopPartStock(part.id)).toBe("0");
     await expect(advanceWorkshopOrder(order.id, "EN_REPARACION")).rejects.toThrow(/Transición/i);
+    const readOrderState = () => prisma.workshopWorkOrder.findUniqueOrThrow({
+      where: { id: order.id },
+      select: { estado: true, saldo: true, entregadaEn: true },
+    });
+    const before = await readOrderState();
+    const advanceFromClient = advanceWorkshopOrder as (id: string, state: unknown) => Promise<void>;
+    auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
+    try {
+      for (const input of ["ESTADO_DESCONOCIDO", { state: "LISTA_PARA_ENTREGA" }]) {
+        await expect(advanceFromClient(order.id, input)).rejects.toThrow(/Transición de estado no permitida/i);
+      }
+      await expect(advanceWorkshopOrder(order.id, "LISTA_PARA_ENTREGA")).rejects.toThrow(/foto/i);
+      expect(await readOrderState()).toEqual(before);
+      auth.mockResolvedValue({ user: { id: ownerId, role: "VIEWER", organizationId: orgA.id } });
+      await expect(advanceWorkshopOrder(order.id, "LISTA_PARA_ENTREGA")).rejects.toThrow(/autorizado/i);
+      auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgB.id } });
+      await expect(advanceWorkshopOrder(order.id, "LISTA_PARA_ENTREGA")).rejects.toThrow(/Orden no encontrada/i);
+      expect(await readOrderState()).toEqual(before);
+    } finally {
+      auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } });
+    }
     const extraPart = { requestKey: crypto.randomUUID(), tipo: "REFACCION" as const, partId: part.id, concepto: "Filtro adicional", cantidad: "1", unidad: "pza", precioUnitarioNeto: "10.00", costoUnitarioNeto: "5.00", autorizadaVia: "WhatsApp" };
     await expect(addWorkshopAuthorizedLine(order.id, extraPart)).rejects.toThrow(/existencias/i);
     const extra = { requestKey: crypto.randomUUID(), tipo: "SERVICIO" as const, concepto: "Trabajo adicional", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "10.00", costoUnitarioNeto: "5.00", autorizadaVia: "WhatsApp" };
@@ -333,7 +354,12 @@ describe("workshop tenant integration", () => {
     expect(await prisma.workshopOrderItem.count({ where: { organizationId: orgA.id, requestKey: extra.requestKey } })).toBe(1);
     await expect(addWorkshopAuthorizedLine(order.id, { ...extra, concepto: "Otro trabajo" })).rejects.toThrow(/clave de solicitud/i);
     expect((await addPhoto("PROCESO")).status).toBe(201);
-    await advanceWorkshopOrder(order.id, "LISTA_PARA_ENTREGA");
+    auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
+    try {
+      await advanceWorkshopOrder(order.id, "LISTA_PARA_ENTREGA");
+    } finally {
+      auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } });
+    }
     expect((await addPhoto("ENTREGA")).status).toBe(201);
     await expect(deliverWorkshopOrder(order.id, 30001, true)).rejects.toThrow(/saldo/i);
     const paymentKey = crypto.randomUUID();
