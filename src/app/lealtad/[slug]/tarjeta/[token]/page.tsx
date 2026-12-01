@@ -101,8 +101,11 @@ export default async function LoyaltyCardPage({
             </a>
           )}
           {wallet.google && (
-            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900">
-              <Wallet className="h-4 w-4" aria-hidden="true" /> {L.walletGoogle}
+            // Distintivo oficial de Google (lineamientos de marca): sin modificar, alto ≥ 48 px y 8 px libres alrededor.
+            // Vive en /icons/ porque esa ruta queda fuera del proxy de sesión: la tarjeta es pública.
+            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="mx-auto block w-fit rounded-full p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/icons/wallet/google-wallet-badge-${lang === "es" ? "es" : "en"}.svg`} alt={L.walletGoogle} width={lang === "es" ? 239 : 199} height={55} className="h-[55px] w-auto" />
             </a>
           )}
           <p className="flex items-start justify-center gap-1.5 pt-1 text-xs text-slate-500">
