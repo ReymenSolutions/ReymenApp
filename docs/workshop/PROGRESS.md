@@ -87,3 +87,11 @@ La captura avanza por vehículo, servicio y precio a una pantalla de envío. Las
 El rol AGENT toma órdenes disponibles y ve sus trabajos abiertos, incluyendo arrastres de días anteriores. La recepción, avance, entrega y acceso a fotos requieren asignación. Se alerta por vencimientos en las próximas 48 horas, órdenes listas hace más de 48 horas y caja abierta desde un día anterior en la zona del taller. La migración recupera fechas históricas de lista para entregar cuando existe evidencia de auditoría.
 
 Verificación local con PostgreSQL desechable y navegador móvil autenticado: flujo de plantilla a pago, apertura y cierre, demo aislada y confirmaciones concurrentes de un mismo cobro. Pendiente recorrido en TEST con el personal del taller.
+
+## Anticipos y cobro por confirmar
+
+Desde una cotización aprobada, Caja puede registrar un anticipo por el importe recibido. La conversión a orden y el movimiento se guardan juntos. Las etapas previas a reparación clasifican el ingreso como anticipo. Un abono posterior disminuye el mismo saldo; el estado Pagada aparece al liquidarlo.
+
+El mecánico puede reportar un pago en una orden asignada. Ve el estado de sus avisos. Un administrador revisa importe, método y remitente en el panel. La confirmación contabiliza el dinero con la fecha del aviso, vincula el ingreso al aviso y conserva la identidad de quien lo confirmó. Descartar un aviso conserva el historial. Mientras hay avisos pendientes, se deben revisar antes de registrar directamente otro cobro de esa orden.
+
+Las órdenes listas con saldo generan aviso a partir de 24 horas de la fecha de lista registrada. Se puede aplazar 24 horas. El panel reúne cobro y recogida tardía en una tarjeta por orden y se actualiza mientras está visible. La revisión de cancelación permite consultar conceptos, diagnóstico, movimientos de inventario, pagos y saldo; decidir el tratamiento de una cancelación o devolución es una operación separada. Aviso interno en Workshop, sin mensajería externa.

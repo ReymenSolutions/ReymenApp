@@ -35,6 +35,7 @@ export function QuoteActions({
     id: string;
     balance: string;
     paid: boolean;
+    received: string;
     canceled: boolean;
   } | null;
 }) {
@@ -44,6 +45,8 @@ export function QuoteActions({
   const [method, setMethod] = useState<
     "EFECTIVO" | "TRANSFERENCIA" | "TARJETA"
   >("EFECTIVO");
+  const [partial, setPartial] = useState(false);
+  const [amount, setAmount] = useState("");
   const [confirmPay, setConfirmPay] = useState(false);
   const [receiptKey, setReceiptKey] = useState("");
   const es = lang === "es";
@@ -170,6 +173,12 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
           {es ? "Convertir a orden" : "Convert to order"}
         </button>
       )}
+      {order?.paid && Number(order.balance) > 0 && (
+        <p>
+          {es ? "Recibido" : "Received"}: ${order.received} MXN ·{" "}
+          {es ? "Saldo" : "Balance"}: ${order.balance} MXN
+        </p>
+      )}
       {order?.paid && Number(order.balance) === 0 && (
         <strong>{es ? "Pagada" : "Paid"}</strong>
       )}
@@ -177,6 +186,20 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
         Number(order?.balance ?? total) > 0 &&
         (confirmPay ? (
           <>
+            {partial && (
+              <label>
+                {es ? "Importe recibido (MXN)" : "Amount received (MXN)"}{" "}
+                <input
+                  className={button}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  max={order?.balance ?? total}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </label>
+            )}
             <label>
               {es ? "Pago recibido por" : "Payment received by"}{" "}
               <select
@@ -192,16 +215,27 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               </select>
             </label>
             <button
-              disabled={busy}
+              disabled={
+                busy ||
+                (partial &&
+                  !(
+                    Number(amount) > 0 &&
+                    Number(amount) <= Number(order?.balance ?? total)
+                  ))
+              }
               className={primary}
               onClick={() =>
                 run(
                   async () => {
-                    await settleWorkshopQuote(id, {
-                      metodo: method,
-                      monto: order?.balance ?? total,
-                      requestKey: receiptKey,
-                    });
+                    await settleWorkshopQuote(
+                      id,
+                      {
+                        metodo: method,
+                        monto: partial ? amount : (order?.balance ?? total),
+                        requestKey: receiptKey,
+                      },
+                      partial ? "partial" : "full",
+                    );
                     setConfirmPay(false);
                   },
                   es
@@ -211,7 +245,7 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               }
             >
               {es ? "Confirmar pago recibido" : "Confirm received payment"} · $
-              {order?.balance ?? total} MXN
+              {partial ? amount : (order?.balance ?? total)} MXN
             </button>
             <button
               className={button}
@@ -222,15 +256,31 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
             </button>
           </>
         ) : (
-          <button
-            className={primary}
-            onClick={() => {
-              setReceiptKey(crypto.randomUUID());
-              setConfirmPay(true);
-            }}
-          >
-            {es ? "Marcar como pagada" : "Mark as paid"}
-          </button>
+          <>
+            <button
+              className={primary}
+              onClick={() => {
+                setPartial(true);
+                setAmount("");
+                setReceiptKey(crypto.randomUUID());
+                setConfirmPay(true);
+              }}
+            >
+              {es
+                ? "Registrar anticipo / abono"
+                : "Record deposit / partial payment"}
+            </button>
+            <button
+              className={primary}
+              onClick={() => {
+                setPartial(false);
+                setReceiptKey(crypto.randomUUID());
+                setConfirmPay(true);
+              }}
+            >
+              {es ? "Marcar como pagada" : "Mark as paid"}
+            </button>
+          </>
         ))}
     </div>
   );

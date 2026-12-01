@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { collectionAlertsWhere, DAY_MS } from "@/lib/workshop/collection-reminders";
 import { createTestOrg, createTestUser, cleanupOrg } from "@/test/helpers";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
@@ -11,6 +12,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 
 const { settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
+const { reportWorkshopPayment, reviewWorkshopPayment, postponeWorkshopCollection } = await import("./workshop");
 const { seedWorkshopServices } = await import("@/lib/workshop/services");
 const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/pdf/route");
 const { GET: downloadOrderPdf } = await import("@/app/api/workshop/orders/[id]/pdf/route");
@@ -523,6 +525,115 @@ describe("workshop tenant integration", () => {
     expect(order.cashMovements).toHaveLength(1);
     expect(order.cashMovements[0].monto.toFixed(2)).toBe("116.00");
     expect(order.cashMovements[0].tipo).toBe("INGRESO");
+  });
+
+  describe("deposits and collection reminders", () => {
+    let vehicleId: string;
+    let mechanicId: string;
+    beforeAll(async () => {
+      const vehicle = await prisma.workshopVehicle.create({
+        data: { organizationId: orgA.id, customerId: customerA.id, placas: "QADEPOSIT", vin: "1HGCM82633A004555", kilometrajeActual: 14000 },
+      });
+      vehicleId = vehicle.id;
+      mechanicId = (await createTestUser(orgA.id, "AGENT", "workshop-payments")).id;
+    });
+
+    async function approvedQuote() {
+      const quote = await createWorkshopQuote({ vehicleId, servicioTitulo: "Revisión", items: [
+        { tipo: "SERVICIO", concepto: "Revisión", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00" },
+      ] });
+      await issueWorkshopQuote(quote.id);
+      await markWorkshopQuoteSent(quote.id);
+      await approveWorkshopQuote(quote.id, "En persona");
+      return quote;
+    }
+
+    it("posts a retried partial deposit before repair exactly once and settles only the balance", async () => {
+      const quote = await approvedQuote();
+      const deposit = { monto: "20.50", metodo: "EFECTIVO" as const, requestKey: crypto.randomUUID() };
+      const [first, retry] = await Promise.all([
+        settleWorkshopQuote(quote.id, deposit, "partial"),
+        settleWorkshopQuote(quote.id, deposit, "partial"),
+      ]);
+      expect(retry.id).toBe(first.id);
+      const order = await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { quoteId: quote.id } });
+      expect(order.estado).toBe("RECEPCION");
+      expect(order.saldo.toFixed(2)).toBe("95.50");
+      expect(order.anticipo.toFixed(2)).toBe("20.50");
+      const where = { workOrderId: order.id, organizationId: orgA.id };
+      expect(await prisma.workshopCashMovement.count({ where })).toBe(1);
+      await expect(settleWorkshopQuote(quote.id, { ...deposit, monto: "200.00", requestKey: crypto.randomUUID() }, "partial")).rejects.toThrow();
+      await settleWorkshopQuote(quote.id, { ...deposit, monto: "95.50", requestKey: crypto.randomUUID() });
+      const cash = await prisma.workshopCashMovement.aggregate({ where: { ...where, tipo: "INGRESO" }, _sum: { monto: true }, _count: true });
+      expect(cash._count).toBe(2);
+      expect(cash._sum.monto?.toFixed(2)).toBe("116.00");
+      expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("0.00");
+    });
+
+    it("requires mechanic assignment and cashier confirmation, including retries and dismissed notices", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      const receipt = { monto: "50.00", metodo: "EFECTIVO" as const, requestKey: crypto.randomUUID() };
+      const where = { orderId: order.id, organizationId: orgA.id };
+      const ledger = { workOrderId: order.id, organizationId: orgA.id };
+      const useOwner = () => auth.mockResolvedValue({ user: { id: ownerId, organizationId: orgA.id, role: "OWNER" } });
+      try {
+        auth.mockResolvedValue({ user: { id: mechanicId, organizationId: orgA.id, role: "AGENT" } });
+        await expect(reportWorkshopPayment(order.id, receipt)).rejects.toThrow();
+        const take = new FormData(); take.set("id", order.id);
+        await takeWorkshopOrder(take);
+        await Promise.all([reportWorkshopPayment(order.id, receipt), reportWorkshopPayment(order.id, receipt)]);
+        expect(await prisma.workshopPaymentNotice.count({ where })).toBe(1);
+        expect(await prisma.workshopCashMovement.count({ where: ledger })).toBe(0);
+        expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("116.00");
+        const [largeA, largeB] = await Promise.allSettled([
+          reportWorkshopPayment(order.id, { ...receipt, monto: "60.00", requestKey: crypto.randomUUID() }),
+          reportWorkshopPayment(order.id, { ...receipt, monto: "60.00", requestKey: crypto.randomUUID() }),
+        ]);
+        expect([largeA.status, largeB.status].sort()).toEqual(["fulfilled", "rejected"]);
+        const notice = await prisma.workshopPaymentNotice.findFirstOrThrow({ where: { ...where, requestKey: receipt.requestKey } });
+        const dismissed = await prisma.workshopPaymentNotice.findFirstOrThrow({ where: { ...where, amount: "60.00" } });
+        await expect(reviewWorkshopPayment(notice.id, true)).rejects.toThrow();
+        auth.mockResolvedValue({ user: { id: ownerId, organizationId: orgB.id, role: "OWNER" } });
+        await expect(reviewWorkshopPayment(notice.id, true)).rejects.toThrow();
+        useOwner();
+        await expect(recordWorkshopOrderPayment(order.id, { ...receipt, requestKey: crypto.randomUUID() })).rejects.toThrow();
+        await reviewWorkshopPayment(dismissed.id, false);
+        await expect(reviewWorkshopPayment(dismissed.id, true)).rejects.toThrow();
+        expect(await prisma.workshopCashMovement.count({ where: ledger })).toBe(0);
+        await Promise.all([reviewWorkshopPayment(notice.id, true), reviewWorkshopPayment(notice.id, true)]);
+        expect(await prisma.workshopCashMovement.count({ where: ledger })).toBe(1);
+        const cash = await prisma.workshopCashMovement.findFirstOrThrow({ where: ledger });
+        expect(cash).toMatchObject({ tipo: "INGRESO", metodo: "EFECTIVO", registradoPorId: ownerId, fecha: notice.createdAt, requestKey: `workshop-notice:${notice.id}` });
+        expect(cash.monto.toFixed(2)).toBe("50.00");
+        expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("66.00");
+      } finally { useOwner(); }
+    });
+
+    it("reminds at 24 hours, snoozes for a day, and combines late pickup with pending collection", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      const now = new Date();
+      const readyAt = new Date(now.getTime() - DAY_MS);
+      const where = { id: order.id };
+      const alerts = (at: Date, orgId = orgA.id) => prisma.workshopWorkOrder.count({ where: { ...collectionAlertsWhere(orgId, at), id: order.id } });
+      await prisma.workshopWorkOrder.update({ where, data: { estado: "LISTA_PARA_ENTREGA", listaEn: readyAt } });
+      expect(await alerts(new Date(now.getTime()-1))).toBe(0);
+      expect(await alerts(now)).toBe(1);
+      expect(await alerts(now, orgB.id)).toBe(0);
+      await postponeWorkshopCollection(order.id);
+      const snooze = (await prisma.workshopWorkOrder.findUniqueOrThrow({ where })).remindAfter!;
+      expect(snooze.getTime()).toBeGreaterThanOrEqual(now.getTime() + DAY_MS);
+      expect(await alerts(now)).toBe(0);
+      expect(await alerts(new Date(now.getTime() + DAY_MS - 1))).toBe(0);
+      expect(await alerts(snooze)).toBe(1);
+      await prisma.workshopWorkOrder.update({ where, data: { remindAfter: null, listaEn: new Date(now.getTime() - 3 * DAY_MS) } });
+      expect(await alerts(now)).toBe(1);
+      await recordWorkshopOrderPayment(order.id, { monto: "116.00", metodo: "TARJETA", requestKey: crypto.randomUUID() });
+      expect(await alerts(now)).toBe(1); // Paid, still waiting for pickup.
+      await prisma.workshopWorkOrder.update({ where, data: { listaEn: readyAt } });
+      expect(await alerts(now)).toBe(0); // No collection alert after payment.
+      await prisma.workshopWorkOrder.update({ where, data: { estado: "ENTREGADA" } });
+      expect(await alerts(now)).toBe(0);
+    });
   });
 
 });

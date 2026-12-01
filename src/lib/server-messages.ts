@@ -43,6 +43,7 @@ const EN: Record<string, string> = {
   "Completa recepción, checklist y fotos antes del diagnóstico": "Complete reception, checklist, and photos before diagnosis",
   "Registra el diagnóstico antes de iniciar el trabajo": "Record the diagnosis before starting work",
   "Sube al menos una foto del trabajo realizado": "Upload at least one photo of the completed work",
+  "Confirma primero el aviso del mecánico en el panel": "Review the mechanic’s payment notice on the dashboard first",
   "Revisa el pago": "Check the payment details",
   "Monto de pago inválido": "Invalid payment amount",
   "Orden no disponible para cobro": "Order unavailable for payment",

@@ -1,5 +1,10 @@
 import { toggleWorkshopCash } from "@/actions/workshop";
 import { WorkshopPractice } from "./WorkshopPractice";
+import { CollectionRefresh, ReviewNotice } from "./WorkshopCollection";
+import {
+  collectionAlertsWhere,
+  DAY_MS,
+} from "@/lib/workshop/collection-reminders";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -81,7 +86,7 @@ export async function WorkshopPanel({
     pricedService,
     firstQuote,
     firstOrder,
-    lateReady,
+    alerts,
     expiring,
   ] = await Promise.all([
     prisma.workshopWorkOrder.findMany({
@@ -117,17 +122,52 @@ export async function WorkshopPanel({
       where: { organizationId },
       select: { id: true },
     }),
-    prisma.workshopWorkOrder.count({
-      where: {
-        organizationId,
-        estado: "LISTA_PARA_ENTREGA",
-        listaEn: { lt: new Date(now.getTime() - 2 * 86400000) },
+    prisma.workshopWorkOrder.findMany({
+      where: collectionAlertsWhere(organizationId, now),
+      orderBy: [{ listaEn: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        folio: true,
+        estado: true,
+        listaEn: true,
+        remindAfter: true,
+        saldo: true,
+        customer: { select: { name: true } },
+        vehicle: { select: { marca: true, modelo: true, placas: true } },
+        paymentNotices: {
+          where: { reviewedAt: null },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            amount: true,
+            method: true,
+            advance: true,
+            createdAt: true,
+            reportedById: true,
+          },
+        },
       },
     }),
     prisma.$queryRaw<
       { count: number }[]
     >`SELECT count(*)::int AS count FROM "WorkshopQuote" WHERE "organizationId"=${organizationId} AND estado='ENVIADA' AND "enviadaEn" + "vigenciaDias" * interval '1 day' BETWEEN ${now} AND ${new Date(now.getTime() + 2 * 86400000)}`,
   ]);
+  const reporterIds = [
+    ...new Set(
+      alerts.flatMap((order) =>
+        order.paymentNotices.map((notice) => notice.reportedById),
+      ),
+    ),
+  ];
+  const reporters = reporterIds.length
+    ? await prisma.user.findMany({
+        where: { organizationId, id: { in: reporterIds } },
+        select: { id: true, name: true, email: true },
+      })
+    : [];
+  const reporterNames = new Map(
+    reporters.map((user) => [user.id, user.name || user.email]),
+  );
   const values = new Map(amounts.map((row) => [row.bucket, row.amount]));
   const buckets = hourly
     ? Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"))
@@ -225,13 +265,116 @@ export async function WorkshopPanel({
           >
             {ready}{" "}
             {t("autos listos para entregar", "vehicles ready for pickup")}{" "}
-            {lateReady > 0 && (
-              <span>
-                {lateReady} · {t("más de 2 días", "over 2 days")}
-              </span>
-            )}
           </Link>
         )}
+        <CollectionRefresh />
+        {alerts.map((order) => {
+          const hours = order.listaEn
+            ? Math.floor(
+                (now.getTime() - order.listaEn.getTime()) / (DAY_MS / 24),
+              )
+            : 0;
+          const due =
+            order.estado === "LISTA_PARA_ENTREGA" &&
+            hours >= 24 &&
+            order.saldo.gt(0) &&
+            (!order.remindAfter || order.remindAfter <= now);
+          const late =
+            order.estado === "LISTA_PARA_ENTREGA" &&
+            order.listaEn &&
+            now.getTime() - order.listaEn.getTime() > 2 * DAY_MS;
+          const url =
+            base + "?tab=orders&orderId=" + encodeURIComponent(order.id);
+          return (
+            <article
+              key={order.id}
+              className="space-y-2 rounded-lg border border-slate-500 p-3"
+            >
+              <h3 className="font-semibold">
+                {[
+                  order.vehicle.marca,
+                  order.vehicle.modelo,
+                  order.vehicle.placas,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}{" "}
+                · {order.customer.name || order.folio}
+              </h3>
+              <p>
+                {order.folio} · {t("Saldo", "Balance")}:{" "}
+                {money(order.saldo.toString())}
+              </p>
+              {order.estado === "LISTA_PARA_ENTREGA" && order.listaEn && (
+                <p>
+                  {t("Listo para entregar hace", "Ready for pickup for")}{" "}
+                  {hours} h
+                  {late && " · " + t("Pendiente de recoger", "Awaiting pickup")}
+                </p>
+              )}
+              {order.paymentNotices.map((n) => (
+                <div
+                  key={n.id}
+                  className="space-y-2 border-t border-slate-500 pt-2"
+                >
+                  <p>
+                    {n.advance
+                      ? t("Anticipo reportado", "Deposit reported")
+                      : t("Pago reportado", "Payment reported")}
+                    : {money(n.amount.toString())} ·{" "}
+                    {es
+                      ? {
+                          EFECTIVO: "Efectivo",
+                          TRANSFERENCIA: "Transferencia",
+                          TARJETA: "Tarjeta",
+                        }[n.method]
+                      : {
+                          EFECTIVO: "Cash",
+                          TRANSFERENCIA: "Transfer",
+                          TARJETA: "Card",
+                        }[n.method]}{" "}
+                    ·{" "}
+                    {n.createdAt.toLocaleString(es ? "es-MX" : "en-US", {
+                      timeZone: timezone,
+                    })}
+                  </p>
+                  <p>
+                    {t("Reportó", "Reported by")}:{" "}
+                    {reporterNames.get(n.reportedById) ??
+                      t("Usuario anterior", "Former user")}
+                  </p>
+                  <ReviewNotice id={n.id} es={es} />
+                </div>
+              ))}
+              {due && (
+                <div className="space-y-2">
+                  <strong>
+                    {t("Cobro por confirmar", "Payment to confirm")}
+                  </strong>
+                  <div className="flex flex-wrap gap-2">
+                    {!order.paymentNotices.length && (
+                      <Link
+                        className={button}
+                        href={url + "#payment-" + order.id}
+                      >
+                        {t(
+                          "Registrar pago recibido",
+                          "Record received payment",
+                        )}
+                      </Link>
+                    )}
+                    <ReviewNotice id={order.id} snooze es={es} />
+                    <Link
+                      className={button}
+                      href={url + "&review=cancel#order-" + order.id}
+                    >
+                      {t("Revisar cancelación", "Review cancellation")}
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
         {expiring[0]?.count > 0 && (
           <Link
             className={button}
@@ -278,6 +421,7 @@ export async function WorkshopPanel({
         </form>
         {!pending &&
           !ready &&
+          !alerts.length &&
           !expiring[0]?.count &&
           (cashOpen || closedToday) &&
           !overdueCash && (

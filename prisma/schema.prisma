@@ -1580,7 +1580,29 @@ model WorkshopQuoteItem {
   @@index([organizationId, quoteId])
 }
 
+model WorkshopPaymentNotice {
+  id String @id @default(cuid())
+  organizationId String
+  orderId String
+  requestKey String
+  amount Decimal @db.Decimal(12,2)
+  method WorkshopPaymentMethod
+  advance Boolean
+  reportedById String
+  reviewedById String?
+  reviewedAt DateTime?
+  confirmed Boolean?
+  createdAt DateTime @default(now())
+  order WorkshopWorkOrder @relation(fields:[organizationId,orderId],references:[organizationId,id],onDelete:Cascade)
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, orderId, reviewedAt])
+}
+
 model WorkshopWorkOrder {
+  paymentNotices WorkshopPaymentNotice[]
+  remindAfter DateTime?
+  @@unique([organizationId,id])
+
   listaEn DateTime?
   id String @id @default(cuid())
   organizationId String

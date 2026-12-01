@@ -653,44 +653,95 @@ export async function recordWorkshopOrderPayment(orderId: string, input: z.input
   const parsed = paymentInput.safeParse(input);
   if (!parsed.success) throw new UserError("Revisa el pago");
   const d = parsed.data;
-  let amount: Prisma.Decimal;
-  try {
-    amount = new Prisma.Decimal(d.monto);
-    if (amount.lte(0) || amount.decimalPlaces() > 2) throw new Error();
-  } catch { throw new UserError("Monto de pago inválido"); }
-  const existing = await prisma.workshopCashMovement.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } }, select: { id: true } });
-  if (existing) return existing;
-  let result;
-  try {
-    result = await prisma.$transaction(tx => postOrderPayment(tx, orgId, userId, orderId, amount, d));
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const duplicate = await prisma.workshopCashMovement.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } }, select: { id: true } });
-      if (duplicate) return duplicate;
-    }
-    throw error;
-  }
+  const amount = paymentAmount(d.monto);
+  const result = await prisma.$transaction(tx => postOrderPayment(tx, orgId, userId, orderId, amount, d));
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.payment", resource: "WorkshopCashMovement", resourceId: result.id, metadata: { orderId, monto: amount.toFixed(2) } });
   revalidatePath("/portal/workshop");
   return result;
 }
 
-async function postOrderPayment(tx: Prisma.TransactionClient, orgId:string, userId:string, orderId:string, amount:Prisma.Decimal, d:z.infer<typeof paymentInput>) {
-      await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true } });
-      if (!order || order.estado === "CANCELADA" || (order.estado === "ENTREGADA" && !order.creditoAutorizadoEn)) throw new UserError("Orden no disponible para cobro");
-      if (amount.gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
-      const cash = await tx.workshopCashMovement.create({ data: { organizationId: orgId, requestKey: d.requestKey, tipo: "INGRESO", concepto: "Pago de orden", monto: amount, metodo: d.metodo, workOrderId: orderId, registradoPorId: userId }, select: { id: true } });
-      await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { anticipo: { increment: amount }, saldo: { decrement: amount } } });
-      return cash;
+function paymentAmount(raw: string) {
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) throw new UserError("Monto de pago inválido");
+  const value = new Prisma.Decimal(raw);
+  if (!value.gt(0)) throw new UserError("Monto de pago inválido");
+  return value;
+}
+
+function beforeRepair(state: WorkshopOrderStatus) {
+  return ["RECEPCION", "DIAGNOSTICO", "ESPERA_AUTORIZACION"].includes(state);
+}
+
+async function lockPaymentOrder(tx: Prisma.TransactionClient, orgId:string, orderId:string) {
+  await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
+}
+
+async function postOrderPayment(tx: Prisma.TransactionClient, orgId:string, userId:string, orderId:string, amount:Prisma.Decimal, d:z.infer<typeof paymentInput>, notice?: {advance:boolean; createdAt:Date}) {
+  await lockPaymentOrder(tx, orgId, orderId);
+  const existing = await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
+  if (existing) {
+    if (existing.workOrderId !== orderId || existing.tipo !== "INGRESO" || !existing.monto.eq(amount) || existing.metodo !== d.metodo) throw new UserError("Revisa el pago");
+    return {id:existing.id};
+  }
+  const order = await tx.workshopWorkOrder.findFirst({where:{id:orderId,organizationId:orgId},select:{estado:true,saldo:true,creditoAutorizadoEn:true}});
+  if (!order || order.estado === "CANCELADA" || (order.estado === "ENTREGADA" && !order.creditoAutorizadoEn)) throw new UserError("Orden no disponible para cobro");
+  if (amount.gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
+  if (!notice && await tx.workshopPaymentNotice.count({where:{organizationId:orgId,orderId,reviewedAt:null}})) throw new UserError("Confirma primero el aviso del mecánico en el panel");
+  const advance = notice?.advance ?? beforeRepair(order.estado);
+  const cash = await tx.workshopCashMovement.create({data:{organizationId:orgId,requestKey:d.requestKey,tipo:"INGRESO",concepto:advance?"Anticipo de orden":"Pago de orden",monto:amount,metodo:d.metodo,workOrderId:orderId,registradoPorId:userId,fecha:notice?.createdAt},select:{id:true}});
+  await tx.workshopWorkOrder.update({where:{id:orderId},data:{anticipo:{increment:amount},saldo:{decrement:amount}}});
+  return cash;
+}
+
+export async function reportWorkshopPayment(orderId:string,input:z.input<typeof paymentInput>) {
+  const {orgId,userId,assignment}=await requireWorkshopOperator();
+  const d=paymentInput.parse(input);
+  const amount=paymentAmount(d.monto);
+  await prisma.$transaction(async tx=>{
+    await lockPaymentOrder(tx,orgId,orderId);
+    const order=await tx.workshopWorkOrder.findFirst({where:{id:orderId,organizationId:orgId,...assignment},select:{estado:true,saldo:true}});
+    if (!order) throw new UserError("Orden no disponible para cobro");
+    const prior=await tx.workshopPaymentNotice.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
+    if(prior && prior.orderId===orderId && prior.reportedById===userId && prior.amount.eq(amount) && prior.method===d.metodo) return;
+    if(prior || ["CANCELADA","ENTREGADA"].includes(order.estado)) throw new UserError("Orden no disponible para cobro");
+    const pending=await tx.workshopPaymentNotice.aggregate({where:{organizationId:orgId,orderId,reviewedAt:null},_sum:{amount:true}});
+    if(amount.plus(pending._sum.amount ?? 0).gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
+    await tx.workshopPaymentNotice.create({data:{orderId,organizationId:orgId,reportedById:userId,requestKey:d.requestKey,method:d.metodo,amount,advance:beforeRepair(order.estado)}});
+  });
+  revalidatePath("/portal/workshop");
+}
+
+export async function reviewWorkshopPayment(noticeId:string, confirm:boolean) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  if(typeof confirm!=="boolean") throw new UserError("Revisa el pago");
+  await prisma.$transaction(async tx=>{
+    const where={id:noticeId,organizationId:orgId};
+    const related=await tx.workshopPaymentNotice.findFirstOrThrow({where,select:{orderId:true}});
+    await lockPaymentOrder(tx,orgId,related.orderId);
+    const notice=await tx.workshopPaymentNotice.findFirstOrThrow({where});
+    if(notice.reviewedAt) {
+      if(notice.confirmed !== confirm) throw new UserError("Revisa el pago");
+      return;
+    }
+    if(confirm) await postOrderPayment(tx,orgId,userId,notice.orderId,notice.amount,{requestKey:`workshop-notice:${notice.id}`,monto:notice.amount.toFixed(2),metodo:notice.method},notice);
+    await tx.workshopPaymentNotice.update({where:{id:noticeId},data:{confirmed:confirm,reviewedAt:new Date(),reviewedById:userId}});
+  });
+  revalidatePath("/portal/workshop");
+}
+
+export async function postponeWorkshopCollection(orderId:string) {
+  const {orgId}=await requireWorkshopOwner();
+  const now=Date.now(), day=86_400_000;
+  await prisma.workshopWorkOrder.updateMany({where:{id:orderId,organizationId:orgId,estado:"LISTA_PARA_ENTREGA",saldo:{gt:0},listaEn:{lte:new Date(now-day)},OR:[{remindAfter:null},{remindAfter:{lte:new Date(now)}}]},data:{remindAfter:new Date(now+day)}});
+  revalidatePath("/portal/workshop");
 }
 
 /** Conversion and settlement share one transaction. Replays of the same receipt return the original movement. */
-export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof paymentInput>) {
+export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof paymentInput>, mode:"full"|"partial"="full") {
   const { orgId,userId } = await requireWorkshopOwner();
-  const d = paymentInput.parse(input);
-  const amount = new Prisma.Decimal(d.monto);
-  if(!amount.isFinite() || amount.lte(0) || amount.decimalPlaces()>2) throw new UserError("Monto de pago inválido");
+  const parsed = paymentInput.safeParse(input);
+  if (!parsed.success || (mode !== "partial" && mode !== "full")) throw new UserError("Revisa el pago");
+  const d = parsed.data;
+  const amount = paymentAmount(d.monto);
   const receipt = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${quoteId} AND "organizationId"=${orgId} FOR UPDATE`;
     const quote = await tx.workshopQuote.findFirst({where:{id:quoteId,organizationId:orgId},select:{estado:true,workOrder:{select:{id:true}}}});
@@ -700,7 +751,7 @@ export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof p
     const existing = await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
     if(existing && existing.workOrderId===order.id && existing.tipo==="INGRESO" && existing.monto.eq(amount) && existing.metodo===d.metodo) return {id:existing.id};
     const current = await tx.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id},select:{saldo:true}});
-    if(!amount.eq(current.saldo)) throw new UserError("Revisa el pago");
+    if(mode !== "partial" && !amount.eq(current.saldo)) throw new UserError("Revisa el pago");
     return postOrderPayment(tx,orgId,userId,order.id,amount,d);
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.quote.settle",resource:"WorkshopCashMovement",resourceId:receipt.id,metadata:{quoteId}});
