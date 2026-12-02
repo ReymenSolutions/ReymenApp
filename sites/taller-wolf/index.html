@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Taller Wolf | Servicio Automotriz en Monterrey, N.L.</title>
   <meta name="description" content="Taller Wolf, servicio automotriz en Monterrey, N.L. Afinación, frenos, suspensión, diagnóstico electrónico y más. Garantía de 90 días o 5,000 km en mano de obra. Cotiza por WhatsApp al 871 107 9931.">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#0a0a0a">
 
   <!-- Open Graph: al publicar el sitio, cambia la imagen por la URL completa (https://tu-dominio/taller-wolf-logo-limpio.png). -->
   <meta property="og:type" content="website">
@@ -42,19 +42,19 @@
 
   <style>
     :root {
-      /* Fondo claro; negro, plata y rojo del logo como acentos. */
-      --bg: #f4f5f6;
-      --surface: #ffffff;
-      --panel: #ffffff;
-      --panel-2: #f1f2f4;
-      --line: #dcdfe3;
-      --text: #111214;
-      --muted: #4b4f56;
-      --muted-2: #6b6f76;
-      --ink: #0a0a0a;
+      /* v3 (2026-12-02): fondo negro del logo; blanco, plata y un solo rojo como acentos. */
+      --bg: #0a0a0a;
+      --surface: #111214;
+      --panel: #141518;
+      --panel-2: #1a1c1f;
+      --line: #2a2d33;
+      --text: #f5f6f7;
+      --muted: #c2c6cc;
+      --muted-2: #9aa0a8;
+      --ink: #ffffff;
       --on-red: #ffffff;
-      --red: #d71920;
-      --red-dark: #a51217;
+      --red: #e30613;
+      --red-dark: #b00510;
       --wa: #25d366;
       --radius: 14px;
       --header-h: 64px;
@@ -85,6 +85,7 @@
     .section-head { text-align: center; max-width: 640px; margin: 0 auto 36px; }
     .section-head h2 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); text-transform: uppercase; margin-top: 12px; }
     .section-head p { color: var(--muted); margin: 12px 0 0; }
+    .section-head h2::after { content: ""; display: block; width: 64px; height: 3px; background: var(--red); margin: 14px auto 0; }
 
     /* ── Botones ── */
     .btn {
@@ -97,15 +98,19 @@
     .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
     .btn-red { background: var(--red); color: var(--on-red); }
     .btn-red:hover { background: var(--red-dark); }
-    .btn-outline { border-color: var(--ink); color: var(--ink); background: transparent; }
-    .btn-outline:hover { background: var(--ink); color: var(--surface); }
+    .btn-white { background: #ffffff; color: #0a0a0a; }
+    .btn-white:hover { background: #e8eaed; }
+    .btn-pulse { animation: btnPulse 3s ease-in-out infinite; }
+    @keyframes btnPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(227, 6, 19, .45); } 50% { box-shadow: 0 0 0 10px rgba(227, 6, 19, 0); } }
+    .btn-outline { border-color: #ffffff; color: #ffffff; background: transparent; }
+    .btn-outline:hover { background: #ffffff; color: #0a0a0a; }
     .btn-sm { min-height: 40px; padding: 8px 16px; font-size: .9rem; }
     :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 
     /* ── Header ── */
     .header {
       position: fixed; inset: 0 0 auto 0; z-index: 50; height: var(--header-h);
-      background: rgba(255, 255, 255, .95); border-bottom: 1px solid var(--line); box-shadow: 0 1px 8px rgba(0, 0, 0, .06);
+      background: rgba(10, 10, 10, .94); border-bottom: 1px solid var(--line); box-shadow: 0 1px 12px rgba(0, 0, 0, .5);
       backdrop-filter: blur(8px);
     }
     .header .container { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -123,14 +128,33 @@
 
     /* ── Hero ── */
     .hero {
+      position: relative; overflow: hidden;
       padding: calc(var(--header-h) + 40px) 0 56px;
-      background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
+      background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(227, 6, 19, .28), transparent 60%),
+        radial-gradient(ellipse 60% 50% at 50% 110%, rgba(255, 255, 255, .06), transparent 60%),
+        linear-gradient(180deg, #141518 0%, var(--bg) 100%);
       border-bottom: 3px solid var(--red);
       text-align: center;
     }
+    .hero::before {
+      content: ""; position: absolute; inset: -4%; z-index: 0;
+      background: radial-gradient(circle at 50% 30%, rgba(227, 6, 19, .16), transparent 55%);
+      animation: heroZoom 8s ease-in-out infinite alternate;
+    }
+    @keyframes heroZoom { from { transform: scale(1); } to { transform: scale(1.06); } }
+    .hero .container { position: relative; z-index: 1; }
+    .hero-wolf {
+      display: block; margin: 2px 0 0;
+      font-size: clamp(4.2rem, 22vw, 10rem); font-weight: 900; line-height: .9; letter-spacing: .02em;
+      background: linear-gradient(180deg, #ffffff 0%, #c9ccd2 45%, #7d818a 72%, #e8eaed 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      animation: heroIn .7s ease-out both;
+    }
+    @keyframes heroIn { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
     .hero-logo {
       /* El logo trae su fondo negro: se muestra tal cual, como placa con esquinas redondeadas. */
-      width: min(300px, 74vw); height: auto; margin: 0 auto 22px; border-radius: 20px;
+      width: min(220px, 56vw); height: auto; margin: 0 auto 14px; border-radius: 20px;
       box-shadow: 0 14px 40px rgba(0, 0, 0, .22);
     }
     .hero h1 { font-size: clamp(2rem, 7vw, 3.4rem); text-transform: uppercase; }
@@ -148,32 +172,53 @@
 
     /* ── Servicios ── */
     .grid { display: grid; gap: 14px; }
-    .services { grid-template-columns: 1fr; }
+    .services { grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .card {
-      box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
       background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;
     }
-    .service { display: flex; align-items: center; gap: 14px; }
+    .service { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-color: rgba(227, 6, 19, .28); transition: border-color .2s, transform .2s, box-shadow .2s; }
+    .service:hover { border-color: var(--red); transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0, 0, 0, .45); }
     .service .icon {
-      flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
-      background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+      flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      background: #1e2126; border: 1px solid rgba(227, 6, 19, .35); color: #ffffff;
     }
     .service .icon svg { width: 24px; height: 24px; }
-    .service h3 { font-size: 1.05rem; flex: 1; }
+    .service h3 { font-size: .92rem; flex: 1; }
     .service a {
       font-size: .85rem; font-weight: 700; color: var(--text); text-decoration: none; white-space: nowrap;
       border-bottom: 2px solid var(--red); padding-bottom: 2px;
     }
     .service a:hover { color: var(--muted); }
 
+    /* ── ¿Qué necesita tu auto? (nuevo v3) ── */
+    .need { grid-template-columns: 1fr; gap: 16px; align-items: start; }
+    .need-tabs { display: grid; gap: 10px; }
+    .need-tab { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; transition: border-color .2s, background .2s; }
+    .need-tab .icon { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--line); color: #ffffff; }
+    .need-tab .icon svg { width: 22px; height: 22px; }
+    .need-tab strong { display: block; font-size: 1rem; }
+    .need-tab small { display: block; color: var(--muted); font-size: .88rem; }
+    .need-tab[aria-selected="true"] { border-color: var(--red); background: linear-gradient(180deg, rgba(227, 6, 19, .16), rgba(227, 6, 19, .04)); }
+    .need-panel { background: linear-gradient(160deg, #1b1e22, #0d0e10 70%); border: 1px solid rgba(227, 6, 19, .35); border-radius: var(--radius); padding: 28px 24px; min-height: 260px; display: flex; flex-direction: column; justify-content: center; gap: 10px; transition: opacity .3s; }
+    .need-panel.fade { opacity: 0; }
+    .need-panel .icon { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--red); color: #ffffff; }
+    .need-panel .icon svg { width: 30px; height: 30px; }
+    .need-panel h3 { font-size: 1.4rem; text-transform: uppercase; }
+    .need-panel p { margin: 0; color: var(--muted); }
+    .need-panel .btn { align-self: flex-start; margin-top: 10px; }
+
     /* ── Por qué ── */
     .why { grid-template-columns: 1fr; }
     .why .card { border-left: 3px solid var(--red); }
+    .why .card:first-child { border: 1px solid var(--red); border-left: 3px solid var(--red); background: linear-gradient(180deg, rgba(227, 6, 19, .16), rgba(227, 6, 19, .04)); }
     .why h3 { font-size: 1.1rem; margin-bottom: 6px; }
     .why p { margin: 0; color: var(--muted); }
 
     /* ── Pasos ── */
     .steps { grid-template-columns: 1fr; counter-reset: step; }
+    .how-wrap { display: grid; gap: 28px; align-items: start; }
+    .step.visible .num { box-shadow: 0 0 0 4px rgba(227, 6, 19, .35); }
     .step { position: relative; padding-top: 22px; }
     .step .num {
       width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center;
@@ -182,6 +227,24 @@
     .step h3 { font-size: 1.05rem; margin-bottom: 6px; }
     .step p { margin: 0; color: var(--muted); }
 
+    /* ── Mockup de celular (chat de WhatsApp, nuevo v3) ── */
+    .phone { width: min(340px, 100%); margin: 0 auto; background: #0b141a; border: 1px solid var(--line); border-radius: 28px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, .55); }
+    .phone-head { background: #1f2c34; color: #ffffff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .phone-head .avatar { width: 34px; height: 34px; border-radius: 999px; background: #000000; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
+    .phone-head .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .phone-head small { display: block; font-weight: 400; color: #aebac1; font-size: .8rem; }
+    .phone-body { padding: 16px 12px; display: grid; gap: 10px; background: #0b141a; }
+    .bubble { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: .92rem; line-height: 1.45; margin: 0; }
+    .bubble.in { background: #202c33; color: #e9edef; justify-self: start; border-top-left-radius: 2px; }
+    .bubble.out { background: #005c4b; color: #e9edef; justify-self: end; border-top-right-radius: 2px; }
+    .phone.visible .bubble { animation: bubbleIn .45s ease-out both; }
+    .phone.visible .bubble.out { animation-delay: .9s; }
+    @keyframes bubbleIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .typing { display: inline-flex; gap: 4px; padding: 10px 12px; background: #202c33; border-radius: 12px; width: max-content; }
+    .typing span { width: 7px; height: 7px; border-radius: 999px; background: #8696a0; animation: typing 1.2s infinite; }
+    .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+    @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+
     /* ── Formulario ── */
     .form-wrap { max-width: 760px; margin: 0 auto; }
     form .fields { display: grid; grid-template-columns: 1fr; gap: 16px; }
@@ -189,13 +252,13 @@
     .field label { font-weight: 600; font-size: .95rem; }
     .field label .req { color: var(--red); }
     .field input, .field textarea {
-      width: 100%; font: inherit; color: var(--text); background: var(--surface);
+      width: 100%; font: inherit; color: var(--text); background: #0d0e10;
       border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 48px;
     }
     .field textarea { min-height: 110px; resize: vertical; }
-    .field input:focus, .field textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(10, 10, 10, .08); }
+    .field input:focus, .field textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(227, 6, 19, .25); }
     .field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--red); }
-    .field .error { color: #b3121a; font-size: .85rem; min-height: 0; }
+    .field .error { color: #ff7a80; font-size: .85rem; min-height: 0; }
     .form-note { color: var(--muted-2); font-size: .88rem; margin: 16px 0 0; }
     .form-actions { margin-top: 22px; }
     .form-actions .btn { width: 100%; }
@@ -213,6 +276,15 @@
     .map iframe { width: 100%; height: 100%; min-height: 280px; border: 0; display: block; }
     .location-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
+    /* ── CTA final (nuevo v3) ── */
+    .cta-final { background: linear-gradient(160deg, var(--red) 0%, #a3050f 70%, #7d040c 100%); color: #ffffff; text-align: center; padding: 72px 0; }
+    .cta-final h2 { font-size: clamp(1.9rem, 6vw, 3.2rem); text-transform: uppercase; }
+    .cta-final p { color: rgba(255, 255, 255, .85); margin: 12px 0 0; }
+    .cta-final .btn { margin-top: 26px; }
+    .cta-final .cta-wolf { margin-top: 34px; font-size: clamp(2.6rem, 12vw, 5rem); font-weight: 900; letter-spacing: .02em; line-height: 1; background: linear-gradient(180deg, #ffffff 0%, #c9ccd2 50%, #8a8e96 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .cta-final .cta-slogan { margin-top: 8px; font-size: .85rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #ffffff; }
+    .cta-final .cta-slogan::before, .cta-final .cta-slogan::after { content: ""; display: inline-block; width: 24px; height: 2px; background: #ffffff; vertical-align: middle; margin: 0 10px; }
+
     /* ── Footer ── */
     .footer { background: var(--panel-2); border-top: 3px solid var(--red); padding: 40px 0 96px; color: var(--muted); font-size: .95rem; }
     .footer .container { display: grid; gap: 22px; }
@@ -229,11 +301,16 @@
     }
     .wa-float svg { width: 30px; height: 30px; }
 
+    /* ── Animaciones de entrada v3 (solo CSS + IntersectionObserver) ── */
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
+    .reveal.visible { opacity: 1; transform: none; }
+
     /* ── Tablet / escritorio ── */
     @media (min-width: 640px) {
-      .services { grid-template-columns: repeat(2, 1fr); }
+      .services { gap: 14px; }
+      .service { flex-direction: row; align-items: center; padding: 20px; }
+      .service h3 { font-size: 1.05rem; }
       .why { grid-template-columns: repeat(2, 1fr); }
-      .steps { grid-template-columns: repeat(2, 1fr); }
       form .fields { grid-template-columns: repeat(2, 1fr); }
       .field.full { grid-column: 1 / -1; }
       .hero-cta { flex-direction: row; max-width: none; justify-content: center; }
@@ -247,11 +324,12 @@
       .section { padding: 88px 0; }
       .services { grid-template-columns: repeat(3, 1fr); }
       .why { grid-template-columns: repeat(4, 1fr); }
-      .steps { grid-template-columns: repeat(4, 1fr); }
+      .how-wrap { grid-template-columns: 1.15fr 340px; gap: 36px; }
+      .need { grid-template-columns: 1fr 1.2fr; gap: 28px; }
       .location { grid-template-columns: 1fr 1.2fr; gap: 28px; }
       .footer .container { grid-template-columns: auto 1fr 1fr; align-items: start; gap: 40px; }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .reveal { opacity: 1; transform: none; transition: none; } .hero::before, .btn-pulse, .phone.visible .bubble, .typing span { animation: none; } }
   </style>
 </head>
 <body>
@@ -291,11 +369,11 @@
     <section class="hero" id="inicio">
       <div class="container">
         <img class="hero-logo" src="taller-wolf-logo-limpio.png" alt="Logo de Taller Wolf: Mecánica que te respalda" width="800" height="825" fetchpriority="high">
-        <h1>Taller Wolf</h1>
+        <h1><span class="sr-only">Taller Wolf</span><span class="hero-wolf" aria-hidden="true">WOLF</span></h1>
         <p class="sub">Servicio Automotriz · Monterrey, N.L.</p>
         <div class="slogan"><span class="eyebrow">Mecánica que te respalda</span></div>
         <div class="hero-cta">
-          <a class="btn btn-red js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener">
+          <a class="btn btn-red btn-pulse js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener">
             <svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp
           </a>
           <a class="btn btn-outline" href="#cotizacion">Llenar formulario</a>
@@ -312,7 +390,7 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">Servicios</span>
-          <h2>Lo que hacemos por tu auto</h2>
+          <h2>Un servicio para cada necesidad</h2>
           <p>Pide tu cotización por WhatsApp con los datos de tu vehículo.</p>
         </div>
         <div class="grid services">
@@ -325,6 +403,31 @@
           <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-check"/></svg></span><h3>Revisión de 20 puntos</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Revisión de 20 puntos." target="_blank" rel="noopener">Cotizar</a></article>
           <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-battery"/></svg></span><h3>Cambio de batería</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Cambio de batería." target="_blank" rel="noopener">Cotizar</a></article>
           <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-tire"/></svg></span><h3>Rotación y balanceo</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Rotación y balanceo." target="_blank" rel="noopener">Cotizar</a></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ¿Qué necesita tu auto? (nuevo v3) -->
+    <section class="section" id="necesita">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Diagnóstico rápido</span>
+          <h2>¿Qué necesita tu auto?</h2>
+          <p>Toca una opción y ve qué revisamos.</p>
+        </div>
+        <div class="grid need">
+          <div class="need-tabs" role="tablist" aria-label="Servicios frecuentes">
+            <button class="need-tab" type="button" role="tab" aria-selected="true" data-need="frenos"><span class="icon"><svg aria-hidden="true"><use href="#i-disc"/></svg></span><span><strong>Frenos</strong><small>Rechinan, vibran o el pedal se siente esponjoso.</small></span></button>
+            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="afinacion"><span class="icon"><svg aria-hidden="true"><use href="#i-wrench"/></svg></span><span><strong>Afinación</strong><small>El motor pierde fuerza o gasta más gasolina.</small></span></button>
+            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="diagnostico"><span class="icon"><svg aria-hidden="true"><use href="#i-scan"/></svg></span><span><strong>Diagnóstico</strong><small>Se prendió un testigo o no sabes qué falla.</small></span></button>
+            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="suspension"><span class="icon"><svg aria-hidden="true"><use href="#i-susp"/></svg></span><span><strong>Suspensión</strong><small>Golpetea, se inclina o rebota de más.</small></span></button>
+          </div>
+          <div class="need-panel" id="need-panel" aria-live="polite">
+            <span class="icon"><svg aria-hidden="true"><use href="#i-disc" id="need-icon"/></svg></span>
+            <h3 id="need-title">Frenos</h3>
+            <p id="need-text">Revisamos balatas, discos y líquido de frenos para que frenes con confianza.</p>
+            <a class="btn btn-red btn-sm js-wa" id="need-cta" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Frenos." target="_blank" rel="noopener">Cotizar frenos</a>
+          </div>
         </div>
       </div>
     </section>
@@ -350,14 +453,24 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">Cómo funciona</span>
-          <h2>En 4 pasos</h2>
+          <h2>¿Cotizar es así de fácil?</h2>
         </div>
+        <div class="how-wrap">
         <ol class="grid steps" style="list-style:none;margin:0;padding:0">
           <li class="card step"><span class="num">1</span><h3>Pides tu cotización</h3><p>Por WhatsApp o con el formulario, con los datos de tu vehículo.</p></li>
           <li class="card step"><span class="num">2</span><h3>Diagnóstico en taller</h3><p>Revisamos tu vehículo en el taller.</p></li>
           <li class="card step"><span class="num">3</span><h3>Apruebas por escrito</h3><p>Tú apruebas la cotización por escrito antes de iniciar.</p></li>
           <li class="card step"><span class="num">4</span><h3>Entrega con garantía</h3><p>Recibes tu vehículo con garantía.</p></li>
         </ol>
+        <div class="phone" aria-hidden="true">
+          <div class="phone-head"><span class="avatar"><img src="taller-wolf-logo-limpio.png" alt="" loading="lazy"></span><span>Taller Wolf<small>en línea</small></span></div>
+          <div class="phone-body">
+            <p class="bubble in">Hola, me gustaría cotizar una afinación mayor para mi auto</p>
+            <p class="bubble out">Claro, agenda tu cita y lo atendemos hoy mismo.</p>
+            <span class="typing" aria-hidden="true"><span></span><span></span><span></span></span>
+          </div>
+        </div>
+        </div>
       </div>
     </section>
 
@@ -450,6 +563,17 @@
     </section>
   </main>
 
+  <!-- CTA final (nuevo v3) -->
+  <section class="cta-final" aria-label="Cotizar por WhatsApp">
+    <div class="container">
+      <h2>¿Tu auto ya necesita servicio?</h2>
+      <p>Cotiza por WhatsApp y agenda tu cita hoy mismo.</p>
+      <a class="btn btn-white btn-pulse js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp</a>
+      <div class="cta-wolf" aria-hidden="true">WOLF</div>
+      <p class="cta-slogan">Mecánica que te respalda</p>
+    </div>
+  </section>
+
   <!-- 8. Footer -->
   <footer class="footer">
     <div class="container">
@@ -483,6 +607,53 @@
         a.href = waLink(a.getAttribute("data-msg"));
       });
       document.getElementById("year").textContent = new Date().getFullYear();
+
+      // v3: animaciones de entrada al hacer scroll (solo CSS + IntersectionObserver).
+      var revealEls = document.querySelectorAll(".section-head, .services .card, .why .card, .step, .need-tab, .need-panel, .phone, .form-wrap .card, .location .card, .map");
+      revealEls.forEach(function (el) { el.classList.add("reveal"); });
+      document.querySelectorAll(".services .card").forEach(function (c, i) { c.style.transitionDelay = ((i % 3) * 80) + "ms"; });
+      if ("IntersectionObserver" in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (e.isIntersecting) {
+              e.target.classList.add("visible");
+              setTimeout(function () { e.target.style.transitionDelay = ""; }, 600);
+              io.unobserve(e.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        revealEls.forEach(function (el) { io.observe(el); });
+      } else {
+        revealEls.forEach(function (el) { el.classList.add("visible"); });
+      }
+
+      // v3: tabs "¿Qué necesita tu auto?" — cambia el panel con fade de 300 ms.
+      var needData = {
+        frenos: { icon: "#i-disc", title: "Frenos", text: "Revisamos balatas, discos y líquido de frenos para que frenes con confianza.", cta: "Cotizar frenos", msg: "Hola Taller Wolf, quiero cotizar: Frenos." },
+        afinacion: { icon: "#i-wrench", title: "Afinación", text: "Afinación mayor o menor: bujías, filtros y revisión completa del motor.", cta: "Cotizar afinación", msg: "Hola Taller Wolf, quiero cotizar: Afinación mayor." },
+        diagnostico: { icon: "#i-scan", title: "Diagnóstico", text: "Diagnóstico electrónico / escaneo para encontrar la falla sin adivinar.", cta: "Cotizar diagnóstico", msg: "Hola Taller Wolf, quiero cotizar: Diagnóstico electrónico / escaneo." },
+        suspension: { icon: "#i-susp", title: "Suspensión", text: "Revisamos amortiguadores, resortes y bujes para recuperar el manejo.", cta: "Cotizar suspensión", msg: "Hola Taller Wolf, quiero cotizar: Suspensión." }
+      };
+      var needPanel = document.getElementById("need-panel");
+      var needCta = document.getElementById("need-cta");
+      document.querySelectorAll(".need-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          document.querySelectorAll(".need-tab").forEach(function (t) { t.setAttribute("aria-selected", "false"); });
+          tab.setAttribute("aria-selected", "true");
+          var d = needData[tab.getAttribute("data-need")];
+          if (!d || !needPanel) return;
+          needPanel.classList.add("fade");
+          setTimeout(function () {
+            document.getElementById("need-icon").setAttribute("href", d.icon);
+            document.getElementById("need-title").textContent = d.title;
+            document.getElementById("need-text").textContent = d.text;
+            needCta.textContent = d.cta;
+            needCta.setAttribute("data-msg", d.msg);
+            needCta.href = waLink(d.msg);
+            needPanel.classList.remove("fade");
+          }, 160);
+        });
+      });
 
       // Formulario: solo arma el mensaje de WhatsApp (no se envía a ningún servidor).
       var form = document.getElementById("quote-form");
