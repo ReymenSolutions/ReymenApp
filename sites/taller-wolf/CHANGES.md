@@ -29,6 +29,22 @@ realista. Esto reemplaza la regla anterior de «no usar el lobo realista ni las 
 8. **Pie** corto (dirección, teléfono, horario) y botón flotante de WhatsApp.
 - En escritorio la página se ve como en el video: una columna de 560 px centrada sobre negro.
 
+### Animaciones (también las del video)
+Solo CSS y JavaScript sin librerías. Con «reducir movimiento» del sistema (`prefers-reduced-motion`) todas se apagan y
+el contenido queda visible. Sin JavaScript también queda todo visible (clase `.js` en `<html>`).
+| Animación | Dónde | Cómo |
+|---|---|---|
+| Entrada desde negro y desenfocada | Toda la página al abrir | `@keyframes pageIn` (1.2 s) |
+| Zoom lento + destello de luz que cruza «WOLF» | Portada | `heroZoom` (9 s, ida y vuelta) + `shine` cada 4.5 s |
+| Brillo que palpita | Botones rojos principales (`.btn.pulse`) | `glow` 2.4 s |
+| Bloques que entran desenfocados al bajar | Títulos, tarjetas, mapa, etc. (`.reveal`) | `IntersectionObserver` + blur/opacidad/subida |
+| Línea roja de las tarjetas que respira | Servicios | `line` 3 s, escalonada |
+| Destello rojo + zoom al cambiar de pestaña | ¿Qué necesita tu auto? | clase `.switching` (0.6 s) |
+| Flecha roja que se desliza de paso en paso | ¿Cotizar es así de fácil? | `scaleX` cada 1.8 s |
+| Chat que se escribe solo, con «escribiendo…» | Celular | Empieza al verse y se repite cada ~4 s |
+| Brillo del escudo | Garantía | `shieldGlow` 2.8 s |
+| Barrido rojo diagonal, título con zoom, botón y lobo que suben, luces que corren | Cierre rojo | clase `.play` al llegar + `streaks` |
+
 ### Correcciones al video (errores del video, no se copian)
 - Pasos: el video dice «Frenos cotización» y «Suspensión», y repite el número 3. Quedan los 4 pasos correctos: 1 Pides tu cotización, 2 Diagnóstico en taller, 3 Apruebas por escrito, 4 Entrega con garantía.
 - Chat: en el video se repiten mensajes y dice «…te atendemos hoy mismo», una promesa no confirmada. Quedó: cliente «Hola, me gustaría cotizar una afinación mayor para mi auto» → taller «Claro, agenda tu cita» → cliente «Perfecto, ¿qué datos necesitan?» → taller «Marca, modelo, año y kilometraje, y te mandamos tu cotización». Los mensajes del cliente van a la derecha en verde.
