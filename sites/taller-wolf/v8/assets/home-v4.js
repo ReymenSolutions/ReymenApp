@@ -35,9 +35,16 @@
   ];
   var services=["frenos","afinacion-mayor","diagnostico","suspension"];
   var caption=document.getElementById("need-caption"), cta=document.getElementById("need-cta"), box=root.querySelector(".need-box");
+  var serviceImages=["assets/video-v4/frenos.jpg","assets/servicios/afinacion-mayor.webp","assets/servicios/diagnostico.webp","assets/servicios/suspension.webp"];
+  var serviceImage=box.querySelector("img");
   var selected=0;
   function renderNeed() {
     var en=document.documentElement.lang==="en";
+    var source=serviceImages[selected];
+    if(serviceImage.getAttribute("src")!==source)serviceImage.src=source;
+    serviceImage.classList.toggle("service-illustration",selected!==0);
+    var label=(window.TW_SERVICES||{})[services[selected]];
+    serviceImage.alt=label ? label[en?"en":"es"] : "";
     caption.textContent=descriptions[selected][en?1:0];
     cta.textContent=en?"Get a quote":"Cotizar";
     cta.href="cotizar.html?service="+services[selected];

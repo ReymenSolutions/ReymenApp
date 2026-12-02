@@ -115,3 +115,7 @@ La portada del PR #203 se había modificado en la raíz antigua. Su diseño se t
 ## Diseño v4 de Claude integrado en TEST
 
 La fuente del PR #204 se trasladó a la portada v8 con las imágenes y animaciones del video, formato centrado de 560 px, servicios, selector de necesidades, pasos, chat ilustrativo, garantía, ubicación y cierre rojo. El formulario de la portada se reutiliza desde la página Cotizar generada, con conexión al CRM, datos opcionales y ES/EN. Se mantienen mapa por consentimiento, catálogo completo y visor 3D desplegable. Los identificadores y el CSS del diseño se aislaron de las interacciones compartidas de v8.
+
+## Portada adaptable y fotos por servicio
+
+La portada v4 aprovecha hasta 1240 px en escritorio, con distribución amplia de servicios, pasos, ubicación, formulario y cierre. Conserva el formato móvil bajo 768 px. El selector de necesidades cambia imagen, descripción y enlace del servicio. Frenos mantiene el cuadro del video; afinación, diagnóstico y suspensión reutilizan sus ilustraciones del catálogo. Verificado en 390, 768, 1440 y 1920 px.
