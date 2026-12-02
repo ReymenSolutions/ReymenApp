@@ -1523,6 +1523,8 @@ model WorkshopLeadRequest {
 }
 
 model WorkshopQuote {
+  cerradaEn DateTime?
+  cierreMotivo String?
   id String @id @default(cuid())
   organizationId String
   folio String?
@@ -1599,6 +1601,11 @@ model WorkshopPaymentNotice {
 }
 
 model WorkshopWorkOrder {
+  cancelRequestKey String?
+  cancelFingerprint String?
+  canceladaEn DateTime?
+  cancelacionMotivo String?
+  importeAcordadoCancelacion Decimal? @db.Decimal(12,2)
   paymentNotices WorkshopPaymentNotice[]
   remindAfter DateTime?
   @@unique([organizationId,id])

@@ -12,6 +12,16 @@ type Topic = {
 
 const route = "/portal/workshop?tab=";
 const topics: Topic[] = [
+  {id:"corrections",title:["Corregir errores y cancelar","Correct mistakes and cancel"],steps:[
+    ["En Mis cotizaciones, abre «Corregir o cancelar cotización». Un borrador sin folio permite editar auto, servicio, conceptos, cantidades, precio, costo e IVA. Guarda al terminar.","In My quotes, open “Correct or cancel quote”. A draft without a reference allows edits to vehicle, service, items, quantities, price, cost and VAT. Save when finished."],
+    ["Para una cotización emitida, crea una revisión editable. La nueva versión requiere su propio folio, envío y aprobación. La anterior conserva su historia; cancélala si ya no será válida. Una orden existente se administra desde Órdenes.","For an issued quote, create an editable revision. The new version needs its own reference, sending and approval. The original retains its history; cancel it if it is no longer valid. Manage an existing order from Orders."],
+    ["Puedes cancelar una cotización sin orden indicando el motivo. Se cierra como Rechazada. Si tiene orden, revisa la cancelación desde esa orden.","You can cancel a quote without an order by entering a reason. It closes as Rejected. If it has an order, review cancellation from that order."],
+    ["El administrador abre «Pagos, correcciones y cancelación» en la orden para revisar el historial. Para corregir un cobro, registra la devolución realizada y su método. Después registra el pago correcto. La devolución aumenta el saldo pendiente.","The administrator opens “Payments, corrections and cancellation” on the order to review its history. To correct a collection, record the actual refund and its method. Then record the correct payment. A refund increases the outstanding balance."],
+    ["Al cancelar la orden, acuerda con el cliente cuánto dinero conserva el taller. La diferencia con los pagos netos recibidos se registra como devolución y todo el saldo pendiente se condona. Cobra cualquier importe adicional acordado antes de cancelar.","When canceling an order, agree with the customer how much money the workshop retains. The difference from net payments received is recorded as a refund and the entire outstanding balance is waived. Collect any additional agreed amount before cancellation."],
+    ["Indica por cada refacción descontada cuántas piezas regresan físicamente al inventario. Deja cero en piezas utilizadas o entregadas. Confirma motivo, método y devolución realizada. La orden cancelada conserva sus movimientos y queda cerrada.","For each issued part, specify how many units physically return to inventory. Leave zero for used or handed-over parts. Confirm the reason, method and actual refund. The canceled order retains its movements and closes."],
+    ["Si el mecánico reportó dinero pendiente de confirmar, caja debe resolver ese aviso primero. Las órdenes entregadas o canceladas quedan cerradas. Si aparece un aviso de cambios recientes, recarga y revisa los importes antes de repetir.","If a mechanic reported money awaiting confirmation, the cashier must resolve that notice first. Delivered or canceled orders remain closed. If a recent-changes warning appears, reload and review amounts before retrying."],
+  ],financial:true},
+
   {
     id: "panel",
     title: ["Panel y pendientes del día", "Dashboard and daily tasks"],
@@ -227,8 +237,8 @@ const topics: Topic[] = [
         "Confirmed deposits and payments are income. Paid purchases are expenses. To record a collection, open its order or quote and confirm the money received.",
       ],
       [
-        "Ante una posible cancelación, usa «Revisar cancelación» para consultar el trabajo, las piezas y los pagos. Pide al administrador resolver el acuerdo y una eventual devolución con el cliente.",
-        "For a possible cancellation, use “Review cancellation” to check work, parts and payments. Ask the administrator to resolve the agreement and any refund with the customer.",
+        "Ante una posible cancelación, usa «Revisar cancelación» para consultar el trabajo, las piezas y los pagos. El administrador puede registrar la cancelación con el acuerdo de devolución y las piezas que regresan.",
+        "For a possible cancellation, use “Review cancellation” to check work, parts and payments. The administrator can record cancellation with the refund agreement and returned parts.",
       ],
     ],
   },

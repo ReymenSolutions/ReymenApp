@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({ auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 
-const { settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
+const { reviseWorkshopQuote, closeWorkshopQuote, refundWorkshopOrder, cancelWorkshopOrder, settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
 const { reportWorkshopPayment, reviewWorkshopPayment, postponeWorkshopCollection } = await import("./workshop");
 const { seedWorkshopServices } = await import("@/lib/workshop/services");
 const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/pdf/route");
@@ -634,6 +634,58 @@ describe("workshop tenant integration", () => {
       await prisma.workshopWorkOrder.update({ where, data: { estado: "ENTREGADA" } });
       expect(await alerts(now)).toBe(0);
     });
+  });
+
+  it("edits only current drafts, creates independent revisions and closes quotes with a reason", async()=>{
+    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const input={vehicleId:vehicle.id,servicioTitulo:"Servicio para corregir",incluyeIva:true,items:[{tipo:"SERVICIO" as const,concepto:"Revisión",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100",costoUnitarioNeto:"20"}]};
+    const quote=await createWorkshopQuote(input);
+    const initial=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
+    const edit={id:quote.id,updatedAt:initial.updatedAt.toISOString()};
+    await createWorkshopQuote({...input,items:[{...input.items[0],precioUnitarioNeto:"200"}]},edit);
+    expect((await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}})).total.toFixed(2)).toBe("232.00");
+    await expect(createWorkshopQuote(input,edit)).rejects.toThrow(/cambió/);
+    await issueWorkshopQuote(quote.id);
+    const issued=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
+    await expect(createWorkshopQuote(input,{id:quote.id,updatedAt:issued.updatedAt.toISOString()})).rejects.toThrow(/borrador/);
+    const revision=await reviseWorkshopQuote(quote.id);
+    const newQuote=await prisma.workshopQuote.findUniqueOrThrow({where:{id:revision.id},include:{items:true}});
+    expect(newQuote.folio).toBeNull();expect(newQuote.estado).toBe("BORRADOR");
+    expect(newQuote.items[0].precioUnitarioNeto.toFixed(2)).toBe("200.00");
+    await closeWorkshopQuote(quote.id,"El cliente autorizó la nueva versión");
+    expect((await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}})).estado).toBe("RECHAZADA");
+  });
+
+  it("refunds and cancels atomically, preserves cash history and returns only selected stock",async()=>{
+    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const quote=await createWorkshopQuote({vehicleId:vehicle.id,servicioTitulo:"Cancelación local",items:[{tipo:"SERVICIO",concepto:"Trabajo",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100"}]});
+    await issueWorkshopQuote(quote.id);await markWorkshopQuoteSent(quote.id);await approveWorkshopQuote(quote.id,"WhatsApp");
+    const order=await convertWorkshopQuote(quote.id);
+    await recordWorkshopOrderPayment(order.id,{requestKey:crypto.randomUUID(),monto:"100",metodo:"EFECTIVO"});
+    const read=()=>prisma.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id}});
+    const refund={requestKey:crypto.randomUUID(),amount:"10",method:"EFECTIVO" as const,reason:"Corrección de importe recibido",version:(await read()).updatedAt.toISOString()};
+    await Promise.all([refundWorkshopOrder(order.id,refund),refundWorkshopOrder(order.id,refund)]);
+    expect((await read()).anticipo.toFixed(2)).toBe("90.00");
+    expect((await read()).saldo.toFixed(2)).toBe("26.00");
+    const part=await createWorkshopPart({sku:"RETURN-TEST",nombre:"Refacción para devolver",unidad:"pza",costoNeto:"20",precioVentaNeto:"40",stockMinimo:"0"});
+    await createWorkshopPurchase({requestKey:crypto.randomUUID(),proveedor:"Prueba local",paid:false,lines:[{partId:part.id,cantidad:"2",costoUnitarioNeto:"20"}]});
+    const out=await prisma.workshopInventoryMovement.create({data:{organizationId:orgA.id,workOrderId:order.id,partId:part.id,tipo:"SALIDA_ORDEN",cantidad:2,costoUnitarioNeto:20}});
+    const cancel={requestKey:crypto.randomUUID(),amount:"30",method:"TRANSFERENCIA" as const,reason:"Acuerdo de cancelación con cliente",version:(await read()).updatedAt.toISOString(),returns:[{movementId:out.id,quantity:"1"}],confirmed:true as const};
+    await expect(cancelWorkshopOrder(order.id,{...cancel,returns:[{movementId:out.id,quantity:"3"}]})).rejects.toThrow(/refacciones/);
+    expect((await read()).estado).not.toBe("CANCELADA");
+    await Promise.all([cancelWorkshopOrder(order.id,cancel),cancelWorkshopOrder(order.id,cancel)]);
+    const final=await read();
+    expect(final.estado).toBe("CANCELADA");expect(final.saldo.toFixed(2)).toBe("0.00");
+    expect(final.anticipo.toFixed(2)).toBe("30.00");expect(await getWorkshopPartStock(part.id)).toBe("1");
+    const cash=await prisma.workshopCashMovement.findMany({where:{organizationId:orgA.id,workOrderId:order.id}});
+    expect(cash).toHaveLength(3);
+    expect(cash.filter(c=>c.tipo==="EGRESO").reduce((n,c)=>n+Number(c.monto),0)).toBe(70);
+    await expect(cancelWorkshopOrder(order.id,{...cancel,requestKey:crypto.randomUUID()})).rejects.toThrow(/cerrada/);
+    auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgB.id}});
+    await expect(cancelWorkshopOrder(order.id,cancel)).rejects.toThrow(/encontrada/);
+    auth.mockResolvedValue({user:{id:ownerId,role:"AGENT",organizationId:orgA.id}});
+    await expect(refundWorkshopOrder(order.id,refund)).rejects.toThrow(/autorizado/i);
+    auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});
   });
 
 });

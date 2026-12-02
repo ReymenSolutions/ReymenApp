@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -197,7 +198,7 @@ const quoteInput = z.object({
   })).min(1).max(100),
 });
 
-export async function createWorkshopQuote(input: z.input<typeof quoteInput>) {
+export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edit?: {id:string; updatedAt:string}) {
   const session = await auth();
   const orgId = session?.user.organizationId;
   if (!orgId || !["OWNER", "ADMIN", "SUPER_ADMIN"].includes(session.user.role)) throw new UserError("No autorizado");
@@ -219,18 +220,25 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>) {
   }
   const settings = await prisma.workshopSettings.findUnique({ where: { organizationId: orgId } });
   const quote = await prisma.$transaction(async (tx) => {
-    if (data.requestId) {
+    if (edit) {
+      await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${edit.id} AND "organizationId"=${orgId} FOR UPDATE`;
+      const current = await tx.workshopQuote.findFirst({where:{id:edit.id,organizationId:orgId},include:{workOrder:{select:{id:true}}}});
+      if (!current || current.estado!=="BORRADOR" || current.folio || current.workOrder || current.cerradaEn) throw new UserError("Solo se puede editar un borrador sin folio");
+      if(current.updatedAt.toISOString()!==edit.updatedAt) throw new UserError("La cotización cambió; recarga antes de editar");
+      if(current.requestId && current.vehicleId!==vehicle.id) throw new UserError("Conserva el vehículo de la solicitud");
+      await tx.workshopQuoteItem.deleteMany({where:{quoteId:current.id,organizationId:orgId}});
+    }
+    if (data.requestId && !edit) {
       await tx.$queryRaw`SELECT id FROM "WorkshopLeadRequest" WHERE id = ${data.requestId} AND "organizationId" = ${orgId} FOR UPDATE`;
       const request = await tx.workshopLeadRequest.findFirst({ where: { id: data.requestId, organizationId: orgId }, select: { vehicleId: true, discardedAt: true, quote: { select: { id: true } } } });
       if (!request || request.discardedAt || request.vehicleId !== vehicle.id) throw new UserError("Solicitud del taller no disponible para cotizar");
       if (request.quote) return { id: request.quote.id, created: false };
     }
-    const saved = await tx.workshopQuote.create({
-    data: {
+    const payload = {
       organizationId: orgId,
       customerId: vehicle.customerId,
       vehicleId: vehicle.id,
-      requestId: data.requestId || null,
+      ...(!edit ? {requestId: data.requestId || null} : {}),
       incluyeIva: data.incluyeIva,
       servicioTitulo: data.servicioTitulo,
       tiempoEstimado: data.tiempoEstimado || null,
@@ -257,13 +265,12 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>) {
         ivaImporte: totals.lines[index].ivaImporte,
         importeConIva: totals.lines[index].importeConIva,
       })) },
-    },
-    select: { id: true },
-  });
+    };
+    const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
     if (data.requestId) await tx.workshopLeadRequest.update({ where: { id: data.requestId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };
   });
-  if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });
+  if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: edit ? "workshop.quote.edit" : "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });
   revalidatePath("/portal/workshop");
   return { id: quote.id };
 }
@@ -856,5 +863,94 @@ export async function takeWorkshopOrder(form: FormData) {
   const { orgId, userId } = await requireWorkshopOperator();
   const id = z.string().parse(form.get("id"));
   await prisma.workshopWorkOrder.updateMany({where:{organizationId: orgId, id, mecanicoAsignadoId:null, estado:{notIn:["ENTREGADA","CANCELADA"]}},data:{mecanicoAsignadoId:userId}});
+  revalidatePath("/portal/workshop");
+}
+
+const correctionReason = z.string().trim().min(10).max(1000);
+const decimalMoney = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/);
+const correctionInput = z.object({
+  requestKey:z.string().uuid(), reason:correctionReason, amount:decimalMoney,
+  method:z.enum(["EFECTIVO","TRANSFERENCIA","TARJETA"]), version:z.string().datetime(),
+});
+
+export async function reviseWorkshopQuote(id:string) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  const source=await prisma.workshopQuote.findFirstOrThrow({where:{id,organizationId:orgId},include:{items:true}});
+  const result=await createWorkshopQuote({
+    vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
+    items:source.items.map(i=>({tipo:i.tipo,partId:i.partId??undefined,concepto:i.concepto,detalle:i.detalle??"",cantidad:i.cantidad.toString(),unidad:i.unidad,precioUnitarioNeto:i.precioUnitarioNeto.toFixed(2),costoUnitarioNeto:i.costoUnitarioNeto?.toFixed(2)})),
+  });
+  await logAudit({organizationId:orgId,userId,action:"workshop.quote.revision",resource:"WorkshopQuote",resourceId:result.id,metadata:{sourceId:id}});
+  return result;
+}
+
+export async function closeWorkshopQuote(id:string, reason:string) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  const note=correctionReason.parse(reason);
+  await prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${id} AND "organizationId"=${orgId} FOR UPDATE`;
+    const q=await tx.workshopQuote.findFirst({where:{id,organizationId:orgId},include:{workOrder:{select:{id:true}}}});
+    if(!q || q.workOrder || q.estado==="CONVERTIDA") throw new UserError("Cancela la orden vinculada");
+    if(q.cerradaEn)return;
+    await tx.workshopQuote.update({where:{id},data:{estado:"RECHAZADA",cerradaEn:new Date(),cierreMotivo:note}});
+  });
+  await logAudit({organizationId:orgId,userId,action:"workshop.quote.close",resource:"WorkshopQuote",resourceId:id,metadata:{reason:note}});
+  revalidatePath("/portal/workshop");
+}
+
+export async function refundWorkshopOrder(id:string, input:z.input<typeof correctionInput>) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  const d=correctionInput.parse(input),amount=paymentAmount(d.amount);
+  await prisma.$transaction(async tx=>{
+    await lockPaymentOrder(tx,orgId,id);
+    const existing=await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
+    if(existing){
+      if(existing.tipo!=="EGRESO" || existing.workOrderId!==id || !existing.monto.eq(amount) || existing.metodo!==d.method || existing.notas!==d.reason)throw new UserError("Revisa el pago");
+      return;
+    }
+    const order=await tx.workshopWorkOrder.findFirst({where:{id,organizationId:orgId}});
+    if(!order || ["ENTREGADA","CANCELADA"].includes(order.estado))throw new UserError("Orden cerrada para cambios");
+    if(order.updatedAt.toISOString()!==d.version)throw new UserError("La orden cambió; recarga antes de continuar");
+    if(amount.gt(order.anticipo))throw new UserError("La devolución supera los pagos recibidos");
+    await tx.workshopCashMovement.create({data:{organizationId:orgId,workOrderId:id,requestKey:d.requestKey,tipo:"EGRESO",concepto:"Devolución de pago de orden",monto:amount,metodo:d.method,notas:d.reason,registradoPorId:userId}});
+    await tx.workshopWorkOrder.update({where:{id},data:{anticipo:{decrement:amount},saldo:{increment:amount}}});
+  });
+  revalidatePath("/portal/workshop");
+}
+
+const cancelInput=correctionInput.extend({returns:z.array(z.object({movementId:z.string(),quantity:z.string().regex(/^\d{1,9}(?:\.\d{1,3})?$/)})).max(100),confirmed:z.literal(true)});
+export async function cancelWorkshopOrder(id:string,input:z.input<typeof cancelInput>) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  const d=cancelInput.parse(input),retained=new Prisma.Decimal(d.amount);
+  const fingerprint=createHash("sha256").update(JSON.stringify(d)).digest("hex");
+  await prisma.$transaction(async tx=>{
+    await lockPaymentOrder(tx,orgId,id);
+    const order=await tx.workshopWorkOrder.findFirst({where:{id,organizationId:orgId}});
+    if(!order)throw new UserError("Orden no encontrada");
+    if(order.estado==="CANCELADA") {
+      if(order.cancelRequestKey!==d.requestKey || order.cancelFingerprint!==fingerprint)throw new UserError("Orden cerrada para cambios");
+      return;
+    }
+    if(order.estado==="ENTREGADA")throw new UserError("Orden cerrada para cambios");
+    if(order.updatedAt.toISOString()!==d.version)throw new UserError("La orden cambió; recarga antes de continuar");
+    if(await tx.workshopPaymentNotice.count({where:{organizationId:orgId,orderId:id,reviewedAt:null}}))throw new UserError("Confirma primero el aviso del mecánico en el panel");
+    if(retained.gt(order.anticipo))throw new UserError("El importe conservado supera los pagos recibidos");
+    const issued=await tx.workshopInventoryMovement.findMany({where:{organizationId:orgId,workOrderId:id,tipo:"SALIDA_ORDEN"}});
+    if(new Set(d.returns.map(r=>r.movementId)).size!==d.returns.length || d.returns.length!==issued.length)throw new UserError("Revisa las refacciones a devolver");
+    for(const partId of [...new Set(issued.map(m=>m.partId))].sort()) await tx.$queryRaw`SELECT id FROM "WorkshopPart" WHERE id=${partId} AND "organizationId"=${orgId} FOR UPDATE`;
+    const prior=await tx.workshopInventoryMovement.count({where:{organizationId:orgId,workOrderId:id,tipo:"DEVOLUCION"}});
+    if(prior && d.returns.some(r=>new Prisma.Decimal(r.quantity).gt(0)))throw new UserError("Ya hay devoluciones de refacciones; revisa el inventario");
+    for(const movement of issued){
+      const entry=d.returns.find(r=>r.movementId===movement.id);
+      if(!entry)throw new UserError("Revisa las refacciones a devolver");
+      const qty=new Prisma.Decimal(entry.quantity);
+      if(qty.gt(movement.cantidad))throw new UserError("Revisa las refacciones a devolver");
+      if(qty.gt(0))await tx.workshopInventoryMovement.create({data:{organizationId:orgId,workOrderId:id,partId:movement.partId,tipo:"DEVOLUCION",cantidad:qty,costoUnitarioNeto:movement.costoUnitarioNeto,motivo:d.reason}});
+    }
+    const refund=order.anticipo.minus(retained);
+    if(refund.gt(0))await tx.workshopCashMovement.create({data:{organizationId:orgId,workOrderId:id,requestKey:d.requestKey,tipo:"EGRESO",concepto:"Devolución por cancelación",monto:refund,metodo:d.method,notas:d.reason,registradoPorId:userId}});
+    await tx.workshopWorkOrder.update({where:{id},data:{cancelRequestKey:d.requestKey,cancelFingerprint:fingerprint,estado:"CANCELADA",canceladaEn:new Date(),cancelacionMotivo:d.reason,importeAcordadoCancelacion:retained,anticipo:retained,saldo:0,remindAfter:null}});
+    await tx.auditLog.create({data:{organizationId:orgId,userId,action:"workshop.order.cancel",resource:"WorkshopWorkOrder",resourceId:id,metadata:{reason:d.reason,retained:retained.toFixed(2),refund:refund.toFixed(2),waivedBalance:order.saldo.toFixed(2),returns:d.returns}}});
+  });
   revalidatePath("/portal/workshop");
 }

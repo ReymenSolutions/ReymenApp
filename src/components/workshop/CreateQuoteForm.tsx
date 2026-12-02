@@ -14,6 +14,7 @@ type Line = {
   unidad: string;
   precioUnitarioNeto: string;
   costoUnitarioNeto: string;
+  detalle?: string;
 };
 const blankLine = (): Line => ({
   tipo: "SERVICIO",
@@ -33,6 +34,7 @@ export function CreateQuoteForm({
   initialVehicleId,
   initialService,
   requestId,
+  edit,
 }: {
   lang: string;
   vehicles: {
@@ -63,12 +65,20 @@ export function CreateQuoteForm({
   initialVehicleId?: string;
   initialService?: string;
   requestId?: string;
+  edit?: {
+    id: string;
+    updatedAt: string;
+    incluyeIva: boolean;
+    items: Line[];
+    notas: string;
+    tiempoEstimado: string;
+  };
 }) {
-  const [items, setItems] = useState<Line[]>([blankLine()]);
+  const [items, setItems] = useState<Line[]>(edit?.items ?? [blankLine()]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
   const [busy, setBusy] = useState(false);
-  const [incluyeIva, setIncluyeIva] = useState(true);
+  const [incluyeIva, setIncluyeIva] = useState(edit?.incluyeIva ?? true);
   const [selectedVehicleId, setSelectedVehicleId] = useState(
     initialVehicleId ?? "",
   );
@@ -98,7 +108,7 @@ export function CreateQuoteForm({
     const data = new FormData(form);
     setBusy(true);
     try {
-      const saved = await createWorkshopQuote({
+      const payload = {
         vehicleId: String(data.get("vehicleId") ?? ""),
         requestId,
         incluyeIva,
@@ -110,7 +120,13 @@ export function CreateQuoteForm({
           partId: item.partId || undefined,
           costoUnitarioNeto: item.costoUnitarioNeto || undefined,
         })),
-      });
+      };
+      const saved = edit
+        ? await createWorkshopQuote(payload, {
+            id: edit.id,
+            updatedAt: edit.updatedAt,
+          })
+        : await createWorkshopQuote(payload);
       toast.success(
         es ? "Borrador de cotización guardado" : "Quote draft saved",
       );
@@ -200,7 +216,12 @@ export function CreateQuoteForm({
         </label>
         <label hidden={step !== 2} className="text-sm">
           {es ? "Tiempo estimado" : "Estimated time"}
-          <input className={field} name="tiempoEstimado" maxLength={100} />
+          <input
+            className={field}
+            name="tiempoEstimado"
+            defaultValue={edit?.tiempoEstimado}
+            maxLength={100}
+          />
         </label>
         <label hidden={step !== 2} className="text-sm sm:col-span-2">
           {es
@@ -211,7 +232,7 @@ export function CreateQuoteForm({
             name="notas"
             maxLength={2000}
             rows={2}
-            defaultValue={initialService}
+            defaultValue={edit?.notas ?? initialService}
           />
         </label>
       </div>

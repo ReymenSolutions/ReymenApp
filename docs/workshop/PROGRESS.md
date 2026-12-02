@@ -99,3 +99,11 @@ Las órdenes listas con saldo generan aviso a partir de 24 horas de la fecha de 
 ## Guía de uso integrada
 
 Workshop incorpora una pestaña Guía de uso, disponible para administración y mecánicos. Explica recepción, cotización, aprobación, reparación, anticipos, confirmación de caja y entrega. Incluye instrucciones por apartado, problemas habituales y enlaces a las pantallas permitidas. El contenido está disponible en español e inglés, con temas desplegables y pasos numerados para leer desde celular. Validado a 390 px con los temas abiertos para ambos idiomas y perfiles.
+
+## Edición, revisión, cancelación y devolución
+
+Administración puede editar un borrador sin folio usando la captura existente. Se valida la versión y se recalculan precios netos, IVA y utilidad. Cotizaciones emitidas se copian a una revisión editable que requiere aprobación propia. Cancelar una cotización sin orden registra motivo, fecha y estado Rechazada.
+
+La orden expone historial de pagos, devolución y cancelación. Una devolución registra egreso con motivo y medio, reduce pagos netos y restaura el saldo por cobrar. Cancelar requiere confirmar el importe acordado que conserva el taller (hasta los pagos recibidos), la devolución realmente realizada y las cantidades de piezas que regresan físicamente al inventario. El saldo pendiente se condona. Cualquier cobro adicional se registra antes del cierre. Se conservan movimientos originales, motivo y auditoría. Órdenes entregadas o canceladas quedan cerradas. La migración es aditiva.
+
+La guía contiene instrucciones de corrección para el administrador. Las pruebas con base desechable cubren borrador y revisión, versiones obsoletas, devolución concurrente, cancelación concurrente con piezas, dinero, permisos y aislamiento por organización.
