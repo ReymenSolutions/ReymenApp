@@ -25,10 +25,20 @@ El registro DNS `A` de `test.tallerwolf.com` apunta a la misma IP de `apptest.re
 
 Prueba desde el dominio de test: envío válido, resultado en CRM y solicitud del vehículo, reintento de la misma solicitud sin duplicado, error de red conservando el formulario, origen distinto rechazado, y vista en español/inglés y móvil. El consentimiento opcional de recordatorios solo queda registrado como evidencia de preferencia; **no habilita aún envíos automáticos**. La identidad del responsable y un correo de privacidad siguen pendientes de confirmación en el aviso legal.
 
-## Diseño de Muse integrado en v8
+## Portada idéntica al video v3 (PR #204) — 3 dic 2026
 
-El diseño oscuro de Muse (commit de referencia cb149e3, PR #203) se adaptó a la portada v8. Los cambios se mantienen en el generador y herramientas/home-muse.js. Los estilos e interacciones permanecen en los assets de v8. La publicación sigue sirviendo exclusivamente v8/.
+Por decisión de Reynol, la portada de v8 (`index.html`) queda **idéntica al video v3** con sus animaciones y **sin el auto 3D**. Reemplaza la adaptación anterior del diseño de Muse (`home-muse.js`, eliminado). Se generan con `herramientas/home-video.js` (desde `paginas-v8.js`):
 
-Se conservan los once servicios, el visor 3D y las rutas de la web actual. La sección de servicios seleccionables abre Cotizar con el servicio prellenado mediante el catálogo generado assets/service-options.js. El formulario envía la solicitud al CRM y permite omitir placas y kilometraje. La portada dispone de traducciones ES/EN y navegación por teclado en sus pestañas de servicios. El tema inicial es oscuro; se respeta una preferencia de tema guardada.
+1. imagen del video con el botón «Cotizar por WhatsApp»;
+2. 11 servicios en 3×3, que abren Cotizar con el servicio prellenado;
+3. «¿Qué necesita tu auto?», con pestañas sobre el disco de freno;
+4. los 4 pasos y un celular con chat;
+5. «Confianza y Ubicación», con escudo de garantía, mapa (solo con permiso de cookies), horario y WhatsApp;
+6. «Cotiza tu servicio», que lleva al formulario conectado al CRM;
+7. cierre rojo con el lobo.
 
-Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para recrear el contenedor estático y volver a montar los archivos actualizados. La conversación ilustrativa de la portada se identifica como ejemplo y pide datos del vehículo.
+Imágenes en `v8/assets/video/`. Estilos y animaciones: bloques «Portada video v3» al final de `v8/assets/styles.css` y en `v8/assets/app.js`. Se apagan con `prefers-reduced-motion` y sin JS todo queda visible. Textos en ES/EN.
+
+Sin cambios: el formulario de `cotizar.html` (envío al CRM, placas y kilometraje opcionales), las demás páginas, el chatbot y el aviso de cookies. El visor 3D (`assets/car3d.js`, `assets/auto/`) ya no se carga en ninguna página; los archivos se conservan por si se retoma.
+
+Después de actualizar TEST, ejecuta `deploy/test/refresh-wolf-site.sh` para recrear el contenedor estático.

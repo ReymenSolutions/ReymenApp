@@ -494,6 +494,69 @@
     });
   });
 
+  /* ---------- Portada video v3 (PR #204) ---------- */
+  (function () {
+    var vd = $(".vd");
+    if (!vd) return;
+    // Encabezado: aparece al pasar la imagen de la portada, como en el video.
+    var hero = $(".vd-hero");
+    function headerOnScroll() { if (header && hero) header.classList.toggle("vd-show", window.scrollY > hero.offsetHeight - 60); }
+    addEventListener("scroll", headerOnScroll, { passive: true }); headerOnScroll();
+    if (header) header.addEventListener("focusin", function () { header.classList.add("vd-show"); });
+
+    // ¿Qué necesita tu auto?: pestañas accesibles, destello rojo y botón de cada servicio.
+    var box = $(".vd-need-box"), tabs = $$("[data-vd-tab]");
+    function selectTab(tab, focus) {
+      tabs.forEach(function (item) {
+        var on = item === tab, id = item.getAttribute("data-vd-tab");
+        item.setAttribute("aria-selected", String(on)); item.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById("vd-panel-" + id); if (panel) panel.hidden = !on;
+        var cta = $('[data-vd-cta="' + id + '"]'); if (cta) cta.hidden = !on;
+      });
+      if (focus) tab.focus();
+      if (box && !reduceMotion) { box.classList.toggle("switching", false); void box.offsetWidth; box.classList.add("switching"); setTimeout(function () { box.classList.toggle("switching", false); }, 650); }
+    }
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () { selectTab(tab, false); });
+      tab.addEventListener("keydown", function (e) {
+        var n = i;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") n = (i + 1) % tabs.length;
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft") n = (i + tabs.length - 1) % tabs.length;
+        else if (e.key === "Home") n = 0; else if (e.key === "End") n = tabs.length - 1; else return;
+        e.preventDefault(); selectTab(tabs[n], true);
+      });
+    });
+
+    var steps = $$(".vd-step"), msgs = $$(".vd-msg"), typing = $(".vd-typing"), phone = $(".vd-phone"), fin = $(".vd-final");
+    if (reduceMotion || !("IntersectionObserver" in window)) {
+      msgs.forEach(function (m) { m.classList.add("in"); }); if (fin) fin.classList.add("play"); return;
+    }
+    // Pasos: la flecha roja recorre los 4 pasos.
+    if (steps.length) { var cur = 0; setInterval(function () { steps[cur].classList.toggle("on", false); cur = (cur + 1) % steps.length; steps[cur].classList.add("on"); }, 1800); }
+    // Chat: los mensajes aparecen uno por uno con «escribiendo…» y se repite.
+    function playChat() {
+      msgs.forEach(function (m) { m.classList.toggle("in", false); });
+      var i = 0;
+      (function next() {
+        if (i >= msgs.length) { setTimeout(playChat, 4000); return; }
+        var m = msgs[i], them = m.classList.contains("them");
+        if (them && typing) { m.parentNode.insertBefore(typing, m); typing.classList.add("on"); }
+        setTimeout(function () { if (typing) typing.classList.toggle("on", false); m.classList.add("in"); i++; setTimeout(next, 700); }, them ? 1100 : 500);
+      })();
+    }
+    var started = false;
+    var vo = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        if (e.target === fin) fin.classList.add("play");
+        else if (!started) { started = true; playChat(); }
+        vo.unobserve(e.target);
+      });
+    }, { threshold: 0.3 });
+    if (phone && msgs.length) vo.observe(phone);
+    if (fin) vo.observe(fin);
+  })();
+
   /* ---------- Formulario de cotización ---------- */
   var form = $("#quote-form");
   if (form) {

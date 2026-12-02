@@ -55,12 +55,13 @@ const wolf = (extra = "") => `<span class="wolf" data-wolf${extra}><span class="
         </span></span>`;
 
 const SERVICE_ICONS = "<symbol id=\"i-wrench\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z\"/></symbol>\n<symbol id=\"i-oil\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2.7S6 9.3 6 14a6 6 0 0 0 12 0c0-4.7-6-11.3-6-11.3Z\"/></symbol>\n<symbol id=\"i-disc\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></symbol>\n<symbol id=\"i-susp\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2v3M12 19v3M8 5h8M8 19h8M8 7l8 2-8 2 8 2-8 2 8 2\"/></symbol>\n<symbol id=\"i-scan\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 12l2.5-3 2.5 2 3-4 2 3M8 20h8M12 16v4\"/></symbol>\n<symbol id=\"i-check\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 11l3 3 8-8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9\"/></symbol>\n<symbol id=\"i-battery\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M6 4v3M16 4v3M6 13h4M14 13h4M16 11v4\"/></symbol>\n<symbol id=\"i-tire\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M20 4l-2.5 2.5M4 20l2.5-2.5\"/></symbol>";
-const homeMuse = require("./home-muse");
+const homeVideo = require("./home-video");
 
 /* ---------- Íconos y efectos compartidos ---------- */
 const SPRITE = `<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
       ${SERVICE_ICONS}
+      ${homeVideo.SPRITE}
       ${eyeGrad("l")}
       ${eyeGrad("r")}
       <filter id="wf-bloom" x="-120%" y="-200%" width="340%" height="500%"><feGaussianBlur stdDeviation="3.2"/></filter>
@@ -266,55 +267,11 @@ const OG = `
 function renderHome() { page({
   file: "index.html", titleKey: "t.home", titleEs: "Taller Wolf | Servicio Automotriz en Monterrey, N.L.", titleEn: "Taller Wolf | Auto Service in Monterrey, N.L.",
   desc: "Taller Wolf, servicio automotriz en Monterrey, N.L. Garantía de 90 días o 5,000 km en mano de obra. Cotiza por WhatsApp al 871 107 9931.",
-  bodyClass: "is-home", extraHead: OG + `
-  <link rel="modulepreload" href="assets/vendor/three.module.min.js">
-  <script type="module" src="assets/car3d.js"></script>`,
-  main: `  <main>
-    <section class="hero">
-      <div class="decor" aria-hidden="true"><span class="dots"></span><span class="dots-hi"></span><span class="grain"></span></div>
-      <div class="container">
-        <div class="hero-grid">
-          <div class="hero-wolf">
-            ${wolf(' data-autoplay role="img" aria-label="Lobo de Taller Wolf"').replace('class="wolf"', 'class="wolf wolf-hero"')}
-          </div>
-          <div class="hero-copy">
-            <span class="status reveal" id="status"><span class="dot"></span><span id="status-text">&nbsp;</span></span>
-            <div class="mw-wordmark" aria-hidden="true">WOLF</div>
-            ${tag("h1", "h.title", 'Mecánica que te <span class="red">respalda.</span>', 'Mechanics that <span class="red">back you up.</span>', 'class="display reveal" style="--delay:.08s"')}
-            ${tag("p", "h.sub", "Servicio automotriz en Monterrey con garantía de 90 días o 5,000 km en mano de obra.", "Auto service in Monterrey with a 90-day or 5,000 km warranty on labor.", 'class="hero-sub reveal" style="--delay:.16s"')}
-            <div class="hero-service-links reveal" style="--delay:.2s">${[0, 2, 3, 7].map((i) => `<a href="servicios.html#servicio-${SERVICES[i][0]}" data-i18n="h.service.${i}">${tr(`h.service.${i}`, SERVICES[i][1], SERVICES[i][2])}</a>`).join("")}</div>
-            <div class="hero-cta reveal" style="--delay:.24s">
-              <a class="btn btn-wa sheen js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener noreferrer">${WA_ICON}<span data-i18n="h.cta">${tr("h.cta", "Cotizar por WhatsApp", "Get a quote on WhatsApp")}</span></a>
-              <a class="btn btn-red sheen" href="cotizar.html"><span data-i18n="h.quoteNow">${tr("h.quoteNow", "Cotizar Ahora", "Get a Quote Now")}</span></a>
-            </div>
-            <div class="hero-meta reveal" style="--delay:.32s">
-              ${tag("span", "h.wk", "<strong>Lunes a viernes</strong> 9:00 am a 7:00 pm", "<strong>Monday to Friday</strong> 9:00 am to 7:00 pm")}
-              ${tag("span", "h.sat", "<strong>Sábado</strong> 9:00 am a 3:00 pm", "<strong>Saturday</strong> 9:00 am to 3:00 pm")}
-            </div>
-          </div>
-          <div class="hero-car" id="car3d" tabindex="0" role="group" ${aria("car.aria", "Auto deportivo clásico en 3D. Arrástralo a los lados para girarlo y toca los puntos blancos para abrir puertas, cofre y cajuela.", "3D classic sports car. Drag sideways to turn it and tap the white dots to open the doors, hood and trunk.")}>
-            <div class="car-stage"></div>
-            <div class="car-hotspots">
-              ${[["doorL", "car.doorL", "Puerta del conductor", "Driver's door"], ["doorR", "car.doorR", "Puerta del copiloto", "Passenger door"], ["hood", "car.hood", "Cofre", "Hood"], ["trunk", "car.trunk", "Cajuela", "Trunk"]].map(([id, key, es, en]) =>
-              `<button class="hotspot" type="button" data-part="${id}" aria-pressed="false" hidden><span class="hs-dot"></span><span class="hs-label" data-i18n="${key}">${tr(key, es, en)}</span></button>`).join("\n              ")}
-            </div>
-            <p class="car-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18"/></svg><span data-i18n="car.hint">${tr("car.hint", "Arrastra para girar", "Drag to turn")}</span></p>
-            <p class="car-credit">${tr("car.credit", "Modelo 3D", "3D model")} <a href="https://skfb.ly/oJJKq" target="_blank" rel="noopener noreferrer">“Airtsel Valor Proiettile”</a> · Yudha Mfr · <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="home-services" aria-labelledby="home-services-title">
-      <div class="container">
-        <div class="section-head">
-          ${tag("h2", "h.servicesTitle", "Un servicio para cada necesidad", "A service for every need", 'id="home-services-title" class="display"')}
-          ${tag("p", "h.servicesIntro", "Mantenimiento, diagnóstico y reparación. Cuéntanos qué necesita tu auto.", "Maintenance, diagnostics and repairs. Tell us what your car needs.")}
-        </div>
-        <div class="home-services-grid">${SERVICES.map((_, i) => `<a class="card home-service" href="servicios.html#servicio-${SERVICES[i][0]}"><span class="mw-service-icon"><svg aria-hidden="true"><use href="#i-${["wrench","wrench","oil","disc","wrench","wrench","susp","scan","check","battery","tire"][i]}"/></svg></span><span class="svc-body"><strong class="svc-title" data-i18n="s.${i}.t">${tr(`s.${i}.t`, SERVICES[i][1], SERVICES[i][2])}</strong><span class="svc-short" data-i18n="s.${i}.s">${tr(`s.${i}.s`, SERVICES[i][3], SERVICES[i][4])}</span></span></a>`).join("")}</div>
-        <a class="btn btn-ghost home-services-all" href="servicios.html" data-i18n="h.allServices">${tr("h.allServices", "Ver todos los servicios", "View all services")}</a>
-      </div>
-    </section>
-    ${homeMuse({tag,tr,aria,services:SERVICES})}
+  bodyClass: "is-home vd-home", waFloat: true, extraHead: OG + `
+  <link rel="preload" as="image" href="assets/video/hero.jpg">`,
+  // Portada idéntica al video v3 (PR #204), sin el auto 3D: ver herramientas/home-video.js.
+  main: `  <main class="vd">
+${homeVideo({ tag, tr, aria, services: SERVICES })}
   </main>`
 }); }
 

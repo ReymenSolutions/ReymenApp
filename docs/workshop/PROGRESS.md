@@ -111,3 +111,15 @@ La guía contiene instrucciones de corrección para el administrador. Las prueba
 ## Adaptación del diseño web de Muse a v8
 
 La portada del PR #203 se había modificado en la raíz antigua. Su diseño se trasladó al generador activo de v8: WOLF plateado, servicios con iconos, selector de necesidades, garantías, cuatro pasos con ejemplo de conversación y cierre rojo. Se conserva el catálogo actual de once servicios y el visor 3D. Los nuevos textos están traducidos al inglés. El selector prepara el servicio en el formulario conectado al CRM. La preferencia inicial es oscura y se conserva la elección de tema guardada.
+
+## 2026-12-03 · Sitio Taller Wolf: portada v8 idéntica al video v3 (Claude Code)
+- Rama `claude/sharp-lovelace-m4fddp` = `codex/workshop-wolf-site-crm` + `main` (botón de Google Wallet #202 y la v3/v4 de la página suelta; se conservó el borrado de esa página).
+- Portada de v8 rehecha según el video v3 (PR #204), con sus animaciones y sin el auto 3D: `sites/taller-wolf/herramientas/home-video.js` (reemplaza a `home-muse.js`), y bloques «Portada video v3» en `v8/assets/styles.css` y `v8/assets/app.js`.
+- Sin cambios: el formulario de `cotizar.html` (CRM, placas y kilometraje opcionales), ES/EN y las demás páginas.
+- Verificado en navegador local, en celular y escritorio:
+  - sin desbordes ni errores de JS;
+  - las pestañas son accesibles con el teclado y cambian el texto y el botón;
+  - los 11 servicios abren Cotizar con el servicio elegido;
+  - el cambio a inglés funciona.
+- **No probado:** el envío real al CRM desde TEST.
+- Pendiente: desplegar en TEST (`deploy/test/update.sh` + `refresh-wolf-site.sh`) y probar el envío real al CRM.

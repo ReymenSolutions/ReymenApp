@@ -3,6 +3,19 @@
 Archivo de registro para que Codex, Claude y cualquier agente que trabaje en este
 sitio sepan qué se cambió, dónde y por qué. Leer antes de editar `index.html`.
 
+## 2026-12-03 — El diseño del video v3 pasa al sitio v8 (el que sirve TEST)
+
+- TEST sirve `v8/` desde la rama `codex/workshop-wolf-site-crm`, con el formulario conectado al CRM. La página suelta `index.html` de la v4 (abajo) se **eliminó** al unir `main` con esa rama. Su diseño y sus animaciones ahora viven en la portada de v8: `herramientas/home-video.js`, `v8/assets/styles.css` y `v8/assets/app.js`.
+- Las imágenes `img/*.jpg` se movieron a `v8/assets/video/`.
+- Por pedido de Reynol, la portada v8 es idéntica al video y **ya no tiene el auto 3D**.
+- Diferencias con la v4, para integrarse con v8:
+  - los servicios son 11 y abren `cotizar.html?service=…` (CRM) en lugar de WhatsApp;
+  - «Cotiza tu servicio» lleva al formulario del CRM en vez de armar un WhatsApp;
+  - el mapa usa el permiso de cookies de v8;
+  - los textos tienen inglés;
+  - se usan el encabezado, el pie, el chatbot y el aviso de cookies de v8.
+- Detalle en `README.md` § «Portada idéntica al video v3».
+
 ## 2026-12-02 — Diseño v4: igual al video v3 (recorrido)
 
 Pedido de Reynol: que la landing quede **igual que el video v3** (sin audio). Se le preguntó cómo manejar las imágenes
