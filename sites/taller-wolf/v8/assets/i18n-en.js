@@ -198,6 +198,8 @@ window.TW_EN = {
  "v4.42": "Load map",
  "v4.43": "Get a Quote Now",
  "v4.44": "View all services",
+ "v4.45": "Auto service · Monterrey, N.L.",
+ "v4.46": "Mechanics that back you up",
  "v4.car": "Explore the 3D car",
  "t.home": "Taller Wolf | Auto Service in Monterrey, N.L."
 };
