@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Recarga la web privada después de actualizar TEST, con la misma contraseña.
+# Recarga la web de Taller Wolf después de actualizar TEST.
 source "$(dirname "$0")/common.sh"
 need_env
 
-if [ ! -f .wolf-site.htpasswd ] || [ "$(envval WORKSHOP_WOLF_LANDING_ENABLED)" != true ]; then
+if [ "$(envval WORKSHOP_WOLF_LANDING_ENABLED)" != true ]; then
   echo "· Taller Wolf no está configurado en TEST."
   exit 0
 fi
@@ -26,4 +26,4 @@ fi
 
 sudo env WOLF_TRUSTED_PROXY_IPV4="${proxies[0]}" docker compose --env-file .env.test -f "$COMPOSE_FILE_TEST" up -d --no-deps --force-recreate wolf-site
 sudo docker exec reymen-test-wolf-site nginx -t
-echo "✓ Web privada de Taller Wolf actualizada: https://$(envval TEST_WOLF_DOMAIN)"
+echo "✓ Web de Taller Wolf actualizada: https://$(envval TEST_WOLF_DOMAIN)"

@@ -369,51 +369,19 @@ body.is-v4 { --glass: rgba(10,10,10,.94); --line-strong: rgba(255,255,255,.26); 
 /* Override the original v8 desktop hero's full-screen flex layout. */
 .v4-home .hero { display: block; min-height: 0; }
 
-/* Logo entrance from the reference clip: scene, emblem, letters, then tagline. */
+/* The source artwork is a single image. Animate it intact to avoid seams and ghosted crops. */
 .v4-home .hero .wolf-entrance::after { content: none; animation: none; }
-.v4-home .hero .wolf-entrance .wolf-scene { animation: wolf-scene-enter 1.25s ease-out both; }
-.v4-home .hero .wolf-layer { display: none; }
-@supports (clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%)) {
-  .v4-home .hero .wolf-entrance .wolf-scene {
-    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-      10% 48%, 37% 48%, 37% 10%, 63% 10%, 63% 48%, 90% 48%,
-      90% 75%, 80% 75%, 80% 87%, 18% 87%, 18% 75%, 10% 75%, 10% 48%, 0 0);
-  }
-  .v4-home .hero .wolf-layer { display: block; position: absolute; inset: 0; pointer-events: none; }
-  .v4-home .hero .wolf-layer img { width: 100%; height: 100%; max-height: none; object-fit: contain; animation: none; }
-  .v4-home .hero .wolf-emblem {
-    clip-path: inset(10% 37% 52% 37%);
-    animation: wolf-emblem-enter 1.5s cubic-bezier(.16,1,.3,1) .35s both;
-  }
-  .v4-home .hero .wolf-letters {
-    clip-path: inset(48% 10% 25% 10%);
-    animation: wolf-letters-enter 1.5s cubic-bezier(.16,1,.3,1) .65s both;
-  }
-  .v4-home .hero .wolf-tagline {
-    animation: wolf-tagline-enter 1.05s ease-out 1.35s both;
-  }
+.v4-home .hero .wolf-entrance .wolf-scene {
+  clip-path: none; transform-origin: center;
+  animation: wolf-scene-enter 1.65s cubic-bezier(.16,1,.3,1) both;
 }
 @keyframes wolf-scene-enter {
-  from { opacity: 0; filter: blur(12px) brightness(.35); }
-  to { opacity: 1; filter: none; }
-}
-@keyframes wolf-emblem-enter {
-  from { opacity: 0; transform: translateY(16px) scale(1.22); filter: blur(9px); }
-  65% { opacity: 1; }
-  to { opacity: 1; transform: none; filter: none; }
-}
-@keyframes wolf-letters-enter {
-  from { opacity: 0; transform: translateY(18px) scale(1.3); filter: blur(12px); }
-  60% { opacity: 1; }
-  to { opacity: 1; transform: none; filter: none; }
-}
-@keyframes wolf-tagline-enter {
-  from { opacity: 0; clip-path: inset(75% 82% 13% 18%); filter: blur(3px); }
-  to { opacity: 1; clip-path: inset(75% 20% 13% 18%); filter: none; }
+  from { opacity: 0; filter: blur(12px) brightness(.35); transform: scale(.96); }
+  65% { opacity: 1; filter: blur(1px) brightness(.95); }
+  to { opacity: 1; filter: none; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v4-home .hero .wolf-entrance .wolf-scene { animation: none; clip-path: none; }
-  .v4-home .hero .wolf-entrance .wolf-layer { display: none; animation: none; }
+  .v4-home .hero .wolf-entrance .wolf-scene { animation: none; }
 }
 
 .v4-home .desktop-intro { display: none; }
@@ -428,7 +396,6 @@ body.is-v4 { --glass: rgba(10,10,10,.94); --line-strong: rgba(255,255,255,.26); 
   }
   .v4-home .hero .media { width: 100%; max-width: none; margin: 0; }
   .v4-home .hero .media img { width: 100%; max-height: none; aspect-ratio: 580 / 412; object-fit: contain; }
-  .v4-home .hero .wolf-layer img { height: 100%; }
   .v4-home .hero .cta { display: flex; flex-wrap: wrap; justify-content: flex-start; align-content: center; padding: 0; gap: 18px; background: transparent; }
   .v4-home .desktop-intro { display: block; width: 100%; margin-bottom: 12px; }
   .v4-home .desktop-intro p { font-size: 1rem; color: #b9bcc2; margin: 0 0 20px; }

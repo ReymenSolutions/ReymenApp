@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Configura únicamente el sitio privado de Taller Wolf en el ambiente de prueba.
+# Configura únicamente el sitio de Taller Wolf en el ambiente de prueba.
 # Uso: sudo ./deploy/test/configure-wolf-site.sh [dominio-de-prueba]
 source "$(dirname "$0")/common.sh"
 need_env
@@ -42,19 +42,6 @@ p.organization.findFirst({ where: { id: process.argv[1], isActive: true, modules
   exit 1
 fi
 
-read -r -s -p "Contraseña privada para abrir el sitio de TEST (mínimo 12 caracteres): " site_password
-echo
-if [ "${#site_password}" -lt 12 ]; then
-  echo "✗ Usa una contraseña de al menos 12 caracteres" >&2
-  exit 1
-fi
-umask 077
-printf 'wolf:%s\n' "$(printf '%s' "$site_password" | openssl passwd -apr1 -stdin)" > .wolf-site.htpasswd
-unset site_password
-nginx_gid="$(sudo docker run --rm nginx:alpine id -g nginx)"
-chown root:"$nginx_gid" .wolf-site.htpasswd
-chmod 640 .wolf-site.htpasswd
-
 python3 - "$organization_id" "$domain" <<'PY'
 import os, stat, sys, tempfile
 from pathlib import Path
@@ -87,5 +74,5 @@ PY
 tcompose up -d app
 wait_healthy
 bash deploy/test/refresh-wolf-site.sh
-echo "✓ Sitio privado configurado: https://$domain"
-echo "  Usuario: wolf. Usa la contraseña que acabas de elegir. El certificado TLS puede tardar unos minutos."
+echo "✓ Sitio configurado: https://$domain"
+echo "  El certificado TLS puede tardar unos minutos."

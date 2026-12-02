@@ -119,3 +119,9 @@ La fuente del PR #204 se trasladó a la portada v8 con las imágenes y animacion
 ## Portada adaptable y fotos por servicio
 
 La portada v4 aprovecha hasta 1240 px en escritorio, con distribución amplia de servicios, pasos, ubicación, formulario y cierre. Conserva el formato móvil bajo 768 px. El selector de necesidades cambia imagen, descripción y enlace del servicio. Frenos mantiene el cuadro del video; afinación, diagnóstico y suspensión reutilizan sus ilustraciones del catálogo. Verificado en 390, 768, 1440 y 1920 px.
+
+## Acceso público a la web de prueba y entrada de portada
+
+Por petición del usuario, la web de Taller Wolf deja de solicitar autenticación básica. El contenedor estático y los scripts de configuración/recarga ya no requieren el archivo de contraseñas. La autenticación de la aplicación continúa siendo independiente. Se retiran las capas recortadas de la portada que causaban superposiciones al recargar. La imagen entra completa con zoom, desenfoque y transición a foco. La animación independiente de la marca requiere un fondo limpio y una capa transparente; se añadió un prompt para obtener esos recursos en 16:9.
+
+Validación local: Nginx acepta la configuración y entrega HTTP 200 sin desafío de autenticación. Playwright comprueba la portada en 390×844, 1366×768, 1600×900 y 1920×1080, sin desbordamiento horizontal y con una sola imagen sin máscaras durante la entrada. Las dos últimas resoluciones se verificaron aislando el visor 3D para comprobar la composición; no se valida aquí el visor ni el envío al backend del VPS. Scripts de despliegue pasan `bash -n` y el diff pasa la revisión de espacios.
