@@ -3,6 +3,58 @@
 Archivo de registro para que Codex, Claude y cualquier agente que trabaje en este
 sitio sepan qué se cambió, dónde y por qué. Leer antes de editar `index.html`.
 
+## 2026-12-02 — Diseño v4: igual al video v3 (recorrido)
+
+Pedido de Reynol: que la landing quede **igual que el video v3** (sin audio). Se le preguntó cómo manejar las imágenes
+generadas con IA del video y eligió **«idéntico al video»**: se usan las imágenes del propio video, incluido el lobo
+realista. Esto reemplaza la regla anterior de «no usar el lobo realista ni las fotos ilustrativas del video».
+
+### Archivos
+| Archivo | Cambio |
+|---|---|
+| `index.html` | Reescrito con el acomodo del video. Sigue siendo un solo archivo HTML+CSS+JS, sin dependencias ni backend |
+| `img/hero.jpg` | **Nuevo.** Cuadro del video (2.5 s): motor + caliper rojo + lobo realista + «WOLF» y eslogan (texto dentro de la imagen; la página lleva un `h1` oculto con el texto para buscadores y lectores de pantalla) |
+| `img/frenos.jpg` | **Nuevo.** Disco de freno con caliper «WOLF» del video (5.5 s), para «¿Qué necesita tu auto?» |
+| `img/cierre-wolf.jpg` | **Nuevo.** Lobo realista + «WOLF» + eslogan del cierre rojo (9.0 s). Se borró el cursor del mouse que salía encima de la «W» |
+| `taller-wolf-logo-limpio.png` | Sin cambios. Sigue en el encabezado, el chat de ejemplo, el ícono de la pestaña y Open Graph |
+
+### Acomodo (igual al video, de arriba a abajo)
+1. **Portada:** la imagen del video a todo lo ancho y el botón rojo con brillo «Cotizar por WhatsApp» abajo a la derecha. El encabezado fijo (logo, teléfono, «Pedir cotización») ya no se ve arriba, como en el video: aparece al bajar.
+2. **«Un servicio para cada necesidad»:** 3×3 tarjetas negras con borde y brillo rojo abajo, ícono blanco de línea y nombre. Toda la tarjeta lleva a WhatsApp con el servicio. Son los mismos 9 servicios, sin precios.
+3. **«¿Qué necesita tu auto?»:** «¿» rojo y pestañas a la izquierda (Frenos, Afinación, Diagnóstico, Suspensión, la activa en rojo) sobre la foto del disco, lado a lado también en celular. Debajo, el síntoma y el botón «Cotizar <servicio>».
+4. **«¿Cotizar es así de fácil?»:** fondo rojo/negro. A la izquierda los 4 pasos con número en círculo, y el resaltado rojo en forma de flecha recorre los pasos cada 1.8 s. A la derecha, un celular con chat de WhatsApp en tema claro.
+5. **«Confianza y Ubicación»:** escudo rojo y plata «Garantía 90 días · 5,000 km · en mano de obra» (SVG, texto real), mapa de Google con la dirección, horario (Lun-Vie 9am-7pm, Sáb 9am-3pm) y WhatsApp 8711079931. Debajo, los 4 compromisos (garantía, refacciones, autorización previa, entrega de lo reemplazado).
+6. **Formulario de cotización:** no sale en el video, pero se conserva (mismos campos, validación y mensaje), con el estilo oscuro.
+7. **Cierre rojo:** «¿Tu auto ya necesita servicio?» gigante en blanco itálica, botón rojo con borde blanco y la imagen del lobo con «WOLF».
+8. **Pie** corto (dirección, teléfono, horario) y botón flotante de WhatsApp.
+- En escritorio la página se ve como en el video: una columna de 560 px centrada sobre negro.
+
+### Animaciones (también las del video)
+Solo CSS y JavaScript sin librerías. Con «reducir movimiento» del sistema (`prefers-reduced-motion`) todas se apagan y
+el contenido queda visible. Sin JavaScript también queda todo visible (clase `.js` en `<html>`).
+| Animación | Dónde | Cómo |
+|---|---|---|
+| Entrada desde negro y desenfocada | Toda la página al abrir | `@keyframes pageIn` (1.2 s) |
+| Zoom lento + destello de luz que cruza «WOLF» | Portada | `heroZoom` (9 s, ida y vuelta) + `shine` cada 4.5 s |
+| Brillo que palpita | Botones rojos principales (`.btn.pulse`) | `glow` 2.4 s |
+| Bloques que entran desenfocados al bajar | Títulos, tarjetas, mapa, etc. (`.reveal`) | `IntersectionObserver` + blur/opacidad/subida |
+| Línea roja de las tarjetas que respira | Servicios | `line` 3 s, escalonada |
+| Destello rojo + zoom al cambiar de pestaña | ¿Qué necesita tu auto? | clase `.switching` (0.6 s) |
+| Flecha roja que se desliza de paso en paso | ¿Cotizar es así de fácil? | `scaleX` cada 1.8 s |
+| Chat que se escribe solo, con «escribiendo…» | Celular | Empieza al verse y se repite cada ~4 s |
+| Brillo del escudo | Garantía | `shieldGlow` 2.8 s |
+| Barrido rojo diagonal, título con zoom, botón y lobo que suben, luces que corren | Cierre rojo | clase `.play` al llegar + `streaks` |
+
+### Correcciones al video (errores del video, no se copian)
+- Pasos: el video dice «Frenos cotización» y «Suspensión», y repite el número 3. Quedan los 4 pasos correctos: 1 Pides tu cotización, 2 Diagnóstico en taller, 3 Apruebas por escrito, 4 Entrega con garantía.
+- Chat: en el video se repiten mensajes y dice «…te atendemos hoy mismo», una promesa no confirmada. Quedó: cliente «Hola, me gustaría cotizar una afinación mayor para mi auto» → taller «Claro, agenda tu cita» → cliente «Perfecto, ¿qué datos necesitan?» → taller «Marca, modelo, año y kilometraje, y te mandamos tu cotización». Los mensajes del cliente van a la derecha en verde.
+- Se quitaron frases no confirmadas de la v3: «hoy mismo», «Diagnóstico rápido» y «Revisamos balatas…».
+- La paleta de colores (BLACK/RED/WHITE/SILVER) que sale en la esquina del video no es parte de la página.
+
+### Verificación (2026-12-02)
+- Navegador en celular (390 px) y escritorio (1366 px): sin desbordes horizontales ni errores de JS.
+- 15 enlaces a `wa.me/528711079931`. Las pestañas cambian el texto y el mensaje del botón. El formulario arma el mensaje con nombre, teléfono, marca, modelo, año, placas, kilometraje y falla.
+
 ## 2026-12-02 — Diseño v3 (basado en el video v3)
 
 Aprobado por Reynol: que la landing quede igual que en la versión 3 del video

@@ -17,6 +17,8 @@
   <meta property="og:image:alt" content="Logo de Taller Wolf">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="taller-wolf-logo-limpio.png">
+  <link rel="preload" as="image" href="img/hero.jpg">
+  <script>document.documentElement.classList.add("js")</script>
 
   <script type="application/ld+json">
   {
@@ -41,639 +43,605 @@
   </script>
 
   <style>
+    /* Diseño v4 = el video v3 (recorrido) tal cual: negro #0a0a0a, rojo, blanco y plata. Ver CHANGES.md. */
     :root {
-      /* v3 (2026-12-02): fondo negro del logo; blanco, plata y un solo rojo como acentos. */
       --bg: #0a0a0a;
-      --surface: #111214;
-      --panel: #141518;
-      --panel-2: #1a1c1f;
-      --line: #2a2d33;
+      --bg-2: #111214;
+      --card: #121315;
+      --line: #2a2b2f;
       --text: #f5f6f7;
-      --muted: #c2c6cc;
-      --muted-2: #9aa0a8;
-      --ink: #ffffff;
-      --on-red: #ffffff;
+      --muted: #b9bcc2;
+      --muted-2: #8b8f96;
       --red: #e30613;
-      --red-dark: #b00510;
+      --red-2: #c1121c;
+      --red-dark: #8f0710;
       --wa: #25d366;
-      --radius: 14px;
-      --header-h: 64px;
+      --radius: 12px;
+      --max: 560px;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
+      margin: 0; background: #000; color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
     }
-    img { max-width: 100%; display: block; }
+    img { display: block; max-width: 100%; }
     a { color: inherit; }
-    section { scroll-margin-top: calc(var(--header-h) + 8px); }
-    .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 16px; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+    /* El video es una página angosta (formato celular): en pantallas grandes se centra con márgenes negros. */
+    .page { max-width: var(--max); margin: 0 auto; background: var(--bg); overflow: hidden; box-shadow: 0 0 80px rgba(0,0,0,.8); }
+    section { scroll-margin-top: 60px; }
+    .wrap { padding: 0 6%; }
 
-    h1, h2, h3 { line-height: 1.15; margin: 0; letter-spacing: .01em; }
-    .eyebrow {
-      display: inline-flex; align-items: center; gap: 10px;
-      color: var(--muted); font-size: .78rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+    /* Título de sección: blanco, «¿» rojo y línea roja con brillo debajo */
+    .title { text-align: center; font-size: clamp(1.45rem, 6.2vw, 2rem); font-weight: 800; letter-spacing: -.01em; margin: 0; line-height: 1.15; }
+    .title .q { color: var(--red); }
+    .title::after {
+      content: ""; display: block; width: 46%; height: 2px; margin: 14px auto 0;
+      background: linear-gradient(90deg, transparent, var(--red) 25%, #ff3b45 50%, var(--red) 75%, transparent);
+      box-shadow: 0 0 10px rgba(227, 6, 19, .7);
     }
-    .eyebrow::before, .eyebrow::after { content: ""; width: 28px; height: 2px; background: var(--red); }
-    .section { padding: 64px 0; border-top: 1px solid var(--line); }
-    .section-head { text-align: center; max-width: 640px; margin: 0 auto 36px; }
-    .section-head h2 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); text-transform: uppercase; margin-top: 12px; }
-    .section-head p { color: var(--muted); margin: 12px 0 0; }
-    .section-head h2::after { content: ""; display: block; width: 64px; height: 3px; background: var(--red); margin: 14px auto 0; }
+    .title.left { text-align: left; }
+    .title.left::after { margin-left: 0; width: 60%; background: linear-gradient(90deg, var(--red), #ff3b45 40%, transparent); }
 
-    /* ── Botones ── */
+    /* Botón rojo con brillo (como en el video) */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      min-height: 48px; padding: 12px 22px; border-radius: 999px;
-      font-weight: 700; font-size: 1rem; text-decoration: none; cursor: pointer;
-      border: 2px solid transparent; transition: background .15s, border-color .15s, transform .15s;
+      padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 1rem; text-decoration: none;
+      color: #fff; background: linear-gradient(180deg, #ff1f2b, var(--red) 55%, var(--red-2));
+      border: 2px solid rgba(255, 120, 125, .55);
+      box-shadow: 0 0 18px rgba(227, 6, 19, .65), inset 0 1px 0 rgba(255,255,255,.25);
+      cursor: pointer; transition: transform .15s, box-shadow .15s;
     }
-    .btn:active { transform: translateY(1px); }
-    .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
-    .btn-red { background: var(--red); color: var(--on-red); }
-    .btn-red:hover { background: var(--red-dark); }
-    .btn-white { background: #ffffff; color: #0a0a0a; }
-    .btn-white:hover { background: #e8eaed; }
-    .btn-pulse { animation: btnPulse 3s ease-in-out infinite; }
-    @keyframes btnPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(227, 6, 19, .45); } 50% { box-shadow: 0 0 0 10px rgba(227, 6, 19, 0); } }
-    .btn-outline { border-color: #ffffff; color: #ffffff; background: transparent; }
-    .btn-outline:hover { background: #ffffff; color: #0a0a0a; }
-    .btn-sm { min-height: 40px; padding: 8px 16px; font-size: .9rem; }
-    :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 0 26px rgba(227, 6, 19, .85), inset 0 1px 0 rgba(255,255,255,.25); }
+    .btn svg { width: 22px; height: 22px; flex-shrink: 0; }
 
-    /* ── Header ── */
+    /* ── Header: oculto arriba (como el video) y aparece al bajar ── */
     .header {
-      position: fixed; inset: 0 0 auto 0; z-index: 50; height: var(--header-h);
-      background: rgba(10, 10, 10, .94); border-bottom: 1px solid var(--line); box-shadow: 0 1px 12px rgba(0, 0, 0, .5);
-      backdrop-filter: blur(8px);
+      position: fixed; top: 0; left: 50%; transform: translate(-50%, -110%); z-index: 50;
+      width: 100%; max-width: var(--max); height: 56px; padding: 0 4%;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(10, 10, 10, .94); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px);
+      transition: transform .25s;
     }
-    .header .container { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .header-logo { display: flex; align-items: center; height: 100%; }
-    .header-logo img { height: 48px; width: auto; border-radius: 8px; }
-    .header-actions { display: flex; align-items: center; gap: 10px; }
-    .header-phone { display: none; align-items: center; gap: 8px; color: var(--muted); text-decoration: none; font-weight: 600; }
-    .header-phone:hover { color: var(--text); }
-    .header-phone svg { width: 18px; height: 18px; }
-    .header-phone-icon {
-      display: inline-flex; width: 40px; height: 40px; border-radius: 999px; align-items: center; justify-content: center;
-      border: 1px solid var(--line); color: var(--muted);
-    }
-    .header-phone-icon svg { width: 18px; height: 18px; }
+    .header.show { transform: translate(-50%, 0); }
+    .header img { height: 40px; width: auto; border-radius: 6px; }
+    .header .actions { display: flex; align-items: center; gap: 8px; }
+    .header .tel { display: inline-flex; width: 38px; height: 38px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+    .header .tel svg { width: 18px; height: 18px; }
+    .header .btn { padding: 8px 14px; font-size: .88rem; }
 
-    /* ── Hero ── */
-    .hero {
-      position: relative; overflow: hidden;
-      padding: calc(var(--header-h) + 40px) 0 56px;
+    /* ── 1. Hero: la imagen del video con el botón abajo a la derecha ── */
+    .hero { position: relative; background: #000; }
+    .hero img { width: 100%; height: auto; aspect-ratio: 580 / 412; object-fit: cover; }
+    .hero .cta { display: flex; justify-content: flex-end; padding: 6px 6% 34px; background: linear-gradient(180deg, #050505, var(--bg)); }
+
+    /* ── 2. Servicios ── */
+    .services { padding-top: 44px; padding-bottom: 46px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 30px; }
+    .svc {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      min-height: 150px; padding: 18px 8px 16px; text-align: center; text-decoration: none;
+      background: radial-gradient(120% 90% at 50% 120%, rgba(227, 6, 19, .22), transparent 55%), linear-gradient(180deg, #121316, #0c0c0e);
+      border: 1px solid rgba(227, 6, 19, .55); border-radius: 8px;
+      box-shadow: 0 0 14px rgba(227, 6, 19, .25), inset 0 0 18px rgba(227, 6, 19, .08);
+      transition: transform .2s, box-shadow .2s, border-color .2s;
+    }
+    .svc::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -1px; height: 2px; background: var(--red); box-shadow: 0 0 12px 2px rgba(227, 6, 19, .8); border-radius: 2px; }
+    .svc:hover { transform: translateY(-2px); border-color: var(--red); box-shadow: 0 0 22px rgba(227, 6, 19, .5), inset 0 0 18px rgba(227, 6, 19, .12); }
+    .svc svg { width: 54px; height: 54px; color: #eceef1; }
+    .svc span { font-size: .8rem; font-weight: 600; line-height: 1.25; color: #f0f1f3; }
+
+    /* ── 3. ¿Qué necesita tu auto? ── */
+    .need { padding-top: 46px; padding-bottom: 46px; background: linear-gradient(180deg, var(--bg), #0d0d0f); }
+    .need-box {
+      position: relative; margin-top: 28px; min-height: 340px; border-radius: 6px; overflow: hidden;
+      background: #070708;
+    }
+    .need-box img { position: absolute; right: 0; top: 0; height: 100%; width: 68%; object-fit: cover; object-position: 30% 50%; }
+    .need-box::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #070708 30%, rgba(7,7,8,.6) 45%, transparent 65%); }
+    .need-tabs { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; width: 36%; padding: 22px 0 0; }
+    .need-tab {
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; text-align: left;
+      font: inherit; font-size: .92rem; font-weight: 600; color: #e9eaec; cursor: pointer;
+      background: rgba(14, 14, 16, .9); border: 1px solid rgba(227, 6, 19, .35); border-radius: 6px;
+      transition: background .2s, border-color .2s;
+    }
+    .need-tab::before { content: ""; width: 5px; height: 5px; border-radius: 99px; background: var(--red); flex-shrink: 0; }
+    .need-tab[aria-selected="true"] { background: linear-gradient(180deg, #e01622, #a50e17); border-color: #ff5a62; box-shadow: 0 0 14px rgba(227, 6, 19, .55); color: #fff; }
+    .need-tab[aria-selected="true"]::before { background: #fff; }
+    .need-caption { position: relative; z-index: 2; margin: 18px 0 0; width: 36%; font-size: .85rem; color: var(--muted); min-height: 3.2em; transition: opacity .2s; }
+    .need-caption.fade { opacity: 0; }
+    .need-cta { margin-top: 18px; text-align: center; }
+
+    /* ── 4. ¿Cotizar es así de fácil? ── */
+    .steps-sec {
+      padding-top: 46px; padding-bottom: 50px;
       background:
-        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(227, 6, 19, .28), transparent 60%),
-        radial-gradient(ellipse 60% 50% at 50% 110%, rgba(255, 255, 255, .06), transparent 60%),
-        linear-gradient(180deg, #141518 0%, var(--bg) 100%);
-      border-bottom: 3px solid var(--red);
-      text-align: center;
+        radial-gradient(70% 45% at 0% 20%, rgba(227, 6, 19, .35), transparent 70%),
+        radial-gradient(60% 50% at 100% 85%, rgba(227, 6, 19, .3), transparent 70%),
+        linear-gradient(160deg, #1a0204 0%, #0b0b0c 45%, #160204 100%);
     }
-    .hero::before {
-      content: ""; position: absolute; inset: -4%; z-index: 0;
-      background: radial-gradient(circle at 50% 30%, rgba(227, 6, 19, .16), transparent 55%);
-      animation: heroZoom 8s ease-in-out infinite alternate;
-    }
-    @keyframes heroZoom { from { transform: scale(1); } to { transform: scale(1.06); } }
-    .hero .container { position: relative; z-index: 1; }
-    .hero-wolf {
-      display: block; margin: 2px 0 0;
-      font-size: clamp(4.2rem, 22vw, 10rem); font-weight: 900; line-height: .9; letter-spacing: .02em;
-      background: linear-gradient(180deg, #ffffff 0%, #c9ccd2 45%, #7d818a 72%, #e8eaed 100%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-      animation: heroIn .7s ease-out both;
-    }
-    @keyframes heroIn { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
-    .hero-logo {
-      /* El logo trae su fondo negro: se muestra tal cual, como placa con esquinas redondeadas. */
-      width: min(220px, 56vw); height: auto; margin: 0 auto 14px; border-radius: 20px;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, .22);
-    }
-    .hero h1 { font-size: clamp(2rem, 7vw, 3.4rem); text-transform: uppercase; }
-    .hero .sub { color: var(--muted); font-size: clamp(1.05rem, 3vw, 1.3rem); margin: 10px 0 0; }
-    .hero .slogan { margin: 18px auto 0; display: flex; justify-content: center; }
-    .hero .slogan .eyebrow { color: var(--ink); font-size: clamp(.72rem, 3.4vw, .9rem); letter-spacing: .14em; white-space: nowrap; }
-    .hero .slogan .eyebrow::before, .hero .slogan .eyebrow::after { width: 20px; flex-shrink: 0; }
-    .hero-cta { display: flex; flex-direction: column; gap: 12px; margin: 30px auto 0; max-width: 420px; }
-    .hours-pill {
-      display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 28px;
-      padding: 12px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
-      color: var(--muted); font-size: .95rem;
-    }
-    .hours-pill strong { color: var(--text); }
-
-    /* ── Servicios ── */
-    .grid { display: grid; gap: 14px; }
-    .services { grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .card {
-      box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-      background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;
-    }
-    .service { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-color: rgba(227, 6, 19, .28); transition: border-color .2s, transform .2s, box-shadow .2s; }
-    .service:hover { border-color: var(--red); transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0, 0, 0, .45); }
-    .service .icon {
-      flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
-      background: #1e2126; border: 1px solid rgba(227, 6, 19, .35); color: #ffffff;
-    }
-    .service .icon svg { width: 24px; height: 24px; }
-    .service h3 { font-size: .92rem; flex: 1; }
-    .service a {
-      font-size: .85rem; font-weight: 700; color: var(--text); text-decoration: none; white-space: nowrap;
-      border-bottom: 2px solid var(--red); padding-bottom: 2px;
-    }
-    .service a:hover { color: var(--muted); }
-
-    /* ── ¿Qué necesita tu auto? (nuevo v3) ── */
-    .need { grid-template-columns: 1fr; gap: 16px; align-items: start; }
-    .need-tabs { display: grid; gap: 10px; }
-    .need-tab { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; transition: border-color .2s, background .2s; }
-    .need-tab .icon { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--line); color: #ffffff; }
-    .need-tab .icon svg { width: 22px; height: 22px; }
-    .need-tab strong { display: block; font-size: 1rem; }
-    .need-tab small { display: block; color: var(--muted); font-size: .88rem; }
-    .need-tab[aria-selected="true"] { border-color: var(--red); background: linear-gradient(180deg, rgba(227, 6, 19, .16), rgba(227, 6, 19, .04)); }
-    .need-panel { background: linear-gradient(160deg, #1b1e22, #0d0e10 70%); border: 1px solid rgba(227, 6, 19, .35); border-radius: var(--radius); padding: 28px 24px; min-height: 260px; display: flex; flex-direction: column; justify-content: center; gap: 10px; transition: opacity .3s; }
-    .need-panel.fade { opacity: 0; }
-    .need-panel .icon { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--red); color: #ffffff; }
-    .need-panel .icon svg { width: 30px; height: 30px; }
-    .need-panel h3 { font-size: 1.4rem; text-transform: uppercase; }
-    .need-panel p { margin: 0; color: var(--muted); }
-    .need-panel .btn { align-self: flex-start; margin-top: 10px; }
-
-    /* ── Por qué ── */
-    .why { grid-template-columns: 1fr; }
-    .why .card { border-left: 3px solid var(--red); }
-    .why .card:first-child { border: 1px solid var(--red); border-left: 3px solid var(--red); background: linear-gradient(180deg, rgba(227, 6, 19, .16), rgba(227, 6, 19, .04)); }
-    .why h3 { font-size: 1.1rem; margin-bottom: 6px; }
-    .why p { margin: 0; color: var(--muted); }
-
-    /* ── Pasos ── */
-    .steps { grid-template-columns: 1fr; counter-reset: step; }
-    .how-wrap { display: grid; gap: 28px; align-items: start; }
-    .step.visible .num { box-shadow: 0 0 0 4px rgba(227, 6, 19, .35); }
-    .step { position: relative; padding-top: 22px; }
+    .steps-layout { display: grid; grid-template-columns: 1.05fr .95fr; gap: 14px; align-items: center; margin-top: 30px; }
+    .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+    .step { display: flex; align-items: center; gap: 10px; }
     .step .num {
-      width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center;
-      background: var(--red); color: var(--on-red); font-weight: 800; margin-bottom: 12px;
+      flex-shrink: 0; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center;
+      font-weight: 800; font-size: .95rem; color: #fff; border: 1.5px solid #e5e7ea; background: rgba(0,0,0,.35);
     }
-    .step h3 { font-size: 1.05rem; margin-bottom: 6px; }
-    .step p { margin: 0; color: var(--muted); }
+    .step .lbl {
+      position: relative; flex: 1; padding: 9px 22px 9px 12px; font-size: .86rem; font-weight: 600; color: #eef0f2;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+      background: transparent; transition: background .3s;
+    }
+    .step .lbl small { display: none; }
+    /* Celular con chat de WhatsApp */
+    .phone {
+      width: 100%; max-width: 230px; justify-self: end; border-radius: 28px; padding: 7px;
+      background: linear-gradient(180deg, #3a3c40, #1b1c1f); box-shadow: 0 18px 40px rgba(0,0,0,.6), 0 0 0 1px #4a4c50;
+    }
+    .screen { border-radius: 22px; overflow: hidden; background: #efeae2; color: #111; font-size: .68rem; }
+    .screen .bar { display: flex; justify-content: space-between; padding: 6px 12px 2px; background: #075e54; color: #fff; font-weight: 600; font-size: .62rem; }
+    .screen .appbar { display: flex; align-items: center; gap: 6px; padding: 4px 10px 8px; background: #075e54; color: #fff; font-weight: 700; font-size: .72rem; }
+    .screen .contact { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border-bottom: 1px solid #ddd; }
+    .screen .contact img { width: 26px; height: 26px; border-radius: 99px; object-fit: cover; }
+    .screen .contact b { display: block; font-size: .72rem; }
+    .screen .contact span { color: #667; font-size: .6rem; }
+    .chat { display: flex; flex-direction: column; gap: 7px; padding: 10px 8px 12px; min-height: 190px; }
+    .msg { max-width: 82%; padding: 6px 8px 14px; border-radius: 8px; position: relative; line-height: 1.3; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+    .msg time { position: absolute; right: 6px; bottom: 2px; font-size: .52rem; color: #667; }
+    .msg.me { align-self: flex-end; background: #d9fdd3; }
+    .msg.them { align-self: flex-start; background: #fff; }
+    .screen .input { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #f0f0f0; }
+    .screen .input span { flex: 1; padding: 5px 10px; border-radius: 99px; background: #fff; color: #999; font-size: .62rem; }
+    .screen .input i { width: 22px; height: 22px; border-radius: 99px; background: #25d366; display: grid; place-items: center; }
+    .screen .input i svg { width: 12px; height: 12px; color: #fff; }
 
-    /* ── Mockup de celular (chat de WhatsApp, nuevo v3) ── */
-    .phone { width: min(340px, 100%); margin: 0 auto; background: #0b141a; border: 1px solid var(--line); border-radius: 28px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, .55); }
-    .phone-head { background: #1f2c34; color: #ffffff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; font-weight: 700; }
-    .phone-head .avatar { width: 34px; height: 34px; border-radius: 999px; background: #000000; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
-    .phone-head .avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .phone-head small { display: block; font-weight: 400; color: #aebac1; font-size: .8rem; }
-    .phone-body { padding: 16px 12px; display: grid; gap: 10px; background: #0b141a; }
-    .bubble { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: .92rem; line-height: 1.45; margin: 0; }
-    .bubble.in { background: #202c33; color: #e9edef; justify-self: start; border-top-left-radius: 2px; }
-    .bubble.out { background: #005c4b; color: #e9edef; justify-self: end; border-top-right-radius: 2px; }
-    .phone.visible .bubble { animation: bubbleIn .45s ease-out both; }
-    .phone.visible .bubble.out { animation-delay: .9s; }
-    @keyframes bubbleIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-    .typing { display: inline-flex; gap: 4px; padding: 10px 12px; background: #202c33; border-radius: 12px; width: max-content; }
-    .typing span { width: 7px; height: 7px; border-radius: 999px; background: #8696a0; animation: typing 1.2s infinite; }
-    .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
-    @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+    /* ── 5. Confianza y Ubicación ── */
+    .trust { padding-top: 46px; padding-bottom: 40px; background: linear-gradient(180deg, #0b0b0c, var(--bg)); }
+    .trust-top { display: grid; grid-template-columns: 38% 1fr; gap: 14px; align-items: center; }
+    .shield { width: 100%; max-width: 170px; filter: drop-shadow(0 0 18px rgba(227, 6, 19, .45)); }
+    .trust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; align-items: start; }
+    .map-card { border-radius: 10px; overflow: hidden; background: #e8e8e8; border: 1px solid #333; }
+    .map-card iframe { display: block; width: 100%; height: 150px; border: 0; }
+    .map-card .addr { display: flex; gap: 6px; padding: 8px 10px; background: #f4f4f4; color: #111; font-size: .74rem; line-height: 1.3; }
+    .map-card .addr svg { width: 16px; height: 16px; color: var(--red); flex-shrink: 0; margin-top: 1px; }
+    .info h3 { margin: 0 0 6px; font-size: .9rem; font-weight: 700; }
+    .info p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .86rem; color: #e6e7ea; }
+    .info p svg { width: 18px; height: 18px; color: #e6e7ea; flex-shrink: 0; }
+    .info .block { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #222; }
+    .info .wa-line svg { color: var(--wa); }
+    .info a { text-decoration: none; }
+    .promises { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 8px; }
+    .promises li { display: flex; gap: 8px; font-size: .84rem; color: var(--muted); }
+    .promises li::before { content: "✓"; color: var(--red); font-weight: 800; }
+    .map-link { display: inline-block; margin-top: 10px; font-size: .8rem; color: var(--muted); }
 
-    /* ── Formulario ── */
-    .form-wrap { max-width: 760px; margin: 0 auto; }
-    form .fields { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    .field label { font-weight: 600; font-size: .95rem; }
+    /* ── Formulario (no aparece en el video; se conserva con el mismo estilo) ── */
+    .quote { padding-top: 46px; padding-bottom: 46px; background: var(--bg-2); border-top: 1px solid #1d1e21; }
+    .quote p.lead { text-align: center; color: var(--muted); margin: 14px 0 22px; font-size: .92rem; }
+    form .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-weight: 600; font-size: .85rem; }
     .field label .req { color: var(--red); }
-    .field input, .field textarea {
-      width: 100%; font: inherit; color: var(--text); background: #0d0e10;
-      border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 48px;
-    }
-    .field textarea { min-height: 110px; resize: vertical; }
-    .field input:focus, .field textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(227, 6, 19, .25); }
+    .field input, .field textarea { width: 100%; font: inherit; font-size: .95rem; color: var(--text); background: #0d0e10; border: 1px solid #2c2d31; border-radius: 8px; padding: 11px 12px; min-height: 46px; }
+    .field textarea { min-height: 96px; resize: vertical; }
+    .field input:focus, .field textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(227, 6, 19, .2); }
     .field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--red); }
-    .field .error { color: #ff7a80; font-size: .85rem; min-height: 0; }
-    .form-note { color: var(--muted-2); font-size: .88rem; margin: 16px 0 0; }
-    .form-actions { margin-top: 22px; }
+    .field .error { color: #ff6b70; font-size: .78rem; }
+    .form-actions { margin-top: 18px; }
     .form-actions .btn { width: 100%; }
+    .form-note { color: var(--muted-2); font-size: .78rem; margin: 12px 0 0; text-align: center; }
 
-    /* ── Ubicación ── */
-    .location { grid-template-columns: 1fr; align-items: stretch; }
-    .info-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
-    .info-list li { display: flex; gap: 14px; }
-    .info-list svg { width: 22px; height: 22px; color: var(--red); flex-shrink: 0; margin-top: 2px; }
-    .info-list .label { display: block; color: var(--muted-2); font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
-    .info-list a { text-decoration: none; border-bottom: 1px solid var(--muted-2); }
-    .map {
-      min-height: 280px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--panel);
+    /* ── 6. Cierre rojo ── */
+    .final {
+      padding: 64px 0 0; text-align: center;
+      background:
+        radial-gradient(80% 50% at 50% 0%, #d40b16, transparent 70%),
+        linear-gradient(180deg, #b0060f 0%, #8a050c 38%, #4a0307 62%, #2a0204 100%);
     }
-    .map iframe { width: 100%; height: 100%; min-height: 280px; border: 0; display: block; }
-    .location-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .final h2 { margin: 0; font-size: clamp(2.4rem, 12vw, 3.9rem); font-weight: 800; font-style: italic; line-height: 1.02; letter-spacing: -.02em; text-shadow: 0 4px 16px rgba(0,0,0,.35); }
+    .final .btn { margin-top: 34px; padding: 15px 26px; font-size: 1.12rem; border-color: rgba(255,255,255,.6); }
+    .final img { width: 100%; height: auto; margin-top: 46px;
+      -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent);
+              mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent); }
 
-    /* ── CTA final (nuevo v3) ── */
-    .cta-final { background: linear-gradient(160deg, var(--red) 0%, #a3050f 70%, #7d040c 100%); color: #ffffff; text-align: center; padding: 72px 0; }
-    .cta-final h2 { font-size: clamp(1.9rem, 6vw, 3.2rem); text-transform: uppercase; }
-    .cta-final p { color: rgba(255, 255, 255, .85); margin: 12px 0 0; }
-    .cta-final .btn { margin-top: 26px; }
-    .cta-final .cta-wolf { margin-top: 34px; font-size: clamp(2.6rem, 12vw, 5rem); font-weight: 900; letter-spacing: .02em; line-height: 1; background: linear-gradient(180deg, #ffffff 0%, #c9ccd2 50%, #8a8e96 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .cta-final .cta-slogan { margin-top: 8px; font-size: .85rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #ffffff; }
-    .cta-final .cta-slogan::before, .cta-final .cta-slogan::after { content: ""; display: inline-block; width: 24px; height: 2px; background: #ffffff; vertical-align: middle; margin: 0 10px; }
-
-    /* ── Footer ── */
-    .footer { background: var(--panel-2); border-top: 3px solid var(--red); padding: 40px 0 96px; color: var(--muted); font-size: .95rem; }
-    .footer .container { display: grid; gap: 22px; }
-    .footer img { height: 84px; width: auto; border-radius: 10px; }
-    .footer p { margin: 4px 0; }
+    /* ── Pie ── */
+    .footer { padding: 26px 6% 90px; background: #050505; color: var(--muted-2); font-size: .8rem; text-align: center; }
+    .footer p { margin: 3px 0; }
     .footer a { text-decoration: none; }
-    .footer .copy { color: var(--muted-2); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 18px; }
 
     /* ── WhatsApp flotante ── */
     .wa-float {
-      position: fixed; right: 16px; bottom: 16px; z-index: 60;
-      width: 58px; height: 58px; border-radius: 999px; display: grid; place-items: center;
-      background: var(--wa); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); text-decoration: none;
+      position: fixed; right: max(16px, calc(50% - var(--max) / 2 + 16px)); bottom: 16px; z-index: 60;
+      width: 56px; height: 56px; border-radius: 999px; display: grid; place-items: center;
+      background: var(--wa); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.5);
     }
     .wa-float svg { width: 30px; height: 30px; }
 
-    /* ── Animaciones de entrada v3 (solo CSS + IntersectionObserver) ── */
-    .reveal { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
-    .reveal.visible { opacity: 1; transform: none; }
+    /* ── Animaciones (las del video v3) ── */
+    /* Entrada de la página: sale de negro y desenfocada, como el arranque del video */
+    .page { animation: pageIn 1.2s cubic-bezier(.2,.7,.2,1) both; }
+    @keyframes pageIn { from { opacity: 0; filter: blur(14px) brightness(.4); transform: scale(1.03); } to { opacity: 1; filter: none; transform: none; } }
+    /* Portada: zoom lento y destello de luz que cruza «WOLF» */
+    .hero .media { position: relative; overflow: hidden; }
+    .hero .media img { animation: heroZoom 9s ease-in-out 1.2s infinite alternate; transform-origin: 50% 45%; }
+    @keyframes heroZoom { from { transform: scale(1); } to { transform: scale(1.06); } }
+    .hero .media::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.35) 48%, rgba(255,255,255,.08) 52%, transparent 62%);
+      transform: translateX(-120%); animation: shine 4.5s ease-in-out 1.6s infinite;
+    }
+    @keyframes shine { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
+    /* Botones: brillo que palpita */
+    .btn.pulse { animation: glow 2.4s ease-in-out infinite; }
+    @keyframes glow {
+      0%, 100% { box-shadow: 0 0 14px rgba(227, 6, 19, .55), inset 0 1px 0 rgba(255,255,255,.25); }
+      50% { box-shadow: 0 0 30px rgba(255, 40, 50, .95), 0 0 6px rgba(255,255,255,.35), inset 0 1px 0 rgba(255,255,255,.3); }
+    }
+    /* Al bajar: cada bloque entra desenfocado y se aclara (como las transiciones del video) */
+    .js .reveal { opacity: 0; transform: translateY(22px); filter: blur(8px); transition: opacity .6s ease, transform .6s ease, filter .6s ease; }
+    .js .reveal.visible { opacity: 1; transform: none; filter: none; }
+    /* Tarjetas de servicio: la línea roja de abajo respira */
+    .svc::after { animation: line 3s ease-in-out infinite; }
+    .svc:nth-child(3n+2)::after { animation-delay: .4s; } .svc:nth-child(3n)::after { animation-delay: .8s; }
+    @keyframes line { 0%, 100% { opacity: .65; } 50% { opacity: 1; box-shadow: 0 0 18px 3px rgba(227, 6, 19, .95); } }
+    /* ¿Qué necesita tu auto?: destello rojo y zoom al cambiar de pestaña */
+    .need-box img { transition: transform .5s ease; }
+    .need-box .flash { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(60% 60% at 65% 50%, rgba(227, 6, 19, .75), rgba(120, 0, 8, .35) 60%, transparent 80%); opacity: 0; }
+    .need-box.switching .flash { animation: flash .6s ease-out; }
+    .need-box.switching img { transform: scale(1.05); }
+    @keyframes flash { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+    /* Pasos: la flecha roja se desliza al paso activo */
+    .step .lbl { background: none; }
+    .step .lbl::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #d0121d, #8e0b12); transform: scaleX(0); transform-origin: left; transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+    .step .lbl { z-index: 0; }
+    .step.on .lbl::before { transform: scaleX(1); }
+    .step .num { transition: background .3s, border-color .3s; }
+    .step.on .num { background: var(--red); border-color: #ff6b72; }
+    /* Chat: los mensajes aparecen uno por uno, con «escribiendo…» */
+    .js .chat .msg { opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .35s ease, transform .35s ease; }
+    .js .chat .msg.in { opacity: 1; transform: none; }
+    .typing { align-self: flex-start; display: none; gap: 3px; padding: 7px 9px; background: #fff; border-radius: 8px; }
+    .typing.on { display: inline-flex; }
+    .typing i { width: 5px; height: 5px; border-radius: 99px; background: #9aa0a6; animation: dot 1s infinite; }
+    .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+    @keyframes dot { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-3px); opacity: 1; } }
+    /* Escudo de garantía: brillo que palpita */
+    .shield { animation: shieldGlow 2.8s ease-in-out infinite; }
+    @keyframes shieldGlow { 0%, 100% { filter: drop-shadow(0 0 12px rgba(227, 6, 19, .35)); } 50% { filter: drop-shadow(0 0 26px rgba(255, 30, 40, .8)); } }
+    /* Cierre: barrido rojo diagonal, título que llega con zoom y luces que corren */
+    .final { position: relative; overflow: hidden; }
+    .final::before {
+      content: ""; position: absolute; inset: -20% -60%; z-index: 0; pointer-events: none;
+      background: repeating-linear-gradient(115deg, transparent 0 60px, rgba(255, 60, 70, .10) 60px 62px, transparent 62px 140px);
+      animation: streaks 6s linear infinite;
+    }
+    @keyframes streaks { from { transform: translateX(-140px); } to { transform: translateX(0); } }
+    .final > * { position: relative; z-index: 1; }
+    .final .sweep { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(115deg, transparent 30%, #ff1a26 45%, #b0060f 55%, transparent 70%); transform: translateX(-130%); }
+    .final.play .sweep { animation: sweep .9s cubic-bezier(.6,0,.3,1) forwards; }
+    @keyframes sweep { to { transform: translateX(130%); } }
+    .js .final h2, .js .final .btn, .js .final img { opacity: 0; }
+    .final.play h2 { animation: titleIn .9s cubic-bezier(.2,.7,.2,1) .35s forwards; }
+    .final.play .btn { animation: upIn .6s ease .9s forwards, glow 2.4s ease-in-out 1.5s infinite; }
+    .final.play img { animation: upIn .9s ease 1.1s forwards; }
+    @keyframes titleIn { from { opacity: 0; transform: scale(1.25); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+    @keyframes upIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
-    /* ── Tablet / escritorio ── */
-    @media (min-width: 640px) {
-      .services { gap: 14px; }
-      .service { flex-direction: row; align-items: center; padding: 20px; }
-      .service h3 { font-size: 1.05rem; }
-      .why { grid-template-columns: repeat(2, 1fr); }
-      form .fields { grid-template-columns: repeat(2, 1fr); }
-      .field.full { grid-column: 1 / -1; }
-      .hero-cta { flex-direction: row; max-width: none; justify-content: center; }
-      .form-actions .btn { width: auto; }
-      .header-phone { display: inline-flex; }
-      .header-phone-icon { display: none; }
+    @media (max-width: 380px) {
+      .svc { min-height: 130px; } .svc svg { width: 44px; height: 44px; } .svc span { font-size: .72rem; }
+      .need-tab { font-size: .82rem; padding: 10px 10px; }
+      .step .lbl { font-size: .78rem; }
     }
-    @media (min-width: 960px) {
-      :root { --header-h: 76px; }
-      .header-logo img { height: 58px; }
-      .section { padding: 88px 0; }
-      .services { grid-template-columns: repeat(3, 1fr); }
-      .why { grid-template-columns: repeat(4, 1fr); }
-      .how-wrap { grid-template-columns: 1.15fr 340px; gap: 36px; }
-      .need { grid-template-columns: 1fr 1.2fr; gap: 28px; }
-      .location { grid-template-columns: 1fr 1.2fr; gap: 28px; }
-      .footer .container { grid-template-columns: auto 1fr 1fr; align-items: start; gap: 40px; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .reveal, .final h2, .final .btn, .final img, .chat .msg { opacity: 1 !important; transform: none !important; filter: none !important; }
+      .hero .media::after, .final .sweep { display: none; }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .reveal { opacity: 1; transform: none; transition: none; } .hero::before, .btn-pulse, .phone.visible .bubble, .typing span { animation: none; } }
   </style>
 </head>
 <body>
-
-  <!-- SVG reutilizables -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.83 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.16.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.28Z"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92Z"/></symbol>
-    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 6v6l4 2"/></symbol>
-    <symbol id="i-wrench" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></symbol>
-    <symbol id="i-oil" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2.7S6 9.3 6 14a6 6 0 0 0 12 0c0-4.7-6-11.3-6-11.3Z"/></symbol>
-    <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
-    <symbol id="i-susp" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2v3M12 19v3M8 5h8M8 19h8M8 7l8 2-8 2 8 2-8 2 8 2"/></symbol>
-    <symbol id="i-scan" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 12l2.5-3 2.5 2 3-4 2 3M8 20h8M12 16v4"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 11l3 3 8-8"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></symbol>
-    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 4v3M16 4v3M6 13h4M14 13h4M16 11v4"/></symbol>
-    <symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M20 4l-2.5 2.5M4 20l2.5-2.5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8c0 6 8 12 8 12s8-6 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></symbol>
+    <!-- Íconos de línea blancos, como los del video -->
+    <symbol id="s-engine" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 26h6l4-5h12l3 5h7l4 4h6v14h-6l-4 5H20l-6-6H8V30h6z"/><path d="M26 21v-5h10M31 16v5M8 34H4M4 30v8M50 30v-4"/></g></symbol>
+    <symbol id="s-plug" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M44 8l12 12M47 17l-6-6M38 14l12 12-8 8-12-12z"/><path d="M30 22l12 12-4 4-12-12zM26 30l-14 14M18 34l12 12"/><path d="M12 44l-6 12 12-6M22 38l4 4M26 34l4 4"/></g></symbol>
+    <symbol id="s-filter" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="20" y="10" width="24" height="44" rx="5"/><path d="M26 6h12v4H26zM26 54h12v4H26zM26 18v28M32 18v28M38 18v28"/></g></symbol>
+    <symbol id="s-brake" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><circle cx="28" cy="32" r="22"/><circle cx="28" cy="32" r="9"/><circle cx="28" cy="32" r="3"/><path d="M44 14c8 4 12 11 12 18s-4 14-12 18c3-5 4-11 4-18s-1-13-4-18z" fill="currentColor" fill-opacity=".15"/></g><g fill="currentColor"><circle cx="20" cy="20" r="1.4"/><circle cx="36" cy="20" r="1.4"/><circle cx="16" cy="32" r="1.4"/><circle cx="40" cy="32" r="1.4"/><circle cx="20" cy="44" r="1.4"/><circle cx="36" cy="44" r="1.4"/></g></symbol>
+    <symbol id="s-shock" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="32" cy="7" r="3"/><circle cx="32" cy="57" r="3"/><path d="M32 10v6M26 16h12M27 20l10 4-10 4 10 4-10 4 10 4M28 44h8v9h-8z"/></g></symbol>
+    <symbol id="s-scan" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="16" y="6" width="32" height="52" rx="5"/><rect x="22" y="12" width="20" height="14" rx="2"/><circle cx="32" cy="41" r="7"/><path d="M32 38v3l2 2M25 31h4M35 31h4"/></g></symbol>
+    <symbol id="s-check" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 10v44M22 16l3 3 6-6M22 31l3 3 6-6M22 46l3 3 6-6M36 16h16M36 31h16M36 46h16"/></g></symbol>
+    <symbol id="s-battery" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="18" width="48" height="30" rx="3"/><path d="M14 18v-5h8v5M42 18v-5h8v5M15 30h8M41 30h8M45 26v8"/></g></symbol>
+    <symbol id="s-rotate" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="32" cy="32" r="13"/><circle cx="32" cy="32" r="4"/><path d="M32 19v9M32 36v9M19 32h9M36 32h9"/><path d="M10 28A22 22 0 0 1 48 13M48 13h-7M48 13v7M54 36a22 22 0 0 1-38 15M16 51h7M16 51v-7"/></g></symbol>
   </svg>
 
-  <!-- 1. Header -->
-  <header class="header">
-    <div class="container">
-      <a class="header-logo" href="#inicio" aria-label="Taller Wolf, ir al inicio">
-        <img src="taller-wolf-logo-limpio.png" alt="Taller Wolf" width="47" height="48">
-      </a>
-      <div class="header-actions">
-        <a class="header-phone" href="tel:+528711079931"><svg aria-hidden="true"><use href="#i-phone"/></svg>871 107 9931</a>
-        <a class="header-phone-icon" href="tel:+528711079931" aria-label="Llamar al 871 107 9931"><svg aria-hidden="true"><use href="#i-phone"/></svg></a>
-        <a class="btn btn-red btn-sm js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener">Pedir cotización</a>
-      </div>
+  <!-- Encabezado: aparece al bajar (arriba manda la imagen, como en el video) -->
+  <header class="header" id="header">
+    <a href="#inicio" aria-label="Taller Wolf, ir al inicio"><img src="taller-wolf-logo-limpio.png" alt="Taller Wolf" width="39" height="40"></a>
+    <div class="actions">
+      <a class="tel" href="tel:+528711079931" aria-label="Llamar al 871 107 9931"><svg aria-hidden="true"><use href="#i-phone"/></svg></a>
+      <a class="btn js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener">Pedir cotización</a>
     </div>
   </header>
 
-  <main>
-    <!-- 2. Hero -->
-    <section class="hero" id="inicio">
-      <div class="container">
-        <img class="hero-logo" src="taller-wolf-logo-limpio.png" alt="Logo de Taller Wolf: Mecánica que te respalda" width="800" height="825" fetchpriority="high">
-        <h1><span class="sr-only">Taller Wolf</span><span class="hero-wolf" aria-hidden="true">WOLF</span></h1>
-        <p class="sub">Servicio Automotriz · Monterrey, N.L.</p>
-        <div class="slogan"><span class="eyebrow">Mecánica que te respalda</span></div>
-        <div class="hero-cta">
-          <a class="btn btn-red btn-pulse js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener">
-            <svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp
-          </a>
-          <a class="btn btn-outline" href="#cotizacion">Llenar formulario</a>
+  <div class="page">
+    <main>
+      <!-- 1. Hero -->
+      <section class="hero" id="inicio">
+        <h1 class="sr-only">Taller Wolf · Servicio Automotriz en Monterrey, N.L. · Mecánica que te respalda</h1>
+        <div class="media"><img src="img/hero.jpg" alt="Taller Wolf: mecánica que te respalda" width="580" height="412" fetchpriority="high"></div>
+        <div class="cta">
+          <a class="btn pulse js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener">Cotizar por WhatsApp <svg aria-hidden="true"><use href="#i-wa"/></svg></a>
         </div>
-        <p class="hours-pill" aria-label="Horario">
-          <span><strong>Lunes a viernes:</strong> 9:00 am a 7:00 pm</span>
-          <span><strong>Sábados:</strong> 9:00 am a 3:00 pm</span>
-        </p>
-      </div>
-    </section>
+      </section>
 
-    <!-- 3. Servicios -->
-    <section class="section" id="servicios">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Servicios</span>
-          <h2>Un servicio para cada necesidad</h2>
-          <p>Pide tu cotización por WhatsApp con los datos de tu vehículo.</p>
+      <!-- 2. Servicios -->
+      <section class="services wrap" id="servicios">
+        <h2 class="title reveal">Un servicio para cada necesidad</h2>
+        <div class="grid">
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Afinación mayor." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-engine"/></svg><span>Afinación mayor</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Afinación menor." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-plug"/></svg><span>Afinación menor</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Cambio de aceite y filtros." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-filter"/></svg><span>Cambio de aceite y filtros</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Frenos." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-brake"/></svg><span>Frenos</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Suspensión." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-shock"/></svg><span>Suspensión</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Diagnóstico electrónico / escaneo." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-scan"/></svg><span>Diagnóstico electrónico / escaneo</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Revisión de 20 puntos." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-check"/></svg><span>Revisión de 20 puntos</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Cambio de batería." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-battery"/></svg><span>Cambio de batería</span></a>
+          <a class="svc js-wa reveal" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Rotación y balanceo." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#s-rotate"/></svg><span>Rotación y balanceo</span></a>
         </div>
-        <div class="grid services">
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-wrench"/></svg></span><h3>Afinación mayor</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Afinación mayor." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-wrench"/></svg></span><h3>Afinación menor</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Afinación menor." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-oil"/></svg></span><h3>Cambio de aceite y filtros</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Cambio de aceite y filtros." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-disc"/></svg></span><h3>Frenos</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Frenos." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-susp"/></svg></span><h3>Suspensión</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Suspensión." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-scan"/></svg></span><h3>Diagnóstico electrónico / escaneo</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Diagnóstico electrónico / escaneo." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-check"/></svg></span><h3>Revisión de 20 puntos</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Revisión de 20 puntos." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-battery"/></svg></span><h3>Cambio de batería</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Cambio de batería." target="_blank" rel="noopener">Cotizar</a></article>
-          <article class="card service"><span class="icon"><svg aria-hidden="true"><use href="#i-tire"/></svg></span><h3>Rotación y balanceo</h3><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Rotación y balanceo." target="_blank" rel="noopener">Cotizar</a></article>
-        </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- ¿Qué necesita tu auto? (nuevo v3) -->
-    <section class="section" id="necesita">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Diagnóstico rápido</span>
-          <h2>¿Qué necesita tu auto?</h2>
-          <p>Toca una opción y ve qué revisamos.</p>
-        </div>
-        <div class="grid need">
-          <div class="need-tabs" role="tablist" aria-label="Servicios frecuentes">
-            <button class="need-tab" type="button" role="tab" aria-selected="true" data-need="frenos"><span class="icon"><svg aria-hidden="true"><use href="#i-disc"/></svg></span><span><strong>Frenos</strong><small>Rechinan, vibran o el pedal se siente esponjoso.</small></span></button>
-            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="afinacion"><span class="icon"><svg aria-hidden="true"><use href="#i-wrench"/></svg></span><span><strong>Afinación</strong><small>El motor pierde fuerza o gasta más gasolina.</small></span></button>
-            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="diagnostico"><span class="icon"><svg aria-hidden="true"><use href="#i-scan"/></svg></span><span><strong>Diagnóstico</strong><small>Se prendió un testigo o no sabes qué falla.</small></span></button>
-            <button class="need-tab" type="button" role="tab" aria-selected="false" data-need="suspension"><span class="icon"><svg aria-hidden="true"><use href="#i-susp"/></svg></span><span><strong>Suspensión</strong><small>Golpetea, se inclina o rebota de más.</small></span></button>
+      <!-- 3. ¿Qué necesita tu auto? -->
+      <section class="need wrap" id="necesita">
+        <h2 class="title reveal"><span class="q">¿</span>Qué necesita tu auto?</h2>
+        <div class="need-box reveal">
+          <img src="img/frenos.jpg" alt="" width="334" height="350" loading="lazy">
+          <span class="flash" aria-hidden="true"></span>
+          <div class="need-tabs" role="tablist" aria-label="¿Qué necesita tu auto?">
+            <button type="button" class="need-tab" role="tab" aria-selected="true" data-need="frenos">Frenos</button>
+            <button type="button" class="need-tab" role="tab" aria-selected="false" data-need="afinacion">Afinación</button>
+            <button type="button" class="need-tab" role="tab" aria-selected="false" data-need="diagnostico">Diagnóstico</button>
+            <button type="button" class="need-tab" role="tab" aria-selected="false" data-need="suspension">Suspensión</button>
           </div>
-          <div class="need-panel" id="need-panel" aria-live="polite">
-            <span class="icon"><svg aria-hidden="true"><use href="#i-disc" id="need-icon"/></svg></span>
-            <h3 id="need-title">Frenos</h3>
-            <p id="need-text">Revisamos balatas, discos y líquido de frenos para que frenes con confianza.</p>
-            <a class="btn btn-red btn-sm js-wa" id="need-cta" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Frenos." target="_blank" rel="noopener">Cotizar frenos</a>
-          </div>
+          <p class="need-caption" id="need-caption" aria-live="polite">Rechinan, vibran o el pedal se siente esponjoso.</p>
         </div>
-      </div>
-    </section>
+        <div class="need-cta"><a class="btn pulse js-wa" id="need-cta" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar: Frenos." target="_blank" rel="noopener">Cotizar frenos <svg aria-hidden="true"><use href="#i-wa"/></svg></a></div>
+      </section>
 
-    <!-- 4. Por qué elegirnos -->
-    <section class="section" id="por-que">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Por qué Taller Wolf</span>
-          <h2>Trabajo con respaldo</h2>
-        </div>
-        <div class="grid why">
-          <div class="card"><h3>Garantía de 90 días o 5,000 km</h3><p>En mano de obra, lo que ocurra primero.</p></div>
-          <div class="card"><h3>Refacciones con garantía</h3><p>Las refacciones cuentan con la garantía de su fabricante.</p></div>
-          <div class="card"><h3>Nada sin tu autorización</h3><p>Ningún trabajo adicional se realiza sin tu autorización previa.</p></div>
-          <div class="card"><h3>Te entregamos lo reemplazado</h3><p>Recibes las refacciones que se reemplazaron en tu vehículo.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Cómo funciona -->
-    <section class="section" id="como-funciona">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Cómo funciona</span>
-          <h2>¿Cotizar es así de fácil?</h2>
-        </div>
-        <div class="how-wrap">
-        <ol class="grid steps" style="list-style:none;margin:0;padding:0">
-          <li class="card step"><span class="num">1</span><h3>Pides tu cotización</h3><p>Por WhatsApp o con el formulario, con los datos de tu vehículo.</p></li>
-          <li class="card step"><span class="num">2</span><h3>Diagnóstico en taller</h3><p>Revisamos tu vehículo en el taller.</p></li>
-          <li class="card step"><span class="num">3</span><h3>Apruebas por escrito</h3><p>Tú apruebas la cotización por escrito antes de iniciar.</p></li>
-          <li class="card step"><span class="num">4</span><h3>Entrega con garantía</h3><p>Recibes tu vehículo con garantía.</p></li>
-        </ol>
-        <div class="phone" aria-hidden="true">
-          <div class="phone-head"><span class="avatar"><img src="taller-wolf-logo-limpio.png" alt="" loading="lazy"></span><span>Taller Wolf<small>en línea</small></span></div>
-          <div class="phone-body">
-            <p class="bubble in">Hola, me gustaría cotizar una afinación mayor para mi auto</p>
-            <p class="bubble out">Claro, agenda tu cita y lo atendemos hoy mismo.</p>
-            <span class="typing" aria-hidden="true"><span></span><span></span><span></span></span>
+      <!-- 4. ¿Cotizar es así de fácil? -->
+      <section class="steps-sec wrap" id="como-funciona">
+        <h2 class="title left reveal"><span class="q">¿</span>Cotizar es así de fácil?</h2>
+        <div class="steps-layout">
+          <ol class="steps" id="steps">
+            <li class="step on"><span class="num">1</span><span class="lbl">Pides tu cotización<small> por WhatsApp o con el formulario, con los datos de tu vehículo</small></span></li>
+            <li class="step"><span class="num">2</span><span class="lbl">Diagnóstico en taller</span></li>
+            <li class="step"><span class="num">3</span><span class="lbl">Apruebas por escrito</span></li>
+            <li class="step"><span class="num">4</span><span class="lbl">Entrega con garantía</span></li>
+          </ol>
+          <div class="phone reveal" aria-hidden="true">
+            <div class="screen">
+              <div class="bar"><span>9:33</span><span>● ● ●</span></div>
+              <div class="appbar">‹ WhatsApp Chat</div>
+              <div class="contact"><img src="taller-wolf-logo-limpio.png" alt=""><div><b>Taller Wolf</b><span>Monterrey</span></div></div>
+              <div class="chat">
+                <p class="msg me">Hola, me gustaría cotizar una afinación mayor para mi auto<time>10:33</time></p>
+                <p class="msg them">Claro, agenda tu cita<time>10:34</time></p>
+                <p class="msg me">Perfecto, ¿qué datos necesitan?<time>10:34</time></p>
+                <p class="msg them">Marca, modelo, año y kilometraje, y te mandamos tu cotización<time>10:35</time></p>
+                <span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>
+              </div>
+              <div class="input"><span>Mensaje</span><i><svg><use href="#i-send"/></svg></i></div>
+            </div>
           </div>
         </div>
-        </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 6. Formulario de cotización -->
-    <section class="section" id="cotizacion">
-      <div class="container form-wrap">
-        <div class="section-head">
-          <span class="eyebrow">Cotización</span>
-          <h2>Cotiza tu servicio</h2>
-          <p>Llena los datos y se abrirá WhatsApp con tu mensaje listo para enviar.</p>
+      <!-- 5. Confianza y Ubicación -->
+      <section class="trust wrap" id="ubicacion">
+        <div class="trust-top">
+          <svg class="shield reveal" viewBox="0 0 200 230" role="img" aria-label="Garantía de 90 días o 5,000 km en mano de obra">
+            <defs>
+              <linearGradient id="sh-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f5f7"/><stop offset=".5" stop-color="#9da1a8"/><stop offset="1" stop-color="#e2e4e8"/></linearGradient>
+              <linearGradient id="sh-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a35"/><stop offset=".6" stop-color="#c50a15"/><stop offset="1" stop-color="#7c050c"/></linearGradient>
+            </defs>
+            <path d="M100 6 186 34v70c0 60-38 102-86 120C52 206 14 164 14 104V34Z" fill="url(#sh-silver)"/>
+            <path d="M100 18 174 42v62c0 52-32 89-74 105C58 193 26 156 26 104V42Z" fill="url(#sh-red)"/>
+            <path d="M24 70h152v58H24z" fill="#fff" opacity=".96"/>
+            <text x="100" y="62" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif" font-weight="700" font-size="17">Garantía 90 días</text>
+            <text x="100" y="108" text-anchor="middle" fill="#c50a15" font-family="Arial, sans-serif" font-weight="900" font-size="34">5,000 km</text>
+            <text x="100" y="124" text-anchor="middle" fill="#333" font-family="Arial, sans-serif" font-weight="700" font-size="12">en mano de obra</text>
+            <path d="M80 160l14 14 28-30" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <h2 class="title left reveal">Confianza y Ubicación</h2>
         </div>
-        <form class="card" id="quote-form" novalidate>
+        <div class="trust-grid">
+          <div class="map-card reveal">
+            <iframe title="Mapa: Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L." src="https://www.google.com/maps?q=Burocratas%20515%2C%20Colonia%20Bur%C3%B3cratas%20del%20Estado%2C%20Monterrey%2C%20N.L.&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <div class="addr"><svg aria-hidden="true"><use href="#i-pin"/></svg><span>Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L.</span></div>
+          </div>
+          <div class="info reveal">
+            <div class="block">
+              <h3>Horario:</h3>
+              <p><svg aria-hidden="true"><use href="#i-clock"/></svg>Lun-Vie 9am-7pm</p>
+              <p><svg aria-hidden="true"><use href="#i-clock"/></svg>Sáb 9am-3pm</p>
+            </div>
+            <h3>WhatsApp:</h3>
+            <p class="wa-line"><svg aria-hidden="true"><use href="#i-wa"/></svg><a class="js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener">8711079931</a></p>
+            <a class="map-link" href="https://www.google.com/maps/search/?api=1&amp;query=Burocratas%20515%2C%20Colonia%20Bur%C3%B3cratas%20del%20Estado%2C%20Monterrey%2C%20N.L." target="_blank" rel="noopener">Abrir en Google Maps →</a>
+          </div>
+        </div>
+        <ul class="promises reveal">
+          <li>Garantía de 90 días o 5,000 km en mano de obra, lo que ocurra primero.</li>
+          <li>Refacciones con la garantía de su fabricante.</li>
+          <li>Ningún trabajo adicional sin tu autorización previa.</li>
+          <li>Te entregamos las refacciones que se reemplazaron.</li>
+        </ul>
+      </section>
+
+      <!-- Formulario de cotización (arma el mensaje de WhatsApp; sin servidor) -->
+      <section class="quote wrap" id="cotizacion">
+        <h2 class="title reveal">Cotiza tu servicio</h2>
+        <p class="lead">Llena los datos y se abrirá WhatsApp con tu mensaje listo para enviar.</p>
+        <form id="quote-form" novalidate>
           <div class="fields">
-            <div class="field">
-              <label for="f-nombre">Nombre <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-nombre" name="nombre" type="text" autocomplete="name" required maxlength="80">
-              <span class="error" id="e-nombre" role="alert"></span>
-            </div>
-            <div class="field">
-              <label for="f-telefono">Teléfono / WhatsApp <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="10 dígitos">
-              <span class="error" id="e-telefono" role="alert"></span>
-            </div>
-            <div class="field">
-              <label for="f-marca">Marca <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-marca" name="marca" type="text" required maxlength="40" placeholder="Ej. Nissan">
-              <span class="error" id="e-marca" role="alert"></span>
-            </div>
-            <div class="field">
-              <label for="f-modelo">Modelo <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-modelo" name="modelo" type="text" required maxlength="40" placeholder="Ej. Versa">
-              <span class="error" id="e-modelo" role="alert"></span>
-            </div>
-            <div class="field">
-              <label for="f-anio">Año <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-anio" name="anio" type="text" inputmode="numeric" required maxlength="4" placeholder="Ej. 2018">
-              <span class="error" id="e-anio" role="alert"></span>
-            </div>
-            <div class="field">
-              <label for="f-placas">Placas <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-placas" name="placas" type="text" required maxlength="12" autocapitalize="characters">
-              <span class="error" id="e-placas" role="alert"></span>
-            </div>
-            <div class="field full">
-              <label for="f-km">Kilometraje <span class="req" aria-hidden="true">*</span></label>
-              <input id="f-km" name="kilometraje" type="text" inputmode="numeric" required maxlength="9" placeholder="Ej. 85000">
-              <span class="error" id="e-km" role="alert"></span>
-            </div>
-            <div class="field full">
-              <label for="f-falla">Servicio o falla que reporta <span class="req" aria-hidden="true">*</span></label>
-              <textarea id="f-falla" name="falla" required maxlength="600" placeholder="Ej. Afinación mayor, o: rechinan los frenos al frenar"></textarea>
-              <span class="error" id="e-falla" role="alert"></span>
-            </div>
+            <div class="field"><label for="f-nombre">Nombre <span class="req" aria-hidden="true">*</span></label><input id="f-nombre" name="nombre" type="text" autocomplete="name" required maxlength="80"><span class="error" id="e-nombre" role="alert"></span></div>
+            <div class="field"><label for="f-telefono">Teléfono / WhatsApp <span class="req" aria-hidden="true">*</span></label><input id="f-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="10 dígitos"><span class="error" id="e-telefono" role="alert"></span></div>
+            <div class="field"><label for="f-marca">Marca <span class="req" aria-hidden="true">*</span></label><input id="f-marca" name="marca" type="text" required maxlength="40" placeholder="Ej. Nissan"><span class="error" id="e-marca" role="alert"></span></div>
+            <div class="field"><label for="f-modelo">Modelo <span class="req" aria-hidden="true">*</span></label><input id="f-modelo" name="modelo" type="text" required maxlength="40" placeholder="Ej. Versa"><span class="error" id="e-modelo" role="alert"></span></div>
+            <div class="field"><label for="f-anio">Año <span class="req" aria-hidden="true">*</span></label><input id="f-anio" name="anio" type="text" inputmode="numeric" required maxlength="4" placeholder="Ej. 2018"><span class="error" id="e-anio" role="alert"></span></div>
+            <div class="field"><label for="f-placas">Placas <span class="req" aria-hidden="true">*</span></label><input id="f-placas" name="placas" type="text" required maxlength="12" autocapitalize="characters"><span class="error" id="e-placas" role="alert"></span></div>
+            <div class="field full"><label for="f-km">Kilometraje <span class="req" aria-hidden="true">*</span></label><input id="f-km" name="kilometraje" type="text" inputmode="numeric" required maxlength="9" placeholder="Ej. 85000"><span class="error" id="e-km" role="alert"></span></div>
+            <div class="field full"><label for="f-falla">Servicio o falla que reporta <span class="req" aria-hidden="true">*</span></label><textarea id="f-falla" name="falla" required maxlength="600" placeholder="Ej. Afinación mayor, o: rechinan los frenos al frenar"></textarea><span class="error" id="e-falla" role="alert"></span></div>
           </div>
-          <div class="form-actions">
-            <button class="btn btn-red" type="submit"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enviar por WhatsApp</button>
-          </div>
+          <div class="form-actions"><button class="btn" type="submit"><svg aria-hidden="true"><use href="#i-wa"/></svg>Enviar por WhatsApp</button></div>
           <p class="form-note">Tus datos no se guardan en esta página: solo se arma el mensaje y lo envías tú desde WhatsApp al 871 107 9931.</p>
         </form>
-      </div>
-    </section>
+      </section>
 
-    <!-- 7. Ubicación, horarios y contacto -->
-    <section class="section" id="ubicacion">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Ubicación</span>
-          <h2>Visítanos</h2>
-        </div>
-        <div class="grid location">
-          <div class="card">
-            <ul class="info-list">
-              <li><svg aria-hidden="true"><use href="#i-pin"/></svg><div><span class="label">Dirección</span>Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L.</div></li>
-              <li><svg aria-hidden="true"><use href="#i-phone"/></svg><div><span class="label">Teléfono / WhatsApp</span><a href="tel:+528711079931">871 107 9931</a></div></li>
-              <li><svg aria-hidden="true"><use href="#i-clock"/></svg><div><span class="label">Horario</span>Lunes a viernes: 9:00 am a 7:00 pm<br>Sábados: 9:00 am a 3:00 pm</div></li>
-            </ul>
-            <div class="location-actions">
-              <a class="btn btn-red btn-sm js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp</a>
-              <a class="btn btn-outline btn-sm" href="https://www.google.com/maps/search/?api=1&amp;query=Burocratas%20515%2C%20Colonia%20Bur%C3%B3cratas%20del%20Estado%2C%20Monterrey%2C%20N.L." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-pin"/></svg>Abrir en Google Maps</a>
-            </div>
-          </div>
-          <div class="map">
-            <iframe
-              title="Mapa: Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L."
-              src="https://www.google.com/maps?q=Burocratas%20515%2C%20Colonia%20Bur%C3%B3cratas%20del%20Estado%2C%20Monterrey%2C%20N.L.&amp;output=embed"
-              loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
+      <!-- 6. Cierre rojo -->
+      <section class="final" id="cierre">
+        <span class="sweep" aria-hidden="true"></span>
+        <h2 class="reveal">¿Tu auto<br>ya necesita<br>servicio?</h2>
+        <a class="btn js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp</a>
+        <img src="img/cierre-wolf.jpg" alt="Wolf · Mecánica que te respalda" width="720" height="470" loading="lazy">
+      </section>
+    </main>
 
-  <!-- CTA final (nuevo v3) -->
-  <section class="cta-final" aria-label="Cotizar por WhatsApp">
-    <div class="container">
-      <h2>¿Tu auto ya necesita servicio?</h2>
-      <p>Cotiza por WhatsApp y agenda tu cita hoy mismo.</p>
-      <a class="btn btn-white btn-pulse js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg>Cotizar por WhatsApp</a>
-      <div class="cta-wolf" aria-hidden="true">WOLF</div>
-      <p class="cta-slogan">Mecánica que te respalda</p>
-    </div>
-  </section>
+    <footer class="footer">
+      <p><strong style="color:#fff">Taller Wolf</strong> · Servicio Automotriz</p>
+      <p>Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L.</p>
+      <p>Tel. / WhatsApp: <a href="tel:+528711079931">871 107 9931</a> · Lun-Vie 9am-7pm · Sáb 9am-3pm</p>
+      <p>© <span id="year">2026</span> Taller Wolf. Mecánica que te respalda.</p>
+    </footer>
+  </div>
 
-  <!-- 8. Footer -->
-  <footer class="footer">
-    <div class="container">
-      <img src="taller-wolf-logo-limpio.png" alt="Taller Wolf" width="81" height="84" loading="lazy">
-      <div>
-        <p><strong style="color:var(--text)">Taller Wolf</strong> · Servicio Automotriz</p>
-        <p>Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L.</p>
-        <p>Tel. / WhatsApp: <a href="tel:+528711079931">871 107 9931</a></p>
-      </div>
-      <div>
-        <p><strong style="color:var(--text)">Horario</strong></p>
-        <p>Lunes a viernes: 9:00 am a 7:00 pm</p>
-        <p>Sábados: 9:00 am a 3:00 pm</p>
-      </div>
-      <p class="copy">© <span id="year">2026</span> Taller Wolf. Mecánica que te respalda.</p>
-    </div>
-  </footer>
-
-  <!-- 9. WhatsApp flotante -->
-  <a class="wa-float js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp">
-    <svg aria-hidden="true"><use href="#i-wa"/></svg>
-  </a>
+  <a class="wa-float js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero pedir una cotización." target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp"><svg aria-hidden="true"><use href="#i-wa"/></svg></a>
 
   <script>
     (function () {
       var WA = "https://wa.me/528711079931";
       var waLink = function (text) { return WA + "?text=" + encodeURIComponent(text); };
-
-      // Botones de cotización: llevan su mensaje prellenado.
-      document.querySelectorAll(".js-wa[data-msg]").forEach(function (a) {
-        a.href = waLink(a.getAttribute("data-msg"));
-      });
+      document.querySelectorAll(".js-wa[data-msg]").forEach(function (a) { a.href = waLink(a.getAttribute("data-msg")); });
       document.getElementById("year").textContent = new Date().getFullYear();
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      // v3: animaciones de entrada al hacer scroll (solo CSS + IntersectionObserver).
-      var revealEls = document.querySelectorAll(".section-head, .services .card, .why .card, .step, .need-tab, .need-panel, .phone, .form-wrap .card, .location .card, .map");
-      revealEls.forEach(function (el) { el.classList.add("reveal"); });
-      document.querySelectorAll(".services .card").forEach(function (c, i) { c.style.transitionDelay = ((i % 3) * 80) + "ms"; });
-      if ("IntersectionObserver" in window) {
+      // Encabezado: aparece al pasar la imagen del inicio.
+      var header = document.getElementById("header");
+      var hero = document.getElementById("inicio");
+      function onScroll() { header.classList.toggle("show", window.scrollY > hero.offsetHeight - 60); }
+      window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+      // Entrada al hacer scroll.
+      var reveal = document.querySelectorAll(".reveal");
+      document.querySelectorAll(".svc").forEach(function (c, i) { c.style.transitionDelay = ((i % 3) * 80) + "ms"; });
+      if ("IntersectionObserver" in window && !reduced) {
         var io = new IntersectionObserver(function (entries) {
-          entries.forEach(function (e) {
-            if (e.isIntersecting) {
-              e.target.classList.add("visible");
-              setTimeout(function () { e.target.style.transitionDelay = ""; }, 600);
-              io.unobserve(e.target);
-            }
-          });
+          entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("visible"); io.unobserve(e.target); } });
         }, { threshold: 0.12 });
-        revealEls.forEach(function (el) { io.observe(el); });
-      } else {
-        revealEls.forEach(function (el) { el.classList.add("visible"); });
-      }
+        reveal.forEach(function (el) { io.observe(el); });
+      } else { reveal.forEach(function (el) { el.classList.add("visible"); }); }
 
-      // v3: tabs "¿Qué necesita tu auto?" — cambia el panel con fade de 300 ms.
-      var needData = {
-        frenos: { icon: "#i-disc", title: "Frenos", text: "Revisamos balatas, discos y líquido de frenos para que frenes con confianza.", cta: "Cotizar frenos", msg: "Hola Taller Wolf, quiero cotizar: Frenos." },
-        afinacion: { icon: "#i-wrench", title: "Afinación", text: "Afinación mayor o menor: bujías, filtros y revisión completa del motor.", cta: "Cotizar afinación", msg: "Hola Taller Wolf, quiero cotizar: Afinación mayor." },
-        diagnostico: { icon: "#i-scan", title: "Diagnóstico", text: "Diagnóstico electrónico / escaneo para encontrar la falla sin adivinar.", cta: "Cotizar diagnóstico", msg: "Hola Taller Wolf, quiero cotizar: Diagnóstico electrónico / escaneo." },
-        suspension: { icon: "#i-susp", title: "Suspensión", text: "Revisamos amortiguadores, resortes y bujes para recuperar el manejo.", cta: "Cotizar suspensión", msg: "Hola Taller Wolf, quiero cotizar: Suspensión." }
+      // ¿Qué necesita tu auto?: pestaña activa en rojo, texto y botón por servicio.
+      var need = {
+        frenos: { text: "Rechinan, vibran o el pedal se siente esponjoso.", cta: "Cotizar frenos", msg: "Hola Taller Wolf, quiero cotizar: Frenos." },
+        afinacion: { text: "El motor pierde fuerza o gasta más gasolina.", cta: "Cotizar afinación", msg: "Hola Taller Wolf, quiero cotizar: Afinación." },
+        diagnostico: { text: "Se prendió un testigo o no sabes qué falla.", cta: "Cotizar diagnóstico", msg: "Hola Taller Wolf, quiero cotizar: Diagnóstico electrónico / escaneo." },
+        suspension: { text: "Golpetea, se inclina o rebota de más.", cta: "Cotizar suspensión", msg: "Hola Taller Wolf, quiero cotizar: Suspensión." }
       };
-      var needPanel = document.getElementById("need-panel");
-      var needCta = document.getElementById("need-cta");
+      var caption = document.getElementById("need-caption");
+      var cta = document.getElementById("need-cta");
       document.querySelectorAll(".need-tab").forEach(function (tab) {
         tab.addEventListener("click", function () {
           document.querySelectorAll(".need-tab").forEach(function (t) { t.setAttribute("aria-selected", "false"); });
           tab.setAttribute("aria-selected", "true");
-          var d = needData[tab.getAttribute("data-need")];
-          if (!d || !needPanel) return;
-          needPanel.classList.add("fade");
+          var d = need[tab.getAttribute("data-need")];
+          if (!reduced) { needBox.classList.remove("switching"); void needBox.offsetWidth; needBox.classList.add("switching"); setTimeout(function () { needBox.classList.remove("switching"); }, 650); }
+          caption.classList.add("fade");
           setTimeout(function () {
-            document.getElementById("need-icon").setAttribute("href", d.icon);
-            document.getElementById("need-title").textContent = d.title;
-            document.getElementById("need-text").textContent = d.text;
-            needCta.textContent = d.cta;
-            needCta.setAttribute("data-msg", d.msg);
-            needCta.href = waLink(d.msg);
-            needPanel.classList.remove("fade");
-          }, 160);
+            caption.textContent = d.text;
+            cta.firstChild.nodeValue = d.cta + " ";
+            cta.href = waLink(d.msg);
+            caption.classList.remove("fade");
+          }, 180);
         });
       });
+
+      // ¿Qué necesita tu auto?: destello al cambiar (se agrega en el clic de abajo).
+      var needBox = document.querySelector(".need-box");
+
+      // Chat: los mensajes aparecen uno por uno cuando el celular se ve; se repite.
+      var msgs = document.querySelectorAll(".chat .msg");
+      var typing = document.querySelector(".typing");
+      var chatTimer = null;
+      function playChat() {
+        msgs.forEach(function (m) { m.classList.remove("in"); });
+        var i = 0;
+        (function next() {
+          if (i >= msgs.length) { chatTimer = setTimeout(playChat, 4000); return; }
+          var m = msgs[i];
+          var them = m.classList.contains("them");
+          if (them) { m.parentNode.insertBefore(typing, m); typing.classList.add("on"); }
+          chatTimer = setTimeout(function () {
+            typing.classList.remove("on");
+            m.classList.add("in"); i++;
+            chatTimer = setTimeout(next, 700);
+          }, them ? 1100 : 500);
+        })();
+      }
+      // Cierre: barrido rojo y entrada del título al llegar.
+      var finalSec = document.getElementById("cierre");
+      if (reduced) { msgs.forEach(function (m) { m.classList.add("in"); }); finalSec.classList.add("play"); }
+      else if ("IntersectionObserver" in window) {
+        var phoneSeen = false;
+        new IntersectionObserver(function (es, o) {
+          es.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            if (e.target === finalSec) { finalSec.classList.add("play"); }
+            else if (!phoneSeen) { phoneSeen = true; playChat(); }
+            o.unobserve(e.target);
+          });
+        }, { threshold: 0.35 }).observe(finalSec);
+        new IntersectionObserver(function (es, o) {
+          es.forEach(function (e) { if (e.isIntersecting && !phoneSeen) { phoneSeen = true; playChat(); o.disconnect(); } });
+        }, { threshold: 0.35 }).observe(document.querySelector(".phone"));
+      } else { msgs.forEach(function (m) { m.classList.add("in"); }); finalSec.classList.add("play"); }
+
+      // Pasos: el resaltado rojo recorre los 4 pasos, como en el video.
+      var steps = document.querySelectorAll("#steps .step");
+      if (!reduced) {
+        var cur = 0;
+        setInterval(function () {
+          steps[cur].classList.remove("on");
+          cur = (cur + 1) % steps.length;
+          steps[cur].classList.add("on");
+        }, 1800);
+      }
 
       // Formulario: solo arma el mensaje de WhatsApp (no se envía a ningún servidor).
       var form = document.getElementById("quote-form");
       var fields = {
-        nombre: { el: "f-nombre", err: "e-nombre", label: "Nombre" },
-        telefono: { el: "f-telefono", err: "e-telefono", label: "Teléfono / WhatsApp" },
-        marca: { el: "f-marca", err: "e-marca", label: "Marca" },
-        modelo: { el: "f-modelo", err: "e-modelo", label: "Modelo" },
-        anio: { el: "f-anio", err: "e-anio", label: "Año" },
-        placas: { el: "f-placas", err: "e-placas", label: "Placas" },
-        kilometraje: { el: "f-km", err: "e-km", label: "Kilometraje" },
-        falla: { el: "f-falla", err: "e-falla", label: "Servicio o falla que reporta" }
+        nombre: { el: "f-nombre", err: "e-nombre" },
+        telefono: { el: "f-telefono", err: "e-telefono" },
+        marca: { el: "f-marca", err: "e-marca" },
+        modelo: { el: "f-modelo", err: "e-modelo" },
+        anio: { el: "f-anio", err: "e-anio" },
+        placas: { el: "f-placas", err: "e-placas" },
+        kilometraje: { el: "f-km", err: "e-km" },
+        falla: { el: "f-falla", err: "e-falla" }
       };
       var maxYear = new Date().getFullYear() + 1;
-
       function value(key) { return document.getElementById(fields[key].el).value.trim().replace(/\s+/g, " "); }
-
       function check(key) {
-        var v = value(key);
-        var msg = "";
+        var v = value(key), msg = "";
         if (!v) msg = "Este dato es necesario.";
         else if (key === "telefono" && v.replace(/\D/g, "").length < 10) msg = "Escribe un teléfono de 10 dígitos.";
         else if (key === "anio" && (!/^\d{4}$/.test(v) || +v < 1950 || +v > maxYear)) msg = "Escribe el año con 4 dígitos (ej. 2018).";
@@ -684,19 +652,14 @@
         document.getElementById(fields[key].err).textContent = msg;
         return !msg;
       }
-
       Object.keys(fields).forEach(function (key) {
         document.getElementById(fields[key].el).addEventListener("blur", function () { if (this.value) check(key); });
       });
-
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         var firstBad = null;
-        Object.keys(fields).forEach(function (key) {
-          if (!check(key) && !firstBad) firstBad = document.getElementById(fields[key].el);
-        });
+        Object.keys(fields).forEach(function (key) { if (!check(key) && !firstBad) firstBad = document.getElementById(fields[key].el); });
         if (firstBad) { firstBad.focus(); return; }
-
         var km = value("kilometraje").replace(/[^\d]/g, "");
         var text = [
           "Hola Taller Wolf, quiero una cotización.",
@@ -710,7 +673,6 @@
           "Kilometraje: " + Number(km).toLocaleString("es-MX") + " km",
           "Servicio o falla que reporta: " + value("falla")
         ].join("\n");
-
         window.location.href = waLink(text);
       });
     })();
