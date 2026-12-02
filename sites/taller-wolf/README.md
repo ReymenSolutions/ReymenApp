@@ -25,10 +25,12 @@ El registro DNS `A` de `test.tallerwolf.com` apunta a la misma IP de `apptest.re
 
 Prueba desde el dominio de test: envío válido, resultado en CRM y solicitud del vehículo, reintento de la misma solicitud sin duplicado, error de red conservando el formulario, origen distinto rechazado, y vista en español/inglés y móvil. El consentimiento opcional de recordatorios solo queda registrado como evidencia de preferencia; **no habilita aún envíos automáticos**. La identidad del responsable y un correo de privacidad siguen pendientes de confirmación en el aviso legal.
 
-## Diseño de Muse integrado en v8
+## Diseño v4 integrado en v8
 
-El diseño oscuro de Muse (commit de referencia cb149e3, PR #203) se adaptó a la portada v8. Los cambios se mantienen en el generador y herramientas/home-muse.js. Los estilos e interacciones permanecen en los assets de v8. La publicación sigue sirviendo exclusivamente v8/.
+La portada adapta el PR #204 de Claude (0f94e40). La fuente de la portada está en herramientas/home-v4.html, herramientas/home-v4-texts.json y herramientas/home-v4.js. El generador paginas-v8.js inserta el formulario conectado generado para Cotizar, las traducciones y el visor 3D. No editar el index.html generado ni publicar el index.html de la raíz antigua.
 
-Se conservan los once servicios, el visor 3D y las rutas de la web actual. La sección de servicios seleccionables abre Cotizar con el servicio prellenado mediante el catálogo generado assets/service-options.js. El formulario envía la solicitud al CRM y permite omitir placas y kilometraje. La portada dispone de traducciones ES/EN y navegación por teclado en sus pestañas de servicios. El tema inicial es oscuro; se respeta una preferencia de tema guardada.
+Los estilos y animaciones están en v8/assets/home-v4.css y home-v4.js. Las imágenes del video están en v8/assets/video-v4/. La portada muestra las nueve tarjetas del video y enlaza al catálogo completo de once servicios. El visor 3D queda en un apartado desplegable. Las palabras incrustadas en las imágenes conservan el español original del video. El diseño de esta portada es oscuro; las demás páginas conservan su selector de tema.
 
-Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para recrear el contenedor estático y volver a montar los archivos actualizados. La conversación ilustrativa de la portada se identifica como ejemplo y pide datos del vehículo.
+El formulario integrado y cotizar.html envían solicitudes al CRM con placas y kilometraje opcionales, búsqueda de marcas/modelos y confirmación visual. El mapa de la portada conserva la carga por consentimiento de v8. Las pestañas de servicios funcionan con teclado y preparan el servicio en Cotizar.
+
+Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para volver a montar los archivos estáticos. Verificar el formulario con el backend real del VPS antes de producción.

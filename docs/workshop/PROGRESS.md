@@ -111,3 +111,7 @@ La guía contiene instrucciones de corrección para el administrador. Las prueba
 ## Adaptación del diseño web de Muse a v8
 
 La portada del PR #203 se había modificado en la raíz antigua. Su diseño se trasladó al generador activo de v8: WOLF plateado, servicios con iconos, selector de necesidades, garantías, cuatro pasos con ejemplo de conversación y cierre rojo. Se conserva el catálogo actual de once servicios y el visor 3D. Los nuevos textos están traducidos al inglés. El selector prepara el servicio en el formulario conectado al CRM. La preferencia inicial es oscura y se conserva la elección de tema guardada.
+
+## Diseño v4 de Claude integrado en TEST
+
+La fuente del PR #204 se trasladó a la portada v8 con las imágenes y animaciones del video, formato centrado de 560 px, servicios, selector de necesidades, pasos, chat ilustrativo, garantía, ubicación y cierre rojo. El formulario de la portada se reutiliza desde la página Cotizar generada, con conexión al CRM, datos opcionales y ES/EN. Se mantienen mapa por consentimiento, catálogo completo y visor 3D desplegable. Los identificadores y el CSS del diseño se aislaron de las interacciones compartidas de v8.

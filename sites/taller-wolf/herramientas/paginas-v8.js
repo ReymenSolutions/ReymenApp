@@ -54,12 +54,14 @@ const wolf = (extra = "") => `<span class="wolf" data-wolf${extra}><span class="
           <span class="wolf-smoke"></span>
         </span></span>`;
 
+const V4_ICONS = "<symbol id=\"i-pin\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 2a8 8 0 0 0-8 8c0 6 8 12 8 12s8-6 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z\"/></symbol>\n<symbol id=\"i-clock\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" d=\"M12 7v5l3.5 2\"/></symbol>\n<symbol id=\"s-engine\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M14 26h6l4-5h12l3 5h7l4 4h6v14h-6l-4 5H20l-6-6H8V30h6z\"/><path d=\"M26 21v-5h10M31 16v5M8 34H4M4 30v8M50 30v-4\"/></g></symbol>\n<symbol id=\"s-plug\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M44 8l12 12M47 17l-6-6M38 14l12 12-8 8-12-12z\"/><path d=\"M30 22l12 12-4 4-12-12zM26 30l-14 14M18 34l12 12\"/><path d=\"M12 44l-6 12 12-6M22 38l4 4M26 34l4 4\"/></g></symbol>\n<symbol id=\"s-filter\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><rect x=\"20\" y=\"10\" width=\"24\" height=\"44\" rx=\"5\"/><path d=\"M26 6h12v4H26zM26 54h12v4H26zM26 18v28M32 18v28M38 18v28\"/></g></symbol>\n<symbol id=\"s-brake\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\"><circle cx=\"28\" cy=\"32\" r=\"22\"/><circle cx=\"28\" cy=\"32\" r=\"9\"/><circle cx=\"28\" cy=\"32\" r=\"3\"/><path d=\"M44 14c8 4 12 11 12 18s-4 14-12 18c3-5 4-11 4-18s-1-13-4-18z\" fill=\"currentColor\" fill-opacity=\".15\"/></g><g fill=\"currentColor\"><circle cx=\"20\" cy=\"20\" r=\"1.4\"/><circle cx=\"36\" cy=\"20\" r=\"1.4\"/><circle cx=\"16\" cy=\"32\" r=\"1.4\"/><circle cx=\"40\" cy=\"32\" r=\"1.4\"/><circle cx=\"20\" cy=\"44\" r=\"1.4\"/><circle cx=\"36\" cy=\"44\" r=\"1.4\"/></g></symbol>\n<symbol id=\"s-shock\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><circle cx=\"32\" cy=\"7\" r=\"3\"/><circle cx=\"32\" cy=\"57\" r=\"3\"/><path d=\"M32 10v6M26 16h12M27 20l10 4-10 4 10 4-10 4 10 4M28 44h8v9h-8z\"/></g></symbol>\n<symbol id=\"s-scan\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><rect x=\"16\" y=\"6\" width=\"32\" height=\"52\" rx=\"5\"/><rect x=\"22\" y=\"12\" width=\"20\" height=\"14\" rx=\"2\"/><circle cx=\"32\" cy=\"41\" r=\"7\"/><path d=\"M32 38v3l2 2M25 31h4M35 31h4\"/></g></symbol>\n<symbol id=\"s-check\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M14 10v44M22 16l3 3 6-6M22 31l3 3 6-6M22 46l3 3 6-6M36 16h16M36 31h16M36 46h16\"/></g></symbol>\n<symbol id=\"s-battery\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><rect x=\"8\" y=\"18\" width=\"48\" height=\"30\" rx=\"3\"/><path d=\"M14 18v-5h8v5M42 18v-5h8v5M15 30h8M41 30h8M45 26v8\"/></g></symbol>\n<symbol id=\"s-rotate\" viewBox=\"0 0 64 64\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><circle cx=\"32\" cy=\"32\" r=\"13\"/><circle cx=\"32\" cy=\"32\" r=\"4\"/><path d=\"M32 19v9M32 36v9M19 32h9M36 32h9\"/><path d=\"M10 28A22 22 0 0 1 48 13M48 13h-7M48 13v7M54 36a22 22 0 0 1-38 15M16 51h7M16 51v-7\"/></g></symbol>";
 const SERVICE_ICONS = "<symbol id=\"i-wrench\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z\"/></symbol>\n<symbol id=\"i-oil\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2.7S6 9.3 6 14a6 6 0 0 0 12 0c0-4.7-6-11.3-6-11.3Z\"/></symbol>\n<symbol id=\"i-disc\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></symbol>\n<symbol id=\"i-susp\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2v3M12 19v3M8 5h8M8 19h8M8 7l8 2-8 2 8 2-8 2 8 2\"/></symbol>\n<symbol id=\"i-scan\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 12l2.5-3 2.5 2 3-4 2 3M8 20h8M12 16v4\"/></symbol>\n<symbol id=\"i-check\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 11l3 3 8-8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9\"/></symbol>\n<symbol id=\"i-battery\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M6 4v3M16 4v3M6 13h4M14 13h4M16 11v4\"/></symbol>\n<symbol id=\"i-tire\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M20 4l-2.5 2.5M4 20l2.5-2.5\"/></symbol>";
-const homeMuse = require("./home-muse");
+const homeV4 = require("./home-v4");
 
 /* ---------- Íconos y efectos compartidos ---------- */
 const SPRITE = `<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
+      ${V4_ICONS}
       ${SERVICE_ICONS}
       ${eyeGrad("l")}
       ${eyeGrad("r")}
@@ -240,7 +242,7 @@ ${main}
 
   ${footer()}
 
-  ${tail({ waFloat, vehicleCatalogEnabled: file === "cotizar.html" })}
+  ${tail({ waFloat, vehicleCatalogEnabled: file === "cotizar.html" || file === "index.html" })}
 </body>
 </html>
 `;
@@ -263,36 +265,10 @@ const OG = `
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","name":"Taller Wolf","slogan":"Mecánica que te respalda","image":"taller-wolf-logo-limpio.png","telephone":"+528711079931","address":{"@type":"PostalAddress","streetAddress":"Burocratas 515, Colonia Burócratas del Estado","addressLocality":"Monterrey","addressRegion":"N.L.","postalCode":"64380","addressCountry":"MX"},"geo":{"@type":"GeoCoordinates","latitude":25.7094361,"longitude":-100.3697586},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"09:00","closes":"19:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Saturday","opens":"09:00","closes":"15:00"}]}</script>`;
 
-function renderHome() { page({
-  file: "index.html", titleKey: "t.home", titleEs: "Taller Wolf | Servicio Automotriz en Monterrey, N.L.", titleEn: "Taller Wolf | Auto Service in Monterrey, N.L.",
-  desc: "Taller Wolf, servicio automotriz en Monterrey, N.L. Garantía de 90 días o 5,000 km en mano de obra. Cotiza por WhatsApp al 871 107 9931.",
-  bodyClass: "is-home", extraHead: OG + `
-  <link rel="modulepreload" href="assets/vendor/three.module.min.js">
-  <script type="module" src="assets/car3d.js"></script>`,
-  main: `  <main>
-    <section class="hero">
-      <div class="decor" aria-hidden="true"><span class="dots"></span><span class="dots-hi"></span><span class="grain"></span></div>
-      <div class="container">
-        <div class="hero-grid">
-          <div class="hero-wolf">
-            ${wolf(' data-autoplay role="img" aria-label="Lobo de Taller Wolf"').replace('class="wolf"', 'class="wolf wolf-hero"')}
-          </div>
-          <div class="hero-copy">
-            <span class="status reveal" id="status"><span class="dot"></span><span id="status-text">&nbsp;</span></span>
-            <div class="mw-wordmark" aria-hidden="true">WOLF</div>
-            ${tag("h1", "h.title", 'Mecánica que te <span class="red">respalda.</span>', 'Mechanics that <span class="red">back you up.</span>', 'class="display reveal" style="--delay:.08s"')}
-            ${tag("p", "h.sub", "Servicio automotriz en Monterrey con garantía de 90 días o 5,000 km en mano de obra.", "Auto service in Monterrey with a 90-day or 5,000 km warranty on labor.", 'class="hero-sub reveal" style="--delay:.16s"')}
-            <div class="hero-service-links reveal" style="--delay:.2s">${[0, 2, 3, 7].map((i) => `<a href="servicios.html#servicio-${SERVICES[i][0]}" data-i18n="h.service.${i}">${tr(`h.service.${i}`, SERVICES[i][1], SERVICES[i][2])}</a>`).join("")}</div>
-            <div class="hero-cta reveal" style="--delay:.24s">
-              <a class="btn btn-wa sheen js-wa" href="https://wa.me/528711079931" data-msg="Hola Taller Wolf, quiero cotizar un servicio para mi vehículo." target="_blank" rel="noopener noreferrer">${WA_ICON}<span data-i18n="h.cta">${tr("h.cta", "Cotizar por WhatsApp", "Get a quote on WhatsApp")}</span></a>
-              <a class="btn btn-red sheen" href="cotizar.html"><span data-i18n="h.quoteNow">${tr("h.quoteNow", "Cotizar Ahora", "Get a Quote Now")}</span></a>
-            </div>
-            <div class="hero-meta reveal" style="--delay:.32s">
-              ${tag("span", "h.wk", "<strong>Lunes a viernes</strong> 9:00 am a 7:00 pm", "<strong>Monday to Friday</strong> 9:00 am to 7:00 pm")}
-              ${tag("span", "h.sat", "<strong>Sábado</strong> 9:00 am a 3:00 pm", "<strong>Saturday</strong> 9:00 am to 3:00 pm")}
-            </div>
-          </div>
-          <div class="hero-car" id="car3d" tabindex="0" role="group" ${aria("car.aria", "Auto deportivo clásico en 3D. Arrástralo a los lados para girarlo y toca los puntos blancos para abrir puertas, cofre y cajuela.", "3D classic sports car. Drag sideways to turn it and tap the white dots to open the doors, hood and trunk.")}>
+function renderHome() {
+  const quoteHtml = fs.readFileSync(path.join(out, "cotizar.html"), "utf8");
+  const form = quoteHtml.match(/<div class="container form-wrap">([\s\S]*?)<\/main>/)[1].replace(/<\/div>\s*$/, "");
+  const car = `          <div class="hero-car" id="car3d" tabindex="0" role="group" ${aria("car.aria", "Auto deportivo clásico en 3D. Arrástralo a los lados para girarlo y toca los puntos blancos para abrir puertas, cofre y cajuela.", "3D classic sports car. Drag sideways to turn it and tap the white dots to open the doors, hood and trunk.")}>
             <div class="car-stage"></div>
             <div class="car-hotspots">
               ${[["doorL", "car.doorL", "Puerta del conductor", "Driver's door"], ["doorR", "car.doorR", "Puerta del copiloto", "Passenger door"], ["hood", "car.hood", "Cofre", "Hood"], ["trunk", "car.trunk", "Cajuela", "Trunk"]].map(([id, key, es, en]) =>
@@ -301,22 +277,13 @@ function renderHome() { page({
             <p class="car-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18"/></svg><span data-i18n="car.hint">${tr("car.hint", "Arrastra para girar", "Drag to turn")}</span></p>
             <p class="car-credit">${tr("car.credit", "Modelo 3D", "3D model")} <a href="https://skfb.ly/oJJKq" target="_blank" rel="noopener noreferrer">“Airtsel Valor Proiettile”</a> · Yudha Mfr · <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
           </div>
-        </div>
-      </div>
-    </section>
-    <section class="home-services" aria-labelledby="home-services-title">
-      <div class="container">
-        <div class="section-head">
-          ${tag("h2", "h.servicesTitle", "Un servicio para cada necesidad", "A service for every need", 'id="home-services-title" class="display"')}
-          ${tag("p", "h.servicesIntro", "Mantenimiento, diagnóstico y reparación. Cuéntanos qué necesita tu auto.", "Maintenance, diagnostics and repairs. Tell us what your car needs.")}
-        </div>
-        <div class="home-services-grid">${SERVICES.map((_, i) => `<a class="card home-service" href="servicios.html#servicio-${SERVICES[i][0]}"><span class="mw-service-icon"><svg aria-hidden="true"><use href="#i-${["wrench","wrench","oil","disc","wrench","wrench","susp","scan","check","battery","tire"][i]}"/></svg></span><span class="svc-body"><strong class="svc-title" data-i18n="s.${i}.t">${tr(`s.${i}.t`, SERVICES[i][1], SERVICES[i][2])}</strong><span class="svc-short" data-i18n="s.${i}.s">${tr(`s.${i}.s`, SERVICES[i][3], SERVICES[i][4])}</span></span></a>`).join("")}</div>
-        <a class="btn btn-ghost home-services-all" href="servicios.html" data-i18n="h.allServices">${tr("h.allServices", "Ver todos los servicios", "View all services")}</a>
-      </div>
-    </section>
-    ${homeMuse({tag,tr,aria,services:SERVICES})}
-  </main>`
-}); }
+`;
+  page({file:"index.html", titleKey:"t.home", titleEs:"Taller Wolf | Servicio Automotriz en Monterrey, N.L.", titleEn:"Taller Wolf | Auto Service in Monterrey, N.L.",
+    desc:"Taller Wolf · Mecánica que te respalda · Monterrey, N.L.", bodyClass:"is-home is-v4", waFloat:true,
+    extraHead:OG + '<link rel="stylesheet" href="assets/home-v4.css"><link rel="preload" as="image" href="assets/video-v4/hero.jpg"><script type="module" src="assets/car3d.js"></script><script defer src="assets/home-v4.js"></script>',
+    main:homeV4({tr,form,car})
+  });
+}
 
 tr("ch.ph", "Escribe tu mensaje…", "Type your message…");
 
@@ -334,7 +301,6 @@ const SERVICES = [
   ["bateria", "Cambio de batería", "Battery replacement", "Con revisión del sistema de carga.", "With a charging system check.", "Revisión del sistema de carga y cambio de batería cuando hace falta.", "Charging system check and battery replacement when needed."],
   ["rotacion-balanceo", "Rotación y balanceo", "Rotation and balancing", "Desgaste parejo y sin vibraciones.", "Even wear, no vibrations.", "Rotación y balanceo de llantas para un desgaste parejo y un manejo sin vibraciones.", "Tire rotation and balancing for even wear and a vibration-free ride."]
 ];
-renderHome();
 const cards = SERVICES.map(([id, tes, ten, ses, sen, des, den], i) => `<button class="card service reveal" id="servicio-${id}" type="button" data-wa="${tes}" data-img="assets/servicios/${id}.webp" style="--delay:${(i % 3) * 0.06 + Math.floor(i / 3) * 0.08}s">
             <span class="svc-img"><img src="assets/servicios/${id}.webp" alt="" width="720" height="720" loading="lazy"></span>
             <span class="svc-body">
@@ -597,6 +563,8 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <h2>Change your choice</h2>
         <p>You can clear your preferences and choose again at any time.</p>
         <p><button class="btn btn-ghost btn-sm" type="button" data-reset-consent>Clear my preferences</button></p>`);
+
+renderHome();
 
 /* ---------- Diccionario en inglés ---------- */
 fs.writeFileSync(path.join(out, "assets", "i18n-en.js"),
