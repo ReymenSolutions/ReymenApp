@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import { House, FileText, ClipboardList, CarFront, Users, Box, ShoppingCart, Calculator, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, House, FileText, ClipboardList, CarFront, Users, Box, ShoppingCart, Calculator, Settings, type LucideIcon } from "lucide-react";
 
-const icons: Record<string, LucideIcon> = { panel: House, quotes: FileText, orders: ClipboardList, vehicles: CarFront, contacts: Users, inventory: Box, purchases: ShoppingCart, cash: Calculator, settings: Settings };
+const icons: Record<string, LucideIcon> = { guide: BookOpen, panel: House, quotes: FileText, orders: ClipboardList, vehicles: CarFront, contacts: Users, inventory: Box, purchases: ShoppingCart, cash: Calculator, settings: Settings };
 
 type Tab = { id: string; es: string; en: string };
 

@@ -95,3 +95,7 @@ Desde una cotización aprobada, Caja puede registrar un anticipo por el importe 
 El mecánico puede reportar un pago en una orden asignada. Ve el estado de sus avisos. Un administrador revisa importe, método y remitente en el panel. La confirmación contabiliza el dinero con la fecha del aviso, vincula el ingreso al aviso y conserva la identidad de quien lo confirmó. Descartar un aviso conserva el historial. Mientras hay avisos pendientes, se deben revisar antes de registrar directamente otro cobro de esa orden.
 
 Las órdenes listas con saldo generan aviso a partir de 24 horas de la fecha de lista registrada. Se puede aplazar 24 horas. El panel reúne cobro y recogida tardía en una tarjeta por orden y se actualiza mientras está visible. La revisión de cancelación permite consultar conceptos, diagnóstico, movimientos de inventario, pagos y saldo; decidir el tratamiento de una cancelación o devolución es una operación separada. Aviso interno en Workshop, sin mensajería externa.
+
+## Guía de uso integrada
+
+Workshop incorpora una pestaña Guía de uso, disponible para administración y mecánicos. Explica recepción, cotización, aprobación, reparación, anticipos, confirmación de caja y entrega. Incluye instrucciones por apartado, problemas habituales y enlaces a las pantallas permitidas. El contenido está disponible en español e inglés, con temas desplegables y pasos numerados para leer desde celular. Validado a 390 px con los temas abiertos para ambos idiomas y perfiles.
