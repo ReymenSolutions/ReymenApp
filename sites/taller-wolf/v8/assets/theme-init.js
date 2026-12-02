@@ -3,7 +3,7 @@
   var d = document.documentElement, t = null, l = null;
   try { t = localStorage.getItem("tw-theme"); l = localStorage.getItem("tw-lang"); } catch (e) {}
   if (t !== "light" && t !== "dark") {
-    t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    t = "dark";
   }
   d.setAttribute("data-theme", t);
   d.classList.add("js");

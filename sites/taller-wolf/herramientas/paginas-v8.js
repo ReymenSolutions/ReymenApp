@@ -54,9 +54,13 @@ const wolf = (extra = "") => `<span class="wolf" data-wolf${extra}><span class="
           <span class="wolf-smoke"></span>
         </span></span>`;
 
+const SERVICE_ICONS = "<symbol id=\"i-wrench\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z\"/></symbol>\n<symbol id=\"i-oil\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2.7S6 9.3 6 14a6 6 0 0 0 12 0c0-4.7-6-11.3-6-11.3Z\"/></symbol>\n<symbol id=\"i-disc\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></symbol>\n<symbol id=\"i-susp\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2v3M12 19v3M8 5h8M8 19h8M8 7l8 2-8 2 8 2-8 2 8 2\"/></symbol>\n<symbol id=\"i-scan\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 12l2.5-3 2.5 2 3-4 2 3M8 20h8M12 16v4\"/></symbol>\n<symbol id=\"i-check\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 11l3 3 8-8\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9\"/></symbol>\n<symbol id=\"i-battery\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M6 4v3M16 4v3M6 13h4M14 13h4M16 11v4\"/></symbol>\n<symbol id=\"i-tire\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" d=\"M20 4l-2.5 2.5M4 20l2.5-2.5\"/></symbol>";
+const homeMuse = require("./home-muse");
+
 /* ---------- Íconos y efectos compartidos ---------- */
 const SPRITE = `<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
+      ${SERVICE_ICONS}
       ${eyeGrad("l")}
       ${eyeGrad("r")}
       <filter id="wf-bloom" x="-120%" y="-200%" width="340%" height="500%"><feGaussianBlur stdDeviation="3.2"/></filter>
@@ -205,12 +209,13 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="assets/i18n-en.js"></script>
   ${vehicleCatalogEnabled ? '<script src="assets/vehicle-catalog.js"></script>' : ""}
+  <script src="assets/service-options.js"></script>
   <script src="assets/app.js"></script>`;
 }
 
 function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, waFloat = false, extraHead = "" }) {
   const html = `<!doctype html>
-<html lang="es-MX" data-theme="light">
+<html lang="es-MX" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -218,8 +223,7 @@ function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, wa
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title data-i18n="${titleKey}">${tr(titleKey, titleEs, titleEn)}</title>
   <meta name="description" content="${desc}">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0a0a0a">
   <link rel="icon" type="image/png" href="taller-wolf-logo-limpio.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -275,6 +279,7 @@ function renderHome() { page({
           </div>
           <div class="hero-copy">
             <span class="status reveal" id="status"><span class="dot"></span><span id="status-text">&nbsp;</span></span>
+            <div class="mw-wordmark" aria-hidden="true">WOLF</div>
             ${tag("h1", "h.title", 'Mecánica que te <span class="red">respalda.</span>', 'Mechanics that <span class="red">back you up.</span>', 'class="display reveal" style="--delay:.08s"')}
             ${tag("p", "h.sub", "Servicio automotriz en Monterrey con garantía de 90 días o 5,000 km en mano de obra.", "Auto service in Monterrey with a 90-day or 5,000 km warranty on labor.", 'class="hero-sub reveal" style="--delay:.16s"')}
             <div class="hero-service-links reveal" style="--delay:.2s">${[0, 2, 3, 7].map((i) => `<a href="servicios.html#servicio-${SERVICES[i][0]}" data-i18n="h.service.${i}">${tr(`h.service.${i}`, SERVICES[i][1], SERVICES[i][2])}</a>`).join("")}</div>
@@ -302,13 +307,14 @@ function renderHome() { page({
     <section class="home-services" aria-labelledby="home-services-title">
       <div class="container">
         <div class="section-head">
-          ${tag("h2", "h.servicesTitle", "Servicios para tu vehículo", "Services for your vehicle", 'id="home-services-title" class="display"')}
+          ${tag("h2", "h.servicesTitle", "Un servicio para cada necesidad", "A service for every need", 'id="home-services-title" class="display"')}
           ${tag("p", "h.servicesIntro", "Mantenimiento, diagnóstico y reparación. Cuéntanos qué necesita tu auto.", "Maintenance, diagnostics and repairs. Tell us what your car needs.")}
         </div>
-        <div class="home-services-grid">${[0, 2, 3, 4, 5, 7].map((i) => `<a class="card home-service" href="servicios.html#servicio-${SERVICES[i][0]}"><span class="svc-img"><img src="assets/servicios/${SERVICES[i][0]}.webp" alt="" width="720" height="720" loading="lazy"></span><span class="svc-body"><strong class="svc-title" data-i18n="s.${i}.t">${tr(`s.${i}.t`, SERVICES[i][1], SERVICES[i][2])}</strong><span class="svc-short" data-i18n="s.${i}.s">${tr(`s.${i}.s`, SERVICES[i][3], SERVICES[i][4])}</span></span></a>`).join("")}</div>
+        <div class="home-services-grid">${SERVICES.map((_, i) => `<a class="card home-service" href="servicios.html#servicio-${SERVICES[i][0]}"><span class="mw-service-icon"><svg aria-hidden="true"><use href="#i-${["wrench","wrench","oil","disc","wrench","wrench","susp","scan","check","battery","tire"][i]}"/></svg></span><span class="svc-body"><strong class="svc-title" data-i18n="s.${i}.t">${tr(`s.${i}.t`, SERVICES[i][1], SERVICES[i][2])}</strong><span class="svc-short" data-i18n="s.${i}.s">${tr(`s.${i}.s`, SERVICES[i][3], SERVICES[i][4])}</span></span></a>`).join("")}</div>
         <a class="btn btn-ghost home-services-all" href="servicios.html" data-i18n="h.allServices">${tr("h.allServices", "Ver todos los servicios", "View all services")}</a>
       </div>
     </section>
+    ${homeMuse({tag,tr,aria,services:SERVICES})}
   </main>`
 }); }
 
@@ -597,4 +603,5 @@ fs.writeFileSync(path.join(out, "assets", "i18n-en.js"),
   "/* Textos en inglés. Generado por herramientas/paginas-v8.js: edita los textos ahí, no aquí. */\nwindow.TW_EN = " + JSON.stringify(EN, null, 1) + ";\n");
 fs.writeFileSync(path.join(out, "assets", "vehicle-catalog.js"),
   "/* Sugerencias de marcas y modelos; la captura permite otros vehículos. Generado desde src/lib/workshop/vehicle-catalog.json. */\nwindow.TW_VEHICLES = " + JSON.stringify(vehicleCatalog) + ";\n");
+fs.writeFileSync(path.join(out,"assets","service-options.js"), "window.TW_SERVICES = " + JSON.stringify(Object.fromEntries(SERVICES.map(r=>[r[0],{es:r[1],en:r[2]}]))) + ";\n");
 console.log("ok: páginas y", Object.keys(EN).length, "textos en inglés");

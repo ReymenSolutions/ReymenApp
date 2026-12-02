@@ -107,3 +107,7 @@ Administración puede editar un borrador sin folio usando la captura existente. 
 La orden expone historial de pagos, devolución y cancelación. Una devolución registra egreso con motivo y medio, reduce pagos netos y restaura el saldo por cobrar. Cancelar requiere confirmar el importe acordado que conserva el taller (hasta los pagos recibidos), la devolución realmente realizada y las cantidades de piezas que regresan físicamente al inventario. El saldo pendiente se condona. Cualquier cobro adicional se registra antes del cierre. Se conservan movimientos originales, motivo y auditoría. Órdenes entregadas o canceladas quedan cerradas. La migración es aditiva.
 
 La guía contiene instrucciones de corrección para el administrador. Las pruebas con base desechable cubren borrador y revisión, versiones obsoletas, devolución concurrente, cancelación concurrente con piezas, dinero, permisos y aislamiento por organización.
+
+## Adaptación del diseño web de Muse a v8
+
+La portada del PR #203 se había modificado en la raíz antigua. Su diseño se trasladó al generador activo de v8: WOLF plateado, servicios con iconos, selector de necesidades, garantías, cuatro pasos con ejemplo de conversación y cierre rojo. Se conserva el catálogo actual de once servicios y el visor 3D. Los nuevos textos están traducidos al inglés. El selector prepara el servicio en el formulario conectado al CRM. La preferencia inicial es oscura y se conserva la elección de tema guardada.

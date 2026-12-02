@@ -469,9 +469,37 @@
     store.del("tw-consent"); toast(t("cleared")); if (cookie) cookie.hidden = false;
   });
 
+  /* Accessible service tabs on the homepage. */
+  var needTabs = $$("[data-need-tab]");
+  function selectNeed(tab, focus) {
+    needTabs.forEach(function (item) {
+      var active = item === tab;
+      item.setAttribute("aria-selected", String(active));
+      item.tabIndex = active ? 0 : -1;
+      document.getElementById(item.getAttribute("aria-controls")).hidden = !active;
+    });
+    if (focus) tab.focus();
+  }
+  needTabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () { selectNeed(tab, false); });
+    tab.addEventListener("keydown", function (event) {
+      var next = index;
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") next = (index + 1) % needTabs.length;
+      else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = (index + needTabs.length - 1) % needTabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = needTabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectNeed(needTabs[next], true);
+    });
+  });
+
   /* ---------- Formulario de cotización ---------- */
   var form = $("#quote-form");
   if (form) {
+    var requestedService = new URLSearchParams(location.search).get("service");
+    var serviceOption = (window.TW_SERVICES || {})[requestedService];
+    if (serviceOption && $("#f-falla")) $("#f-falla").value = serviceOption[lang];
     var fields = { nombre: "nombre", telefono: "telefono", marca: "marca", modelo: "modelo", anio: "anio", placas: "placas", kilometraje: "km", falla: "falla" };
     var vehicleCatalog = window.TW_VEHICLES || {}, makeList = $("#vehicle-makes"), modelList = $("#vehicle-models");
     function closePicker(input, list) { list.hidden = true; input.setAttribute("aria-expanded", "false"); }

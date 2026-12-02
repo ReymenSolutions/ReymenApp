@@ -24,3 +24,11 @@ sudo /home/emilianorm/reymen-test/app/deploy/test/configure-wolf-site.sh test.ta
 El registro DNS `A` de `test.tallerwolf.com` apunta a la misma IP de `apptest.reymen.mx`. El script no modifica producción ni configura `tallerwolf.com`.
 
 Prueba desde el dominio de test: envío válido, resultado en CRM y solicitud del vehículo, reintento de la misma solicitud sin duplicado, error de red conservando el formulario, origen distinto rechazado, y vista en español/inglés y móvil. El consentimiento opcional de recordatorios solo queda registrado como evidencia de preferencia; **no habilita aún envíos automáticos**. La identidad del responsable y un correo de privacidad siguen pendientes de confirmación en el aviso legal.
+
+## Diseño de Muse integrado en v8
+
+El diseño oscuro de Muse (commit de referencia cb149e3, PR #203) se adaptó a la portada v8. Los cambios se mantienen en el generador y herramientas/home-muse.js. Los estilos e interacciones permanecen en los assets de v8. La publicación sigue sirviendo exclusivamente v8/.
+
+Se conservan los once servicios, el visor 3D y las rutas de la web actual. La sección de servicios seleccionables abre Cotizar con el servicio prellenado mediante el catálogo generado assets/service-options.js. El formulario envía la solicitud al CRM y permite omitir placas y kilometraje. La portada dispone de traducciones ES/EN y navegación por teclado en sus pestañas de servicios. El tema inicial es oscuro; se respeta una preferencia de tema guardada.
+
+Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para recrear el contenedor estático y volver a montar los archivos actualizados. La conversación ilustrativa de la portada se identifica como ejemplo y pide datos del vehículo.
