@@ -159,3 +159,16 @@ Validación con Playwright en 1366×768, 1920×1080 y 390×844:
 - cero descargas del 3D al cargar.
 
 No se midió en la PC de Lance ni en una PC económica.
+
+## Utilidad real por orden — 3 de diciembre de 2026
+
+`src/lib/workshop/profit.ts` calcula, por orden:
+- **Refacciones:** se toman de los movimientos de inventario (salidas menos devoluciones), valuadas al **costo promedio ponderado de las compras registradas hasta la fecha de salida**. Ya no se usa el costo estimado de la cotización. Si una refacción salió sin ninguna compra previa, se usa el costo de la línea o del catálogo y se avisa.
+- **Mano de obra y servicios:** no tienen un costo real registrado, así que se usa el costo capturado en la línea y se avisa cuando falta.
+- **Órdenes canceladas:** solo cuentan el importe acordado.
+
+En la pestaña Órdenes, dueño y administradores ven «Utilidad real» frente a la estimada, con el desglose. Los mecánicos no lo ven: el dato sigue la misma regla `canManageFinancials`.
+
+Pruebas: `profit.test.ts` (4 casos: promedio por fecha, real contra estimada, devoluciones y avisos, cancelación). `tsc` sin errores. No se probó contra una base con órdenes reales.
+
+Pendiente: la utilidad real no incluye costos indirectos (renta, sueldos) ni un costo real de la mano de obra.

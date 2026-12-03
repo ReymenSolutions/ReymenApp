@@ -1,4 +1,6 @@
 import { phoneKey } from "@/lib/phone";
+import { OrderProfit } from "@/components/workshop/OrderProfit";
+import { loadOrderProfits, type OrderProfit as OrderProfitData } from "@/lib/workshop/profit";
 import { takeWorkshopOrder } from "@/actions/workshop";
 import { WorkshopGuide } from "@/components/workshop/WorkshopGuide";
 import { QuoteCorrections, OrderCorrections } from "@/components/workshop/WorkshopCorrections";
@@ -126,6 +128,9 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     balanceByOrder.set(row.id, row.saldo.toFixed(2));
     invoiceByOrder.set(row.id, row.facturaSolicitada);
   }
+  const profitByOrder = tab.id === "orders" && ctx.canManageFinancials
+    ? await loadOrderProfits(prisma, ctx.organizationId, rows.filter((row) => "folio" in row).map((row) => row.id))
+    : new Map<string, OrderProfitData>();
   const authorizedLineParts = orderParts.map((part) => ({ ...part, costoNeto: part.costoNeto.toFixed(2), precioVentaNeto: part.precioVentaNeto.toFixed(2) }));
   const customers = tab.id === "vehicles" && ctx.canManageFinancials
     ? await prisma.customer.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, phone: true }, orderBy: { createdAt: "desc" }, take: 200 })
@@ -260,6 +265,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id==="vehicles" && q && !rows.length && <p id="workshop-results">{es?"No encontramos autos con esos datos.":"No vehicles matched your search."}</p>}
       {rows.length > 0 ? <section id="workshop-results" className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? tab.es : tab.en}</h2><ul className="mt-3 divide-y divide-slate-200">{rows.map((row) => <li id={`order-${row.id}`} key={row.id} className="py-3 text-sm text-slate-700">{"folio" in row ? <><strong className="block text-base text-slate-900">{row.folio} · {row.vehicle.placas ?? `${row.vehicle.marca ?? ""} ${row.vehicle.modelo ?? ""}`} · {row.customer.name ?? (es ? "Cliente" : "Customer")}</strong>{!ctx.mechanicId && <Link href={`/portal/workshop/vehicles/${row.vehicle.id}`} className="mt-1 inline-block text-xs font-semibold text-blue-800 underline">{es ? "Ver historial y revisiones recomendadas" : "View history and suggested checks"}</Link>}{row.photos.length>0 && <details><summary>{es?"Fotos de la orden":"Order photos"} ({row.photos.length})</summary>{row.photos.map((photo,i)=><a key={photo.id} className="mr-3 inline-block py-2 underline" target="_blank" rel="noopener noreferrer" href={`/api/workshop/photos/${photo.id}`}>{photo.phase==="RECEPCION"?(es?"Antes":"Before"):photo.phase==="ENTREGA"?(es?"Después":"After"):(es?"Proceso":"In progress")} · {i+1}</a>)}</details>}{query.review==="cancel" && ctx.canManageFinancials && "items" in row && <section className="my-3 rounded border p-3"><h3 className="font-semibold">{es?"Revisar cancelación":"Review cancellation"}</h3><p>{row.diagnostico} · {row.estado}</p><p>{es?"Conceptos autorizados":"Authorized items"}: {row.items?.map(i=>i.cantidad+" × "+i.concepto).join(", ")}</p><p>{es?"Movimientos de inventario registrados":"Inventory movements recorded"}: {row.inventoryMovements?.length ? (es?"Sí":"Yes") : (es?"No":"No")}</p></section>}
       {"anticipo" in row && row.anticipo?.gt(0) && <p>{es?"Pagos recibidos":"Payments received"}: ${row.anticipo.toFixed(2)} MXN</p>}
+      {profitByOrder.get(row.id) && <OrderProfit profit={profitByOrder.get(row.id)!} es={es} />}
       {ctx.mechanicId && <MechanicPaymentNotice id={row.id} es={es} notices={(row.paymentNotices ?? []).map(notice => ({
         id: notice.id, amount: notice.amount.toFixed(2), confirmed: notice.confirmed,
         when: notice.createdAt.toLocaleString(es ? "es-MX" : "en-US", { timeZone: ctx.timezone }),
