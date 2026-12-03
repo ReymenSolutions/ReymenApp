@@ -369,36 +369,90 @@ body.is-v4 { --glass: rgba(10,10,10,.94); --line-strong: rgba(255,255,255,.26); 
 /* Override the original v8 desktop hero's full-screen flex layout. */
 .v4-home .hero { display: block; min-height: 0; }
 
-/* The source artwork is a single image. Animate it intact to avoid seams and ghosted crops. */
-.v4-home .hero .wolf-entrance::after { content: none; animation: none; }
-.v4-home .hero .wolf-entrance .wolf-scene {
-  clip-path: none; transform-origin: center;
-  animation: wolf-scene-enter 1.65s cubic-bezier(.16,1,.3,1) both;
+/* Engine background and official mark stay separate throughout the entrance. */
+.v4-home .hero {
+  display: flex; align-items: center; justify-content: flex-end;
+  isolation: isolate; width: 100%; aspect-ratio: 16 / 9; min-height: 0;
+  padding: 0; background: #08090a;
 }
-@keyframes wolf-scene-enter {
-  from { opacity: 0; filter: blur(12px) brightness(.35); transform: scale(.96); }
-  65% { opacity: 1; filter: blur(1px) brightness(.95); }
-  to { opacity: 1; filter: none; transform: none; }
+.v4-home .hero .media {
+  position: absolute; inset: 0; width: 100%; max-width: none; margin: 0;
+  overflow: hidden; z-index: -2;
 }
-@media (prefers-reduced-motion: reduce) {
-  .v4-home .hero .wolf-entrance .wolf-scene { animation: none; }
+.v4-home .hero .media::after { content: none; animation: none; }
+.v4-home .hero .media .wolf-scene {
+  width: 100%; height: 100%; max-height: none; aspect-ratio: auto;
+  object-fit: cover; object-position: center; clip-path: none;
+  animation: wolf-background-enter 1.2s ease-out both;
 }
-
-.v4-home .desktop-intro { display: none; }
+.v4-home .hero .wolf-mark {
+  position: absolute; top: 5%; left: 6%; width: 18%;
+  /* The official asset has a black matte. Screen blends it into the scene
+     without re-drawing the brand or masking/cutting its artwork. */
+  mix-blend-mode: screen; pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent);
+}
+.v4-home .hero .wolf-mark img {
+  width: 100%; height: auto; aspect-ratio: 800 / 825; object-fit: contain;
+  animation: wolf-brand-enter 1.35s cubic-bezier(.16,1,.3,1) .3s both;
+}
+.v4-home .hero .cta {
+  position: relative; width: 37%; margin-right: 4%; padding: 24px;
+  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 16px;
+  background: transparent; animation: wolf-copy-enter .7s ease-out .75s both;
+}
+.v4-home .desktop-intro { display: block; width: 100%; margin-bottom: 8px; }
+.v4-home .desktop-intro p { font-size: 1rem; color: #c7c9cf; margin: 0 0 20px; }
+.v4-home .desktop-intro h2 {
+  font-size: clamp(2rem,3.5vw,3.7rem); line-height: 1.1;
+  color: #f5f6f7; max-width: 15ch; margin: 0;
+}
+.v4-home .hero .cta .btn { font-size: 1rem; padding: 14px 20px; }
+@keyframes wolf-background-enter {
+  from { opacity: 0; filter: blur(8px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes wolf-brand-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.94); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes wolf-copy-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
 @media (min-width: 900px) {
   .is-v4 .v4-home { width: 100%; max-width: none; }
   .v4-home .wrap { padding-inline: max(40px, calc((100vw - 1160px) / 2)); }
-  .v4-home .hero {
-    display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
-    align-items: center; gap: 48px; min-height: min(680px,85vh);
-    padding: 56px max(40px, calc((100vw - 1240px) / 2));
-    background: radial-gradient(ellipse at 30% 50%, #30090e 0%, #0a0a0a 65%);
-  }
-  .v4-home .hero .media { width: 100%; max-width: none; margin: 0; }
-  .v4-home .hero .media img { width: 100%; max-height: none; aspect-ratio: 580 / 412; object-fit: contain; }
-  .v4-home .hero .cta { display: flex; flex-wrap: wrap; justify-content: flex-start; align-content: center; padding: 0; gap: 18px; background: transparent; }
-  .v4-home .desktop-intro { display: block; width: 100%; margin-bottom: 12px; }
-  .v4-home .desktop-intro p { font-size: 1rem; color: #b9bcc2; margin: 0 0 20px; }
-  .v4-home .desktop-intro h2 { font-size: clamp(2rem,3.5vw,3.7rem); line-height: 1.1; color: #f5f6f7; max-width: 15ch; }
   .v4-home .final { padding-inline: max(40px, calc((100vw - 1160px) / 2)); }
+}
+@media (max-width: 899px) {
+  .v4-home .hero {
+    aspect-ratio: auto; min-height: 620px;
+    align-items: flex-end; justify-content: center;
+  }
+  .v4-home .hero .media .wolf-scene { object-position: 18% center; }
+  .v4-home .hero::after {
+    content: ""; position: absolute; inset: 38% 0 0; z-index: -1;
+    background: linear-gradient(180deg, transparent, rgba(0,0,0,.82) 75%, #08090a);
+  }
+  .v4-home .hero .wolf-mark { top: 5%; left: 6%; width: 37%; max-width: 210px; }
+  .v4-home .hero .cta {
+    width: 100%; margin: 0; padding: 28px 6%; gap: 12px;
+    justify-content: center; text-align: center;
+  }
+  .v4-home .desktop-intro { margin-bottom: 4px; }
+  .v4-home .desktop-intro p { font-size: .85rem; margin-bottom: 10px; }
+  .v4-home .desktop-intro h2 { font-size: clamp(1.8rem,6vw,2.5rem); max-width: none; }
+  .v4-home .hero .cta .btn { font-size: .85rem; padding: 12px; min-height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v4-home .hero .media .wolf-scene,
+  .v4-home .hero .wolf-mark img,
+  .v4-home .hero .cta { animation: none; }
+}
+@media (min-width: 900px) {
+  .v4-home .hero::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(90deg, transparent 48%, rgba(0,0,0,.35) 67%, rgba(0,0,0,.25));
+  }
 }

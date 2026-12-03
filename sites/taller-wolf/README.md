@@ -36,3 +36,5 @@ El formulario integrado y cotizar.html envían solicitudes al CRM con placas y k
 Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para volver a montar los archivos estáticos. Verificar el formulario con el backend real del VPS antes de producción.
 
 La portada anima la imagen completa al cargar. El prompt de herramientas/PROMPT-HERO-16-9.md describe la composición panorámica y los dos recursos que permitirán animar la marca por separado.
+
+La portada actual usa `v8/assets/hero/wolf-engine.webp`, optimizado desde el fondo «oscuro2» del usuario. El PNG fuente se conserva en la misma carpeta. El logo oficial del repo se superpone y anima por separado, usando mezcla screen para integrar su fondo negro. La composición es 16:9 desde 900 px; móvil usa encuadre vertical y contraste adicional para los textos. Los recursos anteriores del video continúan disponibles para los otros apartados.

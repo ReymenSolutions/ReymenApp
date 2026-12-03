@@ -280,7 +280,7 @@ function renderHome() {
 `;
   page({file:"index.html", titleKey:"t.home", titleEs:"Taller Wolf | Servicio Automotriz en Monterrey, N.L.", titleEn:"Taller Wolf | Auto Service in Monterrey, N.L.",
     desc:"Taller Wolf · Mecánica que te respalda · Monterrey, N.L.", bodyClass:"is-home is-v4", waFloat:true,
-    extraHead:OG + '<link rel="stylesheet" href="assets/home-v4.css"><link rel="preload" as="image" href="assets/video-v4/hero.jpg"><script type="module" src="assets/car3d.js"></script><script defer src="assets/home-v4.js"></script>',
+    extraHead:OG + '<link rel="stylesheet" href="assets/home-v4.css"><link rel="preload" as="image" href="assets/hero/wolf-engine.webp"><script type="module" src="assets/car3d.js"></script><script defer src="assets/home-v4.js"></script>',
     main:homeV4({tr,form,car})
   });
 }
