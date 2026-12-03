@@ -138,7 +138,7 @@
     .v4-home .msg.me { align-self: flex-end; background: #d9fdd3; }
     .v4-home .msg.them { align-self: flex-start; background: #fff; }
     .v4-home .screen .input { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #f0f0f0; }
-    .v4-home .screen .input span { flex: 1; padding: 5px 10px; border-radius: 99px; background: #fff; color: #999; font-size: .62rem; }
+    .v4-home .screen .input span { flex: 1; padding: 5px 10px; border-radius: 99px; background: #fff; color: #666; font-size: .62rem; }
     .v4-home .screen .input i { width: 22px; height: 22px; border-radius: 99px; background: #25d366; display: grid; place-items: center; }
     .v4-home .screen .input i svg { width: 12px; height: 12px; color: #fff; }
 

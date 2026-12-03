@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
 import { buildWorkshopOrderPdf } from "@/lib/workshop/pdf";
+import { buildWolfOrderPdf } from "@/lib/workshop/wolf-quote-pdf";
 
 export const runtime = "nodejs";
 
@@ -23,16 +24,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
   });
   if (!order) return new Response(null, { status: 404 });
-  if (!order.customer.name?.trim() || !order.customer.phone.trim() || !order.vehicle.placas?.trim() || !order.vehicle.vin?.trim()) return new Response(null, { status: 409 });
+  if (!order.customer.name?.trim() || !order.customer.phone.trim() || !order.vehicle.placas?.trim()) return new Response(null, { status: 409 });
   const subtotalNeto = order.items.reduce((sum, item) => sum.plus(item.importeNeto), new Prisma.Decimal(0));
   const iva = order.items.reduce((sum, item) => sum.plus(item.ivaImporte), new Prisma.Decimal(0));
   const total = subtotalNeto.plus(iva);
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } });
-  const bytes = await buildWorkshopOrderPdf(org.name, {
+  const doc = {
     folio: order.folio, incluyeIva: order.quote.incluyeIva, servicioTitulo: order.quote.servicioTitulo, tiempoEstimado: order.quote.tiempoEstimado,
     vigenciaDias: order.quote.vigenciaDias, garantiaDias: order.garantiaDias, garantiaKm: order.garantiaKm,
     subtotalNeto, iva, total, notas: order.quote.notas, customer: order.customer,
     vehicle: { ...order.vehicle, kilometrajeActual: order.kilometrajeIngreso }, items: order.items,
-  }, { status: order.estado, deliveredAt: order.entregadaEn, invoiceRequested: order.facturaSolicitada });
-  return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${order.folio}.pdf"`, "Cache-Control": "private, no-store" } });
+  };
+  const info = { status: order.estado, deliveredAt: order.entregadaEn, invoiceRequested: order.facturaSolicitada };
+  // El taller piloto usa su propio formato (logo, rojo y negro); el resto, el genérico.
+  const isWolf = process.env.WORKSHOP_WOLF_ORG_ID === orgId;
+  const bytes = isWolf ? await buildWolfOrderPdf(doc, info) : await buildWorkshopOrderPdf(org.name, doc, info);
+  const filename = isWolf ? `orden-${order.folio}-tallerwolf.pdf` : `${order.folio}.pdf`;
+  return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store" } });
 }

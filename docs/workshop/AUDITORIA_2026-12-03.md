@@ -77,21 +77,21 @@ Ninguna página hace peticiones externas.
 |---|---|---|
 | F1 | El prefijo del folio de cotización es `TW-` para **todas** las organizaciones; el módulo es multi-taller. | Pendiente: prefijo configurable por taller. |
 | F2 | El año del folio se toma en UTC: del 31 de diciembre a las 18:00 en adelante (hora de Monterrey) se numera con el año siguiente. | Pendiente: usar la zona horaria de la organización. |
-| F3 | Se exige el VIN para emitir el folio y para pasar a diagnóstico, lo que puede frenar la operación cuando el cliente no lo tiene. | Pendiente: confirmar la regla con el taller. |
+| F3 | Se exige el VIN para emitir el folio y para pasar a diagnóstico, lo que puede frenar la operación cuando el cliente no lo tiene. | **Corregido (3 dic):** el VIN es opcional en el folio, la orden, el diagnóstico y los PDF (muestran «—»). Siguen obligatorios nombre, teléfono, placas y kilometraje. |
 | F4 | El error de existencias mostraba el id interno de la refacción. | Corregido: muestra el nombre (traducido). |
 | F5 | Un SKU duplicado daba un error genérico. | Corregido. |
 | F6 | Varias acciones usan `zod.parse`/`findFirstOrThrow` y muestran «error genérico» en vez de un mensaje claro: aviso y revisión de pago del mecánico, cierre de cotización, devolución, cancelación, caja, tomar orden. | Pendiente (bajo). |
 | F7 | Dos altas simultáneas con las mismas placas dan un error genérico (P2002). | Pendiente (bajo). |
 | F8 | El IVA solo admite 16 % o 0 % (no la tasa fronteriza de 8 %). | Info. |
-| F9 | Una corrida en paralelo de `workshop.integration.test.ts` falló una vez y no se reprodujo en 3 corridas. | Vigilar en CI. |
+| F9 | Una corrida en paralelo de `workshop.integration.test.ts` falló una vez y no se reprodujo en 3 corridas. | **Corregido (3 dic):** no era por el paralelismo. Las pruebas elegían el vehículo con `findFirst` sin orden y a veces tomaban uno sin placas ni kilometraje. Ahora filtran y ordenan; 6/6 corridas en verde. |
 
 ## Web: contenido y accesibilidad
 
 | # | Hallazgo | Estado |
 |---|---|---|
-| W1 | axe-core: contraste bajo en algunos textos (`#999` sobre blanco en el chat de ejemplo de la portada; botón rojo `#e5343b` con texto blanco = 4.29:1). En «Proceso», varios avisos se deben a la animación de entrada a medio aparecer. | Pendiente (decisión de color de marca). |
+| W1 | axe-core: contraste bajo en algunos textos (`#999` sobre blanco en el chat de ejemplo de la portada; botón rojo `#e5343b` con texto blanco = 4.29:1). En «Proceso», varios avisos se deben a la animación de entrada a medio aparecer. | **Corregido (3 dic):** botón rojo en modo oscuro `#d6272e` (5.1:1) y texto del chat `#666`. axe-core: 0 problemas de contraste en las 9 páginas, en tema claro y oscuro. |
 | W2 | Orden de encabezados (`h4` del pie, `h3` sin `h2`) y botón flotante de WhatsApp fuera de un landmark. | Pendiente (menor). |
-| W3 | Aviso de privacidad y términos siguen en borrador: falta responsable, correo y plazos (pendiente 4). | Pendiente: datos del taller. |
+| W3 | Aviso de privacidad y términos siguen en borrador: falta responsable, correo y plazos (pendiente 4). | **Aviso de privacidad listo (3 dic):** responsable Taller Wolf, ARCO por `ricardo@tallerwolf.com` o WhatsApp, y plazos de 90 días (solicitudes sin orden) y 12 meses (fotos). Términos y condiciones sigue con nota de borrador. |
 | W4 | La calle aparece como «Burocratas» (sin acento) y la colonia como «Burócratas». | Confirmar con el taller la forma correcta. |
 | W5 | No hay `canonical` ni `sitemap.xml`. | Pendiente para producción, junto con el DNS y HTTPS de `tallerwolf.com`, que desde aquí no responde. |
 | W6 | Teléfono (871 107 9931), horario (L-V 9-19, S 9-15) y dirección coinciden en todas las páginas y en los datos estructurados. | Correcto. |

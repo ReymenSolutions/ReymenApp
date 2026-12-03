@@ -256,3 +256,21 @@ Corregido:
 - auditoría de devoluciones.
 
 Quedan pendientes: captcha si hay abuso, alcance de PDF para mecánicos, actualización de dependencias de la plataforma, prefijo y año de folio, y legales.
+
+## VIN opcional, orden con formato Wolf, contraste y aviso de privacidad — 3 de diciembre de 2026
+
+**VIN opcional.** Ya no se exige para emitir el folio, convertir a orden ni pasar a diagnóstico. Los PDF muestran «VIN: —» cuando falta. Siguen siendo obligatorios nombre, teléfono, placas y kilometraje. También se actualizaron los textos de la guía y de la vinculación de solicitudes.
+
+**Orden de trabajo con el formato de Taller Wolf.** `buildWolfOrderPdf` reutiliza el diseño de la cotización (logo, rojo y negro, marca de agua). Muestra estado, fecha de entrega, factura solicitada, garantía desde la entrega y la firma «Recibo mi vehículo de conformidad». La ruta `/api/workshop/orders/[id]/pdf` la usa cuando la organización es `WORKSHOP_WOLF_ORG_ID`; los demás talleres conservan el genérico. Además se corrigió el espaciado de los renglones en ambos PDF: la descripción queda bajo su concepto.
+
+**Contraste.** El botón rojo en modo oscuro pasa a `#d6272e` (5.1:1) y el texto del chat de ejemplo a `#666`. axe-core marca 0 problemas en las 9 páginas, en ambos temas.
+
+**Aviso de privacidad.** Ya no es borrador:
+- responsable: Taller Wolf (no se recibió razón social; si es otra, cambiarla en `paginas-v8.js`);
+- ARCO: `ricardo@tallerwolf.com` y WhatsApp;
+- conservación: 90 días para solicitudes sin orden, 12 meses para fotos y, para órdenes y pagos, lo que exijan la garantía y las leyes;
+- fecha de actualización: 3 de diciembre de 2026.
+
+Pendiente en TASKS: aplicar esos plazos automáticamente y crear el buzón.
+
+**Prueba inestable resuelta.** `workshop.integration.test.ts` tomaba el vehículo con `findFirst` sin orden y a veces caía en uno sin placas ni kilometraje. Ahora filtra y ordena. Se agregaron pruebas de cotización sin VIN y de la orden con formato Wolf (unitaria e integración).

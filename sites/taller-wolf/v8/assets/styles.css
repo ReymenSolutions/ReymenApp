@@ -767,3 +767,8 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
 .chat-form button svg { width: 18px; height: 18px; }
 @media (prefers-reduced-motion: reduce) { .chat-fab, .chat-panel, .msg { animation: none; } }
 body:has(.chat.open) .wa-float { opacity: 0; pointer-events: none; }
+
+/* Contraste AA (≥ 4.5:1) del texto blanco sobre el botón rojo en modo oscuro. El rojo de acento
+   (--red) se conserva para textos y detalles sobre negro, donde el tono claro es el que contrasta. */
+:root[data-theme="dark"] .btn-red { background: #d6272e; }
+:root[data-theme="dark"] .btn-red:hover { background: #b71e24; }

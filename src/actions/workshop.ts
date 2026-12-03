@@ -321,8 +321,9 @@ export async function issueWorkshopQuote(quoteId: string) {
     if (!quote) throw new UserError("Cotización no encontrada");
     if (quote.estado !== "BORRADOR") throw new UserError("Solo se puede emitir una cotización en borrador");
     if (quote.folio) return { id: quote.id, folio: quote.folio, created: false };
-    if (!quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || !quote.vehicle.vin?.trim() || quote.vehicle.kilometrajeActual === null) {
-      throw new UserError("Completa nombre, teléfono, placas, VIN y kilometraje antes de emitir el PDF con folio");
+    // El VIN es opcional: muchos clientes no lo traen. Placas y kilometraje identifican el vehículo en el PDF.
+    if (!quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || quote.vehicle.kilometrajeActual === null) {
+      throw new UserError("Completa nombre, teléfono, placas y kilometraje antes de emitir el PDF con folio");
     }
     if (!quote.items.length) throw new UserError("La cotización necesita líneas");
     const year = new Date().getUTCFullYear();
@@ -378,7 +379,7 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
     const quote = await tx.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!quote || quote.estado !== "APROBADA" || !quote.aprobadaEn || !quote.aprobadaVia) throw new UserError("Solo una cotización aprobada se puede convertir");
     if (!quote.enviadaEn || quote.enviadaEn.getTime() + quote.vigenciaDias * 86_400_000 < Date.now()) throw new UserError("La cotización venció; crea una nueva con precios actualizados");
-    if (!quote.folio || !quote.vehicle.placas || !quote.vehicle.vin || quote.vehicle.kilometrajeActual === null) throw new UserError("Faltan datos obligatorios del vehículo");
+    if (!quote.folio || !quote.vehicle.placas || quote.vehicle.kilometrajeActual === null) throw new UserError("Faltan datos obligatorios del vehículo");
     const year = new Date().getUTCFullYear();
     const counter = await tx.workshopFolioCounter.upsert({
       where: { organizationId_year_kind: { organizationId: orgId, year, kind: "ORDER" } },
@@ -567,7 +568,7 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
     if (order.estado !== workshopPreviousState[next]) throw new UserError("Transición de estado no permitida");
     if (next === "DIAGNOSTICO") {
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "RECEPCION" } });
-      if (!photos || !order.checklistRecepcion || !order.nivelCombustible || !order.fallaReportada || !order.vehicle.placas || !order.vehicle.vin) throw new UserError("Completa recepción, checklist y fotos antes del diagnóstico");
+      if (!photos || !order.checklistRecepcion || !order.nivelCombustible || !order.fallaReportada || !order.vehicle.placas) throw new UserError("Completa recepción, checklist y fotos antes del diagnóstico");
     }
     if (next === "EN_REPARACION") {
       if (!order.diagnostico?.trim()) throw new UserError("Registra el diagnóstico antes de iniciar el trabajo");

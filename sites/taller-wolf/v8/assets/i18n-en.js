@@ -140,7 +140,7 @@ window.TW_EN = {
  "t.location": "Location | Taller Wolf",
  "l.back": "Back to home",
  "t.privacy.h": "Privacy notice",
- "l.updated": "Last updated: November 24, 2026",
+ "l.updated": "Last updated: December 3, 2026",
  "t.privacy": "Privacy notice | Taller Wolf",
  "t.terms.h": "Terms and conditions",
  "t.terms": "Terms and conditions | Taller Wolf",

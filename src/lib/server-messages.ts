@@ -23,7 +23,7 @@ const EN: Record<string, string> = {
   "Una refacción no pertenece a tu organización": "A part does not belong to your organization",
   "Cotización no encontrada": "Quote not found",
   "Solo se puede emitir una cotización en borrador": "Only a draft quote can be issued",
-  "Completa nombre, teléfono, placas, VIN y kilometraje antes de emitir el PDF con folio": "Complete the name, phone, license plate, VIN, and mileage before issuing a numbered PDF",
+  "Completa nombre, teléfono, placas y kilometraje antes de emitir el PDF con folio": "Complete the name, phone, license plate, and mileage before issuing a numbered PDF",
   "La cotización necesita líneas": "The quote needs line items",
   "Emite primero el PDF o revisa el estado de la cotización": "Issue the PDF first or check the quote status",
   "Indica cómo autorizó el cliente": "Record how the customer approved the quote",

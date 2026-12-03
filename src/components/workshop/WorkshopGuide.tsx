@@ -81,8 +81,8 @@ const topics: Topic[] = [
         "Select a registered customer. Choose or enter the make and model, enter the year and add the plate, VIN and mileage you have.",
       ],
       [
-        "Puedes guardar el vehículo con placa, VIN o kilometraje pendientes. Para emitir una cotización con folio y PDF debes completarlos, junto con el nombre y teléfono del cliente.",
-        "You can save the vehicle while plate, VIN or mileage are pending. Complete them, along with customer name and phone, before issuing a numbered PDF quote.",
+        "Puedes guardar el vehículo con placa o kilometraje pendientes. Para emitir una cotización con folio y PDF debes completarlos, junto con el nombre y teléfono del cliente. El VIN es opcional.",
+        "You can save the vehicle while plate or mileage are pending. Complete them, along with customer name and phone, before issuing a numbered PDF quote. The VIN is optional.",
       ],
       [
         "Pulsa «Cotizar este auto» después de guardarlo. Para un vehículo existente, abre su historial para consultar trabajos anteriores y el próximo servicio registrado.",
@@ -107,8 +107,8 @@ const topics: Topic[] = [
         "In “New quote”, follow Vehicle → Service → Price. Select a catalog template or enter the items. Net price is what you charge before VAT; net cost is what the item costs you.",
       ],
       [
-        "Revisa «Incluye IVA». Activado suma 16%; desactivado muestra total sin IVA. Guarda el borrador. Comprueba placa, VIN, kilometraje, nombre y teléfono antes de emitir el folio.",
-        "Review “Includes VAT”. Enabled adds 16%; disabled shows the total without VAT. Save the draft. Check plate, VIN, mileage, customer name and phone before issuing its reference number.",
+        "Revisa «Incluye IVA». Activado suma 16%; desactivado muestra total sin IVA. Guarda el borrador. Comprueba placa, kilometraje, nombre y teléfono antes de emitir el folio (el VIN es opcional).",
+        "Review “Includes VAT”. Enabled adds 16%; disabled shows the total without VAT. Save the draft. Check plate, mileage, customer name and phone before issuing its reference number (the VIN is optional).",
       ],
       [
         "Abre «Ver PDF» para revisar o imprimir. «Enviar por WhatsApp» prepara el mensaje; envíalo en WhatsApp y vuelve para marcar la cotización como enviada. Descarga el PDF y adjúntalo si el cliente lo necesita.",

@@ -324,6 +324,14 @@ describe("workshop tenant integration", () => {
     expect(otherResponse.status).toBe(404);
   });
 
+  it("issues a numbered quote for a vehicle without VIN", async () => {
+    const noVin = await prisma.workshopVehicle.create({ data: { organizationId: orgA.id, customerId: customerA.id, placas: `NOVIN${Date.now() % 100000}`, marca: "Nissan", modelo: "Versa", anio: 2019, kilometrajeActual: 1000 } });
+    const draft = await createWorkshopQuote({ vehicleId: noVin.id, servicioTitulo: "Revisión sin VIN", items: [{ tipo: "SERVICIO", concepto: "Revisión", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00" }] });
+    expect((await issueWorkshopQuote(draft.id)).folio).toMatch(/^TW-\d{4}-\d{4}$/);
+    const pdf = await downloadQuotePdf(new Request("http://localhost/api/workshop/quotes/x/pdf"), { params: Promise.resolve({ id: draft.id }) });
+    expect(pdf.status).toBe(200);
+  });
+
   it("requires recorded approval and converts the quote exactly once", async () => {
     await expect(convertWorkshopQuote(quoteId)).rejects.toThrow(/aprobada/i);
     await markWorkshopQuoteSent(quoteId);
@@ -342,7 +350,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("expires a quote past its validity instead of allowing approval or conversion", async () => {
-    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id } });
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id, placas: { not: null }, kilometrajeActual: { not: null } }, orderBy: { createdAt: "asc" } });
     const quote = await createWorkshopQuote({ vehicleId: vehicle.id, servicioTitulo: "Diagnóstico", items: [{ tipo: "SERVICIO", concepto: "Diagnóstico", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00" }] });
     await issueWorkshopQuote(quote.id);
     await markWorkshopQuoteSent(quote.id);
@@ -367,7 +375,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("requires photos and stock, records a payment once, and blocks delivery until credit is explicit", async () => {
-    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id } });
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id, placas: { not: null }, kilometrajeActual: { not: null } }, orderBy: { createdAt: "asc" } });
     const part = await prisma.workshopPart.findFirstOrThrow({ where: { organizationId: orgA.id } });
     const quote = await createWorkshopQuote({ vehicleId: vehicle.id, servicioTitulo: "Servicio con refacción", items: [{ tipo: "REFACCION", partId: part.id, concepto: "Filtro de aceite", cantidad: "4", unidad: "pza", precioUnitarioNeto: "100.00", costoUnitarioNeto: "50.00" }] });
     await issueWorkshopQuote(quote.id); await markWorkshopQuoteSent(quote.id); await approveWorkshopQuote(quote.id, "WhatsApp");
@@ -452,6 +460,14 @@ describe("workshop tenant integration", () => {
     const response = await readPhoto(new Request("http://localhost/photo"), { params: Promise.resolve({ id: photo.id }) });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    // Orden de trabajo: el taller piloto recibe su formato propio.
+    process.env.WORKSHOP_WOLF_ORG_ID = orgA.id;
+    try {
+      const orderPdf = await downloadOrderPdf(new Request("http://localhost/api/workshop/orders/x/pdf"), { params: Promise.resolve({ id: order.id }) });
+      expect(orderPdf.status).toBe(200);
+      expect(orderPdf.headers.get("content-disposition")).toMatch(/orden-WO-\d{4}-\d{4}-tallerwolf\.pdf/);
+      expect((await PDFDocument.load(new Uint8Array(await orderPdf.arrayBuffer()))).getTitle()).toMatch(/^orden-WO-\d{4}-\d{4}-tallerwolf$/);
+    } finally { delete process.env.WORKSHOP_WOLF_ORG_ID; }
 
     // Utilidad real: refacciones al costo promedio de compra; servicio con su costo capturado.
     const profit = (await loadOrderProfits(prisma, orgA.id, [order.id])).get(order.id)!;
@@ -529,7 +545,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("authorizes the order early and enforces the photo quota with simultaneous uploads", async () => {
-    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id } });
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: orgA.id, placas: { not: null }, kilometrajeActual: { not: null } }, orderBy: { createdAt: "asc" } });
     const quote = await prisma.workshopQuote.create({
       data: { organizationId: orgA.id, customerId: vehicle.customerId, vehicleId: vehicle.id, servicioTitulo: "Prueba de fotos" },
     });
@@ -556,7 +572,7 @@ describe("workshop tenant integration", () => {
     expect(await prisma.workshopPhoto.count({ where })).toBe(30);
   });
   it("settles an approved quote atomically and posts one income for concurrent retries", async () => {
-    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}},orderBy:{createdAt:"asc"}});
     const quote = await createWorkshopQuote({vehicleId:vehicle.id,servicioTitulo:"Servicio de prueba local",items:[{tipo:"SERVICIO",concepto:"Servicio",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100"}]});
     await issueWorkshopQuote(quote.id);
     await markWorkshopQuoteSent(quote.id);
@@ -684,7 +700,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("edits only current drafts, creates independent revisions and closes quotes with a reason", async()=>{
-    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}},orderBy:{createdAt:"asc"}});
     const input={vehicleId:vehicle.id,servicioTitulo:"Servicio para corregir",incluyeIva:true,items:[{tipo:"SERVICIO" as const,concepto:"Revisión",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100",costoUnitarioNeto:"20"}]};
     const quote=await createWorkshopQuote(input);
     const initial=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
@@ -708,7 +724,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("refunds and cancels atomically, preserves cash history and returns only selected stock",async()=>{
-    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}}});
+    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}},orderBy:{createdAt:"asc"}});
     const quote=await createWorkshopQuote({vehicleId:vehicle.id,servicioTitulo:"Cancelación local",items:[{tipo:"SERVICIO",concepto:"Trabajo",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100"}]});
     await issueWorkshopQuote(quote.id);await markWorkshopQuoteSent(quote.id);await approveWorkshopQuote(quote.id,"WhatsApp");
     const order=await convertWorkshopQuote(quote.id);

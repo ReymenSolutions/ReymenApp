@@ -13,13 +13,26 @@ const GRAY = rgb(0.38, 0.4, 0.43);
 const LINE = rgb(0.84, 0.85, 0.86);
 const PALE = rgb(0.96, 0.96, 0.96);
 
+export type WolfOrderInfo = { status: string; deliveredAt: Date | null; invoiceRequested: boolean };
+
+const ORDER_STATUS: Record<string, string> = {
+  RECEPCION: "Recepción", DIAGNOSTICO: "Diagnóstico", ESPERA_AUTORIZACION: "Espera de autorización", EN_REPARACION: "En reparación",
+  LISTA_PARA_ENTREGA: "Lista para entrega", ENTREGADA: "Entregada", CANCELADA: "Cancelada",
+};
+
+/** Orden de trabajo con el mismo formato de Taller Wolf que la cotización. */
+export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo): Promise<Uint8Array> {
+  return buildWolfQuotePdf(order, info);
+}
+
 /** Versión para el cliente: usa solo precios de venta y el logo limpio entregado por Taller Wolf. */
-export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array> {
-  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || !quote.vehicle.vin?.trim() || quote.vehicle.kilometrajeActual === null) {
+export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo): Promise<Uint8Array> {
+  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || quote.vehicle.kilometrajeActual === null) {
     throw new Error("Missing mandatory quote identity");
   }
   const doc = await PDFDocument.create();
-  doc.setTitle(workshopQuoteFilename(quote).replace(/\.pdf$/, ""));
+  const kind = order ? "ORDEN DE TRABAJO" : "COTIZACIÓN";
+  doc.setTitle(order ? `orden-${quote.folio}-tallerwolf` : workshopQuoteFilename(quote).replace(/\.pdf$/, ""));
   doc.setAuthor("Taller Wolf");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -72,7 +85,7 @@ export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array>
     draw(page, "TALLER WOLF", 130, 791, 18, bold, BLACK, 260);
     draw(page, "MECÁNICA QUE TE RESPALDA", 130, 773, 7.5, bold, RED, 265);
     draw(page, "Servicio automotriz · Monterrey, N.L.", 130, 758, 8, regular, GRAY, 270);
-    draw(page, continuation ? "COTIZACIÓN · CONTINUACIÓN" : "COTIZACIÓN", 410, 795, 9, bold, RED, 143);
+    draw(page, continuation ? `${kind} · CONTINUACIÓN` : kind, 410, 795, 9, bold, RED, 143);
     draw(page, quote.folio, 410, 776, 13, bold, BLACK, 143);
     page.drawLine({ start: { x: 42, y: 733 }, end: { x: 553, y: 733 }, thickness: 2, color: RED });
   }
@@ -87,9 +100,11 @@ export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array>
   page.drawImage(watermark, { x: 176, y: 255, width: 245, height: 209 });
 
   const cards = [
-    { x: 42, w: 166, title: "VEHÍCULO", rows: [`${quote.vehicle.marca ?? ""} ${quote.vehicle.modelo ?? ""} ${quote.vehicle.anio ?? ""}`, `Placas: ${quote.vehicle.placas}`, `VIN: ${quote.vehicle.vin}`, `Km: ${quote.vehicle.kilometrajeActual}`] },
+    { x: 42, w: 166, title: "VEHÍCULO", rows: [`${quote.vehicle.marca ?? ""} ${quote.vehicle.modelo ?? ""} ${quote.vehicle.anio ?? ""}`, `Placas: ${quote.vehicle.placas}`, `VIN: ${quote.vehicle.vin || "—"}`, `Km: ${quote.vehicle.kilometrajeActual}`] },
     { x: 214, w: 166, title: "CLIENTE", rows: [quote.customer.name, `Tel.: ${quote.customer.phone}`] },
-    { x: 386, w: 167, title: "SERVICIO", rows: [quote.servicioTitulo, ...(quote.tiempoEstimado ? [`Tiempo: ${quote.tiempoEstimado}`] : []), `Vigencia: ${quote.vigenciaDias} días`] },
+    { x: 386, w: 167, title: "SERVICIO", rows: order
+      ? [quote.servicioTitulo, `Estado: ${ORDER_STATUS[order.status] ?? order.status}`, ...(order.deliveredAt ? [`Entregada: ${order.deliveredAt.toLocaleDateString("es-MX", { timeZone: "America/Monterrey" })}`] : []), ...(order.invoiceRequested ? ["Factura solicitada"] : [])]
+      : [quote.servicioTitulo, ...(quote.tiempoEstimado ? [`Tiempo: ${quote.tiempoEstimado}`] : []), `Vigencia: ${quote.vigenciaDias} días`] },
   ];
   for (const card of cards) {
     page.drawRectangle({ x: card.x, y: 642, width: card.w, height: 78, color: PALE });
@@ -117,14 +132,15 @@ export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array>
     draw(page, `${item.cantidad.toString()} ${item.unidad}`, 370, y, 8, regular, BLACK, 48);
     draw(page, `$${item.precioUnitarioNeto.toFixed(2)}`, 424, y, 8, regular, BLACK, 62);
     draw(page, `$${item.importeNeto.toFixed(2)}`, 494, y, 8, bold, BLACK, 54);
-    y -= Math.max(24, titleLines.length * 11 + 9);
+    // Renglón: concepto, su descripción justo debajo y una línea con aire arriba y abajo.
+    y -= (titleLines.length - 1) * 11 + 11;
     for (const text of detailLines) {
       if (y < 185) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); y = 696; tableHeader(); }
       draw(page, text, 50, y, 7, regular, GRAY, 303);
       y -= 10;
     }
-    y -= 5;
-    page.drawLine({ start: { x: 42, y: y + 8 }, end: { x: 553, y: y + 8 }, thickness: 0.5, color: LINE });
+    page.drawLine({ start: { x: 42, y: y + 3 }, end: { x: 553, y: y + 3 }, thickness: 0.5, color: LINE });
+    y -= 14;
   }
   if (y < 155) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); y = 690; }
   draw(page, "Subtotal neto", 376, y - 3, 9, regular, BLACK, 106);
@@ -139,8 +155,10 @@ export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array>
   y -= 83;
   if (y < 115) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); y = 688; }
   draw(page, "CONDICIONES Y GARANTÍA", 42, y, 9, bold, RED);
-  draw(page, `Vigencia: ${quote.vigenciaDias} días naturales. Garantía en mano de obra: ${quote.garantiaDias} días o ${quote.garantiaKm} km, lo primero que ocurra.`, 42, y - 17, 8, regular, BLACK, 511);
-  draw(page, "Cualquier trabajo adicional requiere autorización previa del cliente.", 42, y - 32, 8, regular, BLACK, 511);
+  draw(page, order
+    ? `Garantía en mano de obra: ${quote.garantiaDias} días o ${quote.garantiaKm} km desde la entrega, lo primero que ocurra. Refacciones con garantía de su fabricante.`
+    : `Vigencia: ${quote.vigenciaDias} días naturales. Garantía en mano de obra: ${quote.garantiaDias} días o ${quote.garantiaKm} km, lo primero que ocurra.`, 42, y - 17, 8, regular, BLACK, 511);
+  draw(page, order ? "Los trabajos adicionales de esta orden se realizaron con autorización previa del cliente." : "Cualquier trabajo adicional requiere autorización previa del cliente.", 42, y - 32, 8, regular, BLACK, 511);
   let notesY = y - 48;
   for (const text of quote.notas ? wrap(`Notas: ${quote.notas}`, regular, 8, 511) : []) {
     if (notesY < 82) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); notesY = 692; }
@@ -148,6 +166,6 @@ export async function buildWolfQuotePdf(quote: ClientQuote): Promise<Uint8Array>
     notesY -= 11;
   }
   if (notesY < 85) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); notesY = 692; }
-  draw(page, "Firma de conformidad: _________________________     Fecha: ______________", 42, notesY - 20, 8, regular, GRAY, 511);
+  draw(page, order ? "Recibo mi vehículo de conformidad: _________________________     Fecha: ______________" : "Firma de conformidad: _________________________     Fecha: ______________", 42, notesY - 20, 8, regular, GRAY, 511);
   return doc.save();
 }
