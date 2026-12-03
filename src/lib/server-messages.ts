@@ -69,6 +69,8 @@ const EN: Record<string, string> = {
   "Orden no disponible para registrar factura": "Order unavailable for recording an invoice request",
   "Captura un VIN válido para crear el vehículo": "Enter a valid VIN to create the vehicle",
   "Solicitud del taller no disponible": "Workshop request unavailable",
+  "Confirma que el cliente aceptó los recordatorios": "Confirm the customer agreed to the reminders",
+  "Vehículo no encontrado": "Vehicle not found",
   "Solicitud del taller no disponible para cotizar": "Workshop request unavailable for a quote",
   "Revisa la opción de IVA": "Check the VAT option",
   "Solo puedes cambiar el IVA antes de emitir el folio": "You can change VAT only before issuing the quote number",
