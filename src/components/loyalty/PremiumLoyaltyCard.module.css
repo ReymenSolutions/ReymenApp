@@ -8,7 +8,7 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--card-ink) 30%, transparent), 0 16px 35px rgba(0,0,0,.28);
 }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
-.logo { width: 112px; height: 76px; object-fit: contain; object-position: left center; }
+.logo { width: 134px; height: 96px; object-fit: contain; object-position: left center; }
 .identity { min-width: 0; text-align: right; }
 .business { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
 .label { margin-top: 5px; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; color: var(--card-muted); }
@@ -29,3 +29,15 @@
 .choice button { min-height: 44px; border-radius: 99px; font-weight: 650; }
 .choice button:disabled { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+.choiceLabel { margin-bottom: 8px; color: #b7bbc4; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.programPill { display: flex; gap: 8px; align-items: center; border: 1px solid #8b9098; border-radius: 99px; padding: 4px; padding-left: 14px; min-width: 0; }
+.programName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.choice .changeButton { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; border: 0; padding: 0 12px; min-height: 44px; font-size: 13px; }
+.choice .confirmButton { display: block; width: min(100%, 250px); margin: 16px auto 0; border: 1px solid #8b9098; background: transparent; color: #f8fafc; padding: 8px 16px; font-size: 14px; }
+.programOptions { margin-top: 16px; padding: 8px; border: 1px solid #657080; border-radius: 14px; }
+.programOptions legend { padding: 0 6px; font-size: 12px; }
+.programOption { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px; font-size: 13px; line-height: 1.4; cursor: pointer; }
+.programOption input { flex-shrink: 0; }
+.programOption span { overflow-wrap: anywhere; }
+.choiceError { margin-top: 12px; color: #fecaca; font-size: 13px; }
+.choice button:focus-visible, .programOption:focus-within { outline: 2px solid #fff; outline-offset: 3px; }

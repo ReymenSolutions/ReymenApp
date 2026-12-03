@@ -5,9 +5,11 @@ export function loyaltyBranding(
   program: { cardColor?: string | null; cardAccent?: string | null; cardIcon?: string | null; cardTemplate?: string | null },
 ) {
   const wolf = org.slug === "taller-wolf";
+  const premium = wolf && (program.cardTemplate || "premium") === "premium";
+  const logo = premium ? "/taller-wolf-logo-transparente.webp" : "/taller-wolf-logo-limpio.png";
   return {
     wolf,
-    logoUrl: org.logoUrl || (wolf ? "/taller-wolf-logo-limpio.png" : null),
+    logoUrl: wolf && premium && (!org.logoUrl || org.logoUrl === "/taller-wolf-logo-limpio.png") ? logo : org.logoUrl || (wolf ? logo : null),
     theme: wolf ? {
       cardTemplate: program.cardTemplate || "premium",
       cardColor: program.cardColor || WOLF_LOYALTY_STYLE.cardColor,
