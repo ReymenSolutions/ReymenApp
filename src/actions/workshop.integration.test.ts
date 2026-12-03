@@ -63,6 +63,7 @@ describe("workshop tenant integration", () => {
       await prisma.rateLimitHit.deleteMany({ where: { OR: [
         { key: { startsWith: `workshop-wolf-inquiry:${orgA.id}:` } },
         { key: `workshop-wolf-inquiry-total:${orgA.id}` },
+        { key: { startsWith: `workshop-wolf-inquiry-phone:${orgA.id}:` } },
         { key: { startsWith: `workshop-photo:${orgA.id}:` } },
         { key: { startsWith: `workshop-before-after:${orgA.id}:` } },
       ] } });
@@ -204,11 +205,12 @@ describe("workshop tenant integration", () => {
     vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", "https://wolftest.example");
     vi.stubEnv("WORKSHOP_WOLF_LANDING_ENABLED", "true");
     vi.stubEnv("WORKSHOP_WOLF_ORG_ID", orgA.id);
-    const submit = (ip: string) => submitPublicInquiry(new Request("http://localhost/api/workshop/public/inquiries", {
+    let seq = 0;
+    const submit = (ip: string, opts: { phone?: string; requestKey?: string } = {}) => submitPublicInquiry(new Request("http://localhost/api/workshop/public/inquiries", {
       method: "POST",
       headers: { origin: "https://wolftest.example", "x-real-ip": ip, "content-type": "application/json" },
       body: JSON.stringify({
-        requestKey: crypto.randomUUID(), name: "Cliente QA", phone: "8110000004",
+        requestKey: opts.requestKey ?? crypto.randomUUID(), name: "Cliente QA", phone: opts.phone ?? `81100${String(10000 + seq++).slice(-5)}`,
         marca: "Nissan", modelo: "Versa", anio: 2021, servicioFalla: "Revisar frenos", consent: true,
       }),
     }));
@@ -218,6 +220,17 @@ describe("workshop tenant integration", () => {
       expect(denied.status).toBe(429);
       expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
       expect((await submit("192.0.2.2")).status).toBe(200);
+      // Un reintento del mismo envío no gasta cupo ni duplica la solicitud.
+      const key = crypto.randomUUID();
+      expect((await submit("192.0.2.3", { requestKey: key })).status).toBe(200);
+      for (let n = 0; n < 8; n++) expect((await submit("192.0.2.3", { requestKey: key })).status).toBe(200);
+      expect(await prisma.workshopLeadRequest.count({ where: { organizationId: orgA.id, requestKey: key } })).toBe(1);
+      // IPv6: rotar la parte del equipo dentro del mismo /64 no reinicia el cupo.
+      for (let n = 0; n < 6; n++) expect((await submit(`2001:db8:1:2::${n + 1}`)).status).toBe(200);
+      expect((await submit("2001:db8:1:2:aaaa::99")).status).toBe(429);
+      // Mismo teléfono desde distintas IPs: máximo 5 al día.
+      for (let n = 0; n < 5; n++) expect((await submit(`198.51.100.${n + 1}`, { phone: "8110009999" })).status).toBe(200);
+      expect((await submit("198.51.100.50", { phone: "8110009999" })).status).toBe(429);
     } finally {
       vi.unstubAllEnvs();
     }

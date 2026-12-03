@@ -66,7 +66,7 @@ export function BeforeAfterShare({ orderId, folio, photos, es }: { orderId: stri
               <label className="flex cursor-pointer items-start gap-2">
                 <input type="checkbox" checked={on} onChange={() => toggle(p.id)} disabled={!on && ids.length >= MAX} className="mt-1" />
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
-                <img src={`/api/workshop/photos/${p.id}`} alt="" loading="lazy" className="h-24 w-32 rounded object-cover" />
+                <img src={`/api/workshop/photos/${p.id}?size=thumb`} alt="" loading="lazy" className="h-24 w-32 rounded object-cover" />
                 <span className="text-xs font-semibold">{label(p)}</span>
               </label>
               {on && <input value={picked[p.id]} maxLength={160} onChange={(e) => { setFile(null); setPicked((c) => ({ ...c, [p.id]: e.target.value })); }}

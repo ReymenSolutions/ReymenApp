@@ -440,7 +440,13 @@ export async function createWorkshopPart(input: z.input<typeof partInput>) {
     min = new Prisma.Decimal(d.stockMinimo);
     if (cost.lt(0) || price.lt(0) || min.lt(0) || cost.decimalPlaces() > 2 || price.decimalPlaces() > 2 || min.decimalPlaces() > 3) throw new Error();
   } catch { throw new UserError("Costo, precio o mínimo inválido"); }
-  const part = await prisma.workshopPart.create({ data: { organizationId: orgId, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
+  let part: { id: string };
+  try {
+    part = await prisma.workshopPart.create({ data: { organizationId: orgId, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new UserError("Ya existe una refacción con ese SKU");
+    throw error;
+  }
   await logAudit({ organizationId: orgId, userId, action: "workshop.part.create", resource: "WorkshopPart", resourceId: part.id });
   revalidatePath("/portal/workshop");
   return part;
@@ -568,11 +574,11 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
       if (partIds.some((id) => !id)) throw new UserError("Vincula todas las refacciones al inventario");
       const sortedIds = partIds.filter((id): id is string => !!id).sort();
       for (const partId of sortedIds) await tx.$queryRaw`SELECT id FROM "WorkshopPart" WHERE id = ${partId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const parts = await tx.workshopPart.findMany({ where: { organizationId: orgId, id: { in: sortedIds } }, select: { id: true, costoNeto: true } });
+      const parts = await tx.workshopPart.findMany({ where: { organizationId: orgId, id: { in: sortedIds } }, select: { id: true, nombre: true, costoNeto: true } });
       if (parts.length !== sortedIds.length) throw new UserError("Una refacción no pertenece a tu organización");
       for (const part of parts) {
         const needed = order.items.filter((item) => item.partId === part.id).reduce((sum, item) => sum.plus(item.cantidad), new Prisma.Decimal(0));
-        if ((await workshopStock(tx, orgId, part.id)).lt(needed)) throw new UserError(`No hay existencias suficientes de ${part.id}; registra primero una compra`);
+        if ((await workshopStock(tx, orgId, part.id)).lt(needed)) throw new UserError(`No hay existencias suficientes de ${part.nombre}; registra primero una compra`);
       }
       for (const item of order.items.filter((line) => line.tipo === "REFACCION" && line.partId)) {
         const part = parts.find((p) => p.id === item.partId)!;
@@ -922,6 +928,7 @@ export async function refundWorkshopOrder(id:string, input:z.input<typeof correc
     await tx.workshopCashMovement.create({data:{organizationId:orgId,workOrderId:id,requestKey:d.requestKey,tipo:"EGRESO",concepto:"Devolución de pago de orden",monto:amount,metodo:d.method,notas:d.reason,registradoPorId:userId}});
     await tx.workshopWorkOrder.update({where:{id},data:{anticipo:{decrement:amount},saldo:{increment:amount}}});
   });
+  await logAudit({organizationId:orgId,userId,action:"workshop.order.refund",resource:"WorkshopWorkOrder",resourceId:id,metadata:{amount:amount.toFixed(2),method:d.method,reason:d.reason}});
   revalidatePath("/portal/workshop");
 }
 

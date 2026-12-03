@@ -1604,6 +1604,7 @@ model WorkshopQuote {
   @@unique([organizationId, folio])
   @@index([organizationId, estado])
   @@index([organizationId, vehicleId, createdAt])
+  @@index([organizationId, createdAt])
 }
 
 model WorkshopQuoteItem {
@@ -1699,6 +1700,7 @@ model WorkshopWorkOrder {
   @@unique([organizationId, folio])
   @@index([organizationId, estado])
   @@index([organizationId, vehicleId, createdAt])
+  @@index([organizationId, createdAt])
 }
 
 enum WorkshopPhotoPhase {

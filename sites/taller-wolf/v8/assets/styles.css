@@ -1,3 +1,9 @@
+/* Archivo (variable, ancho 62–125 %), servida desde el sitio. Licencia SIL OFL 1.1: assets/fonts/OFL-Archivo.txt */
+@font-face {
+  font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
+  src: url("fonts/archivo-latin-wdth.woff2") format("woff2-variations"), url("fonts/archivo-latin-wdth.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 /* =========================================================================
    Taller Wolf · v3
    Fondos absolutos (blanco puro / negro puro), tipografía ancha y pesada
@@ -696,7 +702,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
    ya no existe, así que no se ve ningún cuadro al cambiar de tema. Ya no hace falta mezclar con el fondo. */
 .wolf-inner, :root[data-theme="light"] .wolf-inner { mix-blend-mode: normal; }
 .wolf-crop img {
-  mask: url("../taller-wolf-logo-limpio.png") center / 100% 100% no-repeat luminance;
+  mask: url("logo-sm.webp") center / 100% 100% no-repeat luminance;
 }
 
 /* ================= Chatbot (solo interfaz por ahora) ================= */

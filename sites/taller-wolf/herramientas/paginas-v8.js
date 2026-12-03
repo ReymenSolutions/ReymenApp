@@ -46,7 +46,7 @@ const eyeGrad = (side) => {
 };
 
 const wolf = (extra = "") => `<span class="wolf" data-wolf${extra}><span class="wolf-inner">
-          <span class="wolf-crop"><img src="taller-wolf-logo-limpio.png" alt="" width="800" height="825"></span>
+          <span class="wolf-crop"><img src="assets/logo-sm.webp" alt="" width="240" height="248"></span>
           <svg class="wolf-fx" viewBox="195 55 430 530" aria-hidden="true" focusable="false"><g class="wolf-glow">
             ${EYE_ART.l}
             ${EYE_ART.r}
@@ -94,7 +94,8 @@ const NAV = [
 const navLinks = (file) => NAV.map(([href, key, es, en]) =>
   `<a href="${href}"${href === file ? ' class="active" aria-current="page"' : ""} data-i18n="${key}">${tr(key, es, en)}</a>`).join("\n        ");
 
-const CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://www.google.com https://maps.google.com; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'`;
+// Sin el visor 3D ya no se necesitan 'wasm-unsafe-eval' ni blob:; la fuente se sirve desde el propio sitio.
+const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src https://www.google.com https://maps.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests`;
 
 const WA_ICON = `<svg aria-hidden="true"><use href="#i-wa"/></svg>`;
 
@@ -172,7 +173,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
   <div class="chat" id="chat">
     <section class="chat-panel" id="chat-panel" role="dialog" aria-labelledby="chat-title" hidden>
       <header class="chat-head">
-        <span class="chat-avatar" aria-hidden="true"><img src="taller-wolf-logo-limpio.png" alt=""></span>
+        <span class="chat-avatar" aria-hidden="true"><img src="assets/logo-sm.webp" alt="" width="240" height="248" loading="lazy"></span>
         <span class="chat-who">
           ${tag("strong", "ch.title", "Asistente Wolf", "Wolf Assistant", 'id="chat-title"')}
           <span class="chat-status"><i></i>${tag("span", "ch.status", "En línea", "Online")}</span>
@@ -226,10 +227,9 @@ function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, wa
   <title data-i18n="${titleKey}">${tr(titleKey, titleEs, titleEn)}</title>
   <meta name="description" content="${desc}">
   <meta name="theme-color" content="#0a0a0a">
-  <link rel="icon" type="image/png" href="taller-wolf-logo-limpio.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js"></script>
   <link rel="stylesheet" href="assets/styles.css">${extraHead}
 </head>
@@ -539,7 +539,7 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <ul><li><strong>tw-theme:</strong> si elegiste modo claro u oscuro.</li><li><strong>tw-lang:</strong> si elegiste español o inglés.</li><li><strong>tw-consent:</strong> tu elección sobre el mapa de Google.</li><li><strong>tw-last-send:</strong> la hora de tu último envío del formulario, para limitar envíos repetidos.</li></ul>
         <p>Esta información se queda en tu dispositivo; el Taller no la recibe.</p>
         <h2>Servicios externos</h2>
-        <ul><li><strong>Google Maps:</strong> el mapa se carga solo si lo permites. Al cargarlo, Google puede usar sus propias cookies.</li><li><strong>Google Fonts:</strong> la tipografía se descarga de los servidores de Google. No usa cookies, pero Google recibe tu dirección IP al descargarla.</li><li><strong>WhatsApp:</strong> al tocar un botón de WhatsApp sales de este sitio y aplican las políticas de WhatsApp.</li></ul>
+        <ul><li><strong>Google Maps:</strong> el mapa se carga solo si lo permites. Al cargarlo, Google puede usar sus propias cookies.</li><li><strong>Tipografía:</strong> se sirve desde este mismo sitio; no se conecta a servidores de terceros.</li><li><strong>WhatsApp:</strong> al tocar un botón de WhatsApp sales de este sitio y aplican las políticas de WhatsApp.</li></ul>
         <h2>Cambiar tu elección</h2>
         <p>Puedes borrar tus preferencias y volver a elegir cuando quieras.</p>
         <p><button class="btn btn-ghost btn-sm" type="button" data-reset-consent>Borrar mis preferencias</button></p>`, `
@@ -549,7 +549,7 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <ul><li><strong>tw-theme:</strong> whether you chose light or dark mode.</li><li><strong>tw-lang:</strong> whether you chose Spanish or English.</li><li><strong>tw-consent:</strong> your choice about the Google map.</li><li><strong>tw-last-send:</strong> when you last sent the form, to limit repeated submissions.</li></ul>
         <p>This information stays on your device; the Shop never receives it.</p>
         <h2>External services</h2>
-        <ul><li><strong>Google Maps:</strong> the map only loads if you allow it. Once loaded, Google may use its own cookies.</li><li><strong>Google Fonts:</strong> the typeface is downloaded from Google's servers. It uses no cookies, but Google receives your IP address when it is downloaded.</li><li><strong>WhatsApp:</strong> tapping a WhatsApp button takes you off this site and WhatsApp's policies apply.</li></ul>
+        <ul><li><strong>Google Maps:</strong> the map only loads if you allow it. Once loaded, Google may use its own cookies.</li><li><strong>Typeface:</strong> served from this same site; it does not connect to third-party servers.</li><li><strong>WhatsApp:</strong> tapping a WhatsApp button takes you off this site and WhatsApp's policies apply.</li></ul>
         <h2>Change your choice</h2>
         <p>You can clear your preferences and choose again at any time.</p>
         <p><button class="btn btn-ghost btn-sm" type="button" data-reset-consent>Clear my preferences</button></p>`);

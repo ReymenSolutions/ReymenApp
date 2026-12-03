@@ -1,5 +1,6 @@
 import { phoneKey } from "@/lib/phone";
 import { OrderProfit } from "@/components/workshop/OrderProfit";
+import { workshopStocks } from "@/lib/workshop/inventory";
 import { BeforeAfterShare } from "@/components/workshop/BeforeAfterShare";
 import { loadOrderProfits, type OrderProfit as OrderProfitData } from "@/lib/workshop/profit";
 import { takeWorkshopOrder } from "@/actions/workshop";
@@ -185,9 +186,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   const inventoryParts = tab.id === "inventory" && ctx.canManageFinancials
     ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId, ...createdAt, ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" } }, { nombre: { contains: q, mode: "insensitive" } }] } : {}) }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true, stockMinimo: true }, orderBy: { nombre: "asc" }, take: 200 })
     : [];
-  const movements = inventoryParts.length ? await prisma.workshopInventoryMovement.findMany({ where: { organizationId: ctx.organizationId, partId: { in: inventoryParts.map((part) => part.id) } }, select: { partId: true, tipo: true, cantidad: true } }) : [];
-  const stock = new Map<string, Prisma.Decimal>();
-  for (const movement of movements) stock.set(movement.partId, (stock.get(movement.partId) ?? new Prisma.Decimal(0)).plus(movement.tipo === "SALIDA_ORDEN" ? movement.cantidad.neg() : movement.cantidad));
+  const stock = await workshopStocks(prisma, ctx.organizationId, inventoryParts.map((part) => part.id));
   const purchaseParts = tab.id === "purchases" && ctx.canManageFinancials
     ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, costoNeto: true }, orderBy: { nombre: "asc" }, take: 200 })
     : [];

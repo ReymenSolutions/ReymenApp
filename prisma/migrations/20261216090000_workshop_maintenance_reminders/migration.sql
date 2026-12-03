@@ -60,3 +60,8 @@ ALTER TABLE "WorkshopReminderLog" ADD CONSTRAINT "WorkshopReminderLog_vehicleId_
 
 -- AddForeignKey
 ALTER TABLE "WorkshopReminderLog" ADD CONSTRAINT "WorkshopReminderLog_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Listas de cotizaciones y órdenes ordenadas por fecha.
+CREATE INDEX "WorkshopQuote_organizationId_createdAt_idx" ON "WorkshopQuote"("organizationId", "createdAt");
+
+CREATE INDEX "WorkshopWorkOrder_organizationId_createdAt_idx" ON "WorkshopWorkOrder"("organizationId", "createdAt");
