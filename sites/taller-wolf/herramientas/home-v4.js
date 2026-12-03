@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Claude PR #204 layout, with the connected v8 form and generated translations.
 const fs = require("fs");
 const path = require("path");
