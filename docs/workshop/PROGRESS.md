@@ -172,3 +172,34 @@ En la pestaña Órdenes, dueño y administradores ven «Utilidad real» frente a
 Pruebas: `profit.test.ts` (4 casos: promedio por fecha, real contra estimada, devoluciones y avisos, cancelación). `tsc` sin errores. No se probó contra una base con órdenes reales.
 
 Pendiente: la utilidad real no incluye costos indirectos (renta, sueldos) ni un costo real de la mano de obra.
+
+## Compartir antes y después — 3 de diciembre de 2026
+
+En cada orden con fotos, dueño y administración tienen «Compartir antes y después»:
+1. Eligen hasta 8 fotos de recepción, proceso o entrega y agregan una descripción breve (máximo 160 caracteres).
+2. Eligen el idioma del documento.
+3. Generan un PDF.
+
+El PDF lleva logo y marca (los de Taller Wolf cuando la organización es la de `WORKSHOP_WOLF_ORG_ID`; en otro taller, su nombre), folio, vehículo, placas, servicio, fecha y las fotos con etiquetas ANTES / PROCESO / DESPUÉS. Se puede revisar, descargar o compartir:
+- En el celular se usa el menú de compartir del sistema, que incluye WhatsApp.
+- En computadora se descarga el PDF y se abre WhatsApp para adjuntarlo.
+
+El envío automático sigue sujeto a la integración de WhatsApp.
+
+Seguridad: `POST /api/workshop/orders/[id]/before-after`
+- exige el mismo origen y un rol de finanzas;
+- valida que cada foto pertenezca a esa orden y organización;
+- limita a 30 documentos por hora;
+- no guarda el PDF ni expone costos o teléfono.
+
+Las fotos originales siguen privadas.
+
+Pruebas: `before-after-pdf.test.ts` (paginación, límites, fotos verticales y caracteres fuera de la fuente). Además se agregaron casos a `workshop.integration.test.ts`:
+- PDF válido para el dueño;
+- 403 sin origen;
+- 400 con fotos duplicadas;
+- 404 con una foto ajena;
+- rechazo a un mecánico y a otra organización;
+- utilidad real con aislamiento por organización.
+
+Resultado: 23/23 en PostgreSQL local.

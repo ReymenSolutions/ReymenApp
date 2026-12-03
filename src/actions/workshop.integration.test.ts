@@ -18,6 +18,8 @@ const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/p
 const { GET: downloadOrderPdf } = await import("@/app/api/workshop/orders/[id]/pdf/route");
 const { POST: uploadPhoto } = await import("@/app/api/workshop/orders/[id]/photos/route");
 const { GET: readPhoto } = await import("@/app/api/workshop/photos/[id]/route");
+const { POST: beforeAfter } = await import("@/app/api/workshop/orders/[id]/before-after/route");
+const { loadOrderProfits } = await import("@/lib/workshop/profit");
 const { submitWolfInquiry, wolfInquirySchema, getWolfLandingOrg } = await import("@/lib/workshop/landing");
 const { createWorkshopVehicleFromRequest, markWorkshopRequestViewed, discardWorkshopRequest } = await import("./workshop");
 const { POST: submitPublicInquiry } = await import("@/app/api/workshop/public/inquiries/route");
@@ -431,6 +433,32 @@ describe("workshop tenant integration", () => {
     const response = await readPhoto(new Request("http://localhost/photo"), { params: Promise.resolve({ id: photo.id }) });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+    // Utilidad real: refacciones al costo promedio de compra; servicio con su costo capturado.
+    const profit = (await loadOrderProfits(prisma, orgA.id, [order.id])).get(order.id)!;
+    expect(profit.ingresoNeto.toFixed(2)).toBe("410.00");
+    expect(profit.costoOtros.toFixed(2)).toBe("5.00");
+    expect(profit.salidasSinCompra).toBe(0);
+    expect(profit.utilidadReal.toFixed(2)).toBe(profit.ingresoNeto.minus(profit.costoRealRefacciones).minus(profit.costoOtros).toFixed(2));
+    expect((await loadOrderProfits(prisma, orgB.id, [order.id])).size).toBe(0);
+
+    // Antes y después: solo finanzas, mismo origen, fotos de esta orden y organización.
+    const photoIds = (await prisma.workshopPhoto.findMany({ where: { organizationId: orgA.id, workOrderId: order.id }, select: { id: true } })).map((p) => p.id);
+    const shareRequest = (ids: string[], headers: Record<string, string> = { origin: "http://localhost" }) => beforeAfter(
+      new Request(`http://localhost/api/workshop/orders/${order.id}/before-after`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ lang: "es", photos: ids.map((id) => ({ id, caption: "Detalle del trabajo" })) }) }),
+      { params: Promise.resolve({ id: order.id }) });
+    const shared = await shareRequest(photoIds);
+    expect(shared.status).toBe(200);
+    expect(shared.headers.get("content-type")).toBe("application/pdf");
+    expect((await PDFDocument.load(new Uint8Array(await shared.arrayBuffer()))).getPageCount()).toBe(1);
+    expect((await shareRequest(photoIds, {})).status).toBe(403);
+    expect((await shareRequest([photoIds[0], photoIds[0]])).status).toBe(400);
+    expect((await shareRequest([photoIds[0], "foto-de-otra-orden"])).status).toBe(404);
+    for (const user of [{ id: ownerId, role: "AGENT", organizationId: orgA.id }, { id: ownerId, role: "OWNER", organizationId: orgB.id }]) {
+      auth.mockResolvedValue({ user });
+      try { expect([403, 404]).toContain((await shareRequest(photoIds)).status); }
+      finally { auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } }); }
+    }
   });
 
   it("lets mechanics open customer quote PDFs without granting financial actions or cross-org access", async () => {
