@@ -1,3 +1,5 @@
+import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
+import { loyaltyBranding } from "@/lib/loyalty/branding";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
@@ -25,11 +27,12 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
   const resolved = await resolvePublicProgram(slug, programId);
   if (!resolved) return <PublicMessage text={L.programUnavailable} />;
   const { org, program } = resolved;
+  const brand = loyaltyBranding(org, program);
   const programs = await prisma.loyaltyProgram.findMany({ where: { organizationId: org.id, status: "ACTIVE" }, select: { id: true, name: true } });
-  const style = cardStyle(program);
+  const style = cardStyle(brand.theme);
 
   return (
-    <PublicShell businessName={org.name} logoUrl={org.logoUrl} theme={program}>
+    <PublicShell businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {programs.length > 1 && (
         <nav className="flex flex-wrap gap-2 px-6 pt-4" aria-label={lang === "es" ? "Elegir programa" : "Choose program"}>
           {programs.map((p) => <Link key={p.id} className="rounded border px-3 py-2 text-sm" aria-current={p.id === program.id ? "page" : undefined} href={`/lealtad/${org.slug}?${new URLSearchParams({ program: p.id, ...(suc ? { suc } : {}) })}`}>{p.name}</Link>)}
@@ -42,7 +45,8 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
       {/* Así se verá su tarjeta: mismo diseño que eligió el negocio. */}
       <div className="px-6 pt-4">
         <LoyaltyCardFace
-          style={program}
+          style={brand.theme}
+          logoUrl={brand.logoUrl}
           topLabel={org.name}
           title={program.name}
           greeting={L.yourCardPreview}
@@ -60,6 +64,7 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
           <p className="rounded-xl bg-amber-50 p-4 text-center text-sm text-amber-800">{L.programPausedPublic}</p>
         )}
       </div>
+      {brand.wolf && <WolfLoyaltyDetails lang={lang} />}
     </PublicShell>
   );
 }

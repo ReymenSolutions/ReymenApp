@@ -20,7 +20,7 @@ export function PublicShell({ businessName, logoUrl, theme, children }: { busine
         <div className="mb-4 flex items-center justify-center gap-2 text-white">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" className="h-9 w-9 rounded-lg bg-white object-cover" />
+            <img src={logoUrl} alt="" className="h-9 w-9 rounded-lg object-contain" />
           ) : (
             <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: s.accent, color: s.onAccent }}>
               <Icon className="h-5 w-5" aria-hidden="true" />

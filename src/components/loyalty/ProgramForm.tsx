@@ -1,5 +1,6 @@
 "use client";
 
+import { WOLF_LOYALTY_STYLE } from "@/lib/loyalty/branding";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -66,12 +67,16 @@ const SELECT = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 tex
 
 export function ProgramForm({
   initial,
+  wolf = false,
+  logoUrl,
   branches,
   businessName,
   isNew,
   readOnly,
 }: {
   initial: ProgramFormValues;
+  wolf?: boolean;
+  logoUrl?: string | null;
   branches: { id: string; name: string }[];
   businessName: string;
   isNew: boolean;
@@ -105,6 +110,12 @@ export function ProgramForm({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       <form onSubmit={submit} className="space-y-5 lg:col-span-3">
         <fieldset disabled={readOnly} className="space-y-5">
+          {wolf && <div className="rounded-xl border border-red-200 p-4 text-sm">
+            <p>{lang === "es" ? "Taller Wolf · Mecánica que te respalda. Define las visitas y el beneficio antes de activar el programa." : "Taller Wolf · Mechanics that back you up. Set the visits and reward before activating the program."}</p>
+            <Button type="button" variant="outline" className="mt-2" onClick={() => setV((current) => ({ ...current, ...WOLF_LOYALTY_STYLE }))}>
+              {lang === "es" ? "Aplicar diseño Wolf" : "Apply Wolf design"}
+            </Button>
+          </div>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="p-name">{L.programName}</Label>
@@ -247,9 +258,10 @@ export function ProgramForm({
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{L.previewTitle}</p>
         <LoyaltyCardFace
           style={{ cardColor: v.cardColor, cardAccent: v.cardAccent, cardIcon: v.cardIcon }}
+          logoUrl={logoUrl}
           topLabel={businessName}
           title={v.name || L.programNamePh}
-          greeting={L.hello("Mariana")}
+          greeting={L.hello(wolf ? (lang === "es" ? "Tu nombre" : "Your name") : "Mariana")}
           headline={L.visitsOf(Math.min(7, goal - 1), goal)}
           current={Math.min(7, goal - 1)}
           goal={goal}

@@ -1,3 +1,5 @@
+import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
+import { loyaltyBranding } from "@/lib/loyalty/branding";
 import { prisma } from "@/lib/prisma";
 import { MemberProgramChoice } from "@/components/loyalty/MemberProgramChoice";
 import type { Metadata } from "next";
@@ -33,6 +35,7 @@ export default async function LoyaltyCardPage({
   if (!card) return <PublicMessage text={L.cardNotFound} />;
 
   const { org, program, member } = card;
+  const brand = loyaltyBranding(org, program);
   const programs = await prisma.loyaltyProgram.findMany({ where: { organizationId: org.id, status: "ACTIVE" }, select: { id: true, name: true } });
   const p = progressOf(member.cycleVisits, program.rule.visitGoal);
   const url = `${getAppUrl()}${memberCardPath(org.slug, token)}`;
@@ -41,7 +44,7 @@ export default async function LoyaltyCardPage({
   const reward = member.availableRewards[0] ?? null;
 
   return (
-    <PublicShell businessName={org.name} logoUrl={org.logoUrl} theme={program}>
+    <PublicShell businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {/* Elegir programa solo tiene sentido con más de uno, o si la tarjeta muestra uno anterior o en pausa. */}
       {(programs.length > 1 || !member.isSelected || !programs.some((p) => p.id === program.id)) && (
         <MemberProgramChoice slug={slug} token={token} current={program.id} selected={member.isSelected} programs={programs} lang={lang} />
@@ -49,7 +52,8 @@ export default async function LoyaltyCardPage({
       {/* Tarjeta */}
       <LoyaltyCardFace
         size="lg"
-        style={program}
+        style={brand.theme}
+          logoUrl={brand.logoUrl}
         topLabel={program.name}
         greeting={L.hello(firstName(member.name))}
         headline={L.visitsOf(p.current, p.goal)}
@@ -116,6 +120,7 @@ export default async function LoyaltyCardPage({
           {member.redeemedCount > 0 ? ` · ${L.redeemedSoFar(member.redeemedCount)}` : ""}
         </p>
       </div>
+      {brand.wolf && <WolfLoyaltyDetails lang={lang} />}
     </PublicShell>
   );
 }

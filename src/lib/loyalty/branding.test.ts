@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { loyaltyBranding, WOLF_LOYALTY_STYLE } from "./branding";
+import { cardStyle, contrast } from "./card-style";
+
+describe("Wolf loyalty identity", () => {
+  it("applies only to the exact organization slug, never a similar business name", () => {
+    for (const slug of ["wolf", "taller-wolf-otra", "otra-empresa"]) {
+      const theme = { cardColor: null, cardAccent: null };
+      const brand = loyaltyBranding({ slug }, theme);
+      expect(brand.wolf).toBe(false);
+      expect(brand.theme).toBe(theme);
+      expect(brand.logoUrl).toBeNull();
+    }
+  });
+  it("provides the official logo and legible black/red defaults for Wolf", () => {
+    const brand = loyaltyBranding({ slug: "taller-wolf" }, {});
+    expect(brand.theme).toEqual(WOLF_LOYALTY_STYLE);
+    expect(brand.logoUrl).toBe("/taller-wolf-logo-limpio.png");
+    const style = cardStyle(brand.theme);
+    expect(contrast(style.base, style.text)).toBeGreaterThan(4.5);
+    expect(contrast(style.accent, style.onAccent)).toBeGreaterThan(4.5);
+  });
+  it("preserves the organization logo and saved program customization", () => {
+    const theme = { cardColor: "#123456", cardAccent: "#ABCDEF", cardIcon: "star" };
+    const brand = loyaltyBranding({ slug: "taller-wolf", logoUrl: "/custom.png" }, theme);
+    expect(brand.theme).toEqual(theme);
+    expect(brand.logoUrl).toBe("/custom.png");
+  });
+});

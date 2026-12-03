@@ -46,6 +46,7 @@ export const CARD_ICON_COMPONENTS: Record<CardIconKey, LucideIcon> = {
 
 export function LoyaltyCardFace({
   style: styleInput,
+  logoUrl,
   topLabel,
   title,
   greeting,
@@ -58,6 +59,7 @@ export function LoyaltyCardFace({
 }: {
   style: { cardColor?: string | null; cardAccent?: string | null; cardIcon?: string | null };
   /** Línea pequeña arriba (negocio o programa). */
+  logoUrl?: string | null;
   topLabel: string;
   title?: string | null;
   greeting: string;
@@ -80,6 +82,10 @@ export function LoyaltyCardFace({
     <div className={lg ? "relative overflow-hidden px-6 pb-6 pt-5" : "relative overflow-hidden rounded-2xl p-5 shadow-lg"} style={{ background: s.background, color: s.text }}>
       {/* Ícono grande de fondo, decorativo. */}
       <Icon className="pointer-events-none absolute -right-4 -top-3 opacity-10" style={{ width: lg ? 132 : 108, height: lg ? 132 : 108 }} aria-hidden="true" />
+      {logoUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoUrl} alt={topLabel} className="relative mb-4 h-24 w-28 rounded-lg object-contain" />
+      )}
       <div className="relative flex items-center gap-2">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full" style={{ background: s.accent, color: s.onAccent }}>
           <Icon className="h-4 w-4" aria-hidden="true" />
