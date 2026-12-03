@@ -146,13 +146,6 @@ window.TW_EN = {
  "t.terms": "Terms and conditions | Taller Wolf",
  "t.cookies.h": "Cookie policy",
  "t.cookies": "Cookie policy | Taller Wolf",
- "car.aria": "3D classic sports car. Drag sideways to turn it and tap the white dots to open the doors, hood and trunk.",
- "car.doorL": "Driver's door",
- "car.doorR": "Passenger door",
- "car.hood": "Hood",
- "car.trunk": "Trunk",
- "car.hint": "Drag to turn",
- "car.credit": "3D model",
  "v4.0": "Taller Wolf · Auto service in Monterrey, N.L. · Mechanics that back you up",
  "v4.1": "Get a quote on WhatsApp",
  "v4.2": "A service for every need",
@@ -200,6 +193,5 @@ window.TW_EN = {
  "v4.44": "View all services",
  "v4.45": "Auto service · Monterrey, N.L.",
  "v4.46": "Mechanics that back you up",
- "v4.car": "Explore the 3D car",
  "t.home": "Taller Wolf | Auto Service in Monterrey, N.L."
 };

@@ -231,3 +231,11 @@ Las reglas de vencimiento salen de `recommendations.ts`: revisión a 6 meses de 
 Suite de Workshop: 61/61. `tsc` y lint sin errores.
 
 **Sin probar:** el envío real por WhatsApp (requiere una plantilla aprobada en Meta y el número del taller). El texto de la casilla de consentimiento y el aviso de privacidad deben confirmarse con el taller antes de activar el envío.
+
+## Cierre con el logo sin fondo y fuera el auto 3D — 3 de diciembre de 2026
+
+A petición de Lance, el cierre rojo («¿Tu auto ya necesita servicio?») deja de usar `video-v4/cierre-wolf.jpg`, que traía su fondo oscuro pegado. Ahora usa el logo oficial con transparencia (`assets/hero/wolf-mark.webp`): solo el lobo, WOLF y «Mecánica que te respalda».
+
+Se quitó el auto 3D de la portada. También se borraron `car3d.js`, `assets/auto/airtsel.glb` (4.1 MB) y `assets/vendor/` (three.js), porque ninguna página los usa; siguen en el historial de Git por si se retoman.
+
+Validado con Playwright en 1366 px y 390 px: cierre sin recuadro, sin errores de consola y sin desbordamiento horizontal.

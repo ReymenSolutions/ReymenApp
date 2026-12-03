@@ -268,20 +268,10 @@ const OG = `
 function renderHome() {
   const quoteHtml = fs.readFileSync(path.join(out, "cotizar.html"), "utf8");
   const form = quoteHtml.match(/<div class="container form-wrap">([\s\S]*?)<\/main>/)[1].replace(/<\/div>\s*$/, "");
-  const car = `          <div class="hero-car" id="car3d" tabindex="0" role="group" ${aria("car.aria", "Auto deportivo clásico en 3D. Arrástralo a los lados para girarlo y toca los puntos blancos para abrir puertas, cofre y cajuela.", "3D classic sports car. Drag sideways to turn it and tap the white dots to open the doors, hood and trunk.")}>
-            <div class="car-stage"></div>
-            <div class="car-hotspots">
-              ${[["doorL", "car.doorL", "Puerta del conductor", "Driver's door"], ["doorR", "car.doorR", "Puerta del copiloto", "Passenger door"], ["hood", "car.hood", "Cofre", "Hood"], ["trunk", "car.trunk", "Cajuela", "Trunk"]].map(([id, key, es, en]) =>
-              `<button class="hotspot" type="button" data-part="${id}" aria-pressed="false" hidden><span class="hs-dot"></span><span class="hs-label" data-i18n="${key}">${tr(key, es, en)}</span></button>`).join("\n              ")}
-            </div>
-            <p class="car-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18"/></svg><span data-i18n="car.hint">${tr("car.hint", "Arrastra para girar", "Drag to turn")}</span></p>
-            <p class="car-credit">${tr("car.credit", "Modelo 3D", "3D model")} <a href="https://skfb.ly/oJJKq" target="_blank" rel="noopener noreferrer">“Airtsel Valor Proiettile”</a> · Yudha Mfr · <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
-          </div>
-`;
   page({file:"index.html", titleKey:"t.home", titleEs:"Taller Wolf | Servicio Automotriz en Monterrey, N.L.", titleEn:"Taller Wolf | Auto Service in Monterrey, N.L.",
     desc:"Taller Wolf · Mecánica que te respalda · Monterrey, N.L.", bodyClass:"is-home is-v4", waFloat:true,
     extraHead:OG + '<link rel="stylesheet" href="assets/home-v4.css"><link rel="preload" as="image" href="assets/hero/wolf-engine.webp" imagesrcset="assets/hero/wolf-engine-960.webp 960w, assets/hero/wolf-engine.webp 1672w" imagesizes="100vw"><link rel="preload" as="image" href="assets/hero/wolf-mark.webp"><script defer src="assets/home-v4.js"></script>',
-    main:homeV4({tr,form,car})
+    main:homeV4({tr,form})
   });
 }
 

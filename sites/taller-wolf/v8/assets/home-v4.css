@@ -540,3 +540,10 @@ body.is-v4 .header.scrolled { -webkit-backdrop-filter: none; backdrop-filter: no
   .v4-home .btn.pulse::before, .v4-home .page { animation: none !important; }
   .v4-home .wolf-laser { transform: none; }
 }
+
+/* Cierre: el logo oficial con transparencia (sin el recuadro oscuro del JPG anterior). */
+.v4-home .final img.final-mark {
+  width: min(78%, 400px); margin: 40px auto 48px; -webkit-mask-image: none; mask-image: none;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, .45));
+}
+@media (min-width: 900px) { .v4-home .final img.final-mark { width: min(100%, 400px); margin: 0 auto; } }

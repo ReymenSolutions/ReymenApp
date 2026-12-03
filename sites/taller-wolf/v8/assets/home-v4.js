@@ -15,15 +15,6 @@
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(scrollHeader); } }, {passive:true});
   window.addEventListener("resize", function () { heroH = hero.offsetHeight; scrollHeader(); }, {passive:true});
   scrollHeader();
-  // El visor 3D (three.js + modelo, ~4.8 MB) se descarga solo cuando el visitante abre «Explorar el auto 3D».
-  var car = root.querySelector(".v4-car");
-  if (car) car.addEventListener("toggle", function () {
-    if (!car.open || car.dataset.loaded) return;
-    car.dataset.loaded = "1";
-    var s = document.createElement("script");
-    s.type = "module"; s.src = "assets/car3d.js";
-    document.head.appendChild(s);
-  });
   var reveal = root.querySelectorAll(".reveal");
   var final = document.getElementById("cierre");
   if ("IntersectionObserver" in window) {
