@@ -92,3 +92,22 @@ Probado el 3 de diciembre de 2026 en n8n 3.4.2 (Docker local), importando los tr
 - el descarte de una clave repetida.
 
 Pruébalos con un número de prueba de Meta antes de usarlos con clientes.
+
+## Conectarlo a ReymenApp (Workshop)
+
+ReymenApp usa el **flujo 02 (barrido)** porque la plataforma no tiene cron. El secreto es el `n8nWebhookSecret` de la organización: **no** es uno compartido entre organizaciones.
+
+| Variable / credencial en n8n | Valor |
+|---|---|
+| `REMINDERS_DUE_URL` | `https://<app>/api/v1/workshop/maintenance-reminders/due?orgId=<ORG_ID>&template=<plantilla_meta>&language=es_MX` |
+| Credencial «Sistema origen» (Header Auth) | Nombre `X-Api-Key`, valor = `n8nWebhookSecret` de la organización |
+| `REMINDERS_SIGNING_SECRET` | El mismo `n8nWebhookSecret`. Firma los acuses que llegan a `callbackUrl`. |
+| `CONSENT_REVOKE_URL` (flujo 03) | `https://<app>/api/webhooks/n8n/workshop-consent-revoke?orgId=<ORG_ID>` |
+
+**Qué devuelve el endpoint de pendientes:**
+- solo clientes con permiso vigente (`WorkshopReminderConsent`) y teléfono;
+- vencimientos de los últimos 30 días (revisión a 6 meses de la última entrega, fecha o kilometraje de próximo servicio);
+- nada de lo que ya se envió u omitió;
+- un fallo se vuelve a ofrecer con la clave `…:r1`, hasta 3 intentos.
+
+Los `params` de la plantilla son, en orden: `[nombre, vehículo, tipo de recordatorio]`.

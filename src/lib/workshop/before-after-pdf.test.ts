@@ -15,7 +15,7 @@ const base = {
 
 describe("PDF antes y después", () => {
   it("ordena antes → después y pagina cuando hay muchas fotos", async () => {
-    const photos = await Promise.all(Array.from({ length: 8 }, (_, i) => photo(30 * i, 80, 120).then((bytes) => ({ phase: (i % 2 ? "ENTREGA" : "RECEPCION") as const, caption: `Foto ${i + 1} con una descripción larga para revisar el corte en dos líneas del texto del documento`, bytes }))));
+    const photos = await Promise.all(Array.from({ length: 8 }, (_, i) => photo(30 * i, 80, 120).then((bytes) => ({ phase: (i % 2 ? "ENTREGA" : "RECEPCION") as "ENTREGA" | "RECEPCION", caption: `Foto ${i + 1} con una descripción larga para revisar el corte en dos líneas del texto del documento`, bytes }))));
     const bytes = await buildBeforeAfterPdf({ ...base, lang: "es", photos });
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(2);

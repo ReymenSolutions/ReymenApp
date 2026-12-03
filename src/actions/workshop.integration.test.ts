@@ -64,7 +64,10 @@ describe("workshop tenant integration", () => {
         { key: { startsWith: `workshop-wolf-inquiry:${orgA.id}:` } },
         { key: `workshop-wolf-inquiry-total:${orgA.id}` },
         { key: { startsWith: `workshop-photo:${orgA.id}:` } },
+        { key: { startsWith: `workshop-before-after:${orgA.id}:` } },
       ] } });
+      await prisma.workshopReminderLog.deleteMany({ where: { organizationId: orgA.id } });
+      await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopPhoto.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopCashMovement.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopInventoryMovement.deleteMany({ where: { organizationId: orgA.id } });
@@ -85,6 +88,7 @@ describe("workshop tenant integration", () => {
       await cleanupOrg(orgA.id);
     }
     if (orgB) {
+      await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopVehicle.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopSettings.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopService.deleteMany({ where: { organizationId: orgB.id } });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getWorkshopContext } from "@/lib/workshop/context";
 import { WorkshopNextServiceForm } from "@/components/workshop/WorkshopNextServiceForm";
+import { WorkshopReminderConsentForm } from "@/components/workshop/WorkshopReminderConsentForm";
 import { vehicleRecommendations } from "@/lib/workshop/recommendations";
 
 type HistoryRow = { id: string; kind: "quote" | "order"; folio: string | null; estado: string; title: string; createdAt: Date };
@@ -15,13 +16,17 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
   const pageSize = 20;
   const vehicle = await prisma.workshopVehicle.findFirst({
     where: { id, organizationId: ctx.organizationId },
-    select: { id: true, placas: true, vin: true, marca: true, modelo: true, anio: true, kilometrajeActual: true, proximoServicioKm: true, proximoServicioFecha: true, customer: { select: { name: true } } },
+    select: { id: true, customerId: true, placas: true, vin: true, marca: true, modelo: true, anio: true, kilometrajeActual: true, proximoServicioKm: true, proximoServicioFecha: true, customer: { select: { name: true } } },
   });
   if (!vehicle) notFound();
   const lastDelivery = await prisma.workshopWorkOrder.findFirst({
     where: { organizationId: ctx.organizationId, vehicleId: id, estado: "ENTREGADA", entregadaEn: { not: null } },
     select: { entregadaEn: true }, orderBy: { entregadaEn: "desc" },
   });
+  const [reminderConsent, reminderLogs] = ctx.canManageFinancials ? await Promise.all([
+    prisma.workshopReminderConsent.findUnique({ where: { organizationId_customerId: { organizationId: ctx.organizationId, customerId: vehicle.customerId } }, select: { granted: true, source: true, grantedAt: true, revokedAt: true } }),
+    prisma.workshopReminderLog.findMany({ where: { organizationId: ctx.organizationId, vehicleId: id }, select: { id: true, kind: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 5 }),
+  ]) : [null, []];
   const recommendations = vehicleRecommendations({ lastDeliveredAt: lastDelivery?.entregadaEn ?? null, nextServiceDate: vehicle.proximoServicioFecha, nextServiceKm: vehicle.proximoServicioKm, currentKm: vehicle.kilometrajeActual, now: new Date() });
   const history = await prisma.$queryRaw<HistoryRow[]>`
     SELECT id, 'quote' AS kind, folio, estado::text AS estado, "servicioTitulo" AS title, "createdAt"
@@ -48,6 +53,7 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
       <p>{es ? "Kilometraje actual" : "Current mileage"}: {vehicle.kilometrajeActual ?? "—"} km</p>
       {(vehicle.proximoServicioKm !== null || vehicle.proximoServicioFecha) && <p>{es ? "Próximo servicio" : "Next service"}: {vehicle.proximoServicioKm !== null ? `${vehicle.proximoServicioKm} km` : ""}{vehicle.proximoServicioFecha ? ` · ${vehicle.proximoServicioFecha.toLocaleDateString(es ? "es-MX" : "en-US")}` : ""}</p>}
     </section>
+    {ctx.canManageFinancials && <WorkshopReminderConsentForm vehicleId={vehicle.id} lang={ctx.lang} consent={reminderConsent ? { granted: reminderConsent.granted, source: reminderConsent.source, when: ((reminderConsent.granted ? reminderConsent.grantedAt : reminderConsent.revokedAt) ?? null)?.toLocaleDateString(es ? "es-MX" : "en-US", { timeZone: ctx.timezone }) ?? null } : null} logs={reminderLogs.map((l) => ({ id: l.id, kind: l.kind, status: l.status, when: l.createdAt.toLocaleDateString(es ? "es-MX" : "en-US", { timeZone: ctx.timezone }) }))} />}
     {ctx.canManageFinancials && <WorkshopNextServiceForm vehicleId={vehicle.id} km={vehicle.proximoServicioKm} date={vehicle.proximoServicioFecha?.toISOString().slice(0, 10) ?? null} lang={ctx.lang} />}
     <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
       <h2 className="font-semibold text-slate-900">{es ? "Qué conviene revisar" : "Suggested checks"}</h2>

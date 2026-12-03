@@ -203,3 +203,31 @@ Pruebas: `before-after-pdf.test.ts` (paginación, límites, fotos verticales y c
 - utilidad real con aislamiento por organización.
 
 Resultado: 23/23 en PostgreSQL local.
+
+## Recordatorios de mantenimiento con consentimiento — 3 de diciembre de 2026
+
+**Datos.** Migración `20261216090000_workshop_maintenance_reminders` con dos tablas:
+- `WorkshopReminderConsent`: un permiso por cliente, con origen `web`, `staff` u `optout`, versión del texto y fechas;
+- `WorkshopReminderLog`: bitácora con una clave única por organización.
+
+**Consentimiento.**
+- Al vincular una solicitud web, la casilla opcional «recordatorios de mantenimiento» se vuelve permiso del cliente. No reactiva una baja previa.
+- En el historial del vehículo, dueño y administración pueden activar el permiso (confirmando que el cliente aceptó) o desactivarlo, y ven los últimos 5 recordatorios.
+
+**Entrega con n8n.** Usa el blueprint genérico 02 y sigue el principio de las citas: la plataforma decide y n8n envía.
+- `GET /api/v1/workshop/maintenance-reminders/due`: exige `X-Api-Key` con la llave de la organización; no acepta la sesión del navegador porque devuelve teléfonos.
+- `POST /api/webhooks/n8n/workshop-reminder-ack`: acuse firmado e idempotente.
+- `POST /api/webhooks/n8n/workshop-consent-revoke`: baja por «BAJA» o «STOP».
+
+Las reglas de vencimiento salen de `recommendations.ts`: revisión a 6 meses de la última entrega, y fecha o km de próximo servicio. Solo se consideran los vencimientos de los últimos 30 días, para no mandar el historial atrasado.
+
+**Pruebas.** `maintenance-reminders.integration.test.ts` (4 casos) cubre:
+- sin permiso no hay recordatorios y con permiso sale el contrato;
+- la llave debe ser la propia de la organización;
+- un fallo se reofrece como `:r1`, un envío no se repite y el acuse es idempotente;
+- firma vieja, ajena o de otra organización;
+- la baja aplica solo en su organización.
+
+Suite de Workshop: 61/61. `tsc` y lint sin errores.
+
+**Sin probar:** el envío real por WhatsApp (requiere una plantilla aprobada en Meta y el número del taller). El texto de la casilla de consentimiento y el aviso de privacidad deben confirmarse con el taller antes de activar el envío.

@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { setMaintenanceConsent } from "@/lib/workshop/maintenance-reminders";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -134,7 +135,7 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   const vin = vinResult?.data ?? null;
   const request = await prisma.workshopLeadRequest.findFirst({
     where: { id: requestId, organizationId: orgId },
-    select: { id: true, leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true } } },
+    select: { id: true, leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true, metadata: true } } },
   });
   if (!request || !request.lead.phone || !request.lead.phoneKey) throw new UserError("Solicitud del taller no disponible");
   const platesText = rawPlacas?.trim() || request.placas?.trim() || "";
@@ -159,6 +160,12 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
       update: {}, select: { id: true },
     });
     await tx.customer.updateMany({ where: { id: customer.id, organizationId: orgId, leadId: null }, data: { leadId } });
+    // La casilla opcional del formulario web se vuelve el permiso del cliente, sin reactivar una baja previa.
+    const webConsent = (request.lead.metadata as { consent?: { maintenanceReminders?: unknown; at?: unknown } } | null)?.consent;
+    if (webConsent?.maintenanceReminders === true && !(await tx.workshopReminderConsent.findUnique({ where: { organizationId_customerId: { organizationId: orgId, customerId: customer.id } }, select: { id: true } }))) {
+      const at = typeof webConsent.at === "string" && !Number.isNaN(Date.parse(webConsent.at)) ? new Date(webConsent.at) : new Date();
+      await setMaintenanceConsent(tx, orgId, customer.id, true, "web", null, at);
+    }
     if (request.leadId !== leadId) await tx.workshopLeadRequest.update({ where: { id: requestId }, data: { leadId } });
     const identifiers = [...(plates ? [{ placas: plates }] : []), ...(vin ? [{ vin }] : [])];
     const existing = identifiers.length ? await tx.workshopVehicle.findFirst({ where: { organizationId: orgId, OR: identifiers }, select: { id: true, customerId: true } }) : null;
@@ -953,4 +960,15 @@ export async function cancelWorkshopOrder(id:string,input:z.input<typeof cancelI
     await tx.auditLog.create({data:{organizationId:orgId,userId,action:"workshop.order.cancel",resource:"WorkshopWorkOrder",resourceId:id,metadata:{reason:d.reason,retained:retained.toFixed(2),refund:refund.toFixed(2),waivedBalance:order.saldo.toFixed(2),returns:d.returns}}});
   });
   revalidatePath("/portal/workshop");
+}
+
+/** El personal registra (o retira) que el cliente aceptó recordatorios de mantenimiento por WhatsApp. */
+export async function setWorkshopMaintenanceConsent(vehicleId: string, granted: boolean, confirmed: boolean) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  if (typeof granted !== "boolean" || (granted && confirmed !== true)) throw new UserError("Confirma que el cliente aceptó los recordatorios");
+  const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: vehicleId, organizationId: orgId }, select: { customerId: true } });
+  if (!vehicle) throw new UserError("Vehículo no encontrado");
+  await setMaintenanceConsent(prisma, orgId, vehicle.customerId, granted, "staff", userId);
+  await logAudit({ organizationId: orgId, userId, action: granted ? "workshop.reminders.consent_granted" : "workshop.reminders.consent_revoked", resource: "Customer", resourceId: vehicle.customerId, metadata: { vehicleId } });
+  revalidatePath(`/portal/workshop/vehicles/${vehicleId}`);
 }
