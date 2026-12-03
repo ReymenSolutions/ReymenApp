@@ -43,17 +43,26 @@ export default async function LoyaltyCardPage({
   const wallet = getWalletAvailability();
   const reward = member.availableRewards[0] ?? null;
 
+  const premium = brand.theme.cardTemplate === "premium";
+  const choice = (programs.length > 1 || !member.isSelected || !programs.some((p) => p.id === program.id)) ? (
+    <MemberProgramChoice slug={slug} token={token} current={program.id} selected={member.isSelected} programs={programs} lang={lang} theme={brand.theme} />
+  ) : null;
+
   return (
     <PublicShell businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
-      {/* Elegir programa solo tiene sentido con más de uno, o si la tarjeta muestra uno anterior o en pausa. */}
-      {(programs.length > 1 || !member.isSelected || !programs.some((p) => p.id === program.id)) && (
-        <MemberProgramChoice slug={slug} token={token} current={program.id} selected={member.isSelected} programs={programs} lang={lang} />
-      )}
+      {!premium && choice}
       {/* Tarjeta */}
       <LoyaltyCardFace
         size="lg"
+        lang={lang}
+        businessName={org.name}
+        memberLabel={`Ref. ${member.reference}`}
+        memberSince={L.memberSince(shortDate(member.createdAt, lang))}
+        rewardName={reward?.rewardName || program.rule.rewardName}
+        rewardAvailable={!!reward}
+        quote={brand.wolf ? "Mecánica que te respalda" : program.rule.rewardHeadline}
         style={brand.theme}
-          logoUrl={brand.logoUrl}
+        logoUrl={brand.logoUrl}
         topLabel={program.name}
         greeting={L.hello(firstName(member.name))}
         headline={L.visitsOf(p.current, p.goal)}
@@ -68,6 +77,7 @@ export default async function LoyaltyCardPage({
         }
       />
 
+      {premium && choice}
       {member.deficitVisits > 0 && <p role="status" className="mx-6 my-4 text-sm">{lang === "es" ? `Visitas por compensar tras cancelaciones: ${member.deficitVisits}.` : `Visits to replace after cancellations: ${member.deficitVisits}.`}</p>}
       {reward && (
         <div className="mx-6 -mt-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 p-4 text-center text-white shadow-lg">
@@ -79,7 +89,7 @@ export default async function LoyaltyCardPage({
         </div>
       )}
 
-      <div className="px-6 py-5 text-center">
+      <div className={premium ? "rounded-3xl bg-white px-6 py-5 text-center text-slate-900 shadow-xl" : "px-6 py-5 text-center"}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={qr} alt={L.qrAlt} width={220} height={220} className="mx-auto rounded-xl border border-slate-100" />
         <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>
@@ -87,7 +97,7 @@ export default async function LoyaltyCardPage({
         <div className="mt-5 flex items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
           <Gift className="h-4 w-4 text-orange-500" aria-hidden="true" />
           <span>
-            {L.rewardLabel}: <strong>{program.rule.rewardName}</strong>
+            {premium ? (reward ? (lang === "es" ? "Recompensa disponible" : "Reward available") : (lang === "es" ? "Próxima recompensa" : "Next reward")) : L.rewardLabel}: <strong>{premium && reward ? reward.rewardName : program.rule.rewardName}</strong>
             {program.rule.rewardDescription ? ` — ${program.rule.rewardDescription}` : ""}
           </span>
         </div>

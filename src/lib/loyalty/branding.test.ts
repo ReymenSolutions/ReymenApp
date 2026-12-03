@@ -23,7 +23,12 @@ describe("Wolf loyalty identity", () => {
   it("preserves the organization logo and saved program customization", () => {
     const theme = { cardColor: "#123456", cardAccent: "#ABCDEF", cardIcon: "star" };
     const brand = loyaltyBranding({ slug: "taller-wolf", logoUrl: "/custom.png" }, theme);
-    expect(brand.theme).toEqual(theme);
+    expect(brand.theme).toEqual({ ...theme, cardTemplate: "premium" });
     expect(brand.logoUrl).toBe("/custom.png");
   });
+});
+
+it("allows Wolf to explicitly keep classic and other businesses to opt into premium", () => {
+  expect(loyaltyBranding({ slug: "taller-wolf" }, { cardTemplate: "classic" }).theme.cardTemplate).toBe("classic");
+  expect(loyaltyBranding({ slug: "other" }, { cardTemplate: "premium" }).theme.cardTemplate).toBe("premium");
 });

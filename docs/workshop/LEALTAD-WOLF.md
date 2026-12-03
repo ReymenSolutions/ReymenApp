@@ -33,3 +33,15 @@ sudo /home/emilianorm/reymen-test/app/deploy/test/activate-wolf-loyalty.sh
 El script identifica `taller-wolf` en `reymen_test`, comprueba WORKSHOP activo y crea o activa los tres programas en una sola transacción. Habilita LOYALTY y aplica el diseño negro/rojo automáticamente. Repetirlo no duplica programas. Si encuentra duplicados o reglas diferentes bajo los mismos nombres, aborta para conservar el historial. No modifica socios, progreso ni recompensas. No cambia el logo general de la organización: la tarjeta usa su logo configurado o el oficial de Wolf como respaldo.
 
 El Cloud de esta conversación no tiene acceso SSH al VPS; no se afirma que la activación remota haya sucedido. La validación se ejecutó dos veces en PostgreSQL desechable local con el esquema actual: tres programas activos, una versión por programa, un solo principal, cero socios creados y otra organización sin cambios.
+
+## Plantillas Clásica y Premium
+
+Cada programa puede elegir su plantilla desde Lealtad → Programa → Plantilla de tarjeta. `cardTemplate` es un campo nullable nuevo de LoyaltyProgram: `classic`, `premium` o null para el predeterminado de la organización. La migración es aditiva. Null conserva Clásica en otros negocios y elige Premium solo para el slug exacto `taller-wolf`. Una elección explícita de Clásica en Wolf se respeta. El activador de TEST aplica Premium junto con la paleta Wolf.
+
+Premium usa el mismo componente en vista previa, inscripción y tarjeta personal. Muestra logo o icono del programa, negocio, saludo, referencia derivada del registro (sin exponer el token), antigüedad, visitas, porcentaje calculado y próxima recompensa o recompensa disponible según los registros reales. La textura es CSS y adopta los colores del programa; no incluye nombres, categorías ni vehículos de ejemplo. Se preserva la minimización del nombre que ya hacía la tarjeta pública.
+
+La tarjeta personal Premium aparece primero; el único selector con botón Cambiar programa queda debajo. El QR, canje y programa siguen usando los mismos servicios, tokens, permisos y restricciones por organización. Cambiar diseño no genera versión de regla, no reinicia visitas ni cambia premios ya emitidos. Apple/Google Wallet siguen su diseño nativo y no intentan reproducir la textura CSS.
+
+El vehículo no se infiere desde el teléfono: falta una relación inequívoca entre una tarjeta y un vehículo si se quiere mostrar ese dato. El componente admite un detalle opcional, pero ninguna ruta lo rellena con un auto inventado. Tampoco se crean niveles de membresía como Black Member.
+
+Validación local: pruebas de render/progreso (incluido 3/10 = 30%), selección por tenant, alternativa Clásica y proveedores Wallet. La integración con PostgreSQL desechable verifica que pasar Premium → Clásica conserva token, progreso y versiones/recompensas. Migraciones completas aplicadas en base desechable. Se revisó la captura a 320, 390 y 768 px sin desbordamientos. La captura es de vista previa con datos ilustrativos y QR sin validez, no una tarjeta extraída del VPS.

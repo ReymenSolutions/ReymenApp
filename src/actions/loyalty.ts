@@ -64,6 +64,7 @@ const programSchema = z.object({
   scope: z.enum(["ORGANIZATION", "BRANCH"]).default("ORGANIZATION"),
   branchId: z.string().optional(),
   // Diseño de la tarjeta: vacío = el de siempre.
+  cardTemplate: z.enum(["classic", "premium"]).nullable().optional(),
   cardColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")).transform((v) => v || null),
   cardAccent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")).transform((v) => v || null),
   cardIcon: z.enum(CARD_ICONS).optional().or(z.literal("")).transform((v) => v || null),
@@ -86,6 +87,7 @@ export async function saveLoyaltyProgram(data: z.input<typeof programSchema>) {
     rewardHeadline: d.rewardHeadline || null,
     scope: d.scope,
     branchId: d.scope === "BRANCH" ? parseBranch(d.branchId) : null,
+    cardTemplate: d.cardTemplate,
     cardColor: d.cardColor ?? null,
     cardAccent: d.cardAccent ?? null,
     cardIcon: d.cardIcon ?? null,

@@ -3181,6 +3181,7 @@ model LoyaltyProgram {
   referenceLat   Float?
   referenceLng   Float?
   // Diseño de la tarjeta del cliente (null = colores de la marca). Hex #RRGGBB y una clave de CARD_ICONS.
+  cardTemplate   String? // null = tenant default; classic | premium
   cardColor      String?
   cardAccent     String?
   cardIcon       String?

@@ -286,3 +286,11 @@ Pendiente en TASKS: aplicar esos plazos automáticamente y crear el buzón.
 **Prueba inestable resuelta.** `workshop.integration.test.ts` tomaba el vehículo con `findFirst` sin orden y a veces caía en uno sin placas ni kilometraje. Ahora filtra y ordena. Se agregaron pruebas de cotización sin VIN y de la orden con formato Wolf (unitaria e integración).
 
 Activación aprobada por el usuario: se añadió `deploy/test/activate-wolf-loyalty.sh` y su script TypeScript, limitado a REYMEN_ENV=test y a reymen_test en hosts permitidos. Resuelve el slug exacto, bloquea la organización y crea/activa los tres programas y LOYALTY en una transacción con auditoría. Aplica diseño Wolf automáticamente, conserva reglas existentes y aborta si difieren o hay duplicados. Verificado dos veces sobre PostgreSQL desechable, sin duplicación ni socios ficticios. El acceso SSH al VPS no está configurado aquí; el usuario debe ejecutar el comando entregado para efectuar la activación remota.
+
+## Plantilla Premium de Lealtad
+
+Aprobada por el usuario como plantilla reutilizable, manteniendo Clásica para mejorarla después. Se añadió `LoyaltyProgram.cardTemplate` nullable con migración aditiva y selección validada en configuración; no forma parte de la regla financiera ni reinicia visitas. Wolf usa Premium por defecto; los demás negocios conservan Clásica salvo selección expresa. Colores, logo, icono y datos provienen de cada negocio/programa. Se conserva una elección expresa de Clásica en Wolf.
+
+Premium incluye textura CSS discreta, logo oficial, referencia/antigüedad reales, barra con porcentaje proporcional, próxima recompensa/disponible según los registros y un único control Cambiar programa debajo de la tarjeta. No se inventan vehículos ni niveles. Wallet mantiene su formato compatible. Pruebas de servicio sobre PostgreSQL desechable cubren cambio de plantilla sin alterar QR, progreso ni premios. Vista móvil revisada a 320/390/768 px. No se desplegó al VPS desde Cloud; requiere actualizar TEST con la migración.
+
+Verificación final de Premium: 20 pruebas de componente/identidad/Wallet y 20 del servicio pasaron; tipos, lint focalizado y build completo de Next.js pasaron. La migración se aplicó junto con las 115 migraciones del repositorio en PostgreSQL desechable. No se tocaron bases reales.

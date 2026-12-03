@@ -59,6 +59,7 @@ export interface ProgramFormValues {
   scope: "ORGANIZATION" | "BRANCH";
   branchId: string;
   /** Diseño de la tarjeta; vacío = el de siempre. */
+  cardTemplate: string;
   cardColor: string;
   cardAccent: string;
   cardIcon: string;
@@ -94,7 +95,7 @@ export function ProgramForm({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await saveLoyaltyProgram({ ...v, visitGoal: Number(v.visitGoal), cardIcon: v.cardIcon as never });
+      const res = await saveLoyaltyProgram({ ...v, cardTemplate: v.cardTemplate === "premium" ? "premium" : v.cardTemplate === "classic" ? "classic" : null, visitGoal: Number(v.visitGoal), cardIcon: v.cardIcon as never });
       if (res.ruleChanged && !res.created) toast.success(L.savedNewVersion(res.version));
       else toast.success(L.savedToast);
       router.refresh();
@@ -123,6 +124,14 @@ export function ProgramForm({
               {lang === "es" ? "Aplicar diseño Wolf" : "Apply Wolf design"}
             </Button>
           </div>}
+          <div className="space-y-2">
+            <Label htmlFor="p-template">{lang === "es" ? "Plantilla de tarjeta" : "Card template"}</Label>
+            <select id="p-template" className={SELECT} value={v.cardTemplate || (wolf ? "premium" : "classic")} onChange={(e) => set("cardTemplate", e.target.value)}>
+              <option value="classic">{lang === "es" ? "Clásica" : "Classic"}</option>
+              <option value="premium">Premium</option>
+            </select>
+            <p className="text-xs text-slate-500">{lang === "es" ? "Solo cambia el diseño web. Conserva las visitas y recompensas; Wallet usa su propio formato compatible." : "Changes the web design only. Visits and rewards are preserved; Wallet uses its own compatible format."}</p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="p-name">{L.programName}</Label>
@@ -264,7 +273,10 @@ export function ProgramForm({
       <div className="lg:col-span-2">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{L.previewTitle}</p>
         <LoyaltyCardFace
-          style={{ cardColor: v.cardColor, cardAccent: v.cardAccent, cardIcon: v.cardIcon }}
+          lang={lang}
+          businessName={businessName}
+          rewardName={v.rewardName || undefined}
+          style={{ cardTemplate: v.cardTemplate, cardColor: v.cardColor, cardAccent: v.cardAccent, cardIcon: v.cardIcon }}
           logoUrl={logoUrl}
           topLabel={businessName}
           title={v.name || L.programNamePh}

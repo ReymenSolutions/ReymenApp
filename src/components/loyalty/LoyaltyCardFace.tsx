@@ -1,3 +1,4 @@
+import { PremiumLoyaltyCard, type PremiumCardProps } from "./PremiumLoyaltyCard";
 // Frente de la tarjeta de lealtad (lo que ve el cliente). Lo usan la vista
 // previa del programa y la tarjeta pública, así se ven idénticas. Sin hooks:
 // sirve en servidor y en cliente.
@@ -56,8 +57,9 @@ export function LoyaltyCardFace({
   footer,
   quote,
   size = "md",
+  ...personal
 }: {
-  style: { cardColor?: string | null; cardAccent?: string | null; cardIcon?: string | null };
+  style: { cardTemplate?: string | null; cardColor?: string | null; cardAccent?: string | null; cardIcon?: string | null };
   /** Línea pequeña arriba (negocio o programa). */
   logoUrl?: string | null;
   topLabel: string;
@@ -70,9 +72,11 @@ export function LoyaltyCardFace({
   footer?: React.ReactNode;
   quote?: string | null;
   size?: "md" | "lg";
-}) {
+} & Pick<PremiumCardProps, "lang" | "businessName" | "memberLabel" | "memberSince" | "detail" | "rewardName" | "rewardAvailable">) {
   const s = cardStyle(styleInput);
   const Icon = CARD_ICON_COMPONENTS[s.icon];
+  if (styleInput.cardTemplate === "premium") return <PremiumLoyaltyCard {...personal} style={styleInput} fallbackIcon={<Icon size={42} />} logoUrl={logoUrl} topLabel={topLabel} title={title} greeting={greeting} headline={headline} current={current} goal={goal} footer={footer} quote={quote} />;
+
   const lg = size === "lg";
   // Hasta 12 visitas se ven como sellos con el ícono; más, como barra.
   const stamps = goal <= 12;
