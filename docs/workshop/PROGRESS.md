@@ -139,3 +139,23 @@ Validación: Playwright pasó en 320×740, 390×844, 768×1024, 900×600, 1366×
 Revisión en vivo de `test.tallerwolf.com` (sirve exactamente `ccfb832`, sin contraseña). Doce envíos de prueba sin datos a `/api/workshop/public/inquiries`: seis respondieron desde la app de TEST (400 de validación, cookie de `apptest.reymen.mx`) y seis desde **producción** (307 a `https://app.reymen.mx/login`). Causa: `docker/nginx.wolf-site.conf` apuntaba a `http://app:3000`, y en la red compartida `proxy-net` el alias `app` lo tienen la app de TEST y la de producción; Nginx alternaba entre ambas. Hoy producción no tiene esa ruta pública y no guardó datos, pero la mitad de los envíos reales de TEST fallaba y, si producción activara Workshop, la web de prueba escribiría en producción.
 
 Corrección: `proxy_pass http://reymen-test-app:3000` (nombre único del contenedor de TEST). `nginx -t` pasa con la plantilla. También se corrigió el lint de `herramientas/home-v4.js` que dejaba el CI en rojo desde `d8aa80f`. Aplicar en el VPS con `deploy/test/refresh-wolf-site.sh` y repetir la prueba: los doce envíos deben responder desde `apptest.reymen.mx`.
+
+## Portada centrada con láser y sin lag — 3 de diciembre de 2026
+
+Petición de Lance (video de la portada en su PC): la página se sentía lenta. Causas encontradas en la portada:
+- Cada visita descargaba e iniciaba el visor 3D aunque estuviera cerrado: `three.module.min.js` (690 KB) y `auto/airtsel.glb` (4.1 MB), con WebGL. Ahora `home-v4.js` lo carga solo al abrir «Explorar el auto 3D».
+- Efectos que se repintaban sin parar: la mezcla `screen` del logo sobre un fondo con zoom infinito, la página entera entrando con `filter: blur`, bloques que se desenfocaban al bajar, sombras de botones y escudo animadas y el encabezado con `backdrop-filter`. Todos se reemplazaron por animaciones de `opacity` y `transform`, o se dejaron estáticos.
+- El scroll leía la altura de la portada en cada evento; ahora se lee al cambiar el tamaño de la ventana y el encabezado se actualiza una vez por cuadro.
+
+Imágenes: el fondo baja de 189 KB a 98 KB (más una versión de 960 px de 46 KB para celular). El logo pasa de PNG con fondo negro (294 KB) a WebP con transparencia real (106 KB), en `assets/hero/wolf-mark.webp`.
+
+Diseño: lobo, texto y botones en el centro exacto. La entrada es suave: el fondo aparece desde negro, luego el lobo, después un láser rojo cruza WOLF de izquierda a derecha y al final entran los botones. El láser se queda encendido con un destello que lo recorre. Se reinicia al recargar o al volver a la portada desde otra página. Respeta la reducción de movimiento.
+
+Validación con Playwright en 1366×768, 1920×1080 y 390×844:
+- logo centrado en el eje horizontal;
+- láser a menos de 0.1 px de la mitad de WOLF;
+- sin desbordamiento horizontal;
+- sin errores de consola;
+- cero descargas del 3D al cargar.
+
+No se midió en la PC de Lance ni en una PC económica.
