@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://www.google.com https://maps.google.com; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src https://www.google.com https://maps.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title data-i18n="t.privacy">Aviso de privacidad | Taller Wolf</title>
   <meta name="description" content="Cómo trata Taller Wolf los datos personales de sus clientes.">
   <meta name="theme-color" content="#0a0a0a">
-  <link rel="icon" type="image/png" href="taller-wolf-logo-limpio.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js"></script>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -63,7 +62,7 @@
     <div class="container">
       <a class="brand" href="index.html" aria-label="Wolf Servicio Automotriz, ir al inicio" data-i18n-aria="a.home">
         <span class="wolf" data-wolf><span class="wolf-inner">
-          <span class="wolf-crop"><img src="taller-wolf-logo-limpio.png" alt="" width="800" height="825"></span>
+          <span class="wolf-crop"><img src="assets/logo-sm.webp" alt="" width="240" height="248"></span>
           <svg class="wolf-fx" viewBox="195 55 430 530" aria-hidden="true" focusable="false"><g class="wolf-glow">
             <path class="eye-edge" d="M354.5 286.0L355.0 285.4L356.0 285.6L356.6 286.0L357.0 286.4L358.0 286.9L359.0 287.6L360.0 288.2L361.0 288.7L362.0 289.3L363.0 289.9L364.0 290.5L365.0 291.2L366.0 291.7L367.0 292.4L368.0 293.1L369.0 293.6L370.0 294.3L371.0 294.7L372.0 295.4L373.0 295.9L374.0 296.5L375.0 297.2L375.8 298.0L375.6 299.0L375.0 299.5L374.0 300.1L373.0 300.5L372.0 300.7L371.0 300.8L370.0 300.9L369.0 301.0L368.0 301.1L367.0 300.9L366.0 300.7L365.0 300.5L364.0 300.2L363.0 299.7L362.0 299.2L361.0 298.5L360.0 297.6L359.0 296.7L358.5 296.0L358.0 295.4L357.1 294.0L356.6 293.0L356.2 292.0L355.7 291.0L355.4 290.0L355.1 289.0L354.8 288.0L354.6 287.0Z" fill="none" stroke-width="3.4" stroke-linejoin="round"/>
             <g class="eye">
@@ -178,7 +177,7 @@
         <div>
           <a class="brand" href="index.html" aria-label="Wolf Servicio Automotriz, ir al inicio" data-i18n-aria="a.home">
             <span class="wolf" data-wolf><span class="wolf-inner">
-          <span class="wolf-crop"><img src="taller-wolf-logo-limpio.png" alt="" width="800" height="825"></span>
+          <span class="wolf-crop"><img src="assets/logo-sm.webp" alt="" width="240" height="248"></span>
           <svg class="wolf-fx" viewBox="195 55 430 530" aria-hidden="true" focusable="false"><g class="wolf-glow">
             <path class="eye-edge" d="M354.5 286.0L355.0 285.4L356.0 285.6L356.6 286.0L357.0 286.4L358.0 286.9L359.0 287.6L360.0 288.2L361.0 288.7L362.0 289.3L363.0 289.9L364.0 290.5L365.0 291.2L366.0 291.7L367.0 292.4L368.0 293.1L369.0 293.6L370.0 294.3L371.0 294.7L372.0 295.4L373.0 295.9L374.0 296.5L375.0 297.2L375.8 298.0L375.6 299.0L375.0 299.5L374.0 300.1L373.0 300.5L372.0 300.7L371.0 300.8L370.0 300.9L369.0 301.0L368.0 301.1L367.0 300.9L366.0 300.7L365.0 300.5L364.0 300.2L363.0 299.7L362.0 299.2L361.0 298.5L360.0 297.6L359.0 296.7L358.5 296.0L358.0 295.4L357.1 294.0L356.6 293.0L356.2 292.0L355.7 291.0L355.4 290.0L355.1 289.0L354.8 288.0L354.6 287.0Z" fill="none" stroke-width="3.4" stroke-linejoin="round"/>
             <g class="eye">
@@ -232,7 +231,7 @@
   <div class="chat" id="chat">
     <section class="chat-panel" id="chat-panel" role="dialog" aria-labelledby="chat-title" hidden>
       <header class="chat-head">
-        <span class="chat-avatar" aria-hidden="true"><img src="taller-wolf-logo-limpio.png" alt=""></span>
+        <span class="chat-avatar" aria-hidden="true"><img src="assets/logo-sm.webp" alt="" width="240" height="248" loading="lazy"></span>
         <span class="chat-who">
           <strong data-i18n="ch.title" id="chat-title">Asistente Wolf</strong>
           <span class="chat-status"><i></i><span data-i18n="ch.status">En línea</span></span>

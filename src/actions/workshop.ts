@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { setMaintenanceConsent } from "@/lib/workshop/maintenance-reminders";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -134,7 +135,7 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   const vin = vinResult?.data ?? null;
   const request = await prisma.workshopLeadRequest.findFirst({
     where: { id: requestId, organizationId: orgId },
-    select: { id: true, leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true } } },
+    select: { id: true, leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true, metadata: true } } },
   });
   if (!request || !request.lead.phone || !request.lead.phoneKey) throw new UserError("Solicitud del taller no disponible");
   const platesText = rawPlacas?.trim() || request.placas?.trim() || "";
@@ -159,6 +160,12 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
       update: {}, select: { id: true },
     });
     await tx.customer.updateMany({ where: { id: customer.id, organizationId: orgId, leadId: null }, data: { leadId } });
+    // La casilla opcional del formulario web se vuelve el permiso del cliente, sin reactivar una baja previa.
+    const webConsent = (request.lead.metadata as { consent?: { maintenanceReminders?: unknown; at?: unknown } } | null)?.consent;
+    if (webConsent?.maintenanceReminders === true && !(await tx.workshopReminderConsent.findUnique({ where: { organizationId_customerId: { organizationId: orgId, customerId: customer.id } }, select: { id: true } }))) {
+      const at = typeof webConsent.at === "string" && !Number.isNaN(Date.parse(webConsent.at)) ? new Date(webConsent.at) : new Date();
+      await setMaintenanceConsent(tx, orgId, customer.id, true, "web", null, at);
+    }
     if (request.leadId !== leadId) await tx.workshopLeadRequest.update({ where: { id: requestId }, data: { leadId } });
     const identifiers = [...(plates ? [{ placas: plates }] : []), ...(vin ? [{ vin }] : [])];
     const existing = identifiers.length ? await tx.workshopVehicle.findFirst({ where: { organizationId: orgId, OR: identifiers }, select: { id: true, customerId: true } }) : null;
@@ -267,7 +274,8 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       })) },
     };
     const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
-    if (data.requestId) await tx.workshopLeadRequest.update({ where: { id: data.requestId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
+    // Solo la solicitud ya validada (alta) y siempre dentro de la organización: al editar no se toca ninguna.
+    if (data.requestId && !edit) await tx.workshopLeadRequest.updateMany({ where: { id: data.requestId, organizationId: orgId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };
   });
   if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: edit ? "workshop.quote.edit" : "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });
@@ -433,7 +441,13 @@ export async function createWorkshopPart(input: z.input<typeof partInput>) {
     min = new Prisma.Decimal(d.stockMinimo);
     if (cost.lt(0) || price.lt(0) || min.lt(0) || cost.decimalPlaces() > 2 || price.decimalPlaces() > 2 || min.decimalPlaces() > 3) throw new Error();
   } catch { throw new UserError("Costo, precio o mínimo inválido"); }
-  const part = await prisma.workshopPart.create({ data: { organizationId: orgId, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
+  let part: { id: string };
+  try {
+    part = await prisma.workshopPart.create({ data: { organizationId: orgId, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new UserError("Ya existe una refacción con ese SKU");
+    throw error;
+  }
   await logAudit({ organizationId: orgId, userId, action: "workshop.part.create", resource: "WorkshopPart", resourceId: part.id });
   revalidatePath("/portal/workshop");
   return part;
@@ -561,11 +575,11 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
       if (partIds.some((id) => !id)) throw new UserError("Vincula todas las refacciones al inventario");
       const sortedIds = partIds.filter((id): id is string => !!id).sort();
       for (const partId of sortedIds) await tx.$queryRaw`SELECT id FROM "WorkshopPart" WHERE id = ${partId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const parts = await tx.workshopPart.findMany({ where: { organizationId: orgId, id: { in: sortedIds } }, select: { id: true, costoNeto: true } });
+      const parts = await tx.workshopPart.findMany({ where: { organizationId: orgId, id: { in: sortedIds } }, select: { id: true, nombre: true, costoNeto: true } });
       if (parts.length !== sortedIds.length) throw new UserError("Una refacción no pertenece a tu organización");
       for (const part of parts) {
         const needed = order.items.filter((item) => item.partId === part.id).reduce((sum, item) => sum.plus(item.cantidad), new Prisma.Decimal(0));
-        if ((await workshopStock(tx, orgId, part.id)).lt(needed)) throw new UserError(`No hay existencias suficientes de ${part.id}; registra primero una compra`);
+        if ((await workshopStock(tx, orgId, part.id)).lt(needed)) throw new UserError(`No hay existencias suficientes de ${part.nombre}; registra primero una compra`);
       }
       for (const item of order.items.filter((line) => line.tipo === "REFACCION" && line.partId)) {
         const part = parts.find((p) => p.id === item.partId)!;
@@ -915,6 +929,7 @@ export async function refundWorkshopOrder(id:string, input:z.input<typeof correc
     await tx.workshopCashMovement.create({data:{organizationId:orgId,workOrderId:id,requestKey:d.requestKey,tipo:"EGRESO",concepto:"Devolución de pago de orden",monto:amount,metodo:d.method,notas:d.reason,registradoPorId:userId}});
     await tx.workshopWorkOrder.update({where:{id},data:{anticipo:{decrement:amount},saldo:{increment:amount}}});
   });
+  await logAudit({organizationId:orgId,userId,action:"workshop.order.refund",resource:"WorkshopWorkOrder",resourceId:id,metadata:{amount:amount.toFixed(2),method:d.method,reason:d.reason}});
   revalidatePath("/portal/workshop");
 }
 
@@ -953,4 +968,15 @@ export async function cancelWorkshopOrder(id:string,input:z.input<typeof cancelI
     await tx.auditLog.create({data:{organizationId:orgId,userId,action:"workshop.order.cancel",resource:"WorkshopWorkOrder",resourceId:id,metadata:{reason:d.reason,retained:retained.toFixed(2),refund:refund.toFixed(2),waivedBalance:order.saldo.toFixed(2),returns:d.returns}}});
   });
   revalidatePath("/portal/workshop");
+}
+
+/** El personal registra (o retira) que el cliente aceptó recordatorios de mantenimiento por WhatsApp. */
+export async function setWorkshopMaintenanceConsent(vehicleId: string, granted: boolean, confirmed: boolean) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  if (typeof granted !== "boolean" || (granted && confirmed !== true)) throw new UserError("Confirma que el cliente aceptó los recordatorios");
+  const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: vehicleId, organizationId: orgId }, select: { customerId: true } });
+  if (!vehicle) throw new UserError("Vehículo no encontrado");
+  await setMaintenanceConsent(prisma, orgId, vehicle.customerId, granted, "staff", userId);
+  await logAudit({ organizationId: orgId, userId, action: granted ? "workshop.reminders.consent_granted" : "workshop.reminders.consent_revoked", resource: "Customer", resourceId: vehicle.customerId, metadata: { vehicleId } });
+  revalidatePath(`/portal/workshop/vehicles/${vehicleId}`);
 }

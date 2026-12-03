@@ -143,3 +143,126 @@ Configuración: habilitar LOYALTY mediante la administración existente si aún 
 Verificación local: 15 pruebas de identidad, contraste y proveedores Wallet pasaron. La identidad exacta por tenant y la conservación de personalizaciones tienen cobertura específica. Pendiente comprobar el alta real del programa en TEST con reglas aprobadas y credenciales Wallet si se desea usar esos proveedores.
 
 El usuario definió tres beneficios, todos a 10 visitas: 10% de descuento, cambio de aceite gratis y cambio de balatas al 50%. Se agregaron las tres plantillas seleccionables a Lealtad → Programa para Wolf. El beneficio de balatas se representa como CUSTOM para que el 50% no se aplique indiscriminadamente a cualquier venta en POS; su canje se verifica contra el servicio. No se inventaron vigencias, límites por vehículo, aceite incluido ni precios. Cada plantilla rellena el formulario; cada programa debe guardarse por separado y su activación se hace desde los controles existentes. No se crearon registros en la base del VPS. Se preparó captura comparativa renderizada con el componente real LoyaltyCardFace, 0/10 visitas, sin socios ni QR ficticios. Typecheck y lint focalizado pasaron.
+
+## TEST: el formulario de la web llegaba también a producción — 3 de diciembre de 2026
+
+Revisión en vivo de `test.tallerwolf.com` (sirve exactamente `ccfb832`, sin contraseña). Doce envíos de prueba sin datos a `/api/workshop/public/inquiries`: seis respondieron desde la app de TEST (400 de validación, cookie de `apptest.reymen.mx`) y seis desde **producción** (307 a `https://app.reymen.mx/login`). Causa: `docker/nginx.wolf-site.conf` apuntaba a `http://app:3000`, y en la red compartida `proxy-net` el alias `app` lo tienen la app de TEST y la de producción; Nginx alternaba entre ambas. Hoy producción no tiene esa ruta pública y no guardó datos, pero la mitad de los envíos reales de TEST fallaba y, si producción activara Workshop, la web de prueba escribiría en producción.
+
+Corrección: `proxy_pass http://reymen-test-app:3000` (nombre único del contenedor de TEST). `nginx -t` pasa con la plantilla. También se corrigió el lint de `herramientas/home-v4.js` que dejaba el CI en rojo desde `d8aa80f`. Aplicar en el VPS con `deploy/test/refresh-wolf-site.sh` y repetir la prueba: los doce envíos deben responder desde `apptest.reymen.mx`.
+
+## Portada centrada con láser y sin lag — 3 de diciembre de 2026
+
+Petición de Lance (video de la portada en su PC): la página se sentía lenta. Causas encontradas en la portada:
+- Cada visita descargaba e iniciaba el visor 3D aunque estuviera cerrado: `three.module.min.js` (690 KB) y `auto/airtsel.glb` (4.1 MB), con WebGL. Ahora `home-v4.js` lo carga solo al abrir «Explorar el auto 3D».
+- Efectos que se repintaban sin parar: la mezcla `screen` del logo sobre un fondo con zoom infinito, la página entera entrando con `filter: blur`, bloques que se desenfocaban al bajar, sombras de botones y escudo animadas y el encabezado con `backdrop-filter`. Todos se reemplazaron por animaciones de `opacity` y `transform`, o se dejaron estáticos.
+- El scroll leía la altura de la portada en cada evento; ahora se lee al cambiar el tamaño de la ventana y el encabezado se actualiza una vez por cuadro.
+
+Imágenes: el fondo baja de 189 KB a 98 KB (más una versión de 960 px de 46 KB para celular). El logo pasa de PNG con fondo negro (294 KB) a WebP con transparencia real (106 KB), en `assets/hero/wolf-mark.webp`.
+
+Diseño: lobo, texto y botones en el centro exacto. La entrada es suave: el fondo aparece desde negro, luego el lobo, después un láser rojo cruza WOLF de izquierda a derecha y al final entran los botones. El láser se queda encendido con un destello que lo recorre. Se reinicia al recargar o al volver a la portada desde otra página. Respeta la reducción de movimiento.
+
+Validación con Playwright en 1366×768, 1920×1080 y 390×844:
+- logo centrado en el eje horizontal;
+- láser a menos de 0.1 px de la mitad de WOLF;
+- sin desbordamiento horizontal;
+- sin errores de consola;
+- cero descargas del 3D al cargar.
+
+No se midió en la PC de Lance ni en una PC económica.
+
+## Utilidad real por orden — 3 de diciembre de 2026
+
+`src/lib/workshop/profit.ts` calcula, por orden:
+- **Refacciones:** se toman de los movimientos de inventario (salidas menos devoluciones), valuadas al **costo promedio ponderado de las compras registradas hasta la fecha de salida**. Ya no se usa el costo estimado de la cotización. Si una refacción salió sin ninguna compra previa, se usa el costo de la línea o del catálogo y se avisa.
+- **Mano de obra y servicios:** no tienen un costo real registrado, así que se usa el costo capturado en la línea y se avisa cuando falta.
+- **Órdenes canceladas:** solo cuentan el importe acordado.
+
+En la pestaña Órdenes, dueño y administradores ven «Utilidad real» frente a la estimada, con el desglose. Los mecánicos no lo ven: el dato sigue la misma regla `canManageFinancials`.
+
+Pruebas: `profit.test.ts` (4 casos: promedio por fecha, real contra estimada, devoluciones y avisos, cancelación). `tsc` sin errores. No se probó contra una base con órdenes reales.
+
+Pendiente: la utilidad real no incluye costos indirectos (renta, sueldos) ni un costo real de la mano de obra.
+
+## Compartir antes y después — 3 de diciembre de 2026
+
+En cada orden con fotos, dueño y administración tienen «Compartir antes y después»:
+1. Eligen hasta 8 fotos de recepción, proceso o entrega y agregan una descripción breve (máximo 160 caracteres).
+2. Eligen el idioma del documento.
+3. Generan un PDF.
+
+El PDF lleva logo y marca (los de Taller Wolf cuando la organización es la de `WORKSHOP_WOLF_ORG_ID`; en otro taller, su nombre), folio, vehículo, placas, servicio, fecha y las fotos con etiquetas ANTES / PROCESO / DESPUÉS. Se puede revisar, descargar o compartir:
+- En el celular se usa el menú de compartir del sistema, que incluye WhatsApp.
+- En computadora se descarga el PDF y se abre WhatsApp para adjuntarlo.
+
+El envío automático sigue sujeto a la integración de WhatsApp.
+
+Seguridad: `POST /api/workshop/orders/[id]/before-after`
+- exige el mismo origen y un rol de finanzas;
+- valida que cada foto pertenezca a esa orden y organización;
+- limita a 30 documentos por hora;
+- no guarda el PDF ni expone costos o teléfono.
+
+Las fotos originales siguen privadas.
+
+Pruebas: `before-after-pdf.test.ts` (paginación, límites, fotos verticales y caracteres fuera de la fuente). Además se agregaron casos a `workshop.integration.test.ts`:
+- PDF válido para el dueño;
+- 403 sin origen;
+- 400 con fotos duplicadas;
+- 404 con una foto ajena;
+- rechazo a un mecánico y a otra organización;
+- utilidad real con aislamiento por organización.
+
+Resultado: 23/23 en PostgreSQL local.
+
+## Recordatorios de mantenimiento con consentimiento — 3 de diciembre de 2026
+
+**Datos.** Migración `20261216090000_workshop_maintenance_reminders` con dos tablas:
+- `WorkshopReminderConsent`: un permiso por cliente, con origen `web`, `staff` u `optout`, versión del texto y fechas;
+- `WorkshopReminderLog`: bitácora con una clave única por organización.
+
+**Consentimiento.**
+- Al vincular una solicitud web, la casilla opcional «recordatorios de mantenimiento» se vuelve permiso del cliente. No reactiva una baja previa.
+- En el historial del vehículo, dueño y administración pueden activar el permiso (confirmando que el cliente aceptó) o desactivarlo, y ven los últimos 5 recordatorios.
+
+**Entrega con n8n.** Usa el blueprint genérico 02 y sigue el principio de las citas: la plataforma decide y n8n envía.
+- `GET /api/v1/workshop/maintenance-reminders/due`: exige `X-Api-Key` con la llave de la organización; no acepta la sesión del navegador porque devuelve teléfonos.
+- `POST /api/webhooks/n8n/workshop-reminder-ack`: acuse firmado e idempotente.
+- `POST /api/webhooks/n8n/workshop-consent-revoke`: baja por «BAJA» o «STOP».
+
+Las reglas de vencimiento salen de `recommendations.ts`: revisión a 6 meses de la última entrega, y fecha o km de próximo servicio. Solo se consideran los vencimientos de los últimos 30 días, para no mandar el historial atrasado.
+
+**Pruebas.** `maintenance-reminders.integration.test.ts` (4 casos) cubre:
+- sin permiso no hay recordatorios y con permiso sale el contrato;
+- la llave debe ser la propia de la organización;
+- un fallo se reofrece como `:r1`, un envío no se repite y el acuse es idempotente;
+- firma vieja, ajena o de otra organización;
+- la baja aplica solo en su organización.
+
+Suite de Workshop: 61/61. `tsc` y lint sin errores.
+
+**Sin probar:** el envío real por WhatsApp (requiere una plantilla aprobada en Meta y el número del taller). El texto de la casilla de consentimiento y el aviso de privacidad deben confirmarse con el taller antes de activar el envío.
+
+## Cierre con el logo sin fondo y fuera el auto 3D — 3 de diciembre de 2026
+
+A petición de Lance, el cierre rojo («¿Tu auto ya necesita servicio?») deja de usar `video-v4/cierre-wolf.jpg`, que traía su fondo oscuro pegado. Ahora usa el logo oficial con transparencia (`assets/hero/wolf-mark.webp`): solo el lobo, WOLF y «Mecánica que te respalda».
+
+Se quitó el auto 3D de la portada. También se borraron `car3d.js`, `assets/auto/airtsel.glb` (4.1 MB) y `assets/vendor/` (three.js), porque ninguna página los usa; siguen en el historial de Git por si se retoman.
+
+Validado con Playwright en 1366 px y 390 px: cierre sin recuadro, sin errores de consola y sin desbordamiento horizontal.
+
+## Auditoría, optimización y seguridad — 3 de diciembre de 2026
+
+Informe completo en `docs/workshop/AUDITORIA_2026-12-03.md`.
+
+Corregido:
+- escritura entre organizaciones al editar una cotización con un `requestId` ajeno, con prueba de regresión;
+- limitador del formulario reforzado (IPv6 /64, reintentos, límite por teléfono, cubeta sin IP y `limit_req` en nginx);
+- noindex en TEST;
+- CSP más estricta y fuente propia;
+- web 4 a 5 veces más ligera;
+- existencias con SUM en la base;
+- miniaturas de fotos;
+- índices por fecha;
+- auditoría de devoluciones.
+
+Quedan pendientes: captcha si hay abuso, alcance de PDF para mecánicos, actualización de dependencias de la plataforma, prefijo y año de folio, y legales.

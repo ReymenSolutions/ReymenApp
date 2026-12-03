@@ -69,6 +69,9 @@ const EN: Record<string, string> = {
   "Orden no disponible para registrar factura": "Order unavailable for recording an invoice request",
   "Captura un VIN válido para crear el vehículo": "Enter a valid VIN to create the vehicle",
   "Solicitud del taller no disponible": "Workshop request unavailable",
+  "Confirma que el cliente aceptó los recordatorios": "Confirm the customer agreed to the reminders",
+  "Vehículo no encontrado": "Vehicle not found",
+  "Ya existe una refacción con ese SKU": "A part with that SKU already exists",
   "Solicitud del taller no disponible para cotizar": "Workshop request unavailable for a quote",
   "Revisa la opción de IVA": "Check the VAT option",
   "Solo puedes cambiar el IVA antes de emitir el folio": "You can change VAT only before issuing the quote number",
@@ -557,6 +560,7 @@ const PLAN_RESOURCE_EN: Record<string, string> = {
 
 // Mensajes con partes variables: [patrón en español, versión en inglés].
 const EN_PATTERNS: [RegExp, (...groups: string[]) => string][] = [
+  [/^No hay existencias suficientes de (.+); registra primero una compra$/, (part) => `Insufficient stock of ${part}; record a purchase first`],
   [
     /^Alcanzaste el límite de (.+) de tu plan \((\d+)\)\. Solicita más capacidad en Configuración\.$/,
     (resource, limit) => `You reached your plan's ${PLAN_RESOURCE_EN[resource] ?? resource} limit (${limit}). Request more capacity in Settings.`,

@@ -18,6 +18,8 @@ const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/p
 const { GET: downloadOrderPdf } = await import("@/app/api/workshop/orders/[id]/pdf/route");
 const { POST: uploadPhoto } = await import("@/app/api/workshop/orders/[id]/photos/route");
 const { GET: readPhoto } = await import("@/app/api/workshop/photos/[id]/route");
+const { POST: beforeAfter } = await import("@/app/api/workshop/orders/[id]/before-after/route");
+const { loadOrderProfits } = await import("@/lib/workshop/profit");
 const { submitWolfInquiry, wolfInquirySchema, getWolfLandingOrg } = await import("@/lib/workshop/landing");
 const { createWorkshopVehicleFromRequest, markWorkshopRequestViewed, discardWorkshopRequest } = await import("./workshop");
 const { POST: submitPublicInquiry } = await import("@/app/api/workshop/public/inquiries/route");
@@ -61,8 +63,12 @@ describe("workshop tenant integration", () => {
       await prisma.rateLimitHit.deleteMany({ where: { OR: [
         { key: { startsWith: `workshop-wolf-inquiry:${orgA.id}:` } },
         { key: `workshop-wolf-inquiry-total:${orgA.id}` },
+        { key: { startsWith: `workshop-wolf-inquiry-phone:${orgA.id}:` } },
         { key: { startsWith: `workshop-photo:${orgA.id}:` } },
+        { key: { startsWith: `workshop-before-after:${orgA.id}:` } },
       ] } });
+      await prisma.workshopReminderLog.deleteMany({ where: { organizationId: orgA.id } });
+      await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopPhoto.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopCashMovement.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopInventoryMovement.deleteMany({ where: { organizationId: orgA.id } });
@@ -83,6 +89,9 @@ describe("workshop tenant integration", () => {
       await cleanupOrg(orgA.id);
     }
     if (orgB) {
+      await prisma.workshopLeadRequest.deleteMany({ where: { organizationId: orgB.id } });
+      await prisma.lead.deleteMany({ where: { organizationId: orgB.id } });
+      await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopVehicle.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopSettings.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopService.deleteMany({ where: { organizationId: orgB.id } });
@@ -198,11 +207,12 @@ describe("workshop tenant integration", () => {
     vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", "https://wolftest.example");
     vi.stubEnv("WORKSHOP_WOLF_LANDING_ENABLED", "true");
     vi.stubEnv("WORKSHOP_WOLF_ORG_ID", orgA.id);
-    const submit = (ip: string) => submitPublicInquiry(new Request("http://localhost/api/workshop/public/inquiries", {
+    let seq = 0;
+    const submit = (ip: string, opts: { phone?: string; requestKey?: string } = {}) => submitPublicInquiry(new Request("http://localhost/api/workshop/public/inquiries", {
       method: "POST",
       headers: { origin: "https://wolftest.example", "x-real-ip": ip, "content-type": "application/json" },
       body: JSON.stringify({
-        requestKey: crypto.randomUUID(), name: "Cliente QA", phone: "8110000004",
+        requestKey: opts.requestKey ?? crypto.randomUUID(), name: "Cliente QA", phone: opts.phone ?? `81100${String(10000 + seq++).slice(-5)}`,
         marca: "Nissan", modelo: "Versa", anio: 2021, servicioFalla: "Revisar frenos", consent: true,
       }),
     }));
@@ -212,6 +222,17 @@ describe("workshop tenant integration", () => {
       expect(denied.status).toBe(429);
       expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
       expect((await submit("192.0.2.2")).status).toBe(200);
+      // Un reintento del mismo envío no gasta cupo ni duplica la solicitud.
+      const key = crypto.randomUUID();
+      expect((await submit("192.0.2.3", { requestKey: key })).status).toBe(200);
+      for (let n = 0; n < 8; n++) expect((await submit("192.0.2.3", { requestKey: key })).status).toBe(200);
+      expect(await prisma.workshopLeadRequest.count({ where: { organizationId: orgA.id, requestKey: key } })).toBe(1);
+      // IPv6: rotar la parte del equipo dentro del mismo /64 no reinicia el cupo.
+      for (let n = 0; n < 6; n++) expect((await submit(`2001:db8:1:2::${n + 1}`)).status).toBe(200);
+      expect((await submit("2001:db8:1:2:aaaa::99")).status).toBe(429);
+      // Mismo teléfono desde distintas IPs: máximo 5 al día.
+      for (let n = 0; n < 5; n++) expect((await submit(`198.51.100.${n + 1}`, { phone: "8110009999" })).status).toBe(200);
+      expect((await submit("198.51.100.50", { phone: "8110009999" })).status).toBe(429);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -431,6 +452,32 @@ describe("workshop tenant integration", () => {
     const response = await readPhoto(new Request("http://localhost/photo"), { params: Promise.resolve({ id: photo.id }) });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+    // Utilidad real: refacciones al costo promedio de compra; servicio con su costo capturado.
+    const profit = (await loadOrderProfits(prisma, orgA.id, [order.id])).get(order.id)!;
+    expect(profit.ingresoNeto.toFixed(2)).toBe("410.00");
+    expect(profit.costoOtros.toFixed(2)).toBe("5.00");
+    expect(profit.salidasSinCompra).toBe(0);
+    expect(profit.utilidadReal.toFixed(2)).toBe(profit.ingresoNeto.minus(profit.costoRealRefacciones).minus(profit.costoOtros).toFixed(2));
+    expect((await loadOrderProfits(prisma, orgB.id, [order.id])).size).toBe(0);
+
+    // Antes y después: solo finanzas, mismo origen, fotos de esta orden y organización.
+    const photoIds = (await prisma.workshopPhoto.findMany({ where: { organizationId: orgA.id, workOrderId: order.id }, select: { id: true } })).map((p) => p.id);
+    const shareRequest = (ids: string[], headers: Record<string, string> = { origin: "http://localhost" }) => beforeAfter(
+      new Request(`http://localhost/api/workshop/orders/${order.id}/before-after`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ lang: "es", photos: ids.map((id) => ({ id, caption: "Detalle del trabajo" })) }) }),
+      { params: Promise.resolve({ id: order.id }) });
+    const shared = await shareRequest(photoIds);
+    expect(shared.status).toBe(200);
+    expect(shared.headers.get("content-type")).toBe("application/pdf");
+    expect((await PDFDocument.load(new Uint8Array(await shared.arrayBuffer()))).getPageCount()).toBe(1);
+    expect((await shareRequest(photoIds, {})).status).toBe(403);
+    expect((await shareRequest([photoIds[0], photoIds[0]])).status).toBe(400);
+    expect((await shareRequest([photoIds[0], "foto-de-otra-orden"])).status).toBe(404);
+    for (const user of [{ id: ownerId, role: "AGENT", organizationId: orgA.id }, { id: ownerId, role: "OWNER", organizationId: orgB.id }]) {
+      auth.mockResolvedValue({ user });
+      try { expect([403, 404]).toContain((await shareRequest(photoIds)).status); }
+      finally { auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } }); }
+    }
   });
 
   it("lets mechanics open customer quote PDFs without granting financial actions or cross-org access", async () => {
@@ -642,7 +689,11 @@ describe("workshop tenant integration", () => {
     const quote=await createWorkshopQuote(input);
     const initial=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
     const edit={id:quote.id,updatedAt:initial.updatedAt.toISOString()};
-    await createWorkshopQuote({...input,items:[{...input.items[0],precioUnitarioNeto:"200"}]},edit);
+    // Un requestId de otra organización al editar no debe escribir en esa solicitud.
+    const foreignLead=await prisma.lead.create({data:{organizationId:orgB.id,name:"Ajeno",phone:"+528110000099",source:"landing"}});
+    const foreignRequest=await prisma.workshopLeadRequest.create({data:{organizationId:orgB.id,leadId:foreignLead.id,requestKey:crypto.randomUUID(),marca:"Ford",modelo:"Fiesta",anio:2015,servicioFalla:"Revisión ajena"}});
+    await createWorkshopQuote({...input,requestId:foreignRequest.id,items:[{...input.items[0],precioUnitarioNeto:"200"}]},edit);
+    expect((await prisma.workshopLeadRequest.findUniqueOrThrow({where:{id:foreignRequest.id}})).viewedAt).toBeNull();
     expect((await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}})).total.toFixed(2)).toBe("232.00");
     await expect(createWorkshopQuote(input,edit)).rejects.toThrow(/cambió/);
     await issueWorkshopQuote(quote.id);

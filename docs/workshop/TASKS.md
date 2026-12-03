@@ -1,12 +1,12 @@
 # Trabajo pendiente
 
-- [ ] Desarrollar «Compartir antes y después» desde la orden: seleccionar fotos de recepción, reparación o refacciones y resultado final; agregar descripciones breves; generar un documento con logo de Wolf, vehículo, placa, servicio y etiquetas Antes / Después; permitir revisarlo, descargarlo y compartirlo por WhatsApp. Mantener las fotos originales privadas y validar permisos por organización. El envío automático queda sujeto a la integración de WhatsApp.
+- [x] (3 dic 2026, ver PROGRESS) Desarrollar «Compartir antes y después» desde la orden: seleccionar fotos de recepción, reparación o refacciones y resultado final; agregar descripciones breves; generar un documento con logo de Wolf, vehículo, placa, servicio y etiquetas Antes / Después; permitir revisarlo, descargarlo y compartirlo por WhatsApp. Mantener las fotos originales privadas y validar permisos por organización. El envío automático queda sujeto a la integración de WhatsApp.
 
 - [ ] Configurar correo corporativo con dominio `@tallerwolf.com`: definir proveedor y dirección de correo con el taller, crear el buzón, configurar MX/SPF/DKIM/DMARC en DNS y verificar envío y recepción.
 
 - [ ] Validar la web v8 y su formulario CRM en navegador contra el dominio de test; confirmar aviso legal, DNS y TLS antes de publicar `tallerwolf.com`.
-- [ ] Implementar reglas e historial de mantenimiento estructurados, vista de recomendaciones para mecánicos y salida idempotente a n8n con consentimiento verificado.
-- [ ] Conciliar costo real de refacciones consumidas con compras/inventario y mostrar utilidad final por orden separada de la estimada en cotización.
+- [x] (3 dic 2026: consentimiento, endpoints n8n y bitácora; falta plantilla Meta y prueba real) Implementar reglas e historial de mantenimiento estructurados, vista de recomendaciones para mecánicos y salida idempotente a n8n con consentimiento verificado.
+- [x] (3 dic 2026, ver PROGRESS) Conciliar costo real de refacciones consumidas con compras/inventario y mostrar utilidad final por orden separada de la estimada en cotización.
 - [ ] Simplificar captura operativa para personal con poca experiencia digital: pasos guiados de recepción, diagnóstico, trabajo y entrega; probarlos con mecánicos.
 
 - [x] Copiar y auditar la especificación.

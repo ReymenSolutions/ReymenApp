@@ -5,8 +5,15 @@
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   var header = document.getElementById("header");
   var hero = document.getElementById("inicio");
-  function scrollHeader() { header.classList.toggle("v4-shown", window.scrollY > hero.offsetHeight - 60); }
-  window.addEventListener("scroll", scrollHeader, {passive:true});
+  // La altura de la portada se lee solo al cambiar el tamaño, no en cada scroll (evita relayout continuo).
+  var heroH = hero.offsetHeight, shown = null, ticking = false;
+  function scrollHeader() {
+    ticking = false;
+    var next = window.scrollY > heroH - 60;
+    if (next !== shown) { shown = next; header.classList.toggle("v4-shown", next); }
+  }
+  window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(scrollHeader); } }, {passive:true});
+  window.addEventListener("resize", function () { heroH = hero.offsetHeight; scrollHeader(); }, {passive:true});
   scrollHeader();
   var reveal = root.querySelectorAll(".reveal");
   var final = document.getElementById("cierre");
