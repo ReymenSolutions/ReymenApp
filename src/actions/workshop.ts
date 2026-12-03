@@ -274,7 +274,8 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       })) },
     };
     const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
-    if (data.requestId) await tx.workshopLeadRequest.update({ where: { id: data.requestId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
+    // Solo la solicitud ya validada (alta) y siempre dentro de la organización: al editar no se toca ninguna.
+    if (data.requestId && !edit) await tx.workshopLeadRequest.updateMany({ where: { id: data.requestId, organizationId: orgId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };
   });
   if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: edit ? "workshop.quote.edit" : "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });

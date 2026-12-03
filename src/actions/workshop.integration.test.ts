@@ -89,6 +89,8 @@ describe("workshop tenant integration", () => {
       await cleanupOrg(orgA.id);
     }
     if (orgB) {
+      await prisma.workshopLeadRequest.deleteMany({ where: { organizationId: orgB.id } });
+      await prisma.lead.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopVehicle.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopSettings.deleteMany({ where: { organizationId: orgB.id } });
@@ -687,7 +689,11 @@ describe("workshop tenant integration", () => {
     const quote=await createWorkshopQuote(input);
     const initial=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
     const edit={id:quote.id,updatedAt:initial.updatedAt.toISOString()};
-    await createWorkshopQuote({...input,items:[{...input.items[0],precioUnitarioNeto:"200"}]},edit);
+    // Un requestId de otra organización al editar no debe escribir en esa solicitud.
+    const foreignLead=await prisma.lead.create({data:{organizationId:orgB.id,name:"Ajeno",phone:"+528110000099",source:"landing"}});
+    const foreignRequest=await prisma.workshopLeadRequest.create({data:{organizationId:orgB.id,leadId:foreignLead.id,requestKey:crypto.randomUUID(),marca:"Ford",modelo:"Fiesta",anio:2015,servicioFalla:"Revisión ajena"}});
+    await createWorkshopQuote({...input,requestId:foreignRequest.id,items:[{...input.items[0],precioUnitarioNeto:"200"}]},edit);
+    expect((await prisma.workshopLeadRequest.findUniqueOrThrow({where:{id:foreignRequest.id}})).viewedAt).toBeNull();
     expect((await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}})).total.toFixed(2)).toBe("232.00");
     await expect(createWorkshopQuote(input,edit)).rejects.toThrow(/cambió/);
     await issueWorkshopQuote(quote.id);

@@ -239,3 +239,20 @@ A petición de Lance, el cierre rojo («¿Tu auto ya necesita servicio?») deja 
 Se quitó el auto 3D de la portada. También se borraron `car3d.js`, `assets/auto/airtsel.glb` (4.1 MB) y `assets/vendor/` (three.js), porque ninguna página los usa; siguen en el historial de Git por si se retoman.
 
 Validado con Playwright en 1366 px y 390 px: cierre sin recuadro, sin errores de consola y sin desbordamiento horizontal.
+
+## Auditoría, optimización y seguridad — 3 de diciembre de 2026
+
+Informe completo en `docs/workshop/AUDITORIA_2026-12-03.md`.
+
+Corregido:
+- escritura entre organizaciones al editar una cotización con un `requestId` ajeno, con prueba de regresión;
+- limitador del formulario reforzado (IPv6 /64, reintentos, límite por teléfono, cubeta sin IP y `limit_req` en nginx);
+- noindex en TEST;
+- CSP más estricta y fuente propia;
+- web 4 a 5 veces más ligera;
+- existencias con SUM en la base;
+- miniaturas de fotos;
+- índices por fecha;
+- auditoría de devoluciones.
+
+Quedan pendientes: captcha si hay abuso, alcance de PDF para mecánicos, actualización de dependencias de la plataforma, prefijo y año de folio, y legales.
