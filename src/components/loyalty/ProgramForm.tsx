@@ -1,5 +1,6 @@
 "use client";
 
+import { WOLF_LOYALTY_PLANS } from "@/lib/loyalty/wolf-plans";
 import { WOLF_LOYALTY_STYLE } from "@/lib/loyalty/branding";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -112,6 +113,12 @@ export function ProgramForm({
         <fieldset disabled={readOnly} className="space-y-5">
           {wolf && <div className="rounded-xl border border-red-200 p-4 text-sm">
             <p>{lang === "es" ? "Taller Wolf · Mecánica que te respalda. Define las visitas y el beneficio antes de activar el programa." : "Taller Wolf · Mechanics that back you up. Set the visits and reward before activating the program."}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {WOLF_LOYALTY_PLANS.map((plan) => <Button key={plan.id} type="button" variant="outline" className="h-auto whitespace-normal p-3" onClick={() => setV((current) => ({ ...current, ...WOLF_LOYALTY_STYLE, name: plan.name, description: plan.description, visitGoal: plan.visitGoal, rewardType: plan.rewardType, rewardValue: plan.rewardValue, rewardName: plan.rewardName, rewardDescription: plan.rewardDescription, rewardHeadline: plan.rewardHeadline }))}>
+                {lang === "es" ? plan.rewardName : plan.id === "descuento-10" ? "10% discount" : plan.id === "aceite-gratis" ? "Free oil change" : "50% off brake pad replacement"} · 10 {lang === "es" ? "visitas" : "visits"}
+              </Button>)}
+            </div>
+            <p className="mt-2 text-xs">{lang === "es" ? "Seleccionar una opción prepara el formulario. Guarda cada programa por separado; si editas uno existente, sus reglas cambiarán al guardar." : "Selecting an option fills the form. Save each program separately; saving an existing program changes its rules."}</p>
             <Button type="button" variant="outline" className="mt-2" onClick={() => setV((current) => ({ ...current, ...WOLF_LOYALTY_STYLE }))}>
               {lang === "es" ? "Aplicar diseño Wolf" : "Apply Wolf design"}
             </Button>
