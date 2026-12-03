@@ -266,3 +266,5 @@ Corregido:
 - auditoría de devoluciones.
 
 Quedan pendientes: captcha si hay abuso, alcance de PDF para mecánicos, actualización de dependencias de la plataforma, prefijo y año de folio, y legales.
+
+Activación aprobada por el usuario: se añadió `deploy/test/activate-wolf-loyalty.sh` y su script TypeScript, limitado a REYMEN_ENV=test y a reymen_test en hosts permitidos. Resuelve el slug exacto, bloquea la organización y crea/activa los tres programas y LOYALTY en una transacción con auditoría. Aplica diseño Wolf automáticamente, conserva reglas existentes y aborta si difieren o hay duplicados. Verificado dos veces sobre PostgreSQL desechable, sin duplicación ni socios ficticios. El acceso SSH al VPS no está configurado aquí; el usuario debe ejecutar el comando entregado para efectuar la activación remota.
