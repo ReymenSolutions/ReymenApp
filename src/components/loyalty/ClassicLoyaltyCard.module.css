@@ -87,3 +87,27 @@
 @media (max-width:350px) { .card { padding: 20px; } .counter { font-size:30px; } }
 
 .backdrop { background: radial-gradient(ellipse at 0% 55%,#1268d35c,transparent 26%),radial-gradient(ellipse at 100% 35%,#005de65c,transparent 28%),repeating-linear-gradient(130deg,transparent 0 180px,#2266cb0c 181px,transparent 183px 340px),linear-gradient(145deg,#061c49,#001131) !important; }
+
+/* Stationary metallic highlights, without motion or changes to hit areas. */
+.card {
+  box-shadow: inset 0 1px 2px #d4e7ff55,inset 0 0 20px #2b70d014,0 0 18px #1875ef20,0 16px 35px #00000050;
+}
+.card::after {
+  background: radial-gradient(ellipse at 23% 100%,#168dff50,transparent 20%),linear-gradient(139deg,transparent 84%,#6bb5ff55 84.2%,transparent 85.2%),linear-gradient(145deg,transparent 75%,#badfff65 75.1%,transparent 75.3%),linear-gradient(155deg,transparent 80%,#a9d5ff40 80.1%,transparent 80.3%),linear-gradient(34deg,transparent 7%,#a7cbff45 7.1%,transparent 7.3%),linear-gradient(25deg,transparent 6%,#a7cbff45 6.1%,transparent 6.3%);
+}
+.initial {
+  box-shadow: inset 0 1px 3px #fff5db,inset 0 0 0 3px #fff0ce80,inset 0 0 0 5px #81471966,0 0 12px color-mix(in srgb,var(--brand-color) 25%,transparent),0 2px 8px #0006;
+}
+.fill { box-shadow: inset 0 1px 1px #fff6da,0 0 6px color-mix(in srgb,var(--brand-color) 65%,transparent); }
+.percent { box-shadow: inset 0 1px 1px #fff2ccaa,0 0 8px color-mix(in srgb,var(--brand-color) 20%,transparent); }
+.businessName,.badge,.current,.reward,.choice > p:first-child,.footer p:first-child { text-shadow: 0 0 7px color-mix(in srgb,var(--brand-color) 22%,transparent); }
+.choice.choice {
+  background: radial-gradient(ellipse 45% 13% at 50% 0%,#f4b77f48,transparent),radial-gradient(ellipse 45% 10% at 50% 100%,#df99552e,transparent),linear-gradient(125deg,#0c2348,#04152e);
+  box-shadow: inset 0 0 0 3px #0a1e38,inset 0 1px 2px #ffe2ba80,0 -2px 12px #df99551a,0 8px 25px #0005;
+}
+.choice::before { box-shadow: 0 0 6px #f4bc7e22,inset 0 1px 1px #ffe3ba30; }
+.choice button[aria-expanded] { box-shadow: inset 0 2px 2px #fff2d7a0,0 0 9px #f4934330,0 3px 8px #0004; }
+.choice.choice > button { box-shadow: 0 0 9px #f6bd7c60,inset 0 0 0 2px #cc9b6c55,inset 0 1px 2px #ffe0b060; text-shadow: 0 0 6px #ffa64a35; }
+.qrSection { box-shadow: 0 0 0 1px #ffffffa0,0 -2px 12px #f6c99435; }
+.qrSection::before { box-shadow: inset 0 1px 2px #f5d0aa40; }
+.walletButton { box-shadow: inset 0 1px 2px #f5d4a566,0 0 8px #e5a96345,0 3px 8px #0004; text-shadow: 0 0 7px #ffa64a30; }

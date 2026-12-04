@@ -35,3 +35,7 @@ La Clásica usa ahora el acabado #123A7A → #0A1E4A, acento predeterminado #FF6
 ### Refinamiento conforme a referencia
 
 Se ajustan exclusivamente CSS y la clase del marco clásico: proporción alta de tarjeta, medallón cobre grabado, reflejos diagonales, marco interior en programa/QR, paleta metálica y QR reducido visualmente. Se mantiene el relleno proporcional real de visitas (3/10 = 30%, aunque el mockup muestre barra llena). Seis pruebas de tarjeta/selector y ESLint aprobados; captura a 393 px y sin desbordamientos a 320/393/768 px. Sin cambios de datos, QR o acciones.
+
+### Brillos metálicos
+
+Refuerzo exclusivamente CSS de reflejos cobre en medallón, bordes, programa y Wallet; halo azul en tarjeta y facetas inferiores. Destellos estáticos, sin animaciones, capas interactivas ni cambios de tamaño o QR. Renderizado comprobado a 320/393/768 px sin desbordamientos; diff sin errores de espacios.
