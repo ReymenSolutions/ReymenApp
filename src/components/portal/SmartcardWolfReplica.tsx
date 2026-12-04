@@ -3,6 +3,7 @@
 import { ChevronRight, Globe, Link as LinkIcon, Mail, MapPin, Phone, ShoppingCart } from "lucide-react";
 import type { ProfileProduct } from "@/lib/smartcard-products";
 import type { CardPreviewData, CardPreviewLink } from "./SmartcardCardPreview";
+import { SmartcardCardFrame } from "./SmartcardCardFrame";
 
 /**
  * Réplica de la plantilla personalizada de Taller Wolf (smartcard-public apps/public
@@ -111,24 +112,28 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
     data.email?.trim() && { key: "mail", label: t("Correo", "Email"), icon: <Mail size={22} color="#FFFFFF" strokeWidth={1.75} aria-hidden="true" /> },
   ].filter(Boolean) as { key: string; label: string; icon: React.ReactNode }[];
   return (
-    <figure aria-label={t("Vista previa de la tarjeta", "Card preview")} className="mx-auto w-full max-w-[312px]">
-      <div className="overflow-hidden rounded-[28px] border-[6px] border-slate-800 shadow-lg">
-        <div className="max-h-[600px] overflow-y-auto" style={{ backgroundColor: "#08080A", backgroundImage: `${NOISE}, ${GRAIN}` }}>
-          <div
-            style={{
-              width: 390,
-              zoom: 0.76,
-              color: "#FFFFFF",
-              fontFamily: FONT,
-              padding: "19.5px 17px 28px",
-              borderRadius: "22px 22px 0 0",
-              backgroundColor: "#0E0E13",
-              backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0)), ${NOISE}, ${GRAIN}`,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
+    <SmartcardCardFrame
+      label={t("Vista previa de la tarjeta", "Card preview")}
+      scrollerStyle={{ backgroundColor: "#08080A", backgroundImage: `${NOISE}, ${GRAIN}` }}
+      cardStyle={{
+        color: "#FFFFFF",
+        fontFamily: FONT,
+        padding: "19.5px 17px 28px",
+        borderRadius: "22px 22px 0 0",
+        backgroundColor: "#0E0E13",
+        backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0)), ${NOISE}, ${GRAIN}`,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+      }}
+      caption={
+        caption && (
+          <figcaption className="mt-2 text-center text-[11px] text-slate-500">
+            {t("Réplica de la tarjeta con lo que estás editando.", "Replica of the card with what you're editing.")}
+          </figcaption>
+        )
+      }
+    >
             <span style={{ position: "relative", display: "block", width: 96, height: 96 }}>
               <span style={{ display: "block", width: "100%", height: "100%", borderRadius: 9999, padding: 3, background: "linear-gradient(180deg, #38383C 0%, #1D1A1C 55%, #161315 100%)", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 10px 26px rgba(0,0,0,0.55)" }}>
                 <span style={{ display: "block", width: "100%", height: "100%", borderRadius: 9999, border: "2px solid #C7343E", padding: 1 }}>
@@ -216,14 +221,6 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
             <p style={line(11, "#B3B4BB", 13.5)}>
               {t("Creado con Reymen", "Made with Reymen")} • v{WOLF_TEMPLATE_VERSION} • {t("Reportar problema", "Report a problem")}
             </p>
-          </div>
-        </div>
-      </div>
-      {caption && (
-        <figcaption className="mt-2 text-center text-[11px] text-slate-500">
-          {t("Réplica de la tarjeta con lo que estás editando.", "Replica of the card with what you're editing.")}
-        </figcaption>
-      )}
-    </figure>
+    </SmartcardCardFrame>
   );
 }
