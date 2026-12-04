@@ -43,7 +43,7 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
 - **Tarjeta pública:** `apps/public/components/WolfProfileView.tsx`. `ProfileView` la usa cuando `layout === 'wolf'`. Replica el diseño aprobado del 4 dic 2026, con medidas tomadas del mockup a 390 px de ancho:
   - fondo oscuro con textura tenue;
   - avatar de 96 px con aro rojo y un globo que abre la web;
-  - botones Llamar, WhatsApp (logo verde) y Correo con contorno de 1 px `#E11D2E` y fondo `#1F2937`;
+  - botones Llamar, WhatsApp (logo verde) y Correo con contorno de 1 px `#E11D2E` y fondo gris oscuro neutro `#1C1C21` (antes `#1F2937`, se veía azul);
   - «Guardar contacto» con contorno;
   - el primer enlace como botón rojo grande (`#B5212F`) con su subtítulo debajo;
   - los demás enlaces como filas con ícono rojo (estrella de contorno para Reseñas) y subtítulo;

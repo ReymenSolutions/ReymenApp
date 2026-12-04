@@ -26,7 +26,7 @@ import {
  * Las demás plantillas no usan este componente.
  */
 const RED = '#E11D2E' // contornos de 1 px (Llamar, WhatsApp, Correo, Guardar contacto)
-const BUTTON_BG = '#1F2937'
+const BUTTON_BG = '#1C1C21' // gris oscuro neutro: entre el fondo (#0E0E13) y el gris azulado anterior
 const CTA_RED = '#B5212F' // relleno del botón principal (tono del diseño)
 const ICON_RED = '#B82A2E' // cuadros de ícono de los enlaces
 const WOLF_IMAGE = '/taller-wolf-lobo.webp'
@@ -246,7 +246,7 @@ export function WolfProfileView({ profile, slug, srcParam }: { profile: PublicPr
         {profile.address && <p style={line(12.2, '#C4C6CC', 4.6)}>{profile.address}</p>}
         {profile.bio && <p style={line(12.5, '#C2C3CA', 6.6)}>{profile.bio}</p>}
 
-        {/* Contacto: contorno rojo de 1 px #E11D2E, fondo #1F2937, íconos blancos (WhatsApp con su logo) */}
+        {/* Contacto: contorno rojo de 1 px #E11D2E, fondo gris oscuro neutro, íconos blancos (WhatsApp con su logo) */}
         {contactButtons.length > 0 && (
           <div style={{ width: '100%', display: 'grid', gridTemplateColumns: `repeat(${contactButtons.length}, minmax(0, 1fr))`, gap: 20, marginTop: 11 }}>
             {contactButtons.map((btn) => (

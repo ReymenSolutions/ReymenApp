@@ -11,7 +11,7 @@ import type { CardPreviewData, CardPreviewLink } from "./SmartcardCardPreview";
  * Si allá cambia el diseño, hay que actualizar esto.
  */
 const RED = "#E11D2E";
-const BUTTON_BG = "#1F2937";
+const BUTTON_BG = "#1C1C21";
 const CTA_RED = "#B5212F";
 const ICON_RED = "#B82A2E";
 const WOLF_IMAGE = "/taller-wolf-lobo.webp";
