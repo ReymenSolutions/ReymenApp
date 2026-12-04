@@ -131,6 +131,8 @@ export interface CardTokens {
   dark: boolean;
   /** Fondo propio de la tarjeta; null = el claro/oscuro del diseño. */
   background: string | null;
+  /** Variante base del tema (minimal, corporate, real_estate): decide el fondo plano por defecto. */
+  layout?: string;
 }
 
 /**
@@ -152,5 +154,42 @@ export function resolveCardTokens(
     // Con fondo propio, claro/oscuro se decide por contraste (igual que la tarjeta pública).
     dark: custom ? (contrastRatio(custom, "#FFFFFF") ?? 0) > (contrastRatio(custom, "#000000") ?? 0) : base.darkBackground,
     background: custom,
+    layout: base.layout,
+  };
+}
+
+const VARIANT_BG: Record<string, { bg: string; accent: string }> = {
+  minimal: { bg: "#F5F2ED", accent: "#6C5CE7" },
+  corporate: { bg: "#DBEAFE", accent: "#2563EB" },
+  real_estate: { bg: "#F5E6D3", accent: "#B45309" },
+};
+
+/**
+ * Paleta del diseño premium de la tarjeta (dic 2026) — misma regla que ProfileView.tsx de
+ * smartcard-public: fondo plano por variante, un solo acento y neutros para todo lo demás.
+ */
+export function cardPalette(tokens: CardTokens) {
+  const { accent, dark } = tokens;
+  const variant = VARIANT_BG[tokens.layout ?? "minimal"] ?? VARIANT_BG.minimal;
+  const layout = tokens.layout ?? "minimal";
+  const pageBg =
+    tokens.background ??
+    (dark ? "#1A1A1A" : layout === "minimal" || accent.toUpperCase() === variant.accent ? variant.bg : `color-mix(in srgb, ${accent} 14%, #FFFFFF)`);
+  const onAccent = (contrastRatio(accent, "#FFFFFF") ?? 0) >= (contrastRatio(accent, "#111111") ?? 0) ? "#FFFFFF" : "#111111";
+  const accentText =
+    tokens.background || (contrastRatio(accent, dark ? "#1A1A1A" : variant.bg) ?? 0) >= 4.5
+      ? accent
+      : `color-mix(in srgb, ${accent} 82%, ${dark ? "#FFFFFF" : "#000000"})`;
+  return {
+    pageBg,
+    textPrimary: dark ? "#FFFFFF" : "#111111",
+    textMuted: dark ? "#9CA3AF" : "#5B6270",
+    textLabel: dark ? "#D1D5DB" : "#374151",
+    hairline: dark ? "rgba(255,255,255,0.10)" : "rgba(17,17,17,0.08)",
+    surface: dark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.55)",
+    chevron: dark ? "#6B7280" : "#C4C7CC",
+    shadow: dark ? "0 1px 2px rgba(0,0,0,0.4)" : "0 1px 2px rgba(17,17,17,0.04)",
+    onAccent,
+    accentText,
   };
 }
