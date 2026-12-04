@@ -1,0 +1,519 @@
+{
+  "name": "Blueprint · Recordatorio entrante (webhook firmado)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Recordatorio entrante\nEl sistema origen decide QUÉ recordar y a QUIÉN; este flujo solo entrega.\n\n1. Verifica firma HMAC, consentimiento y teléfono.\n2. Descarta repetidos por `idempotencyKey`.\n3. Espera si cae en horario silencioso.\n4. Envía la plantilla de WhatsApp.\n5. Devuelve un acuse firmado (`sent`/`failed`/`skipped`).\n\nVer README.md para el contrato y las variables.",
+        "height": 340,
+        "width": 420
+      },
+      "id": "0f1be58b-7690-4b32-bcd2-2b1fd2c968ef",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reminders/due",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "68b743ed-3b72-4a13-a4fa-297f9eaca857",
+      "name": "Webhook recordatorio",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "3b2422ff-94fd-40c8-b04a-9421beb9cba0"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifica firma HMAC-SHA256 del cuerpo crudo, ventana de tiempo, consentimiento y horario.\n// Requiere en n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto y la variable REMINDERS_SIGNING_SECRET.\nconst crypto = require('crypto');\nconst secret = $env.REMINDERS_SIGNING_SECRET;\nconst maxSkewSeconds = Number($env.REMINDERS_MAX_SKEW_SECONDS || 300);\nconst quietStart = Number($env.REMINDERS_QUIET_START_HOUR || 21); // no enviar desde esta hora\nconst quietEnd = Number($env.REMINDERS_QUIET_END_HOUR || 9);      // hasta esta hora\nconst out = [];\nfor (let i = 0; i < $input.all().length; i++) {\n  const item = $input.all()[i];\n  const headers = item.json.headers || {};\n  const reject = (status, reason) => out.push({ json: { ok: false, status, reason } });\n  if (!secret) { reject(500, 'missing_secret'); continue; }\n  const ts = String(headers['x-timestamp'] || '');\n  const sig = String(headers['x-signature'] || '').replace(/^sha256=/, '');\n  if (!/^\\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > maxSkewSeconds) { reject(401, 'stale_or_missing_timestamp'); continue; }\n  let raw;\n  try { raw = (await this.helpers.getBinaryDataBuffer(i, 'data')).toString('utf8'); } catch (e) { reject(400, 'missing_raw_body'); continue; }\n  const expected = crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  const a = Buffer.from(expected, 'hex'), b = Buffer.from(/^[0-9a-f]{64}$/i.test(sig) ? sig : '00', 'hex');\n  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { reject(401, 'bad_signature'); continue; }\n  let body;\n  try { body = JSON.parse(raw); } catch (e) { reject(400, 'invalid_json'); continue; }\n  const items = Array.isArray(body.reminders) ? body.reminders : [body];\n  for (const r of items) {\n    const phone = String(r?.contact?.phone || '').replace(/[^\\d]/g, '');\n    const consent = r?.contact?.consent;\n    if (!r?.idempotencyKey) { out.push({ json: { ok: false, status: 400, reason: 'missing_idempotency_key' } }); continue; }\n    if (!consent || consent.granted !== true || consent.channel !== r?.channel?.type) { out.push({ json: { ok: false, status: 200, reason: 'no_consent', idempotencyKey: r.idempotencyKey, callbackUrl: r.callbackUrl } }); continue; }\n    if (phone.length < 10) { out.push({ json: { ok: false, status: 200, reason: 'invalid_phone', idempotencyKey: r.idempotencyKey, callbackUrl: r.callbackUrl } }); continue; }\n    // Horario silencioso en la zona del negocio (o UTC si no viene).\n    const tz = r?.organization?.timezone || 'UTC';\n    const now = new Date();\n    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(now));\n    let waitMinutes = 0;\n    if (hour >= quietStart || hour < quietEnd) waitMinutes = ((quietEnd - hour + 24) % 24) * 60;\n    out.push({ json: { ok: true, status: 202, ...r, phone, sendAt: new Date(now.getTime() + waitMinutes * 60000).toISOString() } });\n  }\n}\nreturn out;"
+      },
+      "id": "e942eb17-6adf-46b2-aa90-6730f788169a",
+      "name": "Verificar firma, consentimiento y horario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: $input.all().filter(i => i.json.ok).length, skipped: $input.all().filter(i => !i.json.ok).length } }}",
+        "options": {
+          "responseCode": "={{ $input.all().some(i => i.json.status === 401) ? 401 : ($input.all().some(i => i.json.status === 400 || i.json.status === 500) ? 400 : 202) }}"
+        }
+      },
+      "id": "654ad606-8cdc-4e7d-b2d7-31f1e7bcae21",
+      "name": "Responder al origen",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "72309091-6a88-4ee5-9de2-978788f0fc8e",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "545ea92d-8f7c-44a5-aa0d-eed7a3f32c79",
+      "name": "¿Se puede enviar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e37f483b-6bd5-4889-81e9-0aa57fd64f98",
+              "leftValue": "={{ !!$json.idempotencyKey && $json.status === 200 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d5a20774-8f9a-4574-9745-b69a5bf94dac",
+      "name": "¿Omitido con acuse?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1cc17548-8f24-4fe7-86a1-52721f5460ef",
+              "name": "deliveryStatus",
+              "value": "skipped",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57a0b7ba-69a3-460e-9830-5caf5e0da323",
+      "name": "Marcar omitido",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemRepeatedAcrossExecutions",
+        "dedupeValue": "={{ $json.idempotencyKey }}",
+        "options": {}
+      },
+      "id": "b50db857-e4b8-4dd2-9639-8f5aa0b4d9cf",
+      "name": "Antiduplicados (idempotencyKey)",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $json.sendAt }}"
+      },
+      "id": "a7347b1f-1209-4c87-8a18-fe2f49492857",
+      "name": "Esperar fuera de horario silencioso",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        300
+      ],
+      "webhookId": "9a85edc6-3e65-447b-80ed-5185cc586af4"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + ($env.WHATSAPP_API_VERSION || 'v21.0') + '/' + $env.WHATSAPP_PHONE_NUMBER_ID + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.phone, type: 'template', template: { name: $json.channel.template, language: { code: $json.channel.language || 'es_MX' }, components: [{ type: 'body', parameters: ($json.channel.params || []).map(t => ({ type: 'text', text: String(t) })) }] } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "54129ce2-6865-43d8-a4ef-d30ce0698a15",
+      "name": "Enviar plantilla WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR",
+          "name": "WhatsApp Cloud API (Bearer)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ae9ca4f4-5600-4250-aa22-b58e91b7b563",
+              "name": "idempotencyKey",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.idempotencyKey }}",
+              "type": "string"
+            },
+            {
+              "id": "cd13a0ad-4432-4946-93db-3fa1ad743495",
+              "name": "callbackUrl",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.callbackUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "beffac89-e7fd-4150-ba4d-86a67d0d3a04",
+              "name": "providerMessageId",
+              "value": "={{ $json.messages?.[0]?.id }}",
+              "type": "string"
+            },
+            {
+              "id": "0634551b-f9fc-45a3-bc6f-e68018fea155",
+              "name": "deliveryStatus",
+              "value": "sent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a6f3b6db-22ea-45d5-abdd-9336011d630d",
+      "name": "Marcar enviado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5b8133d5-5ef9-4a4a-ac3f-98a6c60daf68",
+              "name": "idempotencyKey",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.idempotencyKey }}",
+              "type": "string"
+            },
+            {
+              "id": "21591a8b-ffcf-4d8b-82d3-f404c0038ecc",
+              "name": "callbackUrl",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.callbackUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "43040aba-2e75-4192-9ce0-a165f086804f",
+              "name": "reason",
+              "value": "={{ $json.error?.message || 'provider_error' }}",
+              "type": "string"
+            },
+            {
+              "id": "4a571e6a-3232-41d1-bb72-7271823cc2bf",
+              "name": "deliveryStatus",
+              "value": "failed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ded86cd5-f65c-4ff4-af7f-251cf901ba8b",
+      "name": "Marcar fallido",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Firma el acuse que vuelve al sistema origen (mismo esquema que la entrada).\nconst crypto = require('crypto');\nconst secret = $env.REMINDERS_SIGNING_SECRET;\nreturn $input.all().map((item) => {\n  const src = item.json;\n  const body = JSON.stringify({\n    idempotencyKey: src.idempotencyKey,\n    status: src.deliveryStatus,\n    reason: src.reason || null,\n    providerMessageId: src.providerMessageId || null,\n    at: new Date().toISOString(),\n  });\n  const ts = String(Math.floor(Date.now() / 1000));\n  const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\n  return { json: { callbackUrl: src.callbackUrl || $env.REMINDERS_ACK_URL, body, ts, signature } };\n});"
+      },
+      "id": "049b7972-5804-420f-9e11-41cc4800a949",
+      "name": "Firmar acuse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callbackUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "retry": {}
+        }
+      },
+      "id": "a0278aad-9592-42d6-8f3f-d9f81beef81e",
+      "name": "Acuse al sistema origen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Webhook recordatorio": {
+      "main": [
+        [
+          {
+            "node": "Verificar firma, consentimiento y horario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar firma, consentimiento y horario": {
+      "main": [
+        [
+          {
+            "node": "Responder al origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder al origen": {
+      "main": [
+        [
+          {
+            "node": "¿Se puede enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Se puede enviar?": {
+      "main": [
+        [
+          {
+            "node": "Antiduplicados (idempotencyKey)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Omitido con acuse?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Omitido con acuse?": {
+      "main": [
+        [
+          {
+            "node": "Marcar omitido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Marcar omitido": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antiduplicados (idempotencyKey)": {
+      "main": [
+        [
+          {
+            "node": "Esperar fuera de horario silencioso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar fuera de horario silencioso": {
+      "main": [
+        [
+          {
+            "node": "Enviar plantilla WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar plantilla WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Marcar enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar fallido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar enviado": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar fallido": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Firmar acuse": {
+      "main": [
+        [
+          {
+            "node": "Acuse al sistema origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

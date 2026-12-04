@@ -1,0 +1,32 @@
+# Entrega autorizada por el usuario — 4 diciembre 2026
+
+El usuario solicita pasar los cambios de TEST a producción e incluir el usuario/cliente actualizado de Taller Wolf. Esto autoriza la entrega; las notas históricas «solo TEST» no sustituyen esta instrucción. No autoriza copiar bases completas ni sustituir datos reales por ejercicios de prueba.
+
+## Código
+
+PR a main: Workshop, sitio v8, Lealtad y SmartCard incluidos en la rama codex/workshop-wolf-site-crm. Se integra main conservando el distintivo oficial de Google Wallet. El index antiguo de la raíz de sites/taller-wolf no se publica: la fuente y la raíz servida son herramientas/ y v8/.
+
+La CI debe aprobar sobre el candidato final. El script deploy/update.sh realiza respaldo antes de migraciones Prisma y comprueba /api/health. Existen migraciones adicionales de SmartCard en Supabase, independientes de Prisma: revisar smartcard-public/supabase/migrations/20261204120001_premium_theme_accents.sql y 20261204120002_taller_wolf_template.sql para el despliegue de ese servicio. No fingir que actualizar App aplica esas migraciones externas.
+
+## Usuario y organización Wolf
+
+Después de actualizar producción desde main:
+
+```bash
+sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/promote-wolf-profile.sh
+sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/promote-wolf-profile.sh --apply
+```
+
+La primera orden compara sin escribir. La segunda repite validación, respalda producción y transfiere en transacción el perfil del slug exacto taller-wolf: nombre, industria, logo, zona horaria; nombres, roles, imagen, idioma/tema y estado de sus usuarios; módulos activos. Rechaza SUPER_ADMIN, IDs distintos y cuentas pertenecientes a otra organización. No toca Stripe, precios comerciales, claves de integración, clientes del CRM, órdenes, caja, visitas ni canjes. No cambia contraseñas, MFA o sesiones de cuentas ya existentes en producción. Las cuentas nuevas conservan el hash de acceso del usuario autorizado, sin exponerlo en consola; el JSON temporal privado se elimina al salir. No se copian claves de n8n: una organización nueva recibe una independiente.
+
+Requisitos: contenedores test y prod encendidos; imagen reymen-ai-ops-migrator creada por update.sh; main en el checkout de producción y compose local existente. Si el perfil entra en conflicto, el script se detiene sin escribir. El script no puede validar desde Cloud los registros del VPS. Pruebas unitarias cubren preview sin escrituras, conservación de credenciales/billing y conflicto de ID; no equivalen a un ensayo de transferencia de bases reales.
+
+## VPS y sitio público
+
+Actualizar App no despliega automáticamente el contenedor estático Wolf ni SmartCard público. La configuración versionada del sitio actualmente es de TEST (upstream reymen-test-app y noindex). NO copiar esa configuración a tallerwolf.com: enviaría formularios a TEST. Revisar el compose local del VPS y el servicio público real antes de reemplazarlo; configurar upstream único de producción, volumen v8/, dominio/TLS y WORKSHOP_WOLF_SITE_ORIGIN y WORKSHOP_WOLF_ORG_ID de producción.
+
+No clonar .env.test sobre producción. Los tres planes de lealtad y otras configuraciones de programas no se copian con el perfil; el activador actual está intencionadamente limitado a TEST. No usarlo contra producción ni reiniciar metas, visitas o premios existentes. Su activación/configuración productiva debe verificarse por programa en Lealtad.
+
+## Estado verificable
+
+Cloud no tiene SSH configurado al VPS ni acceso a sus bases. Publicar/fusionar GitHub no certifica un despliegue. Falta obtener versión y servicios reales del VPS, ejecutar actualización allí y verificar usuario Wolf, envío web a CRM productivo y tarjeta inscrita. No registrar un despliegue exitoso hasta comprobar esos resultados.

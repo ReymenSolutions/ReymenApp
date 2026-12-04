@@ -14,6 +14,8 @@ import { SmartcardPanel } from "@/components/portal/SmartcardPanel";
 import { getServerLang } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { syncSmartcardMemberLimitForPlan } from "@/lib/smartcard-link";
+import Link from "next/link";
+import { isTestEnv } from "@/lib/app-env";
 
 const FAILURE_MESSAGES: Record<"es" | "en", Record<string, string>> = {
   es: {
@@ -115,6 +117,13 @@ async function SmartcardNotice({ reason }: { reason: string }) {
     <section className="mx-auto w-full max-w-6xl">
       <h1 className="text-2xl font-semibold">SmartCard</h1>
       <p className="mt-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">{FAILURE_MESSAGES[lang][reason]}</p>
+      {isTestEnv() && (
+        <p className="mt-4 text-sm">
+          <Link href="/portal/smartcard/diseno" className="font-semibold text-blue-800 underline">
+            {lang === "es" ? "Ver el diseño de la tarjeta (ambiente de prueba)" : "View the card design (test environment)"}
+          </Link>
+        </p>
+      )}
     </section>
   );
 }

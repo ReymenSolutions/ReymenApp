@@ -228,6 +228,17 @@ describe("REYMEN Loyalty — servicio", () => {
         // Solo cambiar el nombre no crea versión.
         const r2 = await saveProgram(org.id, staff.id, { ...PROGRAM, visitGoal: 12, name: "Club Renombrado" });
         expect(r2).toMatchObject({ version: 2, ruleChanged: false });
+        const before = await prisma.loyaltyMember.findUniqueOrThrow({ where: { id: member.id } });
+        const design = await saveProgram(org.id, staff.id, { ...PROGRAM, visitGoal: 12, name: "Club Renombrado", cardTemplate: "premium" });
+        expect(design).toMatchObject({ version: 2, ruleChanged: false });
+        expect((await getActiveProgram(org.id))!.cardTemplate).toBe("premium");
+        expect(await prisma.loyaltyProgramVersion.count({ where: { programId: program!.id } })).toBe(2);
+        const after = await prisma.loyaltyMember.findUniqueOrThrow({ where: { id: member.id } });
+        expect(after.cycleVisits).toBe(before.cycleVisits);
+        expect(after.publicToken).toBe(before.publicToken);
+        expect((await prisma.loyaltyReward.findUniqueOrThrow({ where: { id: reward.id } })).programVersion).toBe(1);
+        await saveProgram(org.id, staff.id, { ...PROGRAM, visitGoal: 12, cardTemplate: "classic" });
+        expect((await getActiveProgram(org.id))!.cardTemplate).toBe("classic");
       } finally {
         await cleanupOrg(org.id);
       }

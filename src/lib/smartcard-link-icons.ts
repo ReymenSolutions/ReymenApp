@@ -20,6 +20,8 @@ export const LINK_ICON_OPTIONS = [
   { value: "maps", label: "Ubicación" },
   { value: "mercadolibre", label: "Mercado Libre" },
   { value: "shopping", label: "Compras / ventas (carrito)" },
+  { value: "calendar", label: "Agenda / cita (calendario)" },
+  { value: "document", label: "Cotización / documento" },
 ] as const;
 
 export type LinkIconKey = (typeof LINK_ICON_OPTIONS)[number]["value"];

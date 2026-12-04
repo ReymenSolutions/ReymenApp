@@ -1,0 +1,322 @@
+# Estado de implementación
+
+Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
+
+Incremento de organización de Workshop (27 nov 2026): la pestaña Cotizaciones ahora separa «Nueva cotización» (captura de precios por Owner/Admin) de «Solicitudes recibidas» (bandeja accesible al personal operativo). Las solicitudes web se paginan de 10 en 10 y permanecen consultables tras abrirlas. Abrir el detalle de una solicitud nueva registra `viewedAt` una sola vez; el contador de pendientes baja al actualizar y se consulta cada 30 segundos mientras la pestaña está visible. Owner/Admin/Manager/Agent pueden marcar vista, sin recibir permisos sobre costos ni precios. El estado «Nueva/New» conserva verde; la navegación y las acciones del taller usan rojo. Contactos muestra una tabla con ficha, tipo, origen, vehículo, detalle de solicitudes y enlace al flujo de duplicados/fusión existente en el CRM. Un Lead ya vinculado a Customer se muestra una sola vez como cliente, conservando sus solicitudes web en esa fila. No se modificó la lógica de fusión. Typecheck, lint focalizado y build pasaron; dos pruebas de navegación y conteo pasaron en Vitest. Las pruebas de integración de duplicados no pudieron ejecutarse porque este entorno no tiene PostgreSQL en `localhost:5432`. Falta validar la nueva interacción en TEST real. Pendiente: decidir si el mecánico puede crear un borrador de cotización sin precios; el flujo actual de cotización con precios sigue restringido al administrador por la regla de permisos del piloto.
+
+Incremento posterior a la prueba de formulario del 26 nov 2026: los `datalist` de marca/modelo no abrían un menú utilizable en el navegador móvil del cliente. Se sustituyeron por listas explícitas con buscador en la web v8 y en el formulario de vehículos del portal; se mantiene la opción de escribir una marca/modelo nuevo. El envío confirmado de la web ahora reemplaza el formulario con una tarjeta bilingüe «Solicitud enviada» y botón «Cotizar de nuevo». Se probó localmente en Chromium móvil el despliegue de 27 marcas, 10 modelos de Nissan, ausencia de scroll horizontal y el estado de éxito con reenvío disponible.
+
+Las solicitudes de la web se muestran en Workshop → Cotizaciones con los datos de vehículo y servicio, fecha y estados Nueva/Vista/Vehículo creado. `viewedAt` y `viewedById` son aditivos y solo Owner/Admin puede marcar Vista o convertir a vehículo; el rol operativo puede leer la bandeja sin precios ni controles financieros. Workshop → Contactos reúne clientes y prospectos del CRM de la misma organización, con búsqueda y vehículos vinculados, accesible al rol operativo. El usuario de Taller Wolf veía solo Órdenes y Vehículos porque su rol no estaba entre Owner/Admin/Super Admin; la vista de importes sigue restringida. El correo mostrado en el saludo se debía a que el campo de nombre de esa cuenta contenía el correo; el usuario corrigió el dato y no se cambió el dashboard. Falta probar estos cambios en TEST real.
+
+Impresión para mecánicos: en Workshop → Cotizaciones, Agente y Manager pueden abrir el PDF de cliente de una cotización ya emitida (con folio). La ruta PDF valida organización, módulo y rol en backend y solo selecciona precios de venta; no selecciona costo ni utilidad. Emitir el folio, editar precios y aprobar la cotización continúan reservados a Owner/Admin. Un usuario Viewer no puede abrir ese PDF. La solicitud web inicial no tiene PDF: el administrador debe completar el vehículo y emitir una cotización primero.
+
+Diseño de cotización de Taller Wolf: se añadió una plantilla de PDF específica de su organización, con cabecera negro/rojo, el logo limpio en el encabezado, marca de agua derivada de ese mismo logo, bloques de vehículo/cliente/servicio, tabla de importes netos y total con IVA resaltado. El nombre del archivo sigue `cotizacion-servicio-marca-modelo-año-tallerwolf.pdf`. Se validó visualmente un PDF de muestra y se agregaron pruebas para el título, el nombre y texto largo repartido entre páginas. El módulo Workshop cambió sus acentos propios de verde/azul a rojo; los estados semánticos de dinero conservan verde/rojo. Falta validar en TEST con una cotización real del taller y confirmar el diseño con el cliente.
+
+Prueba real de la web privada (26 nov 2026): `test.tallerwolf.com` ya tiene DNS, TLS y autenticación HTTP. El usuario envió una solicitud: el CRM de TEST creó el Lead, pero el navegador mostró un error genérico y la ficha de CRM no enseñaba vehículo, kilometraje ni servicio. Los datos se guardan juntos en `WorkshopLeadRequest` y se ven en Workshop → Vehículos → Solicitudes de la landing. Se añadió también su resumen a la ficha del Lead, con filtro de organización y entitlement WORKSHOP. El formulario ahora valida la longitud de la falla, comprueba el JSON de confirmación, repite como máximo una vez con el mismo `requestKey` si se pierde la respuesta y distingue un rechazo confirmado de un envío incierto. Falta repetir la prueba real tras actualizar TEST y confirmar la respuesta del navegador. Los registros muestran un POST 307 y luego otro POST 200; la causa exacta del 307 aún no está confirmada. No reenviar solicitudes de TEST sin comprobar antes si ya se guardaron.
+
+Actualización del sitio v8: se importó el ZIP entregado por el cliente en `sites/taller-wolf/v8/`, con el generador en `sites/taller-wolf/herramientas/`. El formulario envía al endpoint de Workshop, que crea Lead y solicitud en CRM de forma idempotente; conserva WhatsApp como alternativa. Se añadieron textos bilingües y la casilla separada y opcional para recordatorios, cuya preferencia se guarda en el Lead sin iniciar ningún envío. El sitio ya se publicó con contraseña en `test.tallerwolf.com`; no se ha publicado en `tallerwolf.com`. El aviso de privacidad aún necesita confirmación de nombre legal y contacto antes de la apertura pública.
+
+Publicación en test: `test.tallerwolf.com` y `tallerwolf.com` resuelven al VPS. El sitio de test exige usuario/contraseña HTTP y el script `deploy/test/configure-wolf-site.sh` verificó DNS, organización, entitlement, contraseña y configuración antes de arrancarlo. `tallerwolf.com` aún devuelve 503 porque no tiene servicio público configurado; los PR #191 y #201 tampoco están fusionados a `main`. La ruta antigua `/taller-wolf` en ReymenApp redirige al dominio v8 configurado. La CI de la versión anterior del PR #201 pasó lint, tipos, integración, build y las cinco suites E2E.
+
+Validación local de v8: las nueve páginas cargaron en Chromium a 360 px sin errores de JavaScript ni scroll horizontal. Se corrigió una colisión de la variable `input` entre formulario y chatbot heredada del ZIP que impedía validar campos. La última revisión móvil a 390 px muestra seis servicios en el inicio, acceso rápido a cuatro de ellos, botón rojo de cotización, y marca/modelo con búsqueda. El formulario aceptó placas y kilometraje vacíos y envió ambos como `null`; la búsqueda de Nissan ofreció diez modelos. Una simulación de pérdida de respuesta hizo dos POST con el mismo `requestKey` y mostró confirmación tras el segundo. En PostgreSQL desechable pasaron 13 pruebas de integración de Workshop, incluida la nueva prueba de solicitud sin placas/km y la obligación de completarlos al convertirla en vehículo. Typecheck, lint de archivos modificados, validación del esquema Prisma y sintaxis JavaScript pasaron. Falta repetir el flujo real en TEST después de actualizar la rama.
+
+Recomendaciones de mantenimiento: la ficha del vehículo ya muestra al mecánico una revisión general seis meses después de la última orden entregada, y el próximo servicio por fecha o kilometraje que se haya registrado. Es una sugerencia interna basada en hechos, sin mensaje automático. Falta un historial estructurado de trabajos por tipo, reglas configurables, deduplicación persistente por evento y entrega a n8n con consentimiento vigente, opt-out, control de reintentos y auditoría. La casilla de la web no convierte automáticamente al Lead en contacto autorizable.
+
+Interfaz operativa: la lista de órdenes ahora identifica vehículo y cliente, enlaza al historial y presenta la tarea actual como cuatro pasos cortos. Recepción/diagnóstico tienen etiquetas visibles y el checklist queda en una sección desplegable. El mecánico no recibe controles financieros. Falta probar esta secuencia con personal del taller y simplificar las pantallas de creación de cotizaciones, refacciones y compras a partir de esa observación.
+
+Costo de refacciones: se registra el costo real de cada compra y el precio de venta por separado; la utilidad de la cotización sigue siendo **estimada** porque el costo de salida de inventario puede provenir del costo anotado en la cotización. Falta una conciliación de costo por lote o costo promedio y un indicador de utilidad final por orden antes de presentarlo como ganancia real.
+
+El archivo `public/taller-wolf-logo-limpio.png` se incorporó a partir de la imagen que el usuario adjuntó en el chat, con limpieza y remuestreo. Antes de publicar la landing, Taller Wolf debe confirmar visualmente que esta versión respeta su marca; no se presentó como archivo maestro original.
+
+Implementado en la rama: especificación y auditoría, modelos y cinco migraciones aditivas, registro de `WORKSHOP`, navegación bilingüe, portal protegido, vehículos del CRM, cotizaciones con cálculo neto/IVA y folio transaccional, PDF de cotización sin costos, aprobación y conversión única a orden, recepción y fotos privadas, estados básicos de la orden, inventario derivado de movimientos, compras, caja, pagos, crédito explícito, entrega y panel con cifras de la base. También hay historial paginado por vehículo, PDF de orden sin costos, registro de solicitud de factura y edición de vigencia, garantía y próximo servicio. La landing bilingüe de Taller Wolf y su formulario de Lead están implementados con publicación bloqueada por configuración y logotipo. El cuarto incremento registra líneas adicionales solo con autorización anotada, suma su importe al saldo y descuenta las refacciones inmediatamente si la reparación ya comenzó. El quinto agrega catálogo editable de servicios. Para nuevas organizaciones precarga once conceptos provisionales sin precio ni costo, alineados con v8; los talleres que ya tienen catálogo pueden añadir manualmente los dos nuevos sin sobrescribir sus datos.
+
+Verificación: la CI del segundo incremento pasó con sus suites E2E. Para el tercero pasaron 22 pruebas focalizadas con PostgreSQL desechable, incluidas PDF de orden, solicitud de factura, cobro de crédito tras entrega, solicitud pública idempotente, conversión a cliente/vehículo y organización cruzada. El cuarto incremento pasó 22 pruebas focalizadas, incluidas las negativas de rol y organización para líneas adicionales; typecheck, lint de los archivos editados y compilación de producción pasaron. El quinto pasó 21 pruebas de Talleres y módulos, 10 pruebas de planes y 20 pruebas finales de Talleres y módulos, incluidas precarga, reactivación y aislamiento del catálogo. Typecheck, lint de archivos editados y compilación de producción pasaron. Después pasaron 13 pruebas de integración, incluidas negativas de stock, compras, pagos y órdenes entre organizaciones y un reintento simultáneo de línea adicional. Las cinco migraciones se aplicaron solo a una base desechable y la diferencia entre esquema y base fue nula. Falta verificar la CI del último incremento. No se han aplicado migraciones a una base real.
+
+Pendiente para el MVP: archivo verificable del logotipo limpio; validación de la landing en navegador, aceptación de extremo a extremo y revisión independiente de seguridad. La revisión manual detectó y corrigió el enlace de un teléfono público no verificado con clientes y conversaciones existentes y limitó el tamaño de la carga multipart antes de parsearla. El escaneo formal no estuvo disponible en este entorno. Los datos de próximo servicio ya se capturan; los recordatorios automáticos por WhatsApp pertenecen a la fase siguiente según la especificación. No hay cobro de Taller Wolf configurado.
+
+El listado de criterios está en [TASKS.md](./TASKS.md). No se declara el MVP aprobado mientras haya pendientes de ese listado.
+
+Incremento de cotizaciones y búsqueda (27 nov 2026, rama `codex/workshop-wolf-site-crm`, pendiente de actualizar TEST): la cabecera de Workshop vuelve al gradiente azul de Realty con texto claro. Las pestañas principales usan texto neutro y subrayado rojo, con menú Más para alcanzar las nueve secciones a 390 px; el estado Nueva conserva verde y Vista usa azul. La lista de solicitudes separa sus tarjetas, muestra tiempo relativo y ofrece Cotizar, WhatsApp y Descartar. Cotizar abre una pantalla independiente, prepara el cliente/vehículo con confirmación de identidad y rellena el servicio; un borrador enlazado retira la solicitud de Por atender. El contador muestra solo solicitudes sin cotización ni descarte. Mis cotizaciones incluye los seis filtros del enum existente y paginación. Se añadieron filtros de texto, cliente, vehículo y fechas de calendario sin límite temporal a cotizaciones, solicitudes, contactos, órdenes, vehículos, compras y caja; inventario filtra por SKU/nombre y fecha de alta. La opción de revisar y fusionar duplicados ahora también es visible desde Clientes del CRM. VIN, placas y kilometraje son opcionales al crear vehículo; emitir PDF con folio sigue requiriéndolos.
+
+**Discrepancia con el prompt:** el modelo anterior no tenía relación entre solicitud y cotización ni descarte persistente. Se añadieron solo `WorkshopQuote.requestId` único y `WorkshopLeadRequest.discardedAt/discardedById`, mediante migración aditiva; no se cambiaron estados ni importes. No se eliminaron registros. El flujo de cliente/vehículo detecta un Lead archivado tras fusión y resuelve un único Lead activo con el mismo teléfono y organización, previa confirmación de identidad. Si hay más de un candidato, pide revisión en CRM para evitar una asociación errónea. El personal operativo conserva su límite de permisos: puede ver solicitudes, estados, totales de venta y PDFs emitidos, pero no crear cotizaciones con precios ni ver costos, utilidad o acciones financieras.
+
+Verificación local de este incremento: `npm run typecheck`, ESLint de los archivos editados y 3 pruebas unitarias focalizadas pasaron. La integración con PostgreSQL y el recorrido en navegador TEST siguen pendientes de CI y actualización de TEST; las cifras de las 2 solicitudes existentes deben verificarse allí, sin crear datos de prueba en la base real. El código no se ha desplegado en producción.
+
+Cambio de diseño y fiscalidad solicitado el 27 nov 2026: se conservan cuatro pestañas superiores visibles y Más, con letras blancas y solo la línea activa roja. Las solicitudes web sin cotizar ni descartar se ordenan de la más antigua a la más nueva, muestran origen Web y tiempo normal/ámbar/rojo según menos de 1 h, 1–4 h y más de 4 h; toda su zona de resumen abre detalle. Los botones principales del módulo ahora son del mismo azul. Mis cotizaciones muestra total, con/sin IVA y vigencia relativa; la fila aprobada expone Ver PDF y Convertir a orden. El formulario de borrador avisa si faltan placas, VIN o kilometraje, sin bloquear el guardado.
+
+Se agregó `WorkshopQuote.incluyeIva` con valor por defecto `true` para que las cotizaciones antiguas conserven el 16 %. La calculadora deja IVA e IVA por línea en cero cuando se desactiva, mantiene precios y costos netos y utilidad neta, y la orden conserva la elección para líneas adicionales y PDF. Los PDFs de cotización y orden omiten la línea de IVA en ese caso y dicen «Total sin IVA». Se advierte si la cotización va sin IVA y un cliente pidió factura; la advertencia no bloquea. La tasa del modo con IVA permanece en 16 %. La nueva migración es aditiva y no modifica planes ni otros módulos.
+
+La CI del commit anterior falló solo porque faltaban seis traducciones de mensajes nuevos de Workshop; pasaron 1886 pruebas, incluidas las 13 de integración de Workshop. Se añadieron esas traducciones y el test local de mensajes pasa. Falta CI del nuevo commit con IVA y prueba de integración que verifica cotización, conversión y línea adicional sin IVA. No actualizar TEST hasta que esa CI pase.
+
+El interruptor Incluye IVA también se muestra en la ficha de cada borrador sin folio para Owner/Admin. Al cambiarlo, el servidor bloquea la cotización, recalcula cada línea y los totales en una transacción, registra auditoría y actualiza la vista. Una vez emitido el folio, queda bloqueado para preservar la oferta enviada. El rol operativo y otras organizaciones no pueden modificarlo.
+
+Validación local del 27 nov 2026: se aplicaron las 110 migraciones a una base PostgreSQL 16 desechable, `prisma migrate status` confirmó que estaba al día y las 14 pruebas de `workshop.integration.test.ts` pasaron. La prueba nueva cubre IVA apagado, cambio reversible del interruptor antes del folio, rechazo después del folio, límites por rol y organización, conversión a orden y línea adicional sin IVA. Se corrigió una expectativa antigua del test de folios que dependía del orden de las pruebas; ahora comprueba formato e idempotencia. El contenedor local se detuvo al finalizar. La verificación en las dos solicitudes reales de TEST sigue pendiente de desplegar este PR y recorrer el navegador; no se insertaron datos ficticios allí.
+
+## Diseño de Workshop alineado con Real Estate
+
+Workshop usa el estilo de encabezado, indicadores, tarjetas, pestañas y filtros de Real Estate. El acento del módulo es rojo, los botones operativos siguen azules y «Nueva» conserva su color de estado. Los periodos Hoy, 7 días, 30 días, Mes y Rango usan la zona horaria de la organización. El rango personalizado y los filtros de texto, cliente, vehículo y estado se conservan en la URL. La vista inicial conserva el historial completo y el saldo de caja sigue representando el acumulado.
+
+Los filtros navegan con Next.js y Workshop usa el mismo indicador de carga que Real Estate. La bandeja sin filtros reaprovecha el contador de pendientes. Órdenes carga los saldos autorizados en la consulta de la lista y consulta el catálogo en paralelo. Estas son reducciones de consultas verificables en el código. La latencia percibida en el VPS se valida en TEST.
+
+## Validación de estados de órdenes
+
+El servidor comprueba el destino de cada avance y verifica su estado previo dentro de la transacción. La entrega conserva sus validaciones de fotos, saldo y crédito. Las 33 pruebas focalizadas de Workshop pasaron con PostgreSQL desechable. La regresión cubre entradas inválidas, falta de evidencia, permisos por rol y organización, y el avance permitido para el mecánico.
+
+## Saneamiento de copias para TEST
+
+El clon prepara y valida la base candidata antes de sustituir la activa. El saneador reemplaza fotos, referencias de vehículos y texto de Workshop, limpia metadatos y notas de contactos relacionados y conserva folios, montos y vínculos. Solo las cuentas activas indicadas en `TEST_CLONE_LOGIN_ALLOWLIST` quedan habilitadas en un clon nuevo. La base anterior se conserva para recuperación. Pasaron 18 pruebas de saneamiento e integración de Workshop con PostgreSQL desechable, lint, tipos y la comprobación de sintaxis de Bash. La guía de TEST explica la lista de cuentas y la conservación de bases anteriores.
+
+## Solicitudes, fotos y aviso de privacidad
+
+El sitio privado de Wolf conserva la IP del visitante cuando la petición llega del proxy de entrada identificado en Docker. El formulario limita a 6 solicitudes por visitante y 120 por organización por hora, y muestra un aviso bilingüe al recibir 429. Las fotos verifican orden, organización y fase antes de procesar el archivo. Se limitan a 30 por orden, 1,000 por organización y 60 intentos por usuario por hora. Cada JPEG nuevo puede ocupar hasta 2 MiB una vez normalizado. El servidor registra rechazos por cuota sin guardar imágenes ni datos del cliente en el log. La cuota se comprueba dentro de la transacción para evitar que dos cargas simultáneas superen el límite.
+
+El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan. Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
+
+Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechable, lint y typecheck. La prueba local de Nginx confirmó dos IP distintas a través de la cadena de proxy. Se debe comprobar en el VPS que su proxy de entrada identifica al visitante. Después de actualizar la app de TEST, iniciar `deploy/test/refresh-wolf-site.sh` en el mismo bloque para recargar el sitio privado con el proxy resuelto. Si el contenedor de entrada cambia de IP, volver a ejecutar la recarga.
+
+## Panel operativo de Workshop · 30 de noviembre de 2026
+
+El panel abre en Hoy (zona horaria del taller). Cada indicador lleva a su lista filtrada. El balance es histórico y el reporte de ingresos suma todos los movimientos que coinciden con sus filtros. La gráfica tiene un periodo independiente y agrupa ingresos por hora o día local. Registrar ingreso abre las órdenes por cobrar; registrar gasto abre una compra marcada como pagada. Los accesos conservan los permisos y las validaciones de esos flujos. Validado localmente con PostgreSQL y Chromium; pendiente de revisión en el VPS de TEST.
+
+## Flujo guiado del piloto · 30 de noviembre de 2026
+
+El Panel prioriza solicitudes por atender (misma consulta que el contador de navegación), entregas y alertas independientemente del periodo de ingresos. El buscador lleva a vehículos por placa, modelo, color, nombre o teléfono. La gráfica sin cuadrícula aparece cuando hay movimientos. La guía inicial se basa en apertura de caja, servicio con precio y primera cotización. La práctica local usa estado del navegador y ejemplos aislados.
+
+La captura avanza por vehículo, servicio y precio a una pantalla de envío. Las plantillas toman el precio y costo netos del catálogo de la organización. El enlace de WhatsApp prepara conceptos, folio, importe y solicitud de autorización. Tras enviar y recibir la respuesta, el taller registra envío y aprobación. Marcar como pagada requiere confirmar saldo y medio de pago; conversión y liquidación son una transacción, con bloqueo y clave de idempotencia. La caja puede abrirse y cerrarse sin crear ingresos o egresos.
+
+El rol AGENT toma órdenes disponibles y ve sus trabajos abiertos, incluyendo arrastres de días anteriores. La recepción, avance, entrega y acceso a fotos requieren asignación. Se alerta por vencimientos en las próximas 48 horas, órdenes listas hace más de 48 horas y caja abierta desde un día anterior en la zona del taller. La migración recupera fechas históricas de lista para entregar cuando existe evidencia de auditoría.
+
+Verificación local con PostgreSQL desechable y navegador móvil autenticado: flujo de plantilla a pago, apertura y cierre, demo aislada y confirmaciones concurrentes de un mismo cobro. Pendiente recorrido en TEST con el personal del taller.
+
+## Anticipos y cobro por confirmar
+
+Desde una cotización aprobada, Caja puede registrar un anticipo por el importe recibido. La conversión a orden y el movimiento se guardan juntos. Las etapas previas a reparación clasifican el ingreso como anticipo. Un abono posterior disminuye el mismo saldo; el estado Pagada aparece al liquidarlo.
+
+El mecánico puede reportar un pago en una orden asignada. Ve el estado de sus avisos. Un administrador revisa importe, método y remitente en el panel. La confirmación contabiliza el dinero con la fecha del aviso, vincula el ingreso al aviso y conserva la identidad de quien lo confirmó. Descartar un aviso conserva el historial. Mientras hay avisos pendientes, se deben revisar antes de registrar directamente otro cobro de esa orden.
+
+Las órdenes listas con saldo generan aviso a partir de 24 horas de la fecha de lista registrada. Se puede aplazar 24 horas. El panel reúne cobro y recogida tardía en una tarjeta por orden y se actualiza mientras está visible. La revisión de cancelación permite consultar conceptos, diagnóstico, movimientos de inventario, pagos y saldo; decidir el tratamiento de una cancelación o devolución es una operación separada. Aviso interno en Workshop, sin mensajería externa.
+
+## Guía de uso integrada
+
+Workshop incorpora una pestaña Guía de uso, disponible para administración y mecánicos. Explica recepción, cotización, aprobación, reparación, anticipos, confirmación de caja y entrega. Incluye instrucciones por apartado, problemas habituales y enlaces a las pantallas permitidas. El contenido está disponible en español e inglés, con temas desplegables y pasos numerados para leer desde celular. Validado a 390 px con los temas abiertos para ambos idiomas y perfiles.
+
+## Edición, revisión, cancelación y devolución
+
+Administración puede editar un borrador sin folio usando la captura existente. Se valida la versión y se recalculan precios netos, IVA y utilidad. Cotizaciones emitidas se copian a una revisión editable que requiere aprobación propia. Cancelar una cotización sin orden registra motivo, fecha y estado Rechazada.
+
+La orden expone historial de pagos, devolución y cancelación. Una devolución registra egreso con motivo y medio, reduce pagos netos y restaura el saldo por cobrar. Cancelar requiere confirmar el importe acordado que conserva el taller (hasta los pagos recibidos), la devolución realmente realizada y las cantidades de piezas que regresan físicamente al inventario. El saldo pendiente se condona. Cualquier cobro adicional se registra antes del cierre. Se conservan movimientos originales, motivo y auditoría. Órdenes entregadas o canceladas quedan cerradas. La migración es aditiva.
+
+La guía contiene instrucciones de corrección para el administrador. Las pruebas con base desechable cubren borrador y revisión, versiones obsoletas, devolución concurrente, cancelación concurrente con piezas, dinero, permisos y aislamiento por organización.
+
+## Adaptación del diseño web de Muse a v8
+
+La portada del PR #203 se había modificado en la raíz antigua. Su diseño se trasladó al generador activo de v8: WOLF plateado, servicios con iconos, selector de necesidades, garantías, cuatro pasos con ejemplo de conversación y cierre rojo. Se conserva el catálogo actual de once servicios y el visor 3D. Los nuevos textos están traducidos al inglés. El selector prepara el servicio en el formulario conectado al CRM. La preferencia inicial es oscura y se conserva la elección de tema guardada.
+
+## Diseño v4 de Claude integrado en TEST
+
+La fuente del PR #204 se trasladó a la portada v8 con las imágenes y animaciones del video, formato centrado de 560 px, servicios, selector de necesidades, pasos, chat ilustrativo, garantía, ubicación y cierre rojo. El formulario de la portada se reutiliza desde la página Cotizar generada, con conexión al CRM, datos opcionales y ES/EN. Se mantienen mapa por consentimiento, catálogo completo y visor 3D desplegable. Los identificadores y el CSS del diseño se aislaron de las interacciones compartidas de v8.
+
+## Portada adaptable y fotos por servicio
+
+La portada v4 aprovecha hasta 1240 px en escritorio, con distribución amplia de servicios, pasos, ubicación, formulario y cierre. Conserva el formato móvil bajo 768 px. El selector de necesidades cambia imagen, descripción y enlace del servicio. Frenos mantiene el cuadro del video; afinación, diagnóstico y suspensión reutilizan sus ilustraciones del catálogo. Verificado en 390, 768, 1440 y 1920 px.
+
+## Acceso público a la web de prueba y entrada de portada
+
+Por petición del usuario, la web de Taller Wolf deja de solicitar autenticación básica. El contenedor estático y los scripts de configuración/recarga ya no requieren el archivo de contraseñas. La autenticación de la aplicación continúa siendo independiente. Se retiran las capas recortadas de la portada que causaban superposiciones al recargar. La imagen entra completa con zoom, desenfoque y transición a foco. La animación independiente de la marca requiere un fondo limpio y una capa transparente; se añadió un prompt para obtener esos recursos en 16:9.
+
+Validación local: Nginx acepta la configuración y entrega HTTP 200 sin desafío de autenticación. Playwright comprueba la portada en 390×844, 1366×768, 1600×900 y 1920×1080, sin desbordamiento horizontal y con una sola imagen sin máscaras durante la entrada. Las dos últimas resoluciones se verificaron aislando el visor 3D para comprobar la composición; no se valida aquí el visor ni el envío al backend del VPS. Scripts de despliegue pasan `bash -n` y el diff pasa la revisión de espacios.
+
+## Portada panorámica del motor — 3 de diciembre de 2026
+
+Se compararon las dos entregas de fondo del usuario, ambas PNG de 1672×941 aunque los nombres no tenían extensión. Se seleccionó «Motor de alto rendimiento en taller oscuro2» por el detalle del cofre. El original se conserva en `sites/taller-wolf/v8/assets/hero/wolf-engine-source.png`; la web utiliza `wolf-engine.webp` (188,958 bytes) y precarga ese recurso. No se utiliza la composición con marca incrustada para evitar duplicarla al animar.
+
+El fondo y la marca son elementos separados. Se reutiliza el logo oficial existente en el repo, `taller-wolf-logo-limpio.png`, con composición CSS screen para su fondo negro; no se afirma que este archivo sea RGBA. Los adjuntos inline con rutas Windows no se recibieron como archivos accesibles en el entorno. La entrada anima fondo, marca y texto de manera independiente, sin dividir la imagen en recortes. Escritorio tiene portada 16:9 y móvil un encuadre vertical con degradado para los botones y textos. Se respeta reducción de movimiento. El generador sigue siendo la fuente HTML y no se cambia el formulario, CRM, servicios ni permisos.
+
+Validación: Playwright pasó en 320×740, 390×844, 768×1024, 900×600, 1366×768, 1600×900 y 1920×1080. Sin desbordamiento durante la entrada, una sola marca, fondo cargado, ratio 16:9 en escritorio y animaciones desactivadas bajo reducción de movimiento. Se comprobaron ES/EN, el destino del botón Cotizar y WhatsApp y la presencia del formulario. Visor 3D aislado para estas pruebas visuales; envío al CRM no probado contra VPS en esta revisión. Se inspeccionaron capturas móvil y escritorio.
+
+## Tarjeta de lealtad Taller Wolf
+
+Se reutiliza el módulo LOYALTY existente, sin duplicar socios ni programas dentro de Workshop. La identidad se resuelve únicamente para el slug exacto `taller-wolf`: valores visuales predeterminados negro/rojo, icono auto, logo oficial y datos públicos confirmados (dirección, WhatsApp y horario). Aparece en inscripción, tarjeta personal y vista previa administrativa. Se conservan personalizaciones guardadas y se ofrece «Aplicar diseño Wolf» para cambiarlas explícitamente sin tocar reglas. Wallet toma la misma paleta; Google y Apple disponen del logo local oficial. La disponibilidad de Wallet sigue dependiendo de credenciales válidas.
+
+Configuración: habilitar LOYALTY mediante la administración existente si aún no está habilitado; entrar en Lealtad → Programa como administrador. Los nuevos programas de Wolf se presentan pausados y con objetivo 0 inválido hasta que el administrador defina visitas y beneficio. No se inventan descuentos ni servicios gratis; tampoco se activa automáticamente el programa ni se vinculan reparaciones como visitas. Se preguntó al usuario qué beneficio y criterio desea. No se accedió ni modificó la base del VPS.
+
+Verificación local: 15 pruebas de identidad, contraste y proveedores Wallet pasaron. La identidad exacta por tenant y la conservación de personalizaciones tienen cobertura específica. Pendiente comprobar el alta real del programa en TEST con reglas aprobadas y credenciales Wallet si se desea usar esos proveedores.
+
+El usuario definió tres beneficios, todos a 10 visitas: 10% de descuento, cambio de aceite gratis y cambio de balatas al 50%. Se agregaron las tres plantillas seleccionables a Lealtad → Programa para Wolf. El beneficio de balatas se representa como CUSTOM para que el 50% no se aplique indiscriminadamente a cualquier venta en POS; su canje se verifica contra el servicio. No se inventaron vigencias, límites por vehículo, aceite incluido ni precios. Cada plantilla rellena el formulario; cada programa debe guardarse por separado y su activación se hace desde los controles existentes. No se crearon registros en la base del VPS. Se preparó captura comparativa renderizada con el componente real LoyaltyCardFace, 0/10 visitas, sin socios ni QR ficticios. Typecheck y lint focalizado pasaron.
+
+## TEST: el formulario de la web llegaba también a producción — 3 de diciembre de 2026
+
+Revisión en vivo de `test.tallerwolf.com` (sirve exactamente `ccfb832`, sin contraseña). Doce envíos de prueba sin datos a `/api/workshop/public/inquiries`: seis respondieron desde la app de TEST (400 de validación, cookie de `apptest.reymen.mx`) y seis desde **producción** (307 a `https://app.reymen.mx/login`). Causa: `docker/nginx.wolf-site.conf` apuntaba a `http://app:3000`, y en la red compartida `proxy-net` el alias `app` lo tienen la app de TEST y la de producción; Nginx alternaba entre ambas. Hoy producción no tiene esa ruta pública y no guardó datos, pero la mitad de los envíos reales de TEST fallaba y, si producción activara Workshop, la web de prueba escribiría en producción.
+
+Corrección: `proxy_pass http://reymen-test-app:3000` (nombre único del contenedor de TEST). `nginx -t` pasa con la plantilla. También se corrigió el lint de `herramientas/home-v4.js` que dejaba el CI en rojo desde `d8aa80f`. Aplicar en el VPS con `deploy/test/refresh-wolf-site.sh` y repetir la prueba: los doce envíos deben responder desde `apptest.reymen.mx`.
+
+## Portada centrada con láser y sin lag — 3 de diciembre de 2026
+
+Petición de Lance (video de la portada en su PC): la página se sentía lenta. Causas encontradas en la portada:
+- Cada visita descargaba e iniciaba el visor 3D aunque estuviera cerrado: `three.module.min.js` (690 KB) y `auto/airtsel.glb` (4.1 MB), con WebGL. Ahora `home-v4.js` lo carga solo al abrir «Explorar el auto 3D».
+- Efectos que se repintaban sin parar: la mezcla `screen` del logo sobre un fondo con zoom infinito, la página entera entrando con `filter: blur`, bloques que se desenfocaban al bajar, sombras de botones y escudo animadas y el encabezado con `backdrop-filter`. Todos se reemplazaron por animaciones de `opacity` y `transform`, o se dejaron estáticos.
+- El scroll leía la altura de la portada en cada evento; ahora se lee al cambiar el tamaño de la ventana y el encabezado se actualiza una vez por cuadro.
+
+Imágenes: el fondo baja de 189 KB a 98 KB (más una versión de 960 px de 46 KB para celular). El logo pasa de PNG con fondo negro (294 KB) a WebP con transparencia real (106 KB), en `assets/hero/wolf-mark.webp`.
+
+Diseño: lobo, texto y botones en el centro exacto. La entrada es suave: el fondo aparece desde negro, luego el lobo, después un láser rojo cruza WOLF de izquierda a derecha y al final entran los botones. El láser se queda encendido con un destello que lo recorre. Se reinicia al recargar o al volver a la portada desde otra página. Respeta la reducción de movimiento.
+
+Validación con Playwright en 1366×768, 1920×1080 y 390×844:
+- logo centrado en el eje horizontal;
+- láser a menos de 0.1 px de la mitad de WOLF;
+- sin desbordamiento horizontal;
+- sin errores de consola;
+- cero descargas del 3D al cargar.
+
+No se midió en la PC de Lance ni en una PC económica.
+
+## Utilidad real por orden — 3 de diciembre de 2026
+
+`src/lib/workshop/profit.ts` calcula, por orden:
+- **Refacciones:** se toman de los movimientos de inventario (salidas menos devoluciones), valuadas al **costo promedio ponderado de las compras registradas hasta la fecha de salida**. Ya no se usa el costo estimado de la cotización. Si una refacción salió sin ninguna compra previa, se usa el costo de la línea o del catálogo y se avisa.
+- **Mano de obra y servicios:** no tienen un costo real registrado, así que se usa el costo capturado en la línea y se avisa cuando falta.
+- **Órdenes canceladas:** solo cuentan el importe acordado.
+
+En la pestaña Órdenes, dueño y administradores ven «Utilidad real» frente a la estimada, con el desglose. Los mecánicos no lo ven: el dato sigue la misma regla `canManageFinancials`.
+
+Pruebas: `profit.test.ts` (4 casos: promedio por fecha, real contra estimada, devoluciones y avisos, cancelación). `tsc` sin errores. No se probó contra una base con órdenes reales.
+
+Pendiente: la utilidad real no incluye costos indirectos (renta, sueldos) ni un costo real de la mano de obra.
+
+## Compartir antes y después — 3 de diciembre de 2026
+
+En cada orden con fotos, dueño y administración tienen «Compartir antes y después»:
+1. Eligen hasta 8 fotos de recepción, proceso o entrega y agregan una descripción breve (máximo 160 caracteres).
+2. Eligen el idioma del documento.
+3. Generan un PDF.
+
+El PDF lleva logo y marca (los de Taller Wolf cuando la organización es la de `WORKSHOP_WOLF_ORG_ID`; en otro taller, su nombre), folio, vehículo, placas, servicio, fecha y las fotos con etiquetas ANTES / PROCESO / DESPUÉS. Se puede revisar, descargar o compartir:
+- En el celular se usa el menú de compartir del sistema, que incluye WhatsApp.
+- En computadora se descarga el PDF y se abre WhatsApp para adjuntarlo.
+
+El envío automático sigue sujeto a la integración de WhatsApp.
+
+Seguridad: `POST /api/workshop/orders/[id]/before-after`
+- exige el mismo origen y un rol de finanzas;
+- valida que cada foto pertenezca a esa orden y organización;
+- limita a 30 documentos por hora;
+- no guarda el PDF ni expone costos o teléfono.
+
+Las fotos originales siguen privadas.
+
+Pruebas: `before-after-pdf.test.ts` (paginación, límites, fotos verticales y caracteres fuera de la fuente). Además se agregaron casos a `workshop.integration.test.ts`:
+- PDF válido para el dueño;
+- 403 sin origen;
+- 400 con fotos duplicadas;
+- 404 con una foto ajena;
+- rechazo a un mecánico y a otra organización;
+- utilidad real con aislamiento por organización.
+
+Resultado: 23/23 en PostgreSQL local.
+
+## Recordatorios de mantenimiento con consentimiento — 3 de diciembre de 2026
+
+**Datos.** Migración `20261216090000_workshop_maintenance_reminders` con dos tablas:
+- `WorkshopReminderConsent`: un permiso por cliente, con origen `web`, `staff` u `optout`, versión del texto y fechas;
+- `WorkshopReminderLog`: bitácora con una clave única por organización.
+
+**Consentimiento.**
+- Al vincular una solicitud web, la casilla opcional «recordatorios de mantenimiento» se vuelve permiso del cliente. No reactiva una baja previa.
+- En el historial del vehículo, dueño y administración pueden activar el permiso (confirmando que el cliente aceptó) o desactivarlo, y ven los últimos 5 recordatorios.
+
+**Entrega con n8n.** Usa el blueprint genérico 02 y sigue el principio de las citas: la plataforma decide y n8n envía.
+- `GET /api/v1/workshop/maintenance-reminders/due`: exige `X-Api-Key` con la llave de la organización; no acepta la sesión del navegador porque devuelve teléfonos.
+- `POST /api/webhooks/n8n/workshop-reminder-ack`: acuse firmado e idempotente.
+- `POST /api/webhooks/n8n/workshop-consent-revoke`: baja por «BAJA» o «STOP».
+
+Las reglas de vencimiento salen de `recommendations.ts`: revisión a 6 meses de la última entrega, y fecha o km de próximo servicio. Solo se consideran los vencimientos de los últimos 30 días, para no mandar el historial atrasado.
+
+**Pruebas.** `maintenance-reminders.integration.test.ts` (4 casos) cubre:
+- sin permiso no hay recordatorios y con permiso sale el contrato;
+- la llave debe ser la propia de la organización;
+- un fallo se reofrece como `:r1`, un envío no se repite y el acuse es idempotente;
+- firma vieja, ajena o de otra organización;
+- la baja aplica solo en su organización.
+
+Suite de Workshop: 61/61. `tsc` y lint sin errores.
+
+**Sin probar:** el envío real por WhatsApp (requiere una plantilla aprobada en Meta y el número del taller). El texto de la casilla de consentimiento y el aviso de privacidad deben confirmarse con el taller antes de activar el envío.
+
+## Cierre con el logo sin fondo y fuera el auto 3D — 3 de diciembre de 2026
+
+A petición de Lance, el cierre rojo («¿Tu auto ya necesita servicio?») deja de usar `video-v4/cierre-wolf.jpg`, que traía su fondo oscuro pegado. Ahora usa el logo oficial con transparencia (`assets/hero/wolf-mark.webp`): solo el lobo, WOLF y «Mecánica que te respalda».
+
+Se quitó el auto 3D de la portada. También se borraron `car3d.js`, `assets/auto/airtsel.glb` (4.1 MB) y `assets/vendor/` (three.js), porque ninguna página los usa; siguen en el historial de Git por si se retoman.
+
+Validado con Playwright en 1366 px y 390 px: cierre sin recuadro, sin errores de consola y sin desbordamiento horizontal.
+
+## Auditoría, optimización y seguridad — 3 de diciembre de 2026
+
+Informe completo en `docs/workshop/AUDITORIA_2026-12-03.md`.
+
+Corregido:
+- escritura entre organizaciones al editar una cotización con un `requestId` ajeno, con prueba de regresión;
+- limitador del formulario reforzado (IPv6 /64, reintentos, límite por teléfono, cubeta sin IP y `limit_req` en nginx);
+- noindex en TEST;
+- CSP más estricta y fuente propia;
+- web 4 a 5 veces más ligera;
+- existencias con SUM en la base;
+- miniaturas de fotos;
+- índices por fecha;
+- auditoría de devoluciones.
+
+Quedan pendientes: captcha si hay abuso, alcance de PDF para mecánicos, actualización de dependencias de la plataforma, prefijo y año de folio, y legales.
+
+## VIN opcional, orden con formato Wolf, contraste y aviso de privacidad — 3 de diciembre de 2026
+
+**VIN opcional.** Ya no se exige para emitir el folio, convertir a orden ni pasar a diagnóstico. Los PDF muestran «VIN: —» cuando falta. Siguen siendo obligatorios nombre, teléfono, placas y kilometraje. También se actualizaron los textos de la guía y de la vinculación de solicitudes.
+
+**Orden de trabajo con el formato de Taller Wolf.** `buildWolfOrderPdf` reutiliza el diseño de la cotización (logo, rojo y negro, marca de agua). Muestra estado, fecha de entrega, factura solicitada, garantía desde la entrega y la firma «Recibo mi vehículo de conformidad». La ruta `/api/workshop/orders/[id]/pdf` la usa cuando la organización es `WORKSHOP_WOLF_ORG_ID`; los demás talleres conservan el genérico. Además se corrigió el espaciado de los renglones en ambos PDF: la descripción queda bajo su concepto.
+
+**Contraste.** El botón rojo en modo oscuro pasa a `#d6272e` (5.1:1) y el texto del chat de ejemplo a `#666`. axe-core marca 0 problemas en las 9 páginas, en ambos temas.
+
+**Aviso de privacidad.** Ya no es borrador:
+- responsable: Taller Wolf (no se recibió razón social; si es otra, cambiarla en `paginas-v8.js`);
+- ARCO: `ricardo@tallerwolf.com` y WhatsApp;
+- conservación: 90 días para solicitudes sin orden, 12 meses para fotos y, para órdenes y pagos, lo que exijan la garantía y las leyes;
+- fecha de actualización: 3 de diciembre de 2026.
+
+Pendiente en TASKS: aplicar esos plazos automáticamente y crear el buzón.
+
+**Prueba inestable resuelta.** `workshop.integration.test.ts` tomaba el vehículo con `findFirst` sin orden y a veces caía en uno sin placas ni kilometraje. Ahora filtra y ordena. Se agregaron pruebas de cotización sin VIN y de la orden con formato Wolf (unitaria e integración).
+
+Activación aprobada por el usuario: se añadió `deploy/test/activate-wolf-loyalty.sh` y su script TypeScript, limitado a REYMEN_ENV=test y a reymen_test en hosts permitidos. Resuelve el slug exacto, bloquea la organización y crea/activa los tres programas y LOYALTY en una transacción con auditoría. Aplica diseño Wolf automáticamente, conserva reglas existentes y aborta si difieren o hay duplicados. Verificado dos veces sobre PostgreSQL desechable, sin duplicación ni socios ficticios. El acceso SSH al VPS no está configurado aquí; el usuario debe ejecutar el comando entregado para efectuar la activación remota.
+
+## Plantilla Premium de Lealtad
+
+Aprobada por el usuario como plantilla reutilizable, manteniendo Clásica para mejorarla después. Se añadió `LoyaltyProgram.cardTemplate` nullable con migración aditiva y selección validada en configuración; no forma parte de la regla financiera ni reinicia visitas. Wolf usa Premium por defecto; los demás negocios conservan Clásica salvo selección expresa. Colores, logo, icono y datos provienen de cada negocio/programa. Se conserva una elección expresa de Clásica en Wolf.
+
+Premium incluye textura CSS discreta, logo oficial, referencia/antigüedad reales, barra con porcentaje proporcional, próxima recompensa/disponible según los registros y un único control Cambiar programa debajo de la tarjeta. No se inventan vehículos ni niveles. Wallet mantiene su formato compatible. Pruebas de servicio sobre PostgreSQL desechable cubren cambio de plantilla sin alterar QR, progreso ni premios. Vista móvil revisada a 320/390/768 px. No se desplegó al VPS desde Cloud; requiere actualizar TEST con la migración.
+
+Verificación final de Premium: 20 pruebas de componente/identidad/Wallet y 20 del servicio pasaron; tipos, lint focalizado y build completo de Next.js pasaron. La migración se aplicó junto con las 115 migraciones del repositorio en PostgreSQL desechable. No se tocaron bases reales.
+
+## Logo transparente y selector Premium de la referencia
+
+Se reutilizó sin redibujar el recurso RGBA oficial `sites/taller-wolf/v8/assets/hero/wolf-mark.webp`, servido también como `public/taller-wolf-logo-transparente.webp`. Solo Wolf Premium sustituye el logo oficial de fondo negro predeterminado; Clásica y logos personalizados de otros negocios permanecen intactos. La tipografía de WOLF forma parte del logo real, no texto generado.
+
+El selector Premium ahora es una cápsula con nombre y botón Cambiar integrado. Cambiar despliega las opciones accesibles; Elegir programa confirma mediante la acción existente, conservando tokens y permisos. No son dos botones que guardan lo mismo. Se conserva la selección Clásica. Pasaron 12 pruebas focalizadas (abrir sin mutar, selección/confirmación, navegación con token retornado, error de servidor, alternativa Clásica, identidad y progreso), tipos y lint. Se revisó móvil/tablet a 320/390/768 px sin desbordamiento y con objetivos de interacción de al menos 44 px. Captura local ilustrativa, sin acceso a socios del VPS ni despliegue remoto.
+
+## Premium unificada y fibra de carbono
+
+Por petición del usuario, la tarjeta personal Premium ahora comparte un único contenedor con borde y fondo continuo: cabecera, programa, QR y datos del taller se separan solo con líneas sutiles. El QR conserva su zona blanca para lectura. Las recompensas usan verde con contraste adaptado a la paleta clara/oscura, sin cambiar la condición pendiente/disponible. El fondo utiliza un SVG vectorial local con haces de fibras entrelazadas y reflejos, no solo rayas o gris plano. Colores del programa, Clásica, reglas, QR y permisos se conservan. No se modificaron registros ni se desplegó al VPS.
+
+Verificación de este ajuste: 12 pruebas focalizadas, tipos y lint pasaron. Compilación de Next completó; emitió avisos de falta de DATABASE_URL al intentar consultar otras páginas durante el build, por lo que no se toma como validación de datos del VPS. Captura local y revisión a 320/390/768 px con textura cargada y sin desbordamientos. La textura atenúa su contraste en paletas claras para conservar legibilidad.
+
+## Corrección de superficies Premium según referencia
+
+El usuario aclaró que el carbono debe aparecer solo en la sección superior. Se retiró del contenedor completo: selector en gris oscuro mate, QR en gris claro con grano fino y pie gris oscuro. Se conserva un solo borde exterior y la recompensa verde; esta entrada sustituye el diseño anterior con carbono continuo. Se agregó la textura vectorial local `matte-grain.svg`. Cambios exclusivamente de estilos, sin modificar datos, reglas ni canje. Doce pruebas focalizadas pasaron y se verificó en 320/390/768 px que el carbono solo aparece en la cabecera y no hay desbordamientos. Captura ilustrativa local; no se actualizó el VPS desde este entorno.
+
+## Wolf black: ajuste visual explícito, sin cambios operativos
+
+El usuario pidió sustituir para esta vista la presentación anterior por la referencia black: carbono sutil con borde plata de 1 px/radio 22 px, logo oficial grande (cabeza y letras originales encuadradas por CSS), WOLF CLUB / BLACK MEMBER, progreso rojo, recompensa roja y ausencia de verde. Selector independiente a 16 px, QR blanco con recompensa negra grande y pie oscuro, sin itálica. Se limita a Wolf Premium; no se reconstruyen servicios ni se cambia la acción del selector, generación de QR, reglas, datos de socios o planes. Los nombres de Carlos/Audi y Nº WOLF-0042/Nov 2026 se usan solo en la captura ilustrativa; la tarjeta real conserva nombre, referencia y fecha reales y no inventa un vehículo. Doce pruebas focalizadas y revisión de 320/390/640 px pasaron. No se accedió al VPS.
+
+Ajuste posterior solicitado: únicamente los textos/icono de recompensa de Wolf black pasan a verde (claro sobre negro, oscuro sobre blanco). Se conserva el diseño black aprobado, progreso y botones rojos, selector, QR, datos y reglas.
+
+## Renovación visual de Clásica
+
+Solicitud posterior: renovar solo la presentación estándar para los demás negocios, con tarjeta marino metalizada, logo/inicial, datos reales de miembro, barra y porcentaje en el color de marca, selector separado, QR blanco y pie dinámico. Se reutilizan rutas/acciones y el cálculo del progreso; no hay cambios de reglas, modelo, datos o generación QR. Tokens --brand-color / --brand-contrast / --card-bg resueltos desde configuración existente; naranja solo como default. Wallet conserva sus requisitos de credenciales y rutas; sin configuración, el nuevo botón visual queda deshabilitado. Campos públicos de dirección/horarios no existen en Organization: la presentación del pie los admite, pero la ruta real omite lo no disponible, sin inventar ni exponer conocimiento privado. Detalles en docs/loyalty/CLASSIC-TEMPLATE.md. Las capturas contienen solo ejemplos pedidos por el usuario.

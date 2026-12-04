@@ -27,7 +27,7 @@ export const getLoyaltyContext = cache(async () => {
   const [lang, program, org, branches, programs] = await Promise.all([
     getServerLang(),
     (async () => (viewed ? await getActiveProgram(orgId, viewed) : null) ?? await getActiveProgram(orgId))(),
-    prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { id: true, name: true, slug: true, timezone: true } }),
+    prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { id: true, name: true, slug: true, logoUrl: true, timezone: true } }),
     listBranches(orgId, { activeOnly: true }),
     prisma.loyaltyProgram.findMany({ where: { organizationId: orgId }, orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }], select: { id: true, name: true, status: true, _count: { select: { members: true, visits: true } } } }),
   ]);
