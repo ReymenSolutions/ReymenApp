@@ -1,0 +1,62 @@
+# Citas públicas de llegada — Taller Wolf
+
+Implementación para probar en TEST. No está activada en producción.
+
+## Decisión confirmada por Lance
+
+- Separar llegadas cada **30 minutos**. Es una ventana de recepción, no la duración de la reparación ni una promesa de atención inmediata.
+- Apartar un horario disponible al enviar el formulario: `Appointment.status = SCHEDULED` (Agendada). El taller lo confirma después en **Citas**.
+- Reutilizar el módulo Citas existente; no crear otra agenda dentro de Workshop.
+- Horarios publicados del taller: lunes a viernes 09:00–19:00; sábado 09:00–15:00; domingo cerrado, zona horaria de la organización.
+
+## Activar TEST en la VPS
+
+```bash
+sudo /home/emilianorm/reymen-test/app/deploy/test/update.sh codex/wolf-public-arrival-booking && sudo bash /home/emilianorm/reymen-test/app/deploy/test/configure-wolf-booking.sh
+```
+
+El segundo script solo acepta `REYMEN_ENV=test` y la base `reymen_test`. Crea una única configuración de recepción de 30 minutos, sin precio. Agrega los horarios publicados solo si no existe ninguna regla; conserva horarios ya configurados. Ante duplicados, servicio incompatible o disponibilidad desactivada se detiene para revisión. No crea citas ficticias. Actualiza dos variables de `.env.test`, conservando sus demás valores y permisos, y reinicia App y la web TEST.
+
+La web ofrece **Agendar cita** en portada y navegación. Formulario:
+
+`https://test.tallerwolf.com/agendar.html`
+
+1. Elegir día y horario, llenar nombre y teléfono, aceptar el uso de datos para esta cita. Motivo y datos del auto son opcionales.
+2. Enviar. La pantalla confirma la llegada y aclara que falta confirmación del taller.
+3. En ReymenApp TEST, entrar con el usuario de Wolf → **Citas**. Verificar nombre, teléfono, motivo y fecha. Confirmar, reprogramar o cancelar con las opciones existentes.
+4. Abrir de nuevo el formulario: el horario ocupado debe desaparecer. Cancelar desde Citas debe liberarlo.
+
+No llenar el formulario de producción para pruebas.
+
+## SmartCard
+
+El botón existente ya es un enlace configurable; conserva su diseño, icono y seguimiento `/l/[linkId]`. Su URL debe apuntar al mismo formulario con `?source=smartcard`, que identifica el origen de la cita.
+
+- Probar el acceso de SmartCard directamente: `https://test.tallerwolf.com/agendar.html?source=smartcard`.
+- En una SmartCard exclusivamente TEST, editar el enlace **Agendar cita** y usar esa URL.
+- Tras aprobar y publicar producción: en ReymenApp → SmartCard → editar perfil/enlaces, cambiar únicamente la URL del botón **Agendar cita** a `https://tallerwolf.com/agendar.html?source=smartcard`.
+
+**No se cambió el enlace de la SmartCard pública de producción ni Supabase durante esta implementación TEST.** No poner una URL de TEST en la tarjeta que usan los clientes reales.
+
+## Configuración técnica
+
+Requiere la configuración Wolf existente (`WORKSHOP_WOLF_LANDING_ENABLED`, `WORKSHOP_WOLF_ORG_ID`, `WORKSHOP_WOLF_SITE_ORIGIN`), organización activa con slug `taller-wolf`, módulos Workshop y CRM activos, y:
+
+```dotenv
+WORKSHOP_WOLF_BOOKING_ENABLED=true
+WORKSHOP_WOLF_ARRIVAL_SERVICE_ID=<servicio de recepción de ESA organización>
+```
+
+Sin estas condiciones, servicio activo o disponibilidad explícita, falla cerrado. No hereda el fallback manual de disponibilidad 24/7. El servicio y los horarios se administran en **Citas → Configuración**. La consulta pública muestra como máximo los próximos 30 días.
+
+API GET `/api/workshop/public/arrival-slots?date=YYYY-MM-DD`: devuelve solo horas libres y zona horaria, nunca citas ni datos de clientes. API POST `/api/workshop/public/appointments`: crea Lead y Appointment en una transacción Serializable, con comprobación de disponibilidad que considera también citas manuales y buffers existentes. Canceladas/completadas no bloquean. Reenvíos con la misma clave no duplican registros; carreras por un mismo espacio dejan una sola reserva y ningún contacto huérfano. Respeta el límite de contactos del plan.
+
+No se reconoce identidad por un teléfono no verificado ni se sobrescriben clientes existentes. El contacto queda con `doNotContact=true`; el consentimiento se registra para gestionar esta cita, sin habilitar publicidad o recordatorios de mantenimiento. No se envía confirmación automática por WhatsApp ni se crea una orden de reparación.
+
+Protecciones: organización/servicio resueltos en servidor, payload estricto, consentimiento explícito, origen permitido, cuerpo máximo 8 KiB, honeypot y límites de IP/teléfono/global. Nginx abre exclusivamente los métodos y endpoints necesarios, con destino explícito a cada ambiente. No requiere migraciones Prisma nuevas.
+
+## Validación realizada
+
+Base PostgreSQL local descartable: reservas simultáneas, idempotencia, aislamiento de organización/servicio, horas/fechas válidas, buffers, cancelación y falta de configuración. Pruebas de API: origen, tamaño, consentimiento, inyección de organización, honeypot y límites. Regresión de acciones Citas existentes. Formulario con respuestas simuladas a 390/1440/1920 px: sin desbordamiento, selección, confirmación, nuevo envío e inglés. Nginx en Docker: GET/POST permitidos, métodos incorrectos rechazados y límite de cuerpo.
+
+La verificación contra la VPS queda pendiente de ejecutar el comando TEST y enviar una cita controlada desde allí.

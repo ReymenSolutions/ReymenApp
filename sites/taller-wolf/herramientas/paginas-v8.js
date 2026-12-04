@@ -88,6 +88,7 @@ const NAV = [
   ["servicios.html", "nav.services", "Servicios", "Services"],
   ["garantia.html", "nav.warranty", "Garantía", "Warranty"],
   ["proceso.html", "nav.process", "Proceso", "Process"],
+  ["agendar.html", "nav.arrival", "Agendar cita", "Book a visit"],
   ["cotizar.html", "nav.quote", "Cotizar", "Get a quote"],
   ["ubicacion.html", "nav.location", "Ubicación", "Location"]
 ];
@@ -231,7 +232,7 @@ function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, wa
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js"></script>
-  <link rel="stylesheet" href="assets/styles.css">${extraHead}
+  <link rel="stylesheet" href="assets/styles.css">${file === "agendar.html" ? '<link rel="stylesheet" href="assets/booking.css">' : ""}${extraHead}
 </head>
 <body class="${bodyClass}">
   ${SPRITE}
@@ -243,6 +244,7 @@ ${main}
   ${footer()}
 
   ${tail({ waFloat, vehicleCatalogEnabled: file === "cotizar.html" || file === "index.html" })}
+  ${file === "agendar.html" ? '<script src="assets/booking.js"></script>' : ""}
 </body>
 </html>
 `;
@@ -402,6 +404,28 @@ page({
     </main>`
 });
 
+/* ================= Llegadas al taller ================= */
+page({file:"agendar.html",titleKey:"t.arrival",titleEs:"Agendar visita | Taller Wolf",titleEn:"Book a visit | Taller Wolf",desc:"Aparta un horario de llegada a Taller Wolf.",main:`<main class="page"><div class="container form-wrap">
+  ${head("b.title","Agendar cita","Book a visit","b.intro","Aparta un horario para llegar al taller y recibir tu vehículo. No garantiza atención inmediata ni una hora de inicio de reparación.","Reserve an arrival time so the shop can expect you and receive your vehicle. This does not guarantee immediate service or a repair start time.")}
+  <form class="card form" id="arrival-form"><div class="fields">
+    <div class="field"><label for="a-name" data-i18n="b.name">${tr("b.name","Nombre","Name")}</label><input id="a-name" name="name" autocomplete="name" required minlength="2" maxlength="120"></div>
+    <div class="field"><label for="a-phone" data-i18n="b.phone">${tr("b.phone","WhatsApp / teléfono","WhatsApp / phone")}</label><input id="a-phone" name="phone" type="tel" autocomplete="tel" required minlength="10" maxlength="30"></div>
+    <div class="field"><label for="a-date" data-i18n="b.date">${tr("b.date","Día de llegada","Arrival date")}</label><input id="a-date" name="date" type="date" required></div>
+    <div class="field"><label for="a-time" data-i18n="b.time">${tr("b.time","Horario de llegada","Arrival time")}</label><select id="a-time" name="time" required disabled></select></div>
+    <div class="field full"><label for="a-notes" data-i18n="b.notes">${tr("b.notes","¿Qué necesita tu auto? (opcional)","What does your vehicle need? (optional)")}</label><textarea id="a-notes" name="notes" maxlength="1500" rows="3"></textarea></div>
+    <details class="field full"><summary data-i18n="b.vehicle">${tr("b.vehicle","Datos de tu auto (opcional)","Your vehicle details (optional)")}</summary><div class="fields">
+      <div class="field"><label for="a-make" data-i18n="q.make">${tr("q.make","Marca","Make")}</label><input id="a-make" name="marca" maxlength="80"></div>
+      <div class="field"><label for="a-model" data-i18n="q.model">${tr("q.model","Modelo","Model")}</label><input id="a-model" name="modelo" maxlength="80"></div>
+      <div class="field"><label for="a-plates" data-i18n="q.plates">${tr("q.plates","Placas (opcional)","License plate (optional)")}</label><input id="a-plates" name="placas" maxlength="20"></div>
+    </div></details>
+    <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <label class="consent full"><span><input type="checkbox" name="consent" required> <span data-i18n="b.consent">${tr("b.consent","Acepto el uso de mis datos para gestionar esta cita y contactar conmigo sobre ella.","I consent to using my details to manage this appointment and contact me about it.")}</span></span><a href="privacidad.html" data-i18n="b.privacy">${tr("b.privacy","Aviso de privacidad","Privacy notice")}</a></label>
+    <p class="field full" id="arrival-status" role="status" aria-live="polite"></p>
+    <button class="btn btn-red full" type="submit" data-i18n="b.submit">${tr("b.submit","Apartar horario de llegada","Reserve arrival time")}</button>
+  </div></form>
+  <section class="card form" id="arrival-result" tabindex="-1" hidden><h2 data-i18n="b.received">${tr("b.received","Visita agendada","Visit scheduled")}</h2><p id="arrival-summary"></p><p data-i18n="b.warning">${tr("b.warning","Este es tu horario de llegada, no una garantía de atención inmediata o inicio de reparación.","This is your arrival time, not a guarantee of immediate service or a repair start time.")}</p><button id="arrival-again" class="btn btn-red" type="button" data-i18n="b.again">${tr("b.again","Agendar otra visita","Book another visit")}</button></section>
+</div></main>`});
+
 /* ================= Ubicación ================= */
 page({
   file: "ubicacion.html", titleKey: "t.location", titleEs: "Ubicación | Taller Wolf", titleEn: "Location | Taller Wolf",
@@ -454,11 +478,11 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Responsable</h2>
         <p><strong>Taller Wolf</strong> (en adelante, "el Taller"), con domicilio en Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, México, es responsable del tratamiento de tus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
         <h2>Qué datos usamos</h2>
-        <p>Solo los que tú decides compartirnos al pedir una cotización:</p>
+        <p>Solo los que tú decides compartirnos al pedir una cotización o agendar una visita:</p>
         <ul><li>Nombre y teléfono o WhatsApp.</li><li>Datos de tu vehículo: marca, modelo, año, placas y kilometraje.</li><li>La descripción del servicio o falla que reportas.</li></ul>
         <p>No pedimos datos sensibles ni bancarios en este sitio. Si realizamos el servicio, la orden puede incluir fotos del vehículo para documentar recepción, reparación y entrega.</p>
         <h2>Cómo se recaban</h2>
-         <p>Al enviar el formulario, tu solicitud y los datos de tu vehículo se guardan en el sistema ReymenApp del Taller para preparar la cotización y responderte. Si eliges WhatsApp, se aplican también sus políticas.</p>
+         <p>Al enviar el formulario, tu solicitud y los datos de tu vehículo se guardan en el sistema ReymenApp del Taller para preparar la cotización, gestionar tu cita de llegada y responderte. Si eliges WhatsApp, se aplican también sus políticas.</p>
         <h2>Para qué los usamos</h2>
         <ul><li>Preparar y enviarte la cotización que pediste.</li><li>Agendar, dar seguimiento y entregar el servicio de tu vehículo.</li><li>Atender la garantía del trabajo realizado.</li></ul>
          <p>Solo si marcas la casilla opcional podrás recibir recordatorios de mantenimiento. Puedes revocar ese permiso por los medios de contacto indicados. No usamos tus datos para publicidad ni los vendemos.</p>
@@ -476,11 +500,11 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Data controller</h2>
         <p><strong>Taller Wolf</strong> ("the Shop"), located at Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, Mexico, is responsible for processing your personal data under Mexico's Federal Law on the Protection of Personal Data Held by Private Parties.</p>
         <h2>What data we use</h2>
-        <p>Only what you choose to share with us when requesting a quote:</p>
+        <p>Only what you choose to share with us when requesting a quote or booking a visit:</p>
         <ul><li>Your name and phone or WhatsApp number.</li><li>Your vehicle details: make, model, year, license plate and mileage.</li><li>A description of the service you need or the issue you're reporting.</li></ul>
         <p>We do not ask for sensitive or banking data on this site. If we service your vehicle, the work order may include photos to document arrival, repair, and delivery.</p>
         <h2>How it is collected</h2>
-         <p>When you submit the form, your request and vehicle details are stored in the Shop's ReymenApp system so it can prepare a quote and reply. If you choose WhatsApp, its policies also apply.</p>
+         <p>When you submit the form, your request and vehicle details are stored in the Shop's ReymenApp system so it can prepare a quote, manage your arrival appointment and reply. If you choose WhatsApp, its policies also apply.</p>
         <h2>What we use it for</h2>
         <ul><li>Preparing and sending the quote you requested.</li><li>Scheduling, following up on and delivering your vehicle's service.</li><li>Handling the warranty for the work performed.</li></ul>
          <p>Only if you select the optional checkbox may you receive maintenance reminders. You can withdraw this permission through the contact methods listed here. We do not use your data for advertising or sell it.</p>
@@ -554,6 +578,7 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <p><button class="btn btn-ghost btn-sm" type="button" data-reset-consent>Clear my preferences</button></p>`);
 
 renderHome();
+fs.copyFileSync(path.join(__dirname,"booking.js"),path.join(out,"assets","booking.js"));
 
 /* ---------- Diccionario en inglés ---------- */
 fs.writeFileSync(path.join(out, "assets", "i18n-en.js"),
@@ -562,3 +587,5 @@ fs.writeFileSync(path.join(out, "assets", "vehicle-catalog.js"),
   "/* Sugerencias de marcas y modelos; la captura permite otros vehículos. Generado desde src/lib/workshop/vehicle-catalog.json. */\nwindow.TW_VEHICLES = " + JSON.stringify(vehicleCatalog) + ";\n");
 fs.writeFileSync(path.join(out,"assets","service-options.js"), "window.TW_SERVICES = " + JSON.stringify(Object.fromEntries(SERVICES.map(r=>[r[0],{es:r[1],en:r[2]}]))) + ";\n");
 console.log("ok: páginas y", Object.keys(EN).length, "textos en inglés");
+
+fs.copyFileSync(path.join(__dirname,"booking.css"),path.join(out,"assets","booking.css"));
