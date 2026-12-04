@@ -40,7 +40,17 @@ Si el acento de un tema claro de color no es el de fábrica, el fondo se tiñe d
 
 Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás plantillas no cambian.
 
-- **Tarjeta pública:** `apps/public/components/WolfProfileView.tsx`. `ProfileView` la usa cuando `layout === 'wolf'`. Tiene fondo oscuro, avatar con aro rojo y un globo que abre la web, botones Llamar, WhatsApp y Correo con contorno de 1 px `#E11D2E` y fondo `#1F2937`, «Guardar contacto» con contorno, el primer enlace como botón rojo grande con su subtítulo debajo, los demás enlaces como filas con ícono rojo y subtítulo, «Cómo llegar» y el pie «Garantía 90 días / 5,000 km · Factura bajo demanda».
+- **Tarjeta pública:** `apps/public/components/WolfProfileView.tsx`. `ProfileView` la usa cuando `layout === 'wolf'`. Replica el diseño aprobado del 4 dic 2026, con medidas tomadas del mockup a 390 px de ancho:
+  - fondo oscuro con textura tenue;
+  - avatar de 96 px con aro rojo y un globo que abre la web;
+  - botones Llamar, WhatsApp (logo verde) y Correo con contorno de 1 px `#E11D2E` y fondo `#1F2937`;
+  - «Guardar contacto» con contorno;
+  - el primer enlace como botón rojo grande (`#B5212F`) con su subtítulo debajo;
+  - los demás enlaces como filas con ícono rojo (estrella de contorno para Reseñas) y subtítulo;
+  - «Cómo llegar» con pin rojo relleno;
+  - pie «Garantía 90 días / 5,000 km • Factura bajo demanda» y «Creado con Reymen • v2.1.0 • Reportar problema».
+- **Avatar:** siempre es el lobo del logo oficial (`apps/public/public/taller-wolf-lobo.webp`, recortado del logo con fondo transparente), no la foto del perfil.
+- **Versión del pie:** `v2.1.0` es la versión de esta plantilla (`WOLF_TEMPLATE_VERSION`), no la de la app, que sigue en 0.1.0.
 - **Datos del perfil:**
 
   | En la tarjeta | Campo |
@@ -49,15 +59,14 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
   | Línea de servicios | `job_title` |
   | Dirección | `address` |
   | Horario | `bio` |
-  | «Toca el lobo · Visita nuestra web» | `website`, si existe |
+  | «Toca el lobo • Visita nuestra web» | `website`, si existe |
   | Subtítulo de cada enlace | `subtitle` |
 
-  La versión del pie solo aparece con `NEXT_PUBLIC_APP_VERSION`.
 - **Íconos nuevos para enlaces:** `calendar` y `document`, en `packages/lib/src/link-icons.ts` y en `src/lib/smartcard-link-icons.ts` de ReymenApp.
 - **Migración** `supabase/migrations/20261204120002_taller_wolf_template.sql`: amplía el constraint de íconos y crea el theme `taller_wolf`. Se aplica a mano en Supabase.
 - **En ReymenApp:**
   - el editor de enlaces del portal tiene un subtítulo opcional (`saveProfileLink` guarda `subtitle`, máximo 120 caracteres);
-  - la réplica `SmartcardCardPreview` tiene la variante Wolf;
+  - la réplica `SmartcardCardPreview` delega en `SmartcardWolfReplica`, con el mismo diseño y el mismo lobo (`public/taller-wolf-lobo.webp`);
   - la galería de TEST `/portal/smartcard/diseno` la muestra aparte, con los datos públicos del taller.
 
 **Para activarla en producción:**
