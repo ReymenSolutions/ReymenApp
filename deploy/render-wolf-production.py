@@ -35,6 +35,20 @@ config = {
     },
     "networks": {"proxy-net": {"external": True, "name": "proxy-net"}},
 }
+# Preserve only the two validated booking settings from the existing generated overlay.
+# Never copy environment files or unrelated credentials into this public-site override.
+existing = root / "docker/docker-compose.wolf-production.yml"
+if existing.exists():
+    previous = json.loads(existing.read_text()).get("services", {}).get("app", {}).get("environment", {})
+    if previous.get("WORKSHOP_WOLF_BOOKING_ENABLED") == "true":
+        service_id = previous.get("WORKSHOP_WOLF_ARRIVAL_SERVICE_ID", "")
+        if previous.get("WORKSHOP_WOLF_ORG_ID") != org_id or not re.fullmatch(r"[a-z0-9]{10,40}", service_id):
+            raise SystemExit("Booking settings do not match the production organization")
+        config["services"]["app"]["environment"].update({
+            "WORKSHOP_WOLF_BOOKING_ENABLED": "true",
+            "WORKSHOP_WOLF_ARRIVAL_SERVICE_ID": service_id,
+        })
+
 path = Path(destination)
 if path.is_symlink():
     raise SystemExit("Refusing symlink configuration")
