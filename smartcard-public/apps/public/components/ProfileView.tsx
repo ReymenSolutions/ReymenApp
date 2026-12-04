@@ -16,6 +16,8 @@ import {
   IconStar,
   IconCart,
   IconMercadoLibre,
+  IconCheck,
+  IconReymen,
 } from './icons'
 
 // Fase 17.1: `link.icon` (profile_links.icon, whitelist en
@@ -82,43 +84,79 @@ export function ProfileView({
   // el clic en sí es una petición nueva y sin sesión.
   const srcParam = source === 'DIRECT' ? '' : `?src=${source}`
   const tokens = mergeThemeConfig(profile.theme.config, profile.theme.overrides)
-  // Con fondo propio (background_color) se decide claro/oscuro por contraste y los
-  // demás tonos (texto, bordes, chips) se derivan de ese color; sin él, los del tema.
+
+  // Rediseño premium (dic 2026): fondo plano, UN solo color de acento por variante y todo lo demás
+  // neutro (texto negro/blanco y gris #6B7280). La estructura, los datos y las rutas de clic no cambian.
+  const accent = tokens.accent_color
+  // Fondo: el propio de la tarjeta (background_color) o el de la variante base.
+  // Si el acento no es el de fábrica de la variante, el fondo claro se tiñe del acento para que
+  // nunca quede, por ejemplo, un acento rojo sobre el azul de «Corporate».
+  const VARIANT_BG: Record<string, { bg: string; accent: string }> = {
+    minimal: { bg: '#F5F2ED', accent: '#6C5CE7' },
+    corporate: { bg: '#DBEAFE', accent: '#2563EB' },
+    real_estate: { bg: '#F5E6D3', accent: '#B45309' },
+  }
+  const variant = VARIANT_BG[tokens.layout] ?? VARIANT_BG.minimal
   const customBg = tokens.background_color
   const isDark = customBg
     ? (contrastRatio(customBg, '#FFFFFF') ?? 0) > (contrastRatio(customBg, '#000000') ?? 0)
     : tokens.dark_background
-  const cardBg = customBg ?? (isDark ? '#1A1D18' : '#FBF6EF')
-  const textPrimary = isDark ? '#F3F1EA' : '#242821'
-  const textMuted = isDark ? '#A9AFA2' : '#52594B'
-  const cardBorder = customBg ? `color-mix(in srgb, ${cardBg} 85%, ${textPrimary})` : isDark ? '#2E322A' : '#ECE1D2'
-  const chipBg = customBg ? (isDark ? `color-mix(in srgb, ${cardBg} 92%, #FFFFFF)` : `color-mix(in srgb, ${cardBg} 40%, #FFFFFF)`) : isDark ? '#20241D' : '#FFFFFF'
-  // Panel de fondo detrás del avatar -- va SOLO hasta la mitad del avatar
-  // (ver `heroHeight`/`marginTop` más abajo: el avatar queda montado justo
-  // en el borde de abajo), no una franja alta con formas decorativas como en
-  // versiones anteriores de esta pantalla -- eso ya se probó con datos
-  // reales y se sintió como "un cuadro" fuera de lugar, sobre todo en el
-  // theme oscuro. `primary_color` sirve de relleno cuando el theme es claro;
-  // en un theme oscuro se usa `accent_color` en su lugar, porque ahí
-  // `primary_color` está pensado para teñir íconos sobre chips oscuros
-  // (llega a ser blanco puro), no para rellenar un panel grande.
-  const heroBg = isDark ? tokens.accent_color : tokens.primary_color
-  const heroHeight = 96
+  const pageBg =
+    customBg ??
+    (isDark
+      ? '#1A1A1A'
+      : tokens.layout === 'minimal' || accent.toUpperCase() === variant.accent
+        ? variant.bg
+        : `color-mix(in srgb, ${accent} 14%, #FFFFFF)`)
+  const textPrimary = isDark ? '#FFFFFF' : '#111111'
+  // Gris secundario: #6B7280 queda por debajo de 4.5:1 sobre los fondos claros de color; un tono más oscuro sí llega.
+  const textMuted = isDark ? '#9CA3AF' : '#5B6270'
+  const textLabel = isDark ? '#D1D5DB' : '#374151'
+  const hairline = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(17,17,17,0.08)'
+  const surface = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.55)'
+  const chevron = isDark ? '#6B7280' : '#C4C7CC'
+  // Texto sobre el acento (botón principal, avatar): blanco o casi negro, el que contraste más.
+  const onAccent =
+    (contrastRatio(accent, '#FFFFFF') ?? 0) >= (contrastRatio(accent, '#111111') ?? 0) ? '#FFFFFF' : '#111111'
+  // Acento como texto (puesto): si sobre el fondo no llega a 4.5:1, se oscurece/aclara un poco.
+  const accentText =
+    customBg || (contrastRatio(accent, isDark ? '#1A1A1A' : variant.bg) ?? 0) >= 4.5
+      ? accent
+      : `color-mix(in srgb, ${accent} 82%, ${isDark ? '#FFFFFF' : '#000000'})`
+  const shadowSoft = isDark ? '0 1px 2px rgba(0,0,0,0.4)' : '0 1px 2px rgba(17,17,17,0.04)'
   const avatarSize = 112
 
+  const iconCircle = (child: React.ReactNode, size = 40) => (
+    <span
+      style={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderRadius: 9999,
+        border: `1px solid color-mix(in srgb, ${accent} 45%, transparent)`,
+        background: `color-mix(in srgb, ${accent} 8%, transparent)`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {child}
+    </span>
+  )
+
   const contactButtons = [
-    profile.phone && { kind: 'call', label: 'Llamar', icon: <IconPhone size={19} color={tokens.primary_color} /> },
-    profile.whatsapp && { kind: 'whatsapp', label: 'WhatsApp', icon: <IconWhatsapp size={19} color={tokens.primary_color} /> },
-    profile.email && { kind: 'email', label: 'Correo', icon: <IconMail size={19} color={tokens.primary_color} /> },
+    profile.phone && { kind: 'call', label: 'Llamar', icon: <IconPhone size={20} color={accent} /> },
+    profile.whatsapp && { kind: 'whatsapp', label: 'WhatsApp', icon: <IconWhatsapp size={20} color={accent} /> },
+    profile.email && { kind: 'email', label: 'Correo', icon: <IconMail size={20} color={accent} /> },
   ].filter(Boolean) as { kind: string; label: string; icon: React.ReactNode }[]
 
   const socials = [
-    profile.instagram && { kind: 'instagram', icon: <IconInstagram size={16} color={tokens.primary_color} /> },
-    profile.facebook && { kind: 'facebook', icon: <IconFacebook size={16} color={tokens.primary_color} /> },
-    profile.linkedin && { kind: 'linkedin', icon: <IconLinkedin size={16} color={tokens.primary_color} /> },
-    profile.tiktok && { kind: 'tiktok', icon: <IconTiktok size={16} color={tokens.primary_color} /> },
-    profile.youtube && { kind: 'youtube', icon: <IconYoutube size={16} color={tokens.primary_color} /> },
-  ].filter(Boolean) as { kind: string; icon: React.ReactNode }[]
+    profile.instagram && { kind: 'instagram', label: 'Instagram', icon: <IconInstagram size={16} color={textMuted} /> },
+    profile.facebook && { kind: 'facebook', label: 'Facebook', icon: <IconFacebook size={16} color={textMuted} /> },
+    profile.linkedin && { kind: 'linkedin', label: 'LinkedIn', icon: <IconLinkedin size={16} color={textMuted} /> },
+    profile.tiktok && { kind: 'tiktok', label: 'TikTok', icon: <IconTiktok size={16} color={textMuted} /> },
+    profile.youtube && { kind: 'youtube', label: 'YouTube', icon: <IconYoutube size={16} color={textMuted} /> },
+  ].filter(Boolean) as { kind: string; label: string; icon: React.ReactNode }[]
 
   const hasLocation = !!(profile.address || profile.maps_url)
   // Productos (type = 'product') van en su propia sección, como tarjetas con
@@ -126,70 +164,78 @@ export function ProfileView({
   const products = profile.links.filter((l) => l.type === 'product')
   const links = profile.links.filter((l) => l.type !== 'product')
 
+  const sectionTitle = (text: string) => (
+    <p
+      style={{
+        margin: '0 0 12px 2px',
+        fontSize: 12,
+        fontWeight: 600,
+        letterSpacing: '0.14em',
+        textTransform: 'uppercase',
+        color: textLabel,
+      }}
+    >
+      {text}
+    </p>
+  )
+
+  const rowStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 14,
+    padding: '14px 16px',
+    background: surface,
+    border: `1px solid ${hairline}`,
+    borderRadius: 16,
+    boxShadow: shadowSoft,
+    textDecoration: 'none',
+  }
+
   return (
     <div
       style={{
         position: 'relative',
         width: '100%',
         minHeight: '100dvh',
-        background: cardBg,
+        background: pageBg,
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif',
       }}
     >
-      {/* Panel de fondo -- `position: absolute` + `zIndex: 0`, no un div
-          normal antes del avatar en el documento. Antes dependía de que el
-          avatar (más abajo, con `marginTop` negativo) "ganara" por ir
-          después en el documento -- en teoría eso ya lo pinta encima, pero
-          en la práctica, en Safari de iPhone, el contenido del avatar se
-          seguía viendo tapado por este panel. Con posición absoluta y
-          z-index explícito no depende de ningún orden ni de ninguna regla
-          implícita de pintado -- este panel SIEMPRE queda detrás, sin
-          ambigüedad, sin importar el navegador.
-
-          Color sólido (`heroBg`), no degradado -- el degradado fue un
-          intento de que no se leyera como "una caja" sin tocar el tamaño,
-          pero el pedido real era más simple: color fuerte, no difuminado. */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: heroHeight,
-          background: heroBg,
-          zIndex: 0,
-        }}
-      >
-        {profile.logo_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={profile.logo_url}
-            alt=""
-            style={{ position: 'absolute', top: 16, left: 16, height: 28, opacity: 0.92 }}
-          />
-        )}
-      </div>
-
       <div
         style={{
           position: 'relative',
-          zIndex: 1,
+          maxWidth: 440,
+          margin: '0 auto',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          padding: `${heroHeight - avatarSize / 2}px 24px 44px`,
+          padding: '18px 22px 36px',
         }}
       >
-        {/* Avatar */}
+        {/* Encabezado: marca REYMEN discreta a la izquierda; el logo del negocio, si lo hay, a la derecha. */}
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: accentText, fontSize: 11, fontWeight: 700, letterSpacing: '0.12em' }}>
+            <IconReymen size={13} color={accentText} />
+            REYMEN
+          </span>
+          {profile.logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={profile.logo_url} alt="" style={{ height: 24, maxWidth: 110, objectFit: 'contain' }} />
+          )}
+        </div>
+
+        {/* Avatar: color sólido del acento, anillo fino del mismo color y verificación abajo a la derecha. */}
         <div
           style={{
-            width: 112,
-            height: 112,
+            position: 'relative',
+            marginTop: 18,
+            width: avatarSize,
+            height: avatarSize,
             borderRadius: 9999,
-            background: cardBg,
             padding: 4,
-            boxShadow: '0 10px 26px rgba(27,67,50,0.28)',
+            border: `2px solid ${accent}`,
+            boxShadow: isDark ? '0 10px 28px rgba(0,0,0,0.45)' : '0 10px 28px rgba(17,17,17,0.10)',
             flexShrink: 0,
           }}
         >
@@ -198,7 +244,7 @@ export function ProfileView({
             <img
               src={profile.photo_url}
               alt={profile.display_name}
-              style={{ width: '100%', height: '100%', borderRadius: 9999, objectFit: 'cover' }}
+              style={{ width: '100%', height: '100%', borderRadius: 9999, objectFit: 'cover', display: 'block' }}
             />
           ) : (
             <div
@@ -206,43 +252,69 @@ export function ProfileView({
                 width: '100%',
                 height: '100%',
                 borderRadius: 9999,
-                background: `linear-gradient(135deg, ${tokens.accent_color}, #EDD3B2)`,
+                background: accent,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <span style={{ fontSize: 34, fontWeight: 800, color: tokens.primary_color, letterSpacing: '-0.02em' }}>
+              <span style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 40, fontWeight: 500, color: onAccent, letterSpacing: '-0.01em' }}>
                 {initials(profile.display_name)}
               </span>
             </div>
           )}
+          <span
+            title="Perfil verificado por REYMEN"
+            style={{
+              position: 'absolute',
+              right: 4,
+              bottom: 8,
+              width: 24,
+              height: 24,
+              borderRadius: 9999,
+              background: accent,
+              border: `2px solid ${pageBg}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <IconCheck size={12} color={onAccent} />
+          </span>
         </div>
 
         {/* Identidad */}
-        <div style={{ marginTop: 18, textAlign: 'center' }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: textPrimary, letterSpacing: '-0.015em' }}>
+        <div style={{ marginTop: 20, textAlign: 'center' }}>
+          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, color: textPrimary, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
             {profile.display_name}
           </h1>
           {profile.job_title && (
-            <p style={{ margin: '7px 0 0', fontSize: 14, fontWeight: 700, color: tokens.accent_color }}>
+            <p style={{ margin: '10px 0 0', fontSize: 13, fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: accentText }}>
               {profile.job_title}
             </p>
           )}
           {profile.company && (
-            <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 500, color: textMuted }}>{profile.company}</p>
+            <p style={{ margin: '6px 0 0', fontSize: 14, color: textMuted, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {profile.company}
+              <span
+                aria-hidden="true"
+                style={{ width: 14, height: 14, borderRadius: 9999, background: `color-mix(in srgb, ${accent} 16%, transparent)`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <IconCheck size={9} color={accent} />
+              </span>
+            </p>
           )}
         </div>
 
         {profile.bio && (
-          <p style={{ margin: '16px 0 0', fontSize: 14, lineHeight: 1.55, color: textMuted, textAlign: 'center', maxWidth: 290 }}>
+          <p style={{ margin: '22px 0 0', fontSize: 15, lineHeight: 1.6, fontWeight: 400, color: textMuted, textAlign: 'center', maxWidth: 320 }}>
             {profile.bio}
           </p>
         )}
 
         {/* Contacto */}
         {contactButtons.length > 0 && (
-          <div style={{ display: 'flex', gap: 18, marginTop: 26 }}>
+          <div style={{ display: 'flex', gap: 22, marginTop: 28 }}>
             {contactButtons.map((btn) => (
               <a
                 key={btn.kind}
@@ -254,17 +326,17 @@ export function ProfileView({
                     width: 56,
                     height: 56,
                     borderRadius: 9999,
-                    background: chipBg,
-                    border: `1.5px solid ${cardBorder}`,
+                    background: surface,
+                    border: `1px solid ${hairline}`,
+                    boxShadow: shadowSoft,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 2px 8px rgba(38,41,33,0.06)',
                   }}
                 >
                   {btn.icon}
                 </span>
-                <span style={{ fontSize: 11, fontWeight: 600, color: textMuted }}>{btn.label}</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: textLabel }}>{btn.label}</span>
               </a>
             ))}
           </div>
@@ -274,61 +346,46 @@ export function ProfileView({
         <a
           href={`/api/vcard/${slug}`}
           style={{
-            marginTop: 16,
+            marginTop: 22,
             width: '100%',
-            height: 52,
+            height: 54,
             borderRadius: 9999,
-            background: tokens.accent_color,
+            background: accent,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 10,
             textDecoration: 'none',
-            boxShadow: `0 8px 18px color-mix(in srgb, ${tokens.accent_color} 45%, transparent)`,
+            boxShadow: `0 8px 20px color-mix(in srgb, ${accent} 30%, transparent)`,
           }}
         >
-          <IconContactCard size={18} color="#262922" />
-          <span style={{ fontSize: 15, fontWeight: 700, color: '#262922' }}>Guardar contacto</span>
+          <IconContactCard size={18} color={onAccent} />
+          <span style={{ fontSize: 16, fontWeight: 700, color: onAccent, letterSpacing: '-0.005em' }}>Guardar contacto</span>
         </a>
+        <p style={{ margin: '8px 0 0', fontSize: 12, color: textMuted }}>Se guarda en tu teléfono en 1 toque</p>
 
         {/* Links */}
         {links.length > 0 && (
-          <div style={{ width: '100%', marginTop: 34 }}>
-            <p style={{ margin: '0 0 12px 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: textMuted }}>
-              Enlaces
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ width: '100%', marginTop: 30 }}>
+            {sectionTitle('Enlaces')}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {links.map((link) => (
-                <a
-                  key={link.id}
-                  href={`/l/${link.id}${srcParam}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 14,
-                    padding: '14px 16px',
-                    background: chipBg,
-                    border: `1px solid ${cardBorder}`,
-                    borderRadius: 20,
-                    textDecoration: 'none',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 40,
-                      height: 40,
-                      flexShrink: 0,
-                      borderRadius: 9999,
-                      background: `color-mix(in srgb, ${tokens.accent_color} 20%, ${chipBg})`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {resolveLinkIcon(link.icon, 18, tokens.primary_color)}
+                <a key={link.id} href={`/l/${link.id}${srcParam}`} style={rowStyle}>
+                  {iconCircle(resolveLinkIcon(link.icon, 18, accent))}
+                  <span style={{ flexGrow: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: textPrimary, lineHeight: 1.3 }}>{link.title}</span>
+                    {link.subtitle ? (
+                      <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: textMuted, lineHeight: 1.35 }}>{link.subtitle}</span>
+                    ) : link.icon === 'reviews' ? (
+                      // Decorativo: invita a calificar; no representa una calificación real.
+                      <span aria-hidden="true" style={{ display: 'flex', gap: 2, marginTop: 4 }}>
+                        {[0, 1, 2, 3, 4].map((n) => (
+                          <IconStar key={n} size={11} color="#D4A017" />
+                        ))}
+                      </span>
+                    ) : null}
                   </span>
-                  <span style={{ flexGrow: 1, fontSize: 14, fontWeight: 600, color: textPrimary }}>{link.title}</span>
-                  <IconChevronRight size={16} color="#B7BDAF" />
+                  <IconChevronRight size={16} color={chevron} />
                 </a>
               ))}
             </div>
@@ -337,11 +394,9 @@ export function ProfileView({
 
         {/* Productos */}
         {products.length > 0 && (
-          <div style={{ width: '100%', marginTop: 34 }}>
-            <p style={{ margin: '0 0 12px 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: textMuted }}>
-              Productos
-            </p>
-            <div style={{ display: 'grid', gridTemplateColumns: products.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr', gap: 12 }}>
+          <div style={{ width: '100%', marginTop: 30 }}>
+            {sectionTitle('Productos')}
+            <div style={{ display: 'grid', gridTemplateColumns: products.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr', gap: 10 }}>
               {products.map((p) => (
                 <a
                   key={p.id}
@@ -349,9 +404,10 @@ export function ProfileView({
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
-                    background: chipBg,
-                    border: `1px solid ${cardBorder}`,
-                    borderRadius: 20,
+                    background: surface,
+                    border: `1px solid ${hairline}`,
+                    borderRadius: 16,
+                    boxShadow: shadowSoft,
                     overflow: 'hidden',
                     textDecoration: 'none',
                   }}
@@ -362,7 +418,7 @@ export function ProfileView({
                       src={p.image_url}
                       alt=""
                       loading="lazy"
-                      style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block', background: cardBorder }}
+                      style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block', background: hairline }}
                     />
                   ) : (
                     <span
@@ -372,18 +428,18 @@ export function ProfileView({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        background: `color-mix(in srgb, ${tokens.accent_color} 18%, ${chipBg})`,
+                        background: `color-mix(in srgb, ${accent} 8%, transparent)`,
                       }}
                     >
-                      <IconGlobe size={22} color={tokens.primary_color} />
+                      <IconGlobe size={22} color={accent} />
                     </span>
                   )}
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '10px 12px 12px' }}>
-                    {p.price_label && <span style={{ fontSize: 15, fontWeight: 800, color: textPrimary }}>{p.price_label}</span>}
+                    {p.price_label && <span style={{ fontSize: 15, fontWeight: 700, color: textPrimary }}>{p.price_label}</span>}
                     <span style={{ fontSize: 13, fontWeight: 600, color: textPrimary, lineHeight: 1.3 }}>{p.title}</span>
                     {p.subtitle && <span style={{ fontSize: 12, color: textMuted, lineHeight: 1.3 }}>{p.subtitle}</span>}
-                    <span style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: tokens.primary_color, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      Ver detalles <IconChevronRight size={12} color={tokens.primary_color} />
+                    <span style={{ marginTop: 6, fontSize: 12, fontWeight: 600, color: accentText, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      Ver detalles <IconChevronRight size={12} color={accentText} />
                     </span>
                   </span>
                 </a>
@@ -392,19 +448,20 @@ export function ProfileView({
           </div>
         )}
 
-        {/* Redes sociales */}
+        {/* Redes sociales: pequeñas y en gris para no competir con los enlaces. */}
         {socials.length > 0 && (
-          <div style={{ display: 'flex', gap: 14, marginTop: 30 }}>
+          <div style={{ display: 'flex', gap: 12, marginTop: 28 }}>
             {socials.map((s) => (
               <a
                 key={s.kind}
                 href={`/c/${slug}/${s.kind}${srcParam}`}
+                aria-label={s.label}
                 style={{
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   borderRadius: 9999,
-                  background: chipBg,
-                  border: `1.5px solid ${cardBorder}`,
+                  background: surface,
+                  border: `1px solid ${hairline}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -419,62 +476,27 @@ export function ProfileView({
 
         {/* Ubicación */}
         {hasLocation && (
-          <a
-            href={`/c/${slug}/maps${srcParam}`}
-            style={{
-              width: '100%',
-              marginTop: 26,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              padding: '14px 16px',
-              background: chipBg,
-              border: `1px solid ${cardBorder}`,
-              borderRadius: 20,
-              textDecoration: 'none',
-            }}
-          >
-            <span
-              style={{
-                width: 40,
-                height: 40,
-                flexShrink: 0,
-                borderRadius: 9999,
-                background: `color-mix(in srgb, ${tokens.accent_color} 20%, ${chipBg})`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <IconMapPin size={18} color={tokens.primary_color} />
-            </span>
-            <span style={{ flexGrow: 1 }}>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: textPrimary }}>
+          <a href={`/c/${slug}/maps${srcParam}`} style={{ ...rowStyle, width: '100%', marginTop: 24 }}>
+            {iconCircle(<IconMapPin size={18} color={accent} />)}
+            <span style={{ flexGrow: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: textPrimary }}>
                 {profile.address ?? 'Ver ubicación'}
               </span>
-              <span style={{ display: 'block', fontSize: 12, color: textMuted, marginTop: 2 }}>Toca para abrir en Maps</span>
+              <span style={{ display: 'block', fontSize: 13, color: textMuted, marginTop: 2 }}>Abre en Maps</span>
             </span>
-            <IconChevronRight size={16} color="#B7BDAF" />
+            <IconChevronRight size={16} color={chevron} />
           </a>
         )}
 
-        {/* Footer */}
-        <div style={{ marginTop: 38, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-          <p style={{ margin: 0, opacity: 0.55, fontSize: 11, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: textMuted }}>
-            Creado con REYMEN SmartCard
-          </p>
-          {/* Fase 17: único link de esta pantalla que no es contacto/social/
-              enlace del propio perfil -- por eso va aparte, discreto, no
-              como un chip más de la lista de arriba. Lleva el slug para que
-              quien reciba el reporte sepa de qué tarjeta vino sin tener que
-              preguntarlo. */}
-          <a
-            href={`/feedback?slug=${slug}`}
-            style={{ fontSize: 11, color: textMuted, textDecoration: 'underline', opacity: 0.7 }}
-          >
-            ¿Algo no se ve bien? Repórtalo
+        {/* Footer: discreto. «Reportar problema» lleva el slug para saber de qué tarjeta vino (Fase 17). */}
+        <p style={{ margin: '40px 0 0', fontSize: 11, color: textMuted, textAlign: 'center' }}>
+          Creado con Reymen
+          {process.env.NEXT_PUBLIC_APP_VERSION ? ` · v${process.env.NEXT_PUBLIC_APP_VERSION}` : ''}
+          {' · '}
+          <a href={`/feedback?slug=${slug}`} style={{ color: 'inherit', textDecoration: 'underline' }}>
+            Reportar problema
           </a>
-        </div>
+        </p>
       </div>
     </div>
   )

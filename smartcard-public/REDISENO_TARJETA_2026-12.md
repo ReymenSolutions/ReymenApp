@@ -1,0 +1,32 @@
+# Rediseño premium de la tarjeta pública — 4 de diciembre de 2026
+
+Archivo: `apps/public/components/ProfileView.tsx`, más `IconCheck` e `IconReymen` en `icons.tsx`. Solo cambia lo visual: mismas secciones y orden, mismos datos y mismas rutas de clic (`/c/{slug}/{kind}`, `/l/{id}`, `/api/vcard/{slug}`, `/feedback`).
+
+**Qué cambia**
+- **Fondo plano** y un solo color de acento por variante. El resto es neutro: texto negro o blanco y gris secundario. Se quitó la franja de color de arriba.
+- **Encabezado:** marca «REYMEN» discreta en el acento. El logo del negocio, si existe, pasa a la derecha.
+- **Avatar:** color sólido del acento con iniciales serif, anillo fino y verificación abajo a la derecha. «Empresa» lleva una verificación pequeña.
+- **Puesto y «ENLACES»:** mayúsculas con espaciado amplio.
+- **Botones de contacto:** borde fino e ícono en el acento.
+- **«Guardar contacto»:** texto blanco o casi negro, el que contraste más con el acento. Debajo: «Se guarda en tu teléfono en 1 toque».
+- **Enlaces:** filas con ícono en círculo fino, título y subtítulo (el campo `subtitle` del enlace, si existe). Los enlaces de reseñas sin subtítulo muestran 5 estrellas decorativas, que no representan una calificación real.
+- **Redes:** pequeñas y en gris.
+- **Ubicación:** «Abre en Maps». No se muestra distancia ni tiempo porque requeriría la ubicación del visitante.
+- **Pie:** «Creado con Reymen · Reportar problema». Muestra la versión solo si existe `NEXT_PUBLIC_APP_VERSION`.
+
+**Variantes por `layout`, si no hay `background_color` propio**
+
+| Variante | Fondo | Acento |
+|---|---|---|
+| minimal | #F5F2ED | #6C5CE7 |
+| dark | #1A1A1A | #22D3EE |
+| corporate | #DBEAFE | #2563EB |
+| real_estate | #F5E6D3 | #B45309 |
+
+Si el acento de un tema claro de color no es el de fábrica, el fondo se tiñe del acento.
+
+**Accesibilidad:** el gris secundario en los temas claros es `#5B6270`, porque `#6B7280` queda en 3.9–4.4:1 sobre esos fondos. El acento como texto se ajusta si no llega a 4.5:1. axe-core: 0 problemas de contraste en las 4 variantes.
+
+**Migración** `supabase/migrations/20261204120001_premium_theme_accents.sql`: actualiza los acentos de minimal y real_estate solo si conservan el color de fábrica. Se aplica a mano en Supabase, porque `deploy/update.sh` no corre migraciones. Sin ella, esas dos variantes conservan su acento anterior (#4F46E5 y #D4A373).
+
+**Admin:** el aviso de bajo contraste en Ajustes → Temas usa la regla nueva (texto blanco o #111111 sobre el acento).
