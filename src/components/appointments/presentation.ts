@@ -28,16 +28,32 @@ export function statusLabel(status: AppointmentStatus, es: boolean) {
   const labels={SCHEDULED:['Programada','Scheduled'],CONFIRMED:['Confirmada','Confirmed'],COMPLETED:['Completada','Completed'],CANCELLED:['Cancelada','Cancelled'],NO_SHOW:['No asistió','No show']};
   return labels[status][es?0:1];
 }
-export function sourceLabel(source: string | null, es: boolean) { return source==='wolf_web' ? (es?'Sitio web del taller':'Workshop website') : source==='wolf_smartcard' ? 'SmartCard' : source; }
+export function sourceLabel(source: string | null, es: boolean) { return source==='manual' ? (es?'Captura manual':'Manual') : source==='wolf_web' ? (es?'Sitio web del taller':'Workshop website') : source==='wolf_smartcard' ? 'SmartCard' : source; }
 export function normalizeSearch(value: string) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim(); }
-export function filterAppointments(items: AgendaItem[], query: string, scope: string, state: string, today: string, nextDay: string, timezone: string) {
+export function agendaCounts(items: AgendaItem[], now: string, today: string, timezone: string) {
+  const instant=Date.parse(now);
+  return {
+    upcoming:items.filter(item=>['SCHEDULED','CONFIRMED'].includes(item.status)&&Date.parse(item.startTime)>=instant).length,
+    past:items.filter(item=>Date.parse(item.startTime)<instant).length,
+    today:items.filter(item=>dayKey(item.startTime,timezone)===today).length,
+  };
+}
+export function appointmentWhatsapp(item: AgendaItem, timezone: string, es: boolean) {
+  let phone=item.contact?.phone?.replace(/\D/g,'')??'';
+  if(!/^\d{10,15}$/.test(phone))return null;
+  if(phone.length===10)phone='52'+phone;
+  const date=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'long'}).format(new Date(item.startTime));
+  const message=es?`Hola${item.contact?.name?' '+item.contact.name:''}, te contactamos sobre tu cita: ${item.title}, ${date}, ${timeRange(item,timezone)}.`:`Hello${item.contact?.name?' '+item.contact.name:''}, we are contacting you about your appointment: ${item.title}, ${date}, ${timeRange(item,timezone)}.`;
+  const endDate=dayKey(item.startTime,timezone)!==dayKey(item.endTime,timezone)?` ${es?'Finaliza':'Ends'} ${new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'long'}).format(new Date(item.endTime))}.`:'';
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message+endDate)}`;
+}
+export function filterAppointments(items: AgendaItem[], query: string, scope: string, state: string, timezone: string, selectedDay='') {
   const search=normalizeSearch(query);
   return items.filter(item=>{
     const day=dayKey(item.startTime,timezone);
     if(state && item.status!==state)return false;
-    if(scope==='today' && day!==today || scope==='next' && day!==nextDay)return false;
+    if(selectedDay && day!==selectedDay)return false;
     if(scope==='incomplete' && !isIncomplete(item) || scope==='complete' && isIncomplete(item))return false;
-    if(scope.startsWith('day:') && day!==scope.slice(4))return false;
     return !search || normalizeSearch([item.contact?.name,item.vehicle.marca,item.vehicle.modelo,item.vehicle.placas,reason(item)].filter(Boolean).join(' ')).includes(search);
   });
 }

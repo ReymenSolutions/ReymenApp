@@ -26,5 +26,5 @@ export default async function PortalAppointmentsPage() {
   const contacts=await prisma.lead.findMany({where:{organizationId:orgId,deletedAt:null,id:{in:appointments.flatMap(a=>a.leadId?[a.leadId]:[])}},select:{id:true,name:true,phone:true,email:true}});
   const byId=new Map(contacts.map(contact=>[contact.id,contact]));
   const items=appointments.map(a=>({id:a.id,title:a.title,description:a.description,startTime:a.startTime.toISOString(),endTime:a.endTime.toISOString(),status:a.status,source:a.source,contact:a.leadId?byId.get(a.leadId)??null:null,vehicle:vehicleFromMetadata(a.metadata)}));
-  return <Agenda workshop={workshop} now={new Date().toISOString()} items={items} timezone={org.timezone} today={dayKey(new Date(),org.timezone)} canConfigure={can(session.user.role as UserRole,'settings:manage')} services={services}/>;
+  return <Agenda key={`${orgId}:${org.timezone}`} workshop={workshop} now={new Date().toISOString()} items={items} timezone={org.timezone} today={dayKey(new Date(),org.timezone)} canConfigure={can(session.user.role as UserRole,'settings:manage')} services={services}/>;
 }

@@ -27,10 +27,14 @@ export function AppointmentStatusSelect({
   appointmentId,
   currentStatus,
   onStatusChange,
+  disabled = false,
+  onPendingChange,
 }: {
   appointmentId: string;
   currentStatus: AppointmentStatus;
   onStatusChange?: (status: AppointmentStatus) => void;
+  disabled?: boolean;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const { lang } = usePreferences();
   const [status, setStatus] = useState<AppointmentStatus>(currentStatus);
@@ -38,8 +42,9 @@ export function AppointmentStatusSelect({
   const options = lang === "es" ? OPTIONS_ES : OPTIONS_EN;
 
   async function handleChange(newStatus: AppointmentStatus) {
-    if (newStatus === status) return;
+    if (newStatus === status || loading || disabled) return;
     setLoading(true);
+    onPendingChange?.(true);
     try {
       await updateAppointmentStatus(appointmentId, newStatus);
       setStatus(newStatus);
@@ -49,14 +54,16 @@ export function AppointmentStatusSelect({
       toast.error(getErrorMessage(e, "Error"));
     } finally {
       setLoading(false);
+      onPendingChange?.(false);
     }
   }
 
   return (
     <select
+      aria-label={lang === "es" ? "Cambiar estado" : "Change status"}
       value={status}
       onChange={(e) => handleChange(e.target.value as AppointmentStatus)}
-      disabled={loading}
+      disabled={loading || disabled}
       className="rounded border border-slate-200 bg-white py-1 px-2 text-xs text-slate-600 focus:border-brand-400 focus:outline-none disabled:opacity-50 cursor-pointer"
     >
       {options.map((opt) => (

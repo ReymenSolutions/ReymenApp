@@ -17,5 +17,5 @@ export default async function AppointmentDetailPage({ params }: { params: Promis
   ]);
   if(!appointment)return notFound();
   const item={...appointment,startTime:appointment.startTime.toISOString(),endTime:appointment.endTime.toISOString()};
-  return <AppointmentDetail key={`${item.id}:${item.status}:${item.startTime}`} item={item} timezone={org.timezone} workshop={workshop} canQuote={['OWNER','ADMIN','SUPER_ADMIN'].includes(session.user.role)}/>;
+  return <AppointmentDetail key={`${orgId}:${org.timezone}:${item.id}:${item.status}:${item.startTime}`} item={item} timezone={org.timezone} workshop={workshop} canQuote={['OWNER','ADMIN','SUPER_ADMIN'].includes(session.user.role)}/>;
 }

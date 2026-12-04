@@ -71,17 +71,19 @@ La verificación contra la VPS queda pendiente de ejecutar el comando TEST y env
 
 Validación de estas correcciones: pruebas de lectura/aislamiento del detalle, lint, TypeScript y build; Chromium a 375/390/768/1920 px con selección y captura libre, límites del campo fecha, alineación de iconos y color de WhatsApp. Pendiente confirmar el control nativo en el iPhone del usuario: WebKit local no pudo arrancar por bibliotecas del sistema faltantes.
 
-## Presentación Agenda y Ficha (referencia mezcla V1/V2)
+## Presentación actual de Agenda y Ficha
 
-Rediseño de presentación sobre las rutas existentes, basado en las capturas facilitadas del HTML de referencia. No modifica acciones de reserva/estado/reprogramación, modelos ni datos guardados. La lista consulta el contacto existente de cada cita dentro de la misma organización para poder mostrar nombre y auto sin abrir la ficha.
+La UI interna usa las rutas y acciones existentes y sirve a cualquier organización con CRM activo; no está ligada al nombre o programas de Wolf. Los datos de autos y atajos de Talleres aparecen solo si la organización tiene Workshop habilitado.
 
-- Tira móvil de cuatro días, con navegación y contorno `2px dotted` exclusivamente en días con citas, incluso seleccionados. Fechas y horas en la zona de la organización; sin fechas ni clientes fijos de demostración en las rutas reales.
-- Búsqueda por nombre/marca/modelo/placas/motivo, sin mayúsculas ni acentos; chips de Todas/Hoy/próximo lunes/completos/incompletos y estado combinado. Estados del filtro derivados de los registros cargados. Contador y limpieza restablecen todos los filtros; días vacíos muestran el mismo estado vacío.
-- Lista agrupada por día con riel horario, cliente y auto visibles, sin controles de cambio de estado.
-- Ficha con hora grande, ventana de recepción, banner del auto y placa, contacto/origen y motivo completo. Conserva el aviso de recepción por separado para distinguir «Sin descripción» de una descripción introducida por el cliente. No se omiten otros textos libres enviados.
-- Datos opcionales ausentes no generan filas vacías. «Agregar datos del auto» enlaza al registro de vehículos existente; no escribe ni vincula metadata de la cita. «Crear cotización» abre el flujo existente, según módulo y permisos actuales. Confirmar/Cancelar y el selector invocan la misma acción de estado existente; Reprogramar usa el diálogo existente. Acciones fijas adaptadas al sidebar y franja TEST.
-- Toggle Claro/Oscuro usa las preferencias existentes. Programada: `#1E40AF`/`#DBEAFE` en claro, `#BFDBFE`/azul translúcido en oscuro; héroe siempre oscuro con texto `#BFDBFE`. Datos incompletos usa `#92400E` en claro.
+- Tema controlado exclusivamente por Reymen App. Citas hereda claro/oscuro; no añade otro selector.
+- Orden de filtros: Buscador → Estado/Datos del auto → Fecha. La fecha se elige en el calendario o con Hoy/Todas las fechas; no hay atajo fijo al lunes. Todas las condiciones se combinan y Limpiar filtros las restablece.
+- Tira de cuatro días con navegación, mes/año y contorno de puntos en días con citas. Lista agrupada por día/hora con contacto y auto disponibles, sin cambio de estado fuera de la ficha.
+- Ficha con ventana de recepción/inicio-fin, auto/placa cuando corresponda, contacto/origen y motivo completo. Los datos opcionales vacíos no generan filas vacías. Se distingue Sin descripción del aviso de recepción automático.
+- Acciones dentro de la ficha, identificadas con su cliente/fecha/hora, sin barras fijadas al viewport. WhatsApp abre un borrador específico de esa cita; no lo envía automáticamente. Confirmar/Cancelar, selector y Reprogramar reutilizan las acciones existentes y coordinan su bloqueo mientras se guarda.
+- Abrir registro de vehículos y Nueva cotización son atajos a los flujos existentes: no enlazan metadata de la cita automáticamente.
+- Crear manualmente y reprogramar usan la zona del negocio y envían UTC explícito. No se usa la zona del dispositivo ni se adivina la del servidor. La duración procede del servicio/intervalo configurado para cada negocio.
+- Programada: contraste azul verificado en ambos temas; héroe siempre oscuro. Datos incompletos usa ámbar oscuro sobre claro y ámbar claro sobre oscuro.
 
-Verificación: 13 pruebas enfocadas de filtros, interacción de agenda y aislamiento de detalle; lint, TypeScript y build. Navegador Chromium a 390/1440 px, ambos temas: búsqueda TEC787B, filtros combinados y limpieza, días 4/7 con puntos y 5/6 vacíos, selección, contraste exacto y fichas completas/incompletas sin desbordamiento. Capturas locales de comprobación, sin escrituras en TEST ni producción.
+La URL del CSS de la web Wolf está versionada para evitar conservar en caché el rojo anterior de Enviar solicitud.
 
-El CSS público de Wolf añade versión a su URL para que Safari descargue la regla ya publicada que iguala Enviar solicitud a Cotizar; no cambia otros colores o funciones de la web.
+Auditoría funcional, verificaciones y pendientes actuales: `docs/appointments/AUDIT_2026-12-04.md`.
