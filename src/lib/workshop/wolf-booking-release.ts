@@ -4,7 +4,7 @@ export const WOLF_BOOKING_URL='https://tallerwolf.com/agendar.html?source=smartc
 export type BookingLink={id:string;profile_id:string;title:string;url:string;profileSlug:string};
 export function selectBookingLink(profiles:{id:string;slug:string}[],links:{id:string;profile_id:string;title:string;url:string}[]):BookingLink {
   const owned=new Map(profiles.map(profile=>[profile.id,profile.slug]));
-  const candidates=links.filter(link=>owned.has(link.profile_id)&&link.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='agendar cita');
+  const candidates=links.filter(link=>owned.has(link.profile_id)&&['agendar cita','agenda tu cita'].includes(link.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()));
   const branded=candidates.filter(link=>owned.get(link.profile_id)==='taller-wolf');
   const choices=branded.length?branded:candidates;
   if(choices.length!==1)throw Error('SmartCard: se requiere un único botón activo Agendar Cita de Wolf. Revisa sus enlaces.');
