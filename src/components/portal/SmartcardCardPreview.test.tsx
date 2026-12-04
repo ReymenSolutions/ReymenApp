@@ -57,7 +57,7 @@ describe("SmartcardCardPreview", () => {
     expect(screen.getByText("Toca el lobo • Visita nuestra web")).toBeVisible();
     expect(screen.getByText(/v2\.1\.0/)).toBeVisible();
     expect(document.querySelector("img[src=\"/taller-wolf-lobo.webp\"]")).not.toBeNull();
-    for (const label of ["Llamar", "WhatsApp", "Correo"]) expect(screen.getByText(label).parentElement).toHaveStyle({ border: "1px solid #E11D2E", background: "#1F2937" });
+    for (const label of ["Llamar", "WhatsApp", "Correo"]) expect(screen.getByText(label).parentElement).toHaveStyle({ border: "1px solid #E11D2E", background: "#1C1C21" });
     expect(screen.getByText("Cotizar servicio")).toBeVisible();
     expect(screen.getByText("Programa fecha y hora")).toBeVisible();
     expect(screen.getByText("Cómo llegar")).toBeVisible();
