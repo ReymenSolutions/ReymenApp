@@ -1,4 +1,5 @@
 import { getSmartcardAdminClient } from "./smartcard-supabase";
+import { isCustomTemplateConfig } from "./smartcard-theme";
 
 export type SmartcardModuleCode = "smartcard" | "realty" | "food" | "retail" | "care";
 
@@ -714,12 +715,15 @@ export async function getProfileThemeInfo(profileId: string, companyId: string):
   }
   return {
     currentId: row.theme_id,
-    options: (themes ?? []).map((t) => ({
-      id: t.id as string,
-      name: t.name as string,
-      slug: (t.slug as string | null) ?? null,
-      config: t.config,
-    })),
+    options: (themes ?? [])
+      // Plantillas personalizadas (Taller Wolf): solo si ya son el tema de este perfil.
+      .filter((t) => t.id === row.theme_id || !isCustomTemplateConfig(t.config))
+      .map((t) => ({
+        id: t.id as string,
+        name: t.name as string,
+        slug: (t.slug as string | null) ?? null,
+        config: t.config,
+      })),
   };
 }
 
