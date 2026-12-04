@@ -30,3 +30,16 @@ No clonar .env.test sobre producción. Los tres planes de lealtad y otras config
 ## Estado verificable
 
 Cloud no tiene SSH configurado al VPS ni acceso a sus bases. Publicar/fusionar GitHub no certifica un despliegue. Falta obtener versión y servicios reales del VPS, ejecutar actualización allí y verificar usuario Wolf, envío web a CRM productivo y tarjeta inscrita. No registrar un despliegue exitoso hasta comprobar esos resultados.
+
+## Corrección de transferencia — cuenta con correo actualizado
+
+En producción la App quedó actualizada a c0418ea, pero el perfil reportó P2002. El importador buscaba usuarios solo por correo: si la cuenta conservaba su ID pero el correo había cambiado en TEST, intentaba insertar de nuevo el mismo ID. Se reproduce ese caso en PostgreSQL desechable y se corrige la resolución por ID estable, con comprobación separada de que el correo no pertenezca a otra identidad. Se actualiza el correo aprobado junto con el perfil, sin reemplazar contraseña, MFA o sesiones. Una colisión con otro usuario u organización se rechaza antes de escribir. El error de unicidad ahora informa los nombres de campos sin valores privados.
+
+El lanzador monta solo el script de transferencia actualizado en modo lectura dentro de la imagen migradora existente; no requiere reconstruir ni reiniciar la App. Tras incorporar la corrección a main:
+
+```bash
+sudo -u emilianorm git -C /home/emilianorm/reymen-ai-ops-preview pull --ff-only origin main
+sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/promote-wolf-profile.sh --apply
+```
+
+Validación: seis pruebas del importador, ESLint y sintaxis Bash; reproducción del P2002 original en PostgreSQL nuevo, rollback comprobado y dos importaciones corregidas consecutivas sin duplicar usuarios ni sustituir credenciales. Aún se requiere comprobar el resultado de la ejecución real del VPS; no se ha leído su restricción concreta.
