@@ -314,3 +314,5 @@ El usuario aclaró que el carbono debe aparecer solo en la sección superior. Se
 ## Wolf black: ajuste visual explícito, sin cambios operativos
 
 El usuario pidió sustituir para esta vista la presentación anterior por la referencia black: carbono sutil con borde plata de 1 px/radio 22 px, logo oficial grande (cabeza y letras originales encuadradas por CSS), WOLF CLUB / BLACK MEMBER, progreso rojo, recompensa roja y ausencia de verde. Selector independiente a 16 px, QR blanco con recompensa negra grande y pie oscuro, sin itálica. Se limita a Wolf Premium; no se reconstruyen servicios ni se cambia la acción del selector, generación de QR, reglas, datos de socios o planes. Los nombres de Carlos/Audi y Nº WOLF-0042/Nov 2026 se usan solo en la captura ilustrativa; la tarjeta real conserva nombre, referencia y fecha reales y no inventa un vehículo. Doce pruebas focalizadas y revisión de 320/390/640 px pasaron. No se accedió al VPS.
+
+Ajuste posterior solicitado: únicamente los textos/icono de recompensa de Wolf black pasan a verde (claro sobre negro, oscuro sobre blanco). Se conserva el diseño black aprobado, progreso y botones rojos, selector, QR, datos y reglas.

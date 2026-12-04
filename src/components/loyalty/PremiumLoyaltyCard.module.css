@@ -89,7 +89,8 @@
 .wolfBlack .track { height: 6px; }
 .wolfBlack .fill { background: linear-gradient(90deg, #e30613, #ff5a5a); }
 .wolfBlack .percent { background: #e30613; color: #fff; }
-.wolfBlack .remaining, .wolfBlack .reward { color: #ff5a5a; }
+.wolfBlack .remaining { color: #ff5a5a; }
+.wolfBlack .reward { color: #6ee7b7; }
 .wolfBlack .reward { font-size: 13px; }
 .wolfBlack .choice {
   margin: 0; padding: 20px 24px; border-radius: 20px;
@@ -103,15 +104,15 @@
 .wolfBlack .qrImage { width: 240px; max-width: 100%; }
 .wolfBlack .qrReward { display: block; padding: 0; background: transparent; color: #111; margin-top: 24px; font-size: 20px; line-height: 1.5; }
 .wolfBlack .qrReward svg { display: none; }
-.wolfBlack .qrReward strong { display: block; font-size: 23px; font-weight: 900; }
+.wolfBlack .qrReward strong { display: block; font-size: 23px; font-weight: 900; color: #166534; }
 .wolfBlack .joinedDetails {
   margin-top: -16px; border: 0; border-radius: 0 0 20px 20px;
   background: linear-gradient(120deg, #101214, #1b1e21); color: #c5c7cd;
   padding: 22px 20px; font-style: normal;
 }
 .wolfBlack .joinedDetails p:first-child { color: #f8fafc; font-size: 15px; font-weight: 700; }
-.wolfBlack .availableRewardBox { color: #ff5a5a; background: rgba(227,6,19,.08); border-radius: 16px; border-color: rgba(227,6,19,.2); }
-.wolfBlack .availableRewardBox p, .wolfBlack .availableRewardBox span { color: #ff5a5a; }
+.wolfBlack .availableRewardBox { color: #6ee7b7; background: rgba(227,6,19,.08); border-radius: 16px; border-color: rgba(227,6,19,.2); }
+.wolfBlack .availableRewardBox p, .wolfBlack .availableRewardBox span { color: #6ee7b7; }
 .rewardDescription { display: block; margin-top: 8px; font-size: 12px; line-height: 1.5; }
 .wolfLockup { display: flex; align-items: center; flex-shrink: 0; gap: 1em; font-size: clamp(7px, 2.15vw, 10px); width: 21em; min-height: 8em; }
 .wolfHead, .wolfWord { display: block; position: relative; overflow: hidden; flex-shrink: 0; }
