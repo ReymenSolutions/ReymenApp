@@ -13,6 +13,7 @@ import {
   IconCart,
   IconMercadoLibre,
 } from './icons'
+import { PageBackground } from './PageBackground'
 
 /**
  * Plantilla personalizada de Taller Wolf (dic 2026) — theme con layout 'wolf'. Replica el diseño
@@ -217,6 +218,7 @@ export function WolfProfileView({ profile, slug, srcParam }: { profile: PublicPr
         WebkitFontSmoothing: 'antialiased',
       }}
     >
+      <PageBackground color="#08080A" />
       <div
         style={{
           maxWidth: 440,

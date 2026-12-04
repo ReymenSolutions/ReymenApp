@@ -22,6 +22,7 @@ import {
   IconDocument,
 } from './icons'
 import { WolfProfileView } from './WolfProfileView'
+import { PageBackground } from './PageBackground'
 
 // Fase 17.1: `link.icon` (profile_links.icon, whitelist en
 // supabase/migrations/20260912120003_profile_link_icon_whitelist.sql y en
@@ -209,6 +210,7 @@ export function ProfileView({
           '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif',
       }}
     >
+      <PageBackground color={pageBg} />
       <div
         style={{
           position: 'relative',
