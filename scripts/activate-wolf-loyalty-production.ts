@@ -10,7 +10,7 @@ async function main() {
     console.log("Programas actuales (sin datos personales):"); console.table(result.existing);
     console.log("Beneficios aprobados:"); console.table(result.approved);
     if (result.blockers.length) { console.error(result.blockers.join("\n")); process.exitCode=2; }
-    else console.log(apply ? "✓ Tres beneficios Wolf activos, todos a 10 visitas. Programas ajenos sin historial puestos en pausa. Historial y recompensas conservados." : "Vista previa: no se cambió ningún registro.");
+    else console.log(apply ? "✓ Tres beneficios Wolf activos, todos a 10 visitas. Programas ajenos sin progreso ni premios puestos en pausa; inscripciones y enlaces conservados. Historial y recompensas conservados." : "Vista previa: no se cambió ningún registro.");
   } finally { await db.$disconnect(); }
 }
 main().catch(e=>{console.error(e?.code ? `No se aplicaron cambios (${e.code}).` : e.message);process.exitCode=1;});

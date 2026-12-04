@@ -47,4 +47,20 @@ describe("approved Wolf production benefits",()=>{
     expect(stored.currentVersion).toBe(1);expect(stored.versions[0].visitGoal).toBe(11);expect(await db.loyaltyProgram.count({where:{organizationId:orgId}})).toBe(1);
   });
 
+  it("pauses a wrong legacy program with zero-progress signups while preserving every membership and token",async()=>{
+    const old=await program();
+    const member=await db.loyaltyMember.create({data:{organizationId:orgId,programId:old.id,name:"Local validation",whatsapp:"+528100000002",whatsappKey:"8100000002",postalCode:"64000",publicToken:randomUUID(),consentTextVersion:"local",consentAt:new Date()}});
+    const preview=await reconcileWolfPrograms(db);expect(preview.blockers).toHaveLength(0);expect(preview.existing[0].membersWithProgress).toBe(0);
+    await reconcileWolfPrograms(db,true);
+    expect(await db.loyaltyMember.findUniqueOrThrow({where:{id:member.id}})).toEqual(member);
+    const stored=await db.loyaltyProgram.findUniqueOrThrow({where:{id:old.id},include:{versions:true}});
+    expect(stored.status).toBe("PAUSED");expect(stored.versions[0].rewardName).toBe("Bebida gratis");expect(stored.versions[0].visitGoal).toBe(11);
+    expect(await db.loyaltyProgram.count({where:{organizationId:orgId,status:"ACTIVE"}})).toBe(3);
+  });
+  it("blocks stored spending even if visit and reward ledgers are empty",async()=>{
+    const old=await program();
+    await db.loyaltyMember.create({data:{organizationId:orgId,programId:old.id,name:"Local validation",whatsapp:"+528100000003",whatsappKey:"8100000003",postalCode:"64000",publicToken:randomUUID(),consentTextVersion:"local",consentAt:new Date(),totalSpent:100}});
+    await expect(reconcileWolfPrograms(db,true)).rejects.toThrow("historial");expect(await db.loyaltyProgram.count({where:{organizationId:orgId}})).toBe(1);
+  });
+
 });

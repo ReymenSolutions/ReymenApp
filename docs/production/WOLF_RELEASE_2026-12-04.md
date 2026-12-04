@@ -85,3 +85,13 @@ La reconciliación se limita al slug exacto taller-wolf, requiere WORKSHOP y LOY
 Los programas antiguos pausados siguen disponibles para consulta administrativa y pueden seguir seleccionados por la cookie de vista del operador. Elegir uno de los nuevos nombres Wolf en Programa para editar el beneficio correcto; la inscripción pública solo lista activos y usa el predeterminado aprobado.
 
 Validación: cinco pruebas con PostgreSQL desechable (preview sin escrituras, repetición, otro negocio intacto, bloqueo por miembro en programa ajeno y por regla incompatible con progreso, versiones antiguas conservadas); CLI real con fixture local Nueva promo/11 visitas/Bebida gratis y comprobación posterior de tres activos a 10 visitas y legado pausado. TypeScript, ESLint y Bash -n aprobados. No se ha ejecutado la activación contra el VPS desde Cloud: requiere la salida del comando real para confirmar estado productivo.
+
+### Inscripciones de Wolf sin uso: revisión del bloqueo
+
+La salida real del VPS mostró Nueva promo con 2 inscripciones y Club Taller Automotriz Wolf con 1; ambos activos con Bebida gratis, cero renglones de visitas y cero premios. La primera revisión bloqueó correctamente antes de cualquier escritura, pero trataba toda inscripción como progreso.
+
+Se refina solo la pausa de programas legacy: una inscripción sin uso no bloquea si también están en cero TODOS sus contadores (totalVisits, cycleVisits, deficitVisits, visitsWithAmount, totalSpent), y no hay filas de visitas/premios. El reporte añade membersWithProgress. Cualquier contador o historial real mantiene el bloqueo transaccional. Las reglas incompatibles de programas canónicos con miembros siguen requiriendo revisión aunque no hayan visitado.
+
+Se conservan las filas completas de miembros, sus tokens, selección e historial; no se reasignan beneficios automáticamente. Al abrir una tarjeta antigua en programa pausado, su selector ofrece los activos nuevos: el cliente confirma Cambiar/Elegir programa. En la administración el legacy sigue visible en pausa para consulta.
+
+Validación: siete pruebas PostgreSQL, incluida igualdad completa de la membresía antes/después, pausa de inscripción sin uso, protección de progreso sin ledger y de importe acumulado con cero visitas. Tipos, ESLint y sintaxis de lanzador aprobados. Falta repetir el comando del VPS para confirmar contadores y activación real.
