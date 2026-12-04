@@ -395,8 +395,8 @@ page({
           <div class="form-actions">
              ${tag("p", "q.note", "Tu solicitud se guardará en el sistema del taller. También puedes contactarlo directamente por WhatsApp.", "Your request will be saved in the shop's system. You can also contact them directly on WhatsApp.", 'class="form-note"')}
              <p id="quote-status" role="status" aria-live="polite" hidden></p>
-             <button class="btn btn-wa sheen" type="submit"><span data-i18n="q.send">${tr("q.send", "Enviar solicitud", "Send request")}</span></button>
-             <a class="btn btn-ghost" href="https://wa.me/528711079931" target="_blank" rel="noopener noreferrer">${WA_ICON}<span data-i18n="q.whatsapp">${tr("q.whatsapp", "Escribir por WhatsApp", "Message on WhatsApp")}</span></a>
+             <button class="btn btn-red sheen" type="submit"><span data-i18n="q.send">${tr("q.send", "Enviar solicitud", "Send request")}</span></button>
+             <a class="btn btn-wa" href="https://wa.me/528711079931" target="_blank" rel="noopener noreferrer">${WA_ICON}<span data-i18n="q.whatsapp">${tr("q.whatsapp", "Escribir por WhatsApp", "Message on WhatsApp")}</span></a>
           </div>
         </form>
         <section id="quote-success" class="card quote-success" role="status" aria-live="polite" hidden><div class="quote-success-icon" aria-hidden="true">✓</div><h2 tabindex="-1" data-i18n="q.successH">${tr("q.successH", "Solicitud enviada", "Request sent")}</h2><p data-i18n="q.successP">${tr("q.successP", "Recibimos los datos de tu vehículo y el servicio que necesitas. Taller Wolf se pondrá en contacto contigo.", "We received your vehicle and service details. Taller Wolf will contact you.")}</p><button type="button" id="quote-again" class="btn btn-red" data-i18n="q.again">${tr("q.again", "Cotizar de nuevo", "Request another quote")}</button></section>
