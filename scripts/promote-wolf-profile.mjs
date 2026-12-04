@@ -22,9 +22,11 @@ try {
     if (org && org.id !== snapshot.org.id) throw Error('Organization IDs differ; requires explicit mapping before transfer');
     for (const user of snapshot.users) {
       if (!['ADMIN','OWNER','MANAGER','AGENT','VIEWER','CLIENT'].includes(user.role)) throw Error('Unsupported account role');
-      const existing = await db.user.findUnique({where:{email:user.email},select:{id:true,organizationId:true}});
-      if (existing && (existing.id!==user.id || existing.organizationId!==snapshot.org.id)) throw Error('Account identity conflict; no data changed');
-      if (!existing && !user.passwordHash) throw Error('New account requires password setup before transfer');
+      const identity = await db.user.findUnique({where:{id:user.id},select:{id:true,email:true,organizationId:true}});
+      const emailOwner = await db.user.findUnique({where:{email:user.email},select:{id:true,organizationId:true}});
+      if (identity && identity.organizationId!==snapshot.org.id) throw Error('Account ID belongs to another organization; no data changed');
+      if (emailOwner && (emailOwner.id!==user.id || emailOwner.organizationId!==snapshot.org.id)) throw Error('Account email belongs to another identity; no data changed');
+      if (!identity && !emailOwner && !user.passwordHash) throw Error('New account requires password setup before transfer');
     }
     const result = {organization:org?'update':'create',users:snapshot.users.length,activeModules:snapshot.modules.map(m=>m.module),credentials:'Existing passwords, MFA and sessions preserved'};
     if (mode === 'apply') {
@@ -33,7 +35,7 @@ try {
         await tx.organization.upsert({where:{slug},create:{id,slug,name,industry,logoUrl,timezone,n8nWebhookSecret:randomUUID()},update:{name,industry,logoUrl,timezone}});
         for(const user of snapshot.users){
           const {id,email,name,image,role,isActive,theme,language,passwordHash}=user;
-          await tx.user.upsert({where:{email},create:{id,email,name,image,role,isActive,theme,language,passwordHash,organizationId:snapshot.org.id},update:{name,image,role,isActive,theme,language}});
+          await tx.user.upsert({where:{id},create:{id,email,name,image,role,isActive,theme,language,passwordHash,organizationId:snapshot.org.id},update:{email,name,image,role,isActive,theme,language}});
         }
         for(const {module} of snapshot.modules){
           await tx.organizationModule.upsert({where:{organizationId_module:{organizationId:id,module}},create:{organizationId:id,module,status:'ACTIVE',source:'ADMIN_GRANTED',notes:'Authorized TEST profile promotion'},update:{status:'ACTIVE',suspendedAt:null,cancelledAt:null}});
@@ -45,6 +47,7 @@ try {
   } else throw Error('Use export, preview or apply');
 } catch(error) {
   // Never print SQL parameters, password hashes or the snapshot on failure.
-  console.error(error?.code ? `Profile transfer failed (${error.code})` : error.message);
+  const fields = Array.isArray(error?.meta?.target) ? error.meta.target.filter(field => /^[A-Za-z_]+$/.test(field)).join(',') : '';
+  console.error(error?.code ? `Profile transfer failed (${error.code}${fields ? `; unique fields: ${fields}` : ''})` : error.message);
   process.exitCode=1;
 } finally { await db.$disconnect(); }
