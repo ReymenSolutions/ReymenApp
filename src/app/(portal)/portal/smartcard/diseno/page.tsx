@@ -25,7 +25,6 @@ const WOLF_DATA = {
   jobTitle: "Afinación, frenos, suspensión y diagnóstico",
   address: "Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L.",
   bio: "Lun–Vie 9:00–19:00 · Sáb 9:00–15:00",
-  photoUrl: "/taller-wolf-cabeza.webp",
   phone: "+528711079931",
   whatsapp: "+528711079931",
   email: "ricardo@tallerwolf.com",
