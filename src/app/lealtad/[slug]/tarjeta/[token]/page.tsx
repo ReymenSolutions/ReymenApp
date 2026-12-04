@@ -1,3 +1,4 @@
+import premiumCss from "@/components/loyalty/PremiumLoyaltyCard.module.css";
 import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
 import { loyaltyBranding } from "@/lib/loyalty/branding";
 import { prisma } from "@/lib/prisma";
@@ -49,7 +50,7 @@ export default async function LoyaltyCardPage({
   ) : null;
 
   return (
-    <PublicShell businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
+    <PublicShell unified={premium} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {!premium && choice}
       {/* Tarjeta */}
       <LoyaltyCardFace
@@ -80,7 +81,7 @@ export default async function LoyaltyCardPage({
       {premium && choice}
       {member.deficitVisits > 0 && <p role="status" className="mx-6 my-4 text-sm">{lang === "es" ? `Visitas por compensar tras cancelaciones: ${member.deficitVisits}.` : `Visits to replace after cancellations: ${member.deficitVisits}.`}</p>}
       {reward && (
-        <div className="mx-6 -mt-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 p-4 text-center text-white shadow-lg">
+        <div className={premium ? premiumCss.availableRewardBox : "mx-6 -mt-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 p-4 text-center text-white shadow-lg"}>
           <PartyPopper className="mx-auto h-8 w-8" aria-hidden="true" />
           <p className="mt-1 text-lg font-bold">{L.rewardReadyTitle}</p>
           <p className="text-base">{reward.rewardName}</p>
@@ -89,13 +90,13 @@ export default async function LoyaltyCardPage({
         </div>
       )}
 
-      <div className={premium ? "rounded-3xl bg-white px-6 py-5 text-center text-slate-900 shadow-xl" : "px-6 py-5 text-center"}>
+      <div className={premium ? premiumCss.qrSection : "px-6 py-5 text-center"}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qr} alt={L.qrAlt} width={220} height={220} className="mx-auto rounded-xl border border-slate-100" />
+        <img src={qr} alt={L.qrAlt} width={220} height={220} className={premium ? premiumCss.qrImage : "mx-auto rounded-xl border border-slate-100"} />
         <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>
 
-        <div className="mt-5 flex items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          <Gift className="h-4 w-4 text-orange-500" aria-hidden="true" />
+        <div className={premium ? premiumCss.qrReward : "mt-5 flex items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"}>
+          <Gift className={premium ? "h-4 w-4" : "h-4 w-4 text-orange-500"} aria-hidden="true" />
           <span>
             {premium ? (reward ? (lang === "es" ? "Recompensa disponible" : "Reward available") : (lang === "es" ? "Próxima recompensa" : "Next reward")) : L.rewardLabel}: <strong>{premium && reward ? reward.rewardName : program.rule.rewardName}</strong>
             {program.rule.rewardDescription ? ` — ${program.rule.rewardDescription}` : ""}
@@ -130,7 +131,7 @@ export default async function LoyaltyCardPage({
           {member.redeemedCount > 0 ? ` · ${L.redeemedSoFar(member.redeemedCount)}` : ""}
         </p>
       </div>
-      {brand.wolf && <WolfLoyaltyDetails lang={lang} />}
+      {brand.wolf && <WolfLoyaltyDetails lang={lang} joined={premium} />}
     </PublicShell>
   );
 }

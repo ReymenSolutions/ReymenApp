@@ -34,7 +34,7 @@ export function PremiumLoyaltyCard(p: PremiumCardProps) {
   const s = cardStyle(p.style);
   const progress = premiumProgress(p.current, p.goal);
   const es = p.lang !== "en";
-  const variables = { "--card-base": s.base, "--card-ink": s.text, "--card-muted": s.muted, "--card-accent": s.accent, "--card-on-accent": s.onAccent } as CSSProperties;
+  const variables = { "--card-base": s.base, "--card-ink": s.text, "--card-muted": s.muted, "--card-accent": s.accent, "--card-on-accent": s.onAccent, "--reward-ink": s.dark ? "#6EE7B7" : "#14532D", "--carbon-veil": s.dark ? "transparent" : "rgba(255,255,255,.75)" } as CSSProperties;
   return <section className={css.card} style={variables} aria-label={p.topLabel}>
     <div className={css.header}>
       {/* eslint-disable-next-line @next/next/no-img-element */}

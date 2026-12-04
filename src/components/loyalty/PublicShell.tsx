@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import css from "./PremiumLoyaltyCard.module.css";
 import { cardStyle } from "@/lib/loyalty/card-style";
 import { CARD_ICON_COMPONENTS } from "./LoyaltyCardFace";
 
@@ -8,9 +10,11 @@ type CardTheme = { cardTemplate?: string | null; cardColor?: string | null; card
  * tarjeta). Usa el diseño de la tarjeta del programa: el fondo toma su color
  * y el ícono de la cabecera es el del programa.
  */
-export function PublicShell({ businessName, logoUrl, theme, children }: { businessName: string; logoUrl: string | null; theme?: CardTheme; children: React.ReactNode }) {
+export function PublicShell({ businessName, logoUrl, theme, unified = false, children }: { businessName: string; logoUrl: string | null; theme?: CardTheme; unified?: boolean; children: React.ReactNode }) {
   const s = cardStyle(theme ?? {});
   const premium = theme?.cardTemplate === "premium";
+  const joined = premium && unified;
+  const variables = { "--card-base": s.base, "--card-ink": s.text, "--card-muted": s.muted, "--card-accent": s.accent, "--reward-ink": s.dark ? "#6EE7B7" : "#14532D", "--carbon-veil": s.dark ? "transparent" : "rgba(255,255,255,.75)" } as CSSProperties;
   const Icon = CARD_ICON_COMPONENTS[s.icon];
   const base = theme?.cardColor && /^#[0-9a-fA-F]{6}$/.test(theme.cardColor) ? theme.cardColor : "#0B1E4F";
   // Fondo siempre oscuro arriba (para que el nombre en blanco se lea), con el tono de la tarjeta.
@@ -29,7 +33,7 @@ export function PublicShell({ businessName, logoUrl, theme, children }: { busine
           )}
           <span className="text-lg font-bold tracking-tight">{businessName}</span>
         </div>}
-        <main className={premium ? "space-y-4" : "overflow-hidden rounded-3xl bg-white shadow-xl"}>{children}</main>
+        <main style={joined ? variables : undefined} className={joined ? css.unified : premium ? "space-y-4" : "overflow-hidden rounded-3xl bg-white shadow-xl"}>{children}</main>
       </div>
     </div>
   );
