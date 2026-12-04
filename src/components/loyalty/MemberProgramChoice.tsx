@@ -1,4 +1,6 @@
 "use client";
+import classicCss from "./ClassicLoyaltyCard.module.css";
+import { classicTokens } from "./ClassicLoyaltyCard";
 import css from "./PremiumLoyaltyCard.module.css";
 import { cardStyle } from "@/lib/loyalty/card-style";
 import { useId, useState, useTransition } from "react";
@@ -26,12 +28,12 @@ export function MemberProgramChoice({ slug, token, current, selected, programs, 
       catch(e) { setError(getErrorMessage(e, es ? "No se pudo cambiar el programa" : "Unable to change program")); }
     });
   }
-  if (premium) return <div className={css.choice}>
+  return <div style={premium ? undefined : classicTokens(theme || {})} className={premium ? css.choice : `${css.choice} ${classicCss.choice}`}>
     <p className={css.choiceLabel}>{es ? "Programa" : "Program"}</p>
     {note}
     <div className={css.programPill}>
       <span className={css.programName} title={programs.find(p => p.id === choice)?.name}>{programs.find(p => p.id === choice)?.name || pausedLabel}</span>
-      <button type="button" className={css.changeButton} style={{ background: style.accent, color: style.onAccent }} aria-expanded={open} aria-controls={pickerId} disabled={pending} onClick={() => setOpen(!open)}>
+      <button type="button" className={css.changeButton} style={{ background: premium ? style.accent : "var(--brand-color)", color: premium ? style.onAccent : "var(--brand-contrast)" }} aria-expanded={open} aria-controls={pickerId} disabled={pending} onClick={() => setOpen(!open)}>
         {es ? "Cambiar" : "Change"}<ChevronRight size={16} aria-hidden="true" />
       </button>
     </div>
@@ -44,15 +46,5 @@ export function MemberProgramChoice({ slug, token, current, selected, programs, 
     </fieldset>}
     <button type="button" className={css.confirmButton} disabled={disabled} onClick={confirmChoice}>{pending ? "…" : es ? "Elegir programa" : "Choose program"}</button>
     {error && <p role="alert" className={css.choiceError}>{error}</p>}
-  </div>;
-  return <div className="space-y-2 px-6 py-4 text-sm">
-    <label htmlFor={pickerId}>{es ? "Programa para mis nuevas visitas" : "Program for my new visits"}</label>
-    {note}
-    <select id={pickerId} value={choice} disabled={pending} onChange={(e) => setChoice(e.target.value)} className="w-full rounded border p-2">
-      {!programs.some(p => p.id === current) && <option value={current} disabled>{pausedLabel}</option>}
-      {programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
-    <button type="button" disabled={disabled} className="rounded border px-3 py-2" onClick={confirmChoice}>{pending ? "…" : es ? "Cambiar programa" : "Change program"}</button>
-    {error && <p role="alert">{error}</p>}
   </div>;
 }

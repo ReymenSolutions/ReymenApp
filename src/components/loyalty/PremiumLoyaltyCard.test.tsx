@@ -22,10 +22,11 @@ describe("Premium loyalty template", () => {
     expect(html).toContain("Reward available");
     expect(html).toContain("7 visits to go");
   });
-  it("preserves the classic stamp template for programs without an explicit premium design", () => {
+  it("shows the new member progress bar for classic without changing premium", () => {
     const html = renderToStaticMarkup(<LoyaltyCardFace {...props} style={{}} />);
-    expect(html).not.toContain('role="progressbar"');
-    expect(html).toContain('aria-label="3 / 10"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('width:30%');
+    expect(html).toContain("MIEMBRO");
   });
   it("keeps progress bounded for stale or invalid counters", () => {
     expect(premiumProgress(12,10).percent).toBe(100);

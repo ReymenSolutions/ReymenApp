@@ -29,9 +29,13 @@ describe("Premium program selector", () => {
     await screen.findByRole("alert");
     expect(mocks.replace).not.toHaveBeenCalled();
   });
-  it("keeps the existing classic select layout", () => {
-    render(<MemberProgramChoice {...props} theme={{ cardTemplate: "classic" }} />);
-    expect(screen.getByRole("combobox")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Elegir programa" })).not.toBeInTheDocument();
+  it("classic exposes the same existing confirmation action through the new pill design", async () => {
+    mocks.select.mockResolvedValue({ token: "new-token" });
+    render(<MemberProgramChoice {...props} theme={{ cardTemplate: "classic", cardAccent: "#0055AA" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));
+    expect(mocks.select).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Cambio de balatas al 50%" }));
+    fireEvent.click(screen.getByRole("button", { name: "Elegir programa" }));
+    await waitFor(() => expect(mocks.select).toHaveBeenCalledWith({ slug: props.slug, token: props.token, programId: "pads" }));
   });
 });
