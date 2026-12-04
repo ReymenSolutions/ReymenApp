@@ -60,3 +60,11 @@ La configuración productiva apunta expresamente a reymen-ai-ops-preview:3000; n
 Futuras ejecuciones de deploy/update.sh incorporan esa configuración adicional si existe y actualizan el sitio y la IP confiable del proxy. Sin ese archivo conservan el flujo anterior.
 
 Validación reproducible: node deploy/test-wolf-production.mjs. Usa red Docker aislada y upstream ficticio solo local, sin conectar bases ni proxy-net reales. Comprueba combinación de Compose conservando una variable previa, rechazo de dominio test, portada 200, POST al upstream productivo, GET 403, cuerpo grande 413, www 308 y cabeceras/indexación. Bash -n y ESLint aprobados. La publicación real aún requiere ejecutar el comando en el VPS y enviar una solicitud real para verificar su llegada al CRM productivo.
+
+## Vista previa del editor Programa
+
+El usuario confirma el sitio público activo; portada y Cotizar devolvieron 200 por HTTPS y coincidieron por SHA256 con v8; assets principales 200, www 308 al dominio principal y salud App/Postgres ok. POST vacío al formulario devolvió 400 invalid sin crear contactos. Falta confirmar un envío real en CRM.
+
+La vista previa de Programa conservaba Premium genérica y podía verse blanca con la paleta guardada aunque inscripción/tarjeta personal ya usaban Wolf Black. ProgramForm ahora resuelve la misma marca, identidad y envoltura de estilos, incluido el logo transparente horizontal y slogan oficial. No escribe datos ni cambia regla/metas/recompensas; el programa real Nueva promo mantiene 11 visitas/Bebida gratis. Se respeta Clásica explícita y no se aplica Wolf a otros negocios. Ocho pruebas de preview/inscripción/Premium, TypeScript y ESLint aprobados. Captura local de la vista previa, no de una cuenta productiva.
+
+La consulta real compartida por el usuario muestra solo Nueva promo y Club Taller Automotriz Wolf activos, con cardTemplate null. Los tres beneficios Wolf aún no están activados en producción. No confundir el render por defecto Premium con una migración de programas.
