@@ -78,15 +78,12 @@ export default async function SettingsPage({
         <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 text-sm">
           {themes?.map((t) => {
             const fields = parseThemeConfig(t.config)
-            // Fase 17 (accesibilidad): mismo par de comprobaciones contra
-            // los colores fijos que ProfileView.tsx pinta encima de
-            // accent_color/primary_color -- el texto blanco/oscuro del
-            // botón "Guardar contacto" (#262922) y los íconos sobre chip
-            // claro (#FFFFFF). No bloquea nada, solo hace visible en la
-            // lista qué themes conviene revisar.
+            // Accesibilidad: desde el rediseño premium (dic 2026) ProfileView.tsx
+            // pinta TODO con accent_color (íconos, avatar, botón) y elige texto
+            // blanco o #111111 sobre el botón según contraste. Se avisa si ni
+            // uno ni otro llega a AA. No bloquea nada.
             const lowContrast =
-              !passesWcagAA(fields.accent_color, '#262922') ||
-              !passesWcagAA(fields.primary_color, '#FFFFFF', true)
+              !passesWcagAA(fields.accent_color, '#FFFFFF') && !passesWcagAA(fields.accent_color, '#111111')
             return (
               <li key={t.id} className="flex items-center justify-between px-3 py-2">
                 <span className="flex items-center gap-3">

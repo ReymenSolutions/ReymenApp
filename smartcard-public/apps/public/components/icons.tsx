@@ -144,3 +144,20 @@ export function IconMercadoLibre({ size = 18, color = 'currentColor' }: IconProp
     </svg>
   )
 }
+
+export function IconCheck({ size = 12, color = 'currentColor' }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+/** Marca discreta de REYMEN: cuatro rombos (encabezado de la tarjeta). */
+export function IconReymen({ size = 14, color = 'currentColor' }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} aria-hidden="true">
+      <path d="M12 2l3 3-3 3-3-3zM19 9l3 3-3 3-3-3zM12 16l3 3-3 3-3-3zM5 9l3 3-3 3-3-3z" />
+    </svg>
+  )
+}
