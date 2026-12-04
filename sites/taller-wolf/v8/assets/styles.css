@@ -777,3 +777,8 @@ body:has(.chat.open) .wa-float { opacity: 0; pointer-events: none; }
 .field .search-input.vehicle-picker > input { padding-left: 42px; padding-right: 47px; }
 .vehicle-picker-toggle { display: grid; place-items: center; padding: 0; line-height: 1; }
 .vehicle-picker-toggle svg { position: static; width: 20px; height: 20px; transform: none; }
+
+/* Match only the request submit button to the reference Cotizar red. */
+#quote-form button[type="submit"] {
+  background: linear-gradient(180deg, #ff1f2b, #e30613 55%, #c1121c);
+}
