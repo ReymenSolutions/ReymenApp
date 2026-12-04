@@ -35,3 +35,33 @@ Si el acento de un tema claro de color no es el de fábrica, el fondo se tiñe d
 
 - `src/components/portal/SmartcardCardPreview.tsx`, la réplica que se ve al editar un perfil en `/portal/smartcard`, usa el mismo diseño. La paleta compartida está en `cardPalette()` de `src/lib/smartcard-theme.ts`, y `resolveCardTokens` ahora incluye `layout`.
 - `/portal/smartcard/diseno` es una galería con las 4 variantes y un perfil ficticio, **solo en el ambiente de prueba** (`REYMEN_ENV=test`). En producción responde 404. Hace falta porque TEST no tiene llaves de SmartCard y el portal ahí muestra «no configurado»; desde ese aviso hay un enlace a la galería.
+
+## Plantilla personalizada: Taller Wolf (4 dic 2026)
+
+Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás plantillas no cambian.
+
+- **Tarjeta pública:** `apps/public/components/WolfProfileView.tsx`. `ProfileView` la usa cuando `layout === 'wolf'`. Tiene fondo oscuro, avatar con aro rojo y un globo que abre la web, botones Llamar, WhatsApp y Correo con contorno de 1 px `#E11D2E` y fondo `#1F2937`, «Guardar contacto» con contorno, el primer enlace como botón rojo grande con su subtítulo debajo, los demás enlaces como filas con ícono rojo y subtítulo, «Cómo llegar» y el pie «Garantía 90 días / 5,000 km · Factura bajo demanda».
+- **Datos del perfil:**
+
+  | En la tarjeta | Campo |
+  |---|---|
+  | Nombre | `display_name` |
+  | Línea de servicios | `job_title` |
+  | Dirección | `address` |
+  | Horario | `bio` |
+  | «Toca el lobo · Visita nuestra web» | `website`, si existe |
+  | Subtítulo de cada enlace | `subtitle` |
+
+  La versión del pie solo aparece con `NEXT_PUBLIC_APP_VERSION`.
+- **Íconos nuevos para enlaces:** `calendar` y `document`, en `packages/lib/src/link-icons.ts` y en `src/lib/smartcard-link-icons.ts` de ReymenApp.
+- **Migración** `supabase/migrations/20261204120002_taller_wolf_template.sql`: amplía el constraint de íconos y crea el theme `taller_wolf`. Se aplica a mano en Supabase.
+- **En ReymenApp:**
+  - el editor de enlaces del portal tiene un subtítulo opcional (`saveProfileLink` guarda `subtitle`, máximo 120 caracteres);
+  - la réplica `SmartcardCardPreview` tiene la variante Wolf;
+  - la galería de TEST `/portal/smartcard/diseno` la muestra aparte, con los datos públicos del taller.
+
+**Para activarla en producción:**
+1. Fusionar a `main` y desplegar SmartCard y ReymenApp.
+2. Aplicar las dos migraciones en Supabase.
+3. Asignar el tema «Taller Wolf» al perfil del taller.
+4. Capturar los subtítulos de sus enlaces y elegir los íconos: Cotizar → Cotización/documento, Agenda → Agenda/cita, Factura → Reseñas.

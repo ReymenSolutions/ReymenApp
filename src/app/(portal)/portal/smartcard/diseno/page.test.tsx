@@ -19,5 +19,7 @@ describe("galería del diseño de SmartCard", () => {
     const html = renderToStaticMarkup(await Page());
     for (const name of ["Minimal · claro morado", "Dark · oscuro cyan", "Corporate · claro azul", "Real Estate · claro beige"]) expect(html).toContain(name);
     expect((html.match(/Nombre de Ejemplo/g) || []).length).toBe(4);
+    expect(html).toContain("Plantilla personalizada · Taller Wolf");
+    expect(html).toContain("Cómo llegar");
   });
 });

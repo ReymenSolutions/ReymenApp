@@ -71,6 +71,8 @@ export const LAYOUT_OPTIONS = [
   { value: "minimal", label: "Minimal" },
   { value: "corporate", label: "Corporate" },
   { value: "real_estate", label: "Real Estate" },
+  // Plantilla personalizada de Taller Wolf (dic 2026); ver smartcard-public/apps/public/components/WolfProfileView.tsx.
+  { value: "wolf", label: "Taller Wolf" },
 ] as const;
 
 export const BORDER_RADIUS_OPTIONS = [

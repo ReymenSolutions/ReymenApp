@@ -502,6 +502,8 @@ export interface ProfileLink {
   title: string;
   url: string;
   icon?: string | null;
+  /** Línea secundaria opcional que la tarjeta muestra bajo el título. */
+  subtitle?: string | null;
   sortOrder: number;
 }
 
@@ -585,7 +587,7 @@ export async function getSmartcardProfile(
 
   const { data: linkRows, error: linksError } = await supabase
     .from("profile_links")
-    .select("id, title, url, icon, sort_order")
+    .select("id, title, url, icon, subtitle, sort_order")
     .eq("profile_id", profileId)
     .eq("is_active", true)
     // Los productos (type = 'product', ver smartcard-products.ts) se editan aparte.
@@ -603,6 +605,7 @@ export async function getSmartcardProfile(
       title: l.title as string,
       url: l.url as string,
       icon: (l.icon as string | null) ?? null,
+      subtitle: (l.subtitle as string | null) ?? null,
       sortOrder: l.sort_order as number,
     })),
   };

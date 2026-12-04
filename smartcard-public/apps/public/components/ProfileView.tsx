@@ -18,7 +18,10 @@ import {
   IconMercadoLibre,
   IconCheck,
   IconReymen,
+  IconCalendar,
+  IconDocument,
 } from './icons'
+import { WolfProfileView } from './WolfProfileView'
 
 // Fase 17.1: `link.icon` (profile_links.icon, whitelist en
 // supabase/migrations/20260912120003_profile_link_icon_whitelist.sql y en
@@ -39,6 +42,8 @@ const LINK_ICON_COMPONENTS: Record<string, (props: { size?: number; color?: stri
   maps: IconMapPin,
   mercadolibre: IconMercadoLibre,
   shopping: IconCart,
+  calendar: IconCalendar,
+  document: IconDocument,
 }
 
 function resolveLinkIcon(icon: string | null, size: number, color: string) {
@@ -84,6 +89,8 @@ export function ProfileView({
   // el clic en sí es una petición nueva y sin sesión.
   const srcParam = source === 'DIRECT' ? '' : `?src=${source}`
   const tokens = mergeThemeConfig(profile.theme.config, profile.theme.overrides)
+  // Plantilla personalizada de Taller Wolf: solo para themes con layout 'wolf'.
+  if (tokens.layout === 'wolf') return <WolfProfileView profile={profile} slug={slug} srcParam={srcParam} />
 
   // Rediseño premium (dic 2026): fondo plano, UN solo color de acento por variante y todo lo demás
   // neutro (texto negro/blanco y gris #6B7280). La estructura, los datos y las rutas de clic no cambian.
