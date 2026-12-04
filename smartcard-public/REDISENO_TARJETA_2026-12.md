@@ -69,15 +69,17 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
   - la réplica `SmartcardCardPreview` delega en `SmartcardWolfReplica`, con el mismo diseño y el mismo lobo (`public/taller-wolf-lobo.webp`);
   - la galería de TEST `/portal/smartcard/diseno` la muestra aparte, con los datos públicos del taller.
 
-**Quién la puede usar:** el tema «Taller Wolf» solo lo asigna el equipo de Reymen desde el admin de SmartCard (`https://admin.reymen.mx`, campo «Tema visual»). En el portal de ReymenApp (`getProfileThemeInfo`) las plantillas personalizadas (`CUSTOM_TEMPLATE_LAYOUTS`, hoy `wolf`) no se ofrecen a otras empresas; solo aparecen en el perfil que ya las tiene.
+**Quién la puede usar:** el tema «Taller Wolf» lo asigna el equipo de Reymen desde el admin de ReymenApp: Admin → SmartCard → Perfiles → «Tema visual». `admin.reymen.mx` ya no se usa. En el portal de ReymenApp (`getProfileThemeInfo`) las plantillas personalizadas (`CUSTOM_TEMPLATE_LAYOUTS`, hoy `wolf`) no se ofrecen a otras empresas; solo aparecen en el perfil que ya las tiene.
 
-**Para activarla en producción (una sola vez):**
-1. Fusionar a `main` por PR y desplegar SmartCard (`smartcard-public/deploy/update.sh`) y ReymenApp (`deploy/update.sh`).
-2. En el editor SQL de Supabase, aplicar en orden `20261204120001_premium_theme_accents.sql` y `20261204120002_taller_wolf_template.sql`.
+**Estado en producción (4 dic 2026):**
+- App en `2c62c9f`, que incluye #205 y #206.
+- SmartCard desplegado con `smartcard-public/deploy/update.sh`.
+- Las dos migraciones de Supabase aplicadas: existe el theme `taller_wolf`.
+- Perfil de Taller Wolf transferido desde TEST; hay un registro `organization.wolf_profile_promoted` en `AuditLog`.
 
 **Configurar el perfil de Taller Wolf:**
-1. En `https://admin.reymen.mx`, abrir el perfil del taller (o crearlo dentro del cliente Taller Wolf), elegir «Tema visual: Taller Wolf», estado activo y guardar.
-2. En `app.reymen.mx` → SmartCard → «Editar perfil»:
+1. En `app.reymen.mx` → Admin → Clientes → Taller Automotriz Wolf → pestaña SmartCard → «Crear su empresa en SmartCard». Crea y vincula la empresa, activa SmartCard con el límite del plan y da acceso a los usuarios activos.
+2. En el portal del taller → SmartCard → Equipo → «Crear su tarjeta». Luego, en Tarjetas → «Editar perfil»:
    - **Perfil:**
      - Nombre a mostrar: «Taller Wolf»;
      - Puesto: «Afinación, frenos, suspensión y diagnóstico»;
@@ -97,5 +99,6 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
      | 2 | Agenda tu cita | Agenda / cita (calendario) | Programa fecha y hora con el taller | `https://wa.me/<whatsapp>?text=Hola%2C%20quiero%20agendar%20una%20cita` |
      | 3 | Factura bajo demanda | Reseñas (estrella) | Solicita tu CFDI tras el servicio | `https://wa.me/<whatsapp>?text=Hola%2C%20quiero%20solicitar%20mi%20factura` |
 
-     Para cambiar el orden hay que borrar los links y volver a agregarlos.
-3. Abrir «Ver tarjeta real» (`https://link.reymen.mx/<slug>`) y probar Llamar, WhatsApp, Correo, el lobo, cada link y «Cómo llegar».
+     El portal no reordena links; el orden se cambia en Admin → SmartCard → Perfiles.
+3. En `app.reymen.mx` → Admin → SmartCard → Perfiles → perfil del taller: «Tema visual: Taller Wolf» y, si se quiere, slug `taller-wolf`. Guardar con «Guardar perfil».
+4. Abrir «Ver tarjeta real» (`https://link.reymen.mx/<slug>`) y probar Llamar, WhatsApp, Correo, el lobo, cada link y «Cómo llegar».
