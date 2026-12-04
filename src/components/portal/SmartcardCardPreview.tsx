@@ -4,6 +4,7 @@ import { Bookmark, CalendarDays, ChevronRight, FileText, Globe, Link as LinkIcon
 import type { ProfileProduct } from "@/lib/smartcard-products";
 import { cardPalette, type CardTokens } from "@/lib/smartcard-theme";
 import { WolfCardReplica } from "./SmartcardWolfReplica";
+import { SmartcardCardFrame } from "./SmartcardCardFrame";
 
 /**
  * Réplica de la tarjeta pública (apps/public ProfileView en smartcard-public): mismo orden, mismos
@@ -129,11 +130,18 @@ export function SmartcardCardPreview({
   const socialCount = [data.instagram, data.facebook, data.linkedin, data.tiktok, data.youtube].filter((s) => s?.trim()).length;
 
   return (
-    <figure aria-label={t("Vista previa de la tarjeta", "Card preview")} className="mx-auto w-full max-w-[312px]">
-      <div className="overflow-hidden rounded-[28px] border-[6px] border-slate-800 shadow-lg">
-        <div className="max-h-[600px] overflow-y-auto" style={{ background: c.pageBg }}>
-          {/* zoom: la tarjeta se dibuja a su tamaño real de teléfono (390 px) y se reduce para caber */}
-          <div style={{ width: 390, zoom: 0.76, background: c.pageBg, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif" }}>
+    <SmartcardCardFrame
+      label={t("Vista previa de la tarjeta", "Card preview")}
+      scrollerStyle={{ background: c.pageBg }}
+      cardStyle={{ background: c.pageBg, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif" }}
+      caption={
+        caption && (
+          <figcaption className="mt-2 text-center text-[11px] text-slate-500">
+            {t("Réplica de la tarjeta con lo que estás editando. Los íconos de redes se muestran genéricos.", "Replica of the card with what you're editing. Social icons are shown generic.")}
+          </figcaption>
+        )
+      }
+    >
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "18px 22px 36px" }}>
               <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 24 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: c.accentText, fontSize: 11, fontWeight: 700, letterSpacing: "0.12em" }}>
@@ -269,14 +277,6 @@ export function SmartcardCardPreview({
                 {t("Creado con Reymen · Reportar problema", "Made with Reymen · Report a problem")}
               </p>
             </div>
-          </div>
-        </div>
-      </div>
-      {caption && (
-        <figcaption className="mt-2 text-center text-[11px] text-slate-500">
-          {t("Réplica de la tarjeta con lo que estás editando. Los íconos de redes se muestran genéricos.", "Replica of the card with what you're editing. Social icons are shown generic.")}
-        </figcaption>
-      )}
-    </figure>
+    </SmartcardCardFrame>
   );
 }
