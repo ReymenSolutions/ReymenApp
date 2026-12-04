@@ -328,3 +328,7 @@ Lance confirmó llegadas cada 30 minutos, con reserva de horario, sin garantía 
 ### 2026-12-04 — Ajustes después de probar citas en TEST
 
 El usuario confirmó que la reserva funciona. Se corrigió el ancho de fecha nativa en móvil, se compartió el selector editable marca/modelo con cotización, se alinearon lupa y flecha SVG y se restauró verde en los botones WhatsApp de portada. Citas ahora enlaza a una ficha completa con contacto, auto, motivo y controles existentes, protegida por sesión, CRM y organización. Detalles y validación en APPOINTMENTS.md; permanece en la misma rama TEST, sin activación productiva.
+
+### 2026-12-04 — UI Agenda/Ficha de Citas, mezcla V1/V2
+
+Nueva presentación de las rutas existentes: calendario con puntos en días ocupados, tarjetas por día/hora, contacto y auto visibles, búsqueda y chips combinables, estado vacío y contador. Ficha con ventana de recepción, banner auto/placa, datos opcionales sin filas vacías y acciones existentes. Estado se cambia solo en ficha; datos/acciones/esquema conservados. Toggle claro/oscuro y contraste exacto verificados, al igual que días sin citas y registro incompleto. No se cargaron ejemplos en la base: los datos reales se siguen consultando por organización. Agregar auto/cotización son atajos a flujos actuales. Detalles en APPOINTMENTS.md. CSS de la web versionado para evitar conservar en caché el rojo anterior de Enviar solicitud.

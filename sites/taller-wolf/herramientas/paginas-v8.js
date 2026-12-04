@@ -232,7 +232,7 @@ function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, wa
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js"></script>
-  <link rel="stylesheet" href="assets/styles.css">${file === "agendar.html" ? '<link rel="stylesheet" href="assets/booking.css">' : ""}${extraHead}
+  <link rel="stylesheet" href="assets/styles.css?v=wolf-20261204-red">${file === "agendar.html" ? '<link rel="stylesheet" href="assets/booking.css">' : ""}${extraHead}
 </head>
 <body class="${bodyClass}">
   ${SPRITE}

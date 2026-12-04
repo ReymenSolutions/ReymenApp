@@ -8,7 +8,7 @@ import type { AppointmentStatus } from "@prisma/client";
 import { getErrorMessage } from "@/lib/user-error";
 
 const OPTIONS_ES: { value: AppointmentStatus; label: string }[] = [
-  { value: "SCHEDULED", label: "Agendada" },
+  { value: "SCHEDULED", label: "Programada" },
   { value: "CONFIRMED", label: "Confirmada" },
   { value: "COMPLETED", label: "Completada" },
   { value: "CANCELLED", label: "Cancelada" },
@@ -26,9 +26,11 @@ const OPTIONS_EN: { value: AppointmentStatus; label: string }[] = [
 export function AppointmentStatusSelect({
   appointmentId,
   currentStatus,
+  onStatusChange,
 }: {
   appointmentId: string;
   currentStatus: AppointmentStatus;
+  onStatusChange?: (status: AppointmentStatus) => void;
 }) {
   const { lang } = usePreferences();
   const [status, setStatus] = useState<AppointmentStatus>(currentStatus);
@@ -41,6 +43,7 @@ export function AppointmentStatusSelect({
     try {
       await updateAppointmentStatus(appointmentId, newStatus);
       setStatus(newStatus);
+      onStatusChange?.(newStatus);
       toast.success(lang === "es" ? "Estado actualizado" : "Status updated");
     } catch (e) {
       toast.error(getErrorMessage(e, "Error"));

@@ -23,10 +23,12 @@ export function RescheduleAppointmentDialog({
   appointmentId,
   currentStart,
   currentEnd,
+  triggerLabel,
 }: {
   appointmentId: string;
   currentStart: Date;
   currentEnd: Date;
+  triggerLabel?: string;
 }) {
   const { lang } = usePreferences();
   const router = useRouter();
@@ -59,6 +61,7 @@ export function RescheduleAppointmentDialog({
           title={lang === "es" ? "Reprogramar" : "Reschedule"}
         >
           <CalendarClock className="h-3.5 w-3.5" />
+          {triggerLabel && <span>{triggerLabel}</span>}
         </button>
       </DialogTrigger>
       <DialogContent>

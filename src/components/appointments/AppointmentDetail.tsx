@@ -1,0 +1,39 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { AppointmentStatus } from '@prisma/client';
+import { toast } from 'sonner';
+import { usePreferences } from '@/context/preferences';
+import { AppointmentStatusSelect } from '@/components/portal/AppointmentStatusSelect';
+import { RescheduleAppointmentDialog } from '@/components/portal/RescheduleAppointmentDialog';
+import { updateAppointmentStatus } from '@/actions/appointments';
+import { getErrorMessage } from '@/lib/user-error';
+import { AppointmentThemeToggle } from './Agenda';
+import { ARRIVAL_NOTICE, clock, isIncomplete, reason, sourceLabel, statusLabel, timeRange, type AgendaItem } from './presentation';
+import s from './appointments.module.css';
+export function AppointmentDetail({item,timezone,workshop,canQuote}:{item:AgendaItem;timezone:string;workshop:boolean;canQuote:boolean}) {
+  const {lang}=usePreferences();const es=lang==='es';const router=useRouter();
+  const [status,setStatus]=useState(item.status),[busy,setBusy]=useState(false);
+  const update=(value:AppointmentStatus)=>{setStatus(value);router.refresh();};
+  async function change(value:AppointmentStatus){setBusy(true);try{await updateAppointmentStatus(item.id,value);update(value);toast.success(es?'Estado actualizado':'Status updated');}catch(error){toast.error(getErrorMessage(error,es?'No se pudo actualizar':'Could not update'));}finally{setBusy(false);}}
+  const car=[item.vehicle.marca,item.vehicle.modelo].filter(Boolean).join(' '),missing=isIncomplete(item),motivo=reason(item);
+  const arrival=['wolf_web','wolf_smartcard'].includes(item.source??'');
+  const date=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'full'}).format(new Date(item.startTime));
+  const phone=item.contact?.phone?.replace(/\D/g,'');
+  return <div className={`${s.root} ${s.detail}`}>
+    <div className={s.header}><Link className={s.back} href="/portal/appointments">← {es?'Agenda':'Appointments'}</Link><AppointmentThemeToggle/></div>
+    <h1>{item.title}</h1><p className={s.subtitle}>{es?'Detalle de la cita':'Appointment details'}</p>
+    <section className={s.hero}><span className={s.status}>{statusLabel(status,es)}</span><h2 className={s.heroTime}>{timeRange(item,timezone)}</h2><p className={s.heroDate}>{date}</p><div className={s.heroLine}><span>{arrival?(es?'Llegada':'Arrival'):(es?'Inicio':'Start')} {clock(item.startTime,timezone)}</span><span>→</span><span>{arrival?(es?'Fin de recepción':'End of reception'):(es?'Fin':'End')} {clock(item.endTime,timezone)}</span></div><div className={s.reception}/></section>
+    {workshop&&(car?<section className={s.carBanner}><p className={s.label}>{es?'Auto':'Vehicle'}</p><h2 className={s.carName}>{car}</h2><div className={s.carBottom}>{item.contact?.name&&<p>{item.contact.name}</p>}{item.vehicle.placas&&<span className={s.plate}>{item.vehicle.placas}</span>}</div>{missing&&<p className={s.warning}>{es?'Datos incompletos':'Incomplete details'}</p>}</section>:<section className={s.missing}><h2>{es?'Auto no especificado':'Vehicle not specified'}</h2><p>{es?'Los datos del auto son opcionales en la web. Se pueden completar al recibirlo.':'Vehicle details are optional online and can be completed at reception.'}</p>{item.vehicle.placas&&<p><span className={s.plate}>{item.vehicle.placas}</span></p>}{workshop&&<Link className={s.primary} href="/portal/workshop?tab=vehicles">{es?'+ Agregar datos del auto':'+ Add vehicle details'}</Link>}</section>)}
+    {(!workshop||!car)&&item.contact?.name&&<section className={s.card} style={{marginBottom:16}}><p className={s.label}>{es?'Cliente':'Customer'}</p><strong>{item.contact.name}</strong></section>}
+    <div className={s.dataGrid}>
+      {item.contact?.phone&&<section className={s.card}><p className={s.label}>{es?'Teléfono / WhatsApp':'Phone / WhatsApp'}</p><a href={`tel:${item.contact.phone.replace(/[^+\d]/g,'')}`}>{item.contact.phone}</a></section>}
+      {sourceLabel(item.source,es)&&<section className={s.card}><p className={s.label}>{es?'Origen':'Source'}</p><strong>{sourceLabel(item.source,es)}</strong></section>}
+      {item.contact?.email&&<section className={s.card}><p className={s.label}>Email</p><strong>{item.contact.email}</strong></section>}
+    </div>
+    <section className={`${s.card} ${s.reason}`}><h2 className={s.label}>{es?'Motivo':'Reason'}{!motivo?` · ${es?'Sin descripción':'No description'}`:''}</h2><p>{motivo|| (es?'El cliente no describió qué necesita su auto.':'The customer did not describe what their vehicle needs.')}</p>{arrival&&item.description?.includes(ARRIVAL_NOTICE)&&<p className={s.muted}>{ARRIVAL_NOTICE}</p>}</section>
+    <div className={s.stateRow}><span>{es?'Cambiar estado':'Change status'}</span><AppointmentStatusSelect appointmentId={item.id} currentStatus={status} onStatusChange={update}/></div>
+    <div className={s.actions}><div className={s.actionPrimary}><button className={s.primary} disabled={busy||status!=='SCHEDULED'} onClick={()=>change('CONFIRMED')}>{status==='CONFIRMED'?(es?'Confirmada':'Confirmed'):(es?'Confirmar':'Confirm')}</button>{phone?<a className={s.secondary} href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>:<button className={s.secondary} disabled>WhatsApp</button>}</div><div className={s.actionSecondary}>{['SCHEDULED','CONFIRMED'].includes(status)&&<RescheduleAppointmentDialog appointmentId={item.id} currentStart={new Date(item.startTime)} currentEnd={new Date(item.endTime)} triggerLabel={es?'Reprogramar':'Reschedule'}/>}<button disabled={busy||status==='CANCELLED'} onClick={()=>change('CANCELLED')}>{es?'Cancelar':'Cancel'}</button>{workshop&&canQuote&&<Link href="/portal/workshop/quotes/new">{es?'Crear cotización':'Create quote'}</Link>}</div></div>
+  </div>;
+}
