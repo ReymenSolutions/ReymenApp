@@ -324,3 +324,7 @@ Solicitud posterior: renovar solo la presentación estándar para los demás neg
 ### 2026-12-04 — Citas públicas de llegada (implementación TEST)
 
 Lance confirmó llegadas cada 30 minutos, con reserva de horario, sin garantía de atención inmediata. Nueva página `agendar.html` enlazada desde portada y menú, APIs públicas limitadas al Wolf configurado y reutilización de Citas/CRM con reserva Serializable e idempotencia. Configuración de recepción TEST sin inventar duraciones de reparación ni crear citas ficticias. El enlace existente de SmartCard admite la misma URL con origen identificado; no se modificó la SmartCard de producción. Activación, pruebas y límites en [APPOINTMENTS.md](APPOINTMENTS.md). Pendiente probar en VPS TEST antes de publicar/activar en producción.
+
+### 2026-12-04 — Ajustes después de probar citas en TEST
+
+El usuario confirmó que la reserva funciona. Se corrigió el ancho de fecha nativa en móvil, se compartió el selector editable marca/modelo con cotización, se alinearon lupa y flecha SVG y se restauró verde en los botones WhatsApp de portada. Citas ahora enlaza a una ficha completa con contacto, auto, motivo y controles existentes, protegida por sesión, CRM y organización. Detalles y validación en APPOINTMENTS.md; permanece en la misma rama TEST, sin activación productiva.

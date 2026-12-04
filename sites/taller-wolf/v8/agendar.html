@@ -131,8 +131,8 @@
     <div class="field"><label for="a-time" data-i18n="b.time">Horario de llegada</label><select id="a-time" name="time" required disabled></select></div>
     <div class="field full"><label for="a-notes" data-i18n="b.notes">¿Qué necesita tu auto? (opcional)</label><textarea id="a-notes" name="notes" maxlength="1500" rows="3"></textarea></div>
     <details class="field full"><summary data-i18n="b.vehicle">Datos de tu auto (opcional)</summary><div class="fields">
-      <div class="field"><label for="a-make" data-i18n="q.make">Marca</label><input id="a-make" name="marca" maxlength="80"></div>
-      <div class="field"><label for="a-model" data-i18n="q.model">Modelo</label><input id="a-model" name="modelo" maxlength="80"></div>
+      <div class="field"><label for="f-marca" data-i18n="q.make">Marca</label><div class="search-input vehicle-picker"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="f-marca" name="marca" maxlength="80" placeholder="Busca o escribe la marca" data-i18n-ph="q.searchMake" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="vehicle-makes" aria-expanded="false"><button type="button" class="vehicle-picker-toggle" data-picker="marca" aria-label="Ver marcas / Show makes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="vehicle-makes" class="vehicle-picker-options" role="listbox" hidden></div></div></div>
+      <div class="field"><label for="f-modelo" data-i18n="q.model">Modelo</label><div class="search-input vehicle-picker"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="f-modelo" name="modelo" maxlength="80" placeholder="Busca o escribe el modelo" data-i18n-ph="q.searchModel" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="vehicle-models" aria-expanded="false"><button type="button" class="vehicle-picker-toggle" data-picker="modelo" aria-label="Ver modelos / Show models"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="vehicle-models" class="vehicle-picker-options" role="listbox" hidden></div></div></div>
       <div class="field"><label for="a-plates" data-i18n="q.plates">Placas (opcional)</label><input id="a-plates" name="placas" maxlength="20"></div>
     </div></details>
     <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -241,7 +241,7 @@
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="assets/i18n-en.js"></script>
-
+  <script src="assets/vehicle-catalog.js"></script>
   <script src="assets/service-options.js"></script>
   <script src="assets/app.js"></script>
   <script src="assets/booking.js"></script>

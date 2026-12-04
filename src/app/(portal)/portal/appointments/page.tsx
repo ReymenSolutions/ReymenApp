@@ -99,7 +99,7 @@ export default async function PortalAppointmentsPage() {
               {appointments.map((apt) => (
                 <tr key={apt.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">{apt.title}</p>
+                    <Link href={`/portal/appointments/${apt.id}`} className="block rounded py-2 font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">{apt.title}<span className="mt-1 block text-xs font-normal text-brand-600">{lang === "es" ? "Ver detalle →" : "View details →"}</span></Link>
                     {apt.description && (
                       <p className="text-xs text-slate-400 truncate max-w-[200px]">{apt.description}</p>
                     )}

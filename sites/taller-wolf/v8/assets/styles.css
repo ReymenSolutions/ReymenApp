@@ -487,7 +487,7 @@ h1, h2, h3 { margin: 0; line-height: 1.05; letter-spacing: -.01em; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field label { font-weight: 700; font-size: .9rem; }
 .search-input { position: relative; }
-.search-input svg { position: absolute; left: 13px; top: 50%; width: 19px; height: 19px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search-input > svg { position: absolute; left: 13px; top: 50%; width: 19px; height: 19px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .field .search-input input { padding-left: 42px; }
 .vehicle-picker input { padding-right: 47px; }
 .vehicle-picker-toggle { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; border: 0; background: transparent; color: var(--fg); font-size: 1.6rem; cursor: pointer; }
@@ -772,3 +772,8 @@ body:has(.chat.open) .wa-float { opacity: 0; pointer-events: none; }
    (--red) se conserva para textos y detalles sobre negro, donde el tono claro es el que contrasta. */
 :root[data-theme="dark"] .btn-red { background: #d6272e; }
 :root[data-theme="dark"] .btn-red:hover { background: #b71e24; }
+
+/* Keep editable vehicle pickers aligned, including mobile Safari. */
+.field .search-input.vehicle-picker > input { padding-left: 42px; padding-right: 47px; }
+.vehicle-picker-toggle { display: grid; place-items: center; padding: 0; line-height: 1; }
+.vehicle-picker-toggle svg { position: static; width: 20px; height: 20px; transform: none; }

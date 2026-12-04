@@ -60,3 +60,13 @@ Protecciones: organización/servicio resueltos en servidor, payload estricto, co
 Base PostgreSQL local descartable: reservas simultáneas, idempotencia, aislamiento de organización/servicio, horas/fechas válidas, buffers, cancelación y falta de configuración. Pruebas de API: origen, tamaño, consentimiento, inyección de organización, honeypot y límites. Regresión de acciones Citas existentes. Formulario con respuestas simuladas a 390/1440/1920 px: sin desbordamiento, selección, confirmación, nuevo envío e inglés. Nginx en Docker: GET/POST permitidos, métodos incorrectos rechazados y límite de cuerpo.
 
 La verificación contra la VPS queda pendiente de ejecutar el comando TEST y enviar una cita controlada desde allí.
+
+## Correcciones tras la prueba real en TEST
+
+- Fecha de llegada: ancho nativo acotado al formulario y `min-inline-size: 0` para evitar el desbordamiento de controles Safari.
+- Marca/modelo: se reutiliza el selector editable de cotización y el mismo catálogo. Campos opcionales, con opción de escribir valores nuevos.
+- Lupa separada del texto y flecha SVG centrada en ambos formularios.
+- Acciones de WhatsApp en verde; Agendar cita y Cotizar ahora conservan su estilo.
+- Citas: el título y «Ver detalle» abren `/portal/appointments/[id]`, con contacto, teléfono, marca/modelo/placas y descripción completa. Conserva estado/reprogramación existentes. Autenticación y módulo CRM obligatorios; cita y contacto se consultan con la organización de sesión, sin publicar hashes, claves de reenvío ni consentimiento interno.
+
+Validación de estas correcciones: pruebas de lectura/aislamiento del detalle, lint, TypeScript y build; Chromium a 375/390/768/1920 px con selección y captura libre, límites del campo fecha, alineación de iconos y color de WhatsApp. Pendiente confirmar el control nativo en el iPhone del usuario: WebKit local no pudo arrancar por bibliotecas del sistema faltantes.
