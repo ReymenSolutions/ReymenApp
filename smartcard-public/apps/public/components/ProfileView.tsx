@@ -202,9 +202,11 @@ export function ProfileView({
   return (
     <div
       style={{
-        position: 'relative',
-        width: '100%',
-        minHeight: '100dvh',
+        position: 'fixed',
+        inset: 0,
+        overflowY: 'auto',
+        overscrollBehavior: 'none',
+        WebkitOverflowScrolling: 'touch',
         background: pageBg,
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif',
