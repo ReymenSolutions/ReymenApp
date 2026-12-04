@@ -72,7 +72,7 @@ export function LoyaltyCardFace({
   footer?: React.ReactNode;
   quote?: string | null;
   size?: "md" | "lg";
-} & Pick<PremiumCardProps, "lang" | "businessName" | "memberLabel" | "memberSince" | "detail" | "rewardName" | "rewardAvailable">) {
+} & Pick<PremiumCardProps, "visualIdentity" | "lang" | "businessName" | "memberLabel" | "memberSince" | "detail" | "rewardName" | "rewardAvailable">) {
   const s = cardStyle(styleInput);
   const Icon = CARD_ICON_COMPONENTS[s.icon];
   if (styleInput.cardTemplate === "premium") return <PremiumLoyaltyCard {...personal} style={styleInput} fallbackIcon={<Icon size={42} />} logoUrl={logoUrl} topLabel={topLabel} title={title} greeting={greeting} headline={headline} current={current} goal={goal} footer={footer} quote={quote} />;

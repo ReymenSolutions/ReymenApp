@@ -50,14 +50,15 @@ export default async function LoyaltyCardPage({
   ) : null;
 
   return (
-    <PublicShell unified={premium} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
+    <PublicShell wolfBlack={brand.wolf && premium} unified={premium} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {!premium && choice}
       {/* Tarjeta */}
       <LoyaltyCardFace
         size="lg"
+        visualIdentity={brand.wolf && premium ? "wolf-black" : undefined}
         lang={lang}
         businessName={org.name}
-        memberLabel={`Ref. ${member.reference}`}
+        memberLabel={brand.wolf && premium ? `Nº WOLF-${member.reference}` : `Ref. ${member.reference}`}
         memberSince={L.memberSince(shortDate(member.createdAt, lang))}
         rewardName={reward?.rewardName || program.rule.rewardName}
         rewardAvailable={!!reward}
@@ -65,7 +66,7 @@ export default async function LoyaltyCardPage({
         style={brand.theme}
         logoUrl={brand.logoUrl}
         topLabel={program.name}
-        greeting={L.hello(firstName(member.name))}
+        greeting={brand.wolf && premium ? firstName(member.name) : L.hello(firstName(member.name))}
         headline={L.visitsOf(p.current, p.goal)}
         current={p.current}
         goal={p.goal}
@@ -91,15 +92,16 @@ export default async function LoyaltyCardPage({
       )}
 
       <div className={premium ? premiumCss.qrSection : "px-6 py-5 text-center"}>
+        {brand.wolf && premium && <p className="mb-4 text-sm">{L.showQr}</p>}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={qr} alt={L.qrAlt} width={220} height={220} className={premium ? premiumCss.qrImage : "mx-auto rounded-xl border border-slate-100"} />
-        <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>
+        {!(brand.wolf && premium) && <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>}
 
         <div className={premium ? premiumCss.qrReward : "mt-5 flex items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"}>
           <Gift className={premium ? "h-4 w-4" : "h-4 w-4 text-orange-500"} aria-hidden="true" />
           <span>
-            {premium ? (reward ? (lang === "es" ? "Recompensa disponible" : "Reward available") : (lang === "es" ? "Próxima recompensa" : "Next reward")) : L.rewardLabel}: <strong>{premium && reward ? reward.rewardName : program.rule.rewardName}</strong>
-            {program.rule.rewardDescription ? ` — ${program.rule.rewardDescription}` : ""}
+            {brand.wolf && premium ? (lang === "es" ? "Tu recompensa" : "Your reward") : premium ? (reward ? (lang === "es" ? "Recompensa disponible" : "Reward available") : (lang === "es" ? "Próxima recompensa" : "Next reward")) : L.rewardLabel}: <strong>{premium && reward ? reward.rewardName : program.rule.rewardName}</strong>
+            {program.rule.rewardDescription ? (brand.wolf && premium ? <small className={premiumCss.rewardDescription}>{program.rule.rewardDescription}</small> : ` — ${program.rule.rewardDescription}`) : ""}
           </span>
         </div>
 
