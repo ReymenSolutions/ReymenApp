@@ -68,3 +68,20 @@ El usuario confirma el sitio público activo; portada y Cotizar devolvieron 200 
 La vista previa de Programa conservaba Premium genérica y podía verse blanca con la paleta guardada aunque inscripción/tarjeta personal ya usaban Wolf Black. ProgramForm ahora resuelve la misma marca, identidad y envoltura de estilos, incluido el logo transparente horizontal y slogan oficial. No escribe datos ni cambia regla/metas/recompensas; el programa real Nueva promo mantiene 11 visitas/Bebida gratis. Se respeta Clásica explícita y no se aplica Wolf a otros negocios. Ocho pruebas de preview/inscripción/Premium, TypeScript y ESLint aprobados. Captura local de la vista previa, no de una cuenta productiva.
 
 La consulta real compartida por el usuario muestra solo Nueva promo y Club Taller Automotriz Wolf activos, con cardTemplate null. Los tres beneficios Wolf aún no están activados en producción. No confundir el render por defecto Premium con una migración de programas.
+
+## Revisión y activación de beneficios reales de Wolf
+
+El usuario pidió coherencia y señaló «Bebida gratis». Los únicos beneficios aprobados son 10% de descuento, cambio de aceite gratis y cambio de balatas al 50%, cada uno a 10 visitas. El 50% se configura CUSTOM específico del servicio, sin porcentaje monetario general de 50% sobre cualquier venta.
+
+```bash
+sudo -u emilianorm git -C /home/emilianorm/reymen-ai-ops-preview pull --ff-only origin main
+sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/activate-wolf-loyalty-production.sh --apply
+```
+
+Sin --apply solo consulta. El lanzador usa el contenedor y red productivos ya confirmados, monta el código actualizado sobre la imagen migradora existente, muestra revisión sin datos personales, respalda antes de escribir y vuelve a consultar al finalizar. No requiere reconstruir/reiniciar App ni modificar esquema.
+
+La reconciliación se limita al slug exacto taller-wolf, requiere WORKSHOP y LOYALTY activos, bloquea duplicados/alcance incompatible, activa o crea los tres programas con diseño Wolf y elige un predeterminado aprobado. Pausa programas ajenos únicamente cuando no tienen miembros, visitas ni premios. Si un programa activo ajeno tiene historial, o uno aprobado tiene una regla incompatible con progreso previo, se detiene ANTES de escribir; necesita revisión del compromiso existente. No borra ni reasigna miembros, visitas, tokens o recompensas. Si corrige una regla sin historial, crea versión nueva y conserva la antigua. Repetir no duplica programas o versiones correctas; no toca otros negocios.
+
+Los programas antiguos pausados siguen disponibles para consulta administrativa y pueden seguir seleccionados por la cookie de vista del operador. Elegir uno de los nuevos nombres Wolf en Programa para editar el beneficio correcto; la inscripción pública solo lista activos y usa el predeterminado aprobado.
+
+Validación: cinco pruebas con PostgreSQL desechable (preview sin escrituras, repetición, otro negocio intacto, bloqueo por miembro en programa ajeno y por regla incompatible con progreso, versiones antiguas conservadas); CLI real con fixture local Nueva promo/11 visitas/Bebida gratis y comprobación posterior de tres activos a 10 visitas y legado pausado. TypeScript, ESLint y Bash -n aprobados. No se ha ejecutado la activación contra el VPS desde Cloud: requiere la salida del comando real para confirmar estado productivo.
