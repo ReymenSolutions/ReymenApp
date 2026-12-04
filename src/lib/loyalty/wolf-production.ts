@@ -10,8 +10,10 @@ export async function reconcileWolfPrograms(db: PrismaClient, apply = false) {
     if (apply) await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${org.id} FOR UPDATE`;
     const modules = await tx.organizationModule.count({ where: { organizationId: org.id, module: { in: ["WORKSHOP", "LOYALTY"] }, status: "ACTIVE" } });
     if (modules !== 2) throw Error("Activa WORKSHOP y LOYALTY para Wolf antes de continuar.");
-    const existing = await tx.loyaltyProgram.findMany({ where: { organizationId: org.id }, include: { versions: true, _count: { select: { members: true, visits: true, rewards: true } } }, orderBy: { createdAt: "asc" } });
-    const history = (p: typeof existing[number]) => p._count.members + p._count.visits + p._count.rewards > 0;
+    const existing = await tx.loyaltyProgram.findMany({ where: { organizationId: org.id }, include: { versions: true, members: { select: { totalVisits:true, cycleVisits:true, deficitVisits:true, visitsWithAmount:true, totalSpent:true } }, _count: { select: { members: true, visits: true, rewards: true } } }, orderBy: { createdAt: "asc" } });
+    // A signup alone is not earned progress. Inspect denormalized counters as well as ledger rows.
+    const memberProgress = (m: typeof existing[number]["members"][number]) => m.totalVisits !== 0 || m.cycleVisits !== 0 || m.deficitVisits !== 0 || m.visitsWithAmount !== 0 || Number(m.totalSpent) !== 0;
+    const history = (p: typeof existing[number]) => p._count.visits + p._count.rewards > 0 || p.members.some(memberProgress);
     const blockers: string[] = [];
     const planned = WOLF_LOYALTY_PLANS.map(plan => {
       const matches = existing.filter(p => p.name === plan.name);
@@ -21,7 +23,7 @@ export async function reconcileWolfPrograms(db: PrismaClient, apply = false) {
       const rule = program?.versions.find(v => v.version === program.currentVersion);
       if (program && !rule) throw Error(`Regla vigente ausente: ${plan.name}.`);
       const coreMatches = !!rule && rule.ruleType === "VISITS" && rule.visitGoal === plan.visitGoal && rule.rewardType === plan.rewardType && Number(rule.rewardValue ?? 0) === Number(plan.rewardValue ?? 0) && rule.rewardName === plan.rewardName;
-      if (program && !coreMatches && history(program)) blockers.push(`Regla incompatible con historial: ${program.name}`);
+      if (program && !coreMatches && (history(program) || program._count.members > 0)) blockers.push(`Regla incompatible con historial: ${program.name}`);
       const exact = coreMatches && rule?.rewardDescription === plan.rewardDescription && rule?.rewardHeadline === plan.rewardHeadline;
       return { plan, program, exact };
     });
@@ -30,7 +32,7 @@ export async function reconcileWolfPrograms(db: PrismaClient, apply = false) {
     const report = {
       mode: apply ? "apply" : "preview", blockers,
       approved: planned.map(({plan,program,exact}) => ({ name: plan.name, visits: plan.visitGoal, benefit: plan.rewardName, action: !program ? "CREAR" : exact ? "ACTIVAR / CONSERVAR" : "NUEVA VERSION" })),
-      existing: existing.map(p => ({ name: p.name, status: p.status, visits: p.versions.find(v=>v.version===p.currentVersion)?.visitGoal, benefit: p.versions.find(v=>v.version===p.currentVersion)?.rewardName, members:p._count.members, recordedVisits:p._count.visits, rewards:p._count.rewards, action: legacy.some(l=>l.id===p.id) ? p.status === "PAUSED" ? "CONSERVAR EN PAUSA" : history(p) ? "REVISION REQUERIDA" : "PAUSAR" : "BENEFICIO APROBADO" })),
+      existing: existing.map(p => ({ name: p.name, status: p.status, visits: p.versions.find(v=>v.version===p.currentVersion)?.visitGoal, benefit: p.versions.find(v=>v.version===p.currentVersion)?.rewardName, members:p._count.members, membersWithProgress:p.members.filter(memberProgress).length, recordedVisits:p._count.visits, rewards:p._count.rewards, action: legacy.some(l=>l.id===p.id) ? p.status === "PAUSED" ? "CONSERVAR EN PAUSA" : history(p) ? "REVISION REQUERIDA" : "PAUSAR" : "BENEFICIO APROBADO" })),
     };
     if (!apply) return report;
     if (blockers.length) throw Error(`No se cambió ningún programa: ${blockers.join("; ")}. Revisar antes de modificar compromisos existentes.`);
