@@ -39,3 +39,11 @@ Se ajustan exclusivamente CSS y la clase del marco clásico: proporción alta de
 ### Brillos metálicos
 
 Refuerzo exclusivamente CSS de reflejos cobre en medallón, bordes, programa y Wallet; halo azul en tarjeta y facetas inferiores. Destellos estáticos, sin animaciones, capas interactivas ni cambios de tamaño o QR. Renderizado comprobado a 320/393/768 px sin desbordamientos; diff sin errores de espacios.
+
+## Continuidad: inscripción Wolf y selector
+
+La ruta de inscripción olvidaba activar `wolfBlack`/`visualIdentity`, a diferencia de la tarjeta personal. Ahora ambas usan Wolf Black para Wolf Premium, incluso con una paleta clara guardada; la presentación fija el contraste negro/blanco/rojo sin modificar registros. Clásica explícita y otros negocios conservan sus plantillas. La nueva textura `wolf-carbon-twill.svg` reemplaza solo el tejido Wolf por fibra fina diagonal; el selector usa grafito mate y el marco exterior otra textura.
+
+`EnrollmentProgramChoice` presenta el mismo pill/Cambiar/Elegir programa que la tarjeta personal. Navega por GET al programa confirmado y conserva `suc`; no llama a inscripción ni cambia membresías. EnrollForm y sus reglas siguen intactos. Se elimina la lista superior de enlaces y se muestra el selector tras la tarjeta solo si hay varios programas. Datos, beneficios y metas siguen viniendo del programa.
+
+Validación: 12 pruebas de identidad, selector, Premium y branding; TypeScript y ESLint. Captura local ilustrativa, sin base real ni despliegue al VPS. Probar en TEST el enlace concreto de Nueva promo y cambiar entre programas antes de inscribir.

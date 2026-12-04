@@ -32,7 +32,7 @@ export function premiumProgress(current: number, goal: number) {
 }
 
 export function PremiumLoyaltyCard(p: PremiumCardProps) {
-  const s = cardStyle(p.style);
+  const s = cardStyle(p.visualIdentity === "wolf-black" ? { ...p.style, cardColor: "#111214", cardAccent: "#E30613" } : p.style);
   const progress = premiumProgress(p.current, p.goal);
   const es = p.lang !== "en";
   const variables = { "--card-base": s.base, "--card-ink": s.text, "--card-muted": s.muted, "--card-accent": s.accent, "--card-on-accent": s.onAccent, "--reward-ink": s.dark ? "#6EE7B7" : "#14532D", "--carbon-veil": s.dark ? "transparent" : "rgba(255,255,255,.75)" } as CSSProperties;

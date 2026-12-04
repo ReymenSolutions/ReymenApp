@@ -77,8 +77,10 @@
   --reward-ink: #ff5a5a;
   border: 1px solid rgba(255,255,255,.14); border-radius: 22px;
   padding: clamp(22px, 6vw, 30px); box-shadow: 0 18px 44px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.18);
-  background-image: url("/loyalty/carbon-weave.svg"), linear-gradient(135deg, #050505, #1f2026);
-  background-size: 20px 20px, auto;
+  background-image: linear-gradient(120deg,#00000065,#000000a0),radial-gradient(ellipse at 50% 0%,#ffffff12,transparent 65%),url("/loyalty/wolf-carbon-twill.svg");
+  background-size: auto,auto,12px 12px;
+  border-color: #d0d1d366;
+  box-shadow: 0 18px 44px #000a,inset 0 0 0 2px #0009,inset 0 2px 2px #ffffff80;
 }
 .wolfBlack .header { align-items: flex-start; }
 .wolfBlack .logo { width: 166px; height: 132px; max-width: 54%; }
@@ -94,7 +96,7 @@
 .wolfBlack .reward { font-size: 13px; }
 .wolfBlack .choice {
   margin: 0; padding: 20px 24px; border-radius: 20px;
-  background: linear-gradient(120deg, #0b0c0d, #191b1e); border: 1px solid rgba(255,255,255,.07);
+  background: url("/loyalty/matte-grain.svg"),linear-gradient(120deg, #0b0c0d, #191b1e); border: 1px solid rgba(255,255,255,.07);
   box-shadow: 0 12px 28px rgba(0,0,0,.4); color: #f8fafc;
 }
 .wolfBlack .choice .changeButton { background: #e30613 !important; color: #fff !important; }
@@ -122,3 +124,5 @@
 .wolfHead img { width: 9em; left: -2em; top: -.5em; }
 .wolfWord img { width: 18em; left: -1.5em; top: -13.1em; }
 .wolfBlack .qrSection [role="alert"] { background: #fff5f5; color: #a0000a; border-color: #e30613; }
+
+.wolfBackdrop { background: radial-gradient(ellipse at 45% 10%,#22282a55,transparent 65%),url("/loyalty/matte-grain.svg"),linear-gradient(125deg,#080d0f,#111719 50%,#05090b) !important; }

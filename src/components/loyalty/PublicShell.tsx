@@ -21,7 +21,7 @@ export function PublicShell({ businessName, theme, unified = false, wolfBlack = 
   // Fondo siempre oscuro arriba (para que el nombre en blanco se lea), con el tono de la tarjeta.
   const top = s.dark ? base : `color-mix(in srgb, ${base} 35%, #0B1220)`;
   return (
-    <div className={`min-h-screen px-3 py-6 sm:py-10 ${classic ? classicCss.backdrop : ""}`} style={{ background: premium ? `radial-gradient(ellipse at top, ${top}, #080b10)` : "radial-gradient(ellipse at 0% 40%, #164b9a55, transparent 60%), linear-gradient(145deg, #123A7A, #0A1E4A)" }}>
+    <div className={`min-h-screen px-3 py-6 sm:py-10 ${classic ? classicCss.backdrop : wolfBlack ? css.wolfBackdrop : ""}`} style={{ background: premium ? `radial-gradient(ellipse at top, ${top}, #080b10)` : "radial-gradient(ellipse at 0% 40%, #164b9a55, transparent 60%), linear-gradient(145deg, #123A7A, #0A1E4A)" }}>
       <div className="mx-auto w-full max-w-md">
         <main aria-label={businessName} style={classic ? classicTokens(theme || {}) : joined || wolfBlack ? variables : undefined} className={classic ? classicCss.shell : wolfBlack ? css.wolfBlack : joined ? css.unified : premium ? "space-y-4" : "overflow-hidden rounded-3xl bg-white shadow-xl"}>{children}</main>
       </div>

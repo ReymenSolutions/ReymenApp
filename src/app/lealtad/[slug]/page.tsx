@@ -1,6 +1,6 @@
 import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
 import { loyaltyBranding } from "@/lib/loyalty/branding";
-import Link from "next/link";
+import { EnrollmentProgramChoice } from "@/components/loyalty/EnrollmentProgramChoice";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import { cardStyle } from "@/lib/loyalty/card-style";
@@ -30,21 +30,18 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
   const brand = loyaltyBranding(org, program);
   const programs = await prisma.loyaltyProgram.findMany({ where: { organizationId: org.id, status: "ACTIVE" }, select: { id: true, name: true } });
   const style = cardStyle(brand.theme);
+  const wolfBlack = brand.wolf && brand.theme.cardTemplate === "premium";
 
   return (
-    <PublicShell businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
-      {programs.length > 1 && (
-        <nav className="flex flex-wrap gap-2 rounded-2xl bg-white p-4 text-slate-900" aria-label={lang === "es" ? "Elegir programa" : "Choose program"}>
-          {programs.map((p) => <Link key={p.id} className="rounded border px-3 py-2 text-sm" aria-current={p.id === program.id ? "page" : undefined} href={`/lealtad/${org.slug}?${new URLSearchParams({ program: p.id, ...(suc ? { suc } : {}) })}`}>{p.name}</Link>)}
-        </nav>
-      )}
+    <PublicShell wolfBlack={wolfBlack} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       <div className="rounded-2xl bg-white p-6 text-center">
         <h1 className="text-2xl font-bold text-slate-900">{L.joinTitle(program.name)}</h1>
         <p className="mt-1 text-sm text-slate-500">{program.description || L.joinSubtitle}</p>
       </div>
       {/* Así se verá su tarjeta: mismo diseño que eligió el negocio. */}
-      <div className="px-6 pt-4">
+      <div className={wolfBlack ? "pt-4" : "px-6 pt-4"}>
         <LoyaltyCardFace
+          visualIdentity={wolfBlack ? "wolf-black" : undefined}
           lang={lang}
           businessName={org.name}
           rewardName={program.rule.rewardName}
@@ -60,6 +57,7 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
           quote={brand.wolf ? "Mecánica que te respalda" : program.rule.rewardHeadline}
         />
       </div>
+      {programs.length > 1 && <EnrollmentProgramChoice key={program.id} slug={org.slug} branch={suc} current={program.id} programs={programs} lang={lang} theme={brand.theme} />}
       <div className="rounded-2xl bg-white p-6 text-slate-900">
         {program.status === "ACTIVE" ? (
           <EnrollForm programId={program.id} orgSlug={org.slug} businessName={org.name} branch={suc && suc.length <= 40 ? suc : null} accent={style.accent} onAccent={style.onAccent} />
