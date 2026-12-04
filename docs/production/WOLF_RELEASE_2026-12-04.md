@@ -43,3 +43,20 @@ sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/promote-wolf-profile.sh 
 ```
 
 Validación: seis pruebas del importador, ESLint y sintaxis Bash; reproducción del P2002 original en PostgreSQL nuevo, rollback comprobado y dos importaciones corregidas consecutivas sin duplicar usuarios ni sustituir credenciales. Aún se requiere comprobar el resultado de la ejecución real del VPS; no se ha leído su restricción concreta.
+
+## Publicación del sitio Wolf en el VPS confirmado
+
+Confirmado por inspect: App en /home/emilianorm/reymen-ai-ops-preview/docker/docker-compose.preview.yml, contenedor reymen-ai-ops-preview en proxy-net; test Wolf usa el mismo proxy, y no existía contenedor Wolf productivo. SmartCard público corresponde a /home/emilianorm/reymen-smartcard/infra/docker-compose.yml y requiere su propio pase.
+
+```bash
+sudo -u emilianorm git -C /home/emilianorm/reymen-ai-ops-preview pull --ff-only origin main
+sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/configure-wolf-production.sh
+```
+
+El instalador valida main/compose local, DNS IPv4 contra app.reymen.mx, organización exacta taller-wolf activa y WORKSHOP activo en la base productiva, proxy confiable único y lectura de los archivos públicos. Nginx se valida con el upstream real antes de activar. Crea de manera atómica docker/docker-compose.wolf-production.yml (ignorado en Git, respaldo de la versión previa); es una configuración adicional, no reemplaza compose/.env existentes. Solo añade tres variables WORKSHOP_WOLF_* a App y el contenedor reymen-wolf-site, en proxy-net, sirviendo sites/taller-wolf/v8 en modo lectura. Reinicia App únicamente si cambió su configuración, verifica salud y después inicia el sitio. Postgres y proxy no se recrean. No reconstruye App ni repite migraciones de base de datos.
+
+La configuración productiva apunta expresamente a reymen-ai-ops-preview:3000; no usa TEST ni el alias compartido app. Conserva límites, IP de proxy conocida y cabeceras. La indexación pública se permite y www redirige 308 al dominio principal (solo se solicita certificado para www si su DNS ya coincide). La provisión TLS depende del proxy/ACME existente y se comprueba desde fuera después de ejecutar.
+
+Futuras ejecuciones de deploy/update.sh incorporan esa configuración adicional si existe y actualizan el sitio y la IP confiable del proxy. Sin ese archivo conservan el flujo anterior.
+
+Validación reproducible: node deploy/test-wolf-production.mjs. Usa red Docker aislada y upstream ficticio solo local, sin conectar bases ni proxy-net reales. Comprueba combinación de Compose conservando una variable previa, rechazo de dominio test, portada 200, POST al upstream productivo, GET 403, cuerpo grande 413, www 308 y cabeceras/indexación. Bash -n y ESLint aprobados. La publicación real aún requiere ejecutar el comando en el VPS y enviar una solicitud real para verificar su llegada al CRM productivo.
