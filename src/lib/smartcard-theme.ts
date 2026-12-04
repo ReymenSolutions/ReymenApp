@@ -106,6 +106,17 @@ export function parseThemeConfig(config: unknown): ThemeConfigFields {
   };
 }
 
+/**
+ * Layouts de plantillas hechas para un solo cliente (Taller Wolf). El portal no las ofrece a las
+ * demás empresas: solo aparecen si ya son el tema del perfil; las asigna el equipo de Reymen desde
+ * el admin de SmartCard.
+ */
+export const CUSTOM_TEMPLATE_LAYOUTS: readonly string[] = ["wolf"];
+
+export function isCustomTemplateConfig(config: unknown): boolean {
+  return CUSTOM_TEMPLATE_LAYOUTS.includes(parseThemeConfig(config).layout);
+}
+
 /** Reconstruye el objeto `config` entero a partir de campos controlados —
  * mismo criterio que buildThemeConfig del lado de reymen-smartcard: nunca
  * acepta JSON libre, valida cada valor contra su whitelist antes de armar

@@ -69,8 +69,33 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
   - la réplica `SmartcardCardPreview` delega en `SmartcardWolfReplica`, con el mismo diseño y el mismo lobo (`public/taller-wolf-lobo.webp`);
   - la galería de TEST `/portal/smartcard/diseno` la muestra aparte, con los datos públicos del taller.
 
-**Para activarla en producción:**
-1. Fusionar a `main` y desplegar SmartCard y ReymenApp.
-2. Aplicar las dos migraciones en Supabase.
-3. Asignar el tema «Taller Wolf» al perfil del taller.
-4. Capturar los subtítulos de sus enlaces y elegir los íconos: Cotizar → Cotización/documento, Agenda → Agenda/cita, Factura → Reseñas.
+**Quién la puede usar:** el tema «Taller Wolf» solo lo asigna el equipo de Reymen desde el admin de SmartCard (`https://admin.reymen.mx`, campo «Tema visual»). En el portal de ReymenApp (`getProfileThemeInfo`) las plantillas personalizadas (`CUSTOM_TEMPLATE_LAYOUTS`, hoy `wolf`) no se ofrecen a otras empresas; solo aparecen en el perfil que ya las tiene.
+
+**Para activarla en producción (una sola vez):**
+1. Fusionar a `main` por PR y desplegar SmartCard (`smartcard-public/deploy/update.sh`) y ReymenApp (`deploy/update.sh`).
+2. En el editor SQL de Supabase, aplicar en orden `20261204120001_premium_theme_accents.sql` y `20261204120002_taller_wolf_template.sql`.
+
+**Configurar el perfil de Taller Wolf:**
+1. En `https://admin.reymen.mx`, abrir el perfil del taller (o crearlo dentro del cliente Taller Wolf), elegir «Tema visual: Taller Wolf», estado activo y guardar.
+2. En `app.reymen.mx` → SmartCard → «Editar perfil»:
+   - **Perfil:**
+     - Nombre a mostrar: «Taller Wolf»;
+     - Puesto: «Afinación, frenos, suspensión y diagnóstico»;
+     - Bio: «Lun–Vie 9:00–19:00 · Sáb 9:00–15:00».
+     - La foto no se usa: el avatar siempre es el lobo del logo.
+   - **Contacto y redes:**
+     - Teléfono y WhatsApp: los del taller;
+     - Correo: `ricardo@tallerwolf.com`;
+     - Sitio web: la dirección final de la web. Activa el lobo, el globo y «Toca el lobo».
+     - Dirección: la del taller;
+     - URL de Google Maps: opcional; si se deja vacía, se busca la dirección.
+   - **Links:** se muestran en el orden en que se agregan; el primero es el botón rojo grande.
+
+     | Orden | Título | Ícono | Subtítulo | URL sugerida |
+     |---|---|---|---|---|
+     | 1 | Cotizar servicio | Cotización / documento | Obtén una cotización rápida y sin compromiso. | página `cotizar.html` de la web |
+     | 2 | Agenda tu cita | Agenda / cita (calendario) | Programa fecha y hora con el taller | `https://wa.me/<whatsapp>?text=Hola%2C%20quiero%20agendar%20una%20cita` |
+     | 3 | Factura bajo demanda | Reseñas (estrella) | Solicita tu CFDI tras el servicio | `https://wa.me/<whatsapp>?text=Hola%2C%20quiero%20solicitar%20mi%20factura` |
+
+     Para cambiar el orden hay que borrar los links y volver a agregarlos.
+3. Abrir «Ver tarjeta real» (`https://link.reymen.mx/<slug>`) y probar Llamar, WhatsApp, Correo, el lobo, cada link y «Cómo llegar».
