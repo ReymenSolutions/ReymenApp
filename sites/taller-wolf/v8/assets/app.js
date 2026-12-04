@@ -494,13 +494,8 @@
     });
   });
 
-  /* ---------- Formulario de cotización ---------- */
-  var form = $("#quote-form");
-  if (form) {
-    var requestedService = new URLSearchParams(location.search).get("service");
-    var serviceOption = (window.TW_SERVICES || {})[requestedService];
-    if (serviceOption && $("#f-falla")) $("#f-falla").value = serviceOption[lang];
-    var fields = { nombre: "nombre", telefono: "telefono", marca: "marca", modelo: "modelo", anio: "anio", placas: "placas", kilometraje: "km", falla: "falla" };
+  /* Shared searchable make/model controls for quotes and arrival bookings. */
+  if ($("#quote-form") || $("#arrival-form")) {
     var vehicleCatalog = window.TW_VEHICLES || {}, makeList = $("#vehicle-makes"), modelList = $("#vehicle-models");
     function closePicker(input, list) { list.hidden = true; input.setAttribute("aria-expanded", "false"); }
     function showPicker(input, list, options, choose) {
@@ -534,6 +529,15 @@
       input.parentNode.querySelector(".vehicle-picker-toggle").addEventListener("click", function () { if (list.hidden) { showPicker(input, list, options(), choose); input.focus(); } else closePicker(input, list); });
     });
     updateModels();
+  }
+
+  /* ---------- Formulario de cotización ---------- */
+  var form = $("#quote-form");
+  if (form) {
+    var requestedService = new URLSearchParams(location.search).get("service");
+    var serviceOption = (window.TW_SERVICES || {})[requestedService];
+    if (serviceOption && $("#f-falla")) $("#f-falla").value = serviceOption[lang];
+    var fields = { nombre: "nombre", telefono: "telefono", marca: "marca", modelo: "modelo", anio: "anio", placas: "placas", kilometraje: "km", falla: "falla" };
     var maxYear = new Date().getFullYear() + 1, LIMIT_MS = 30000, MIN_FILL_MS = 3000, openedAt = Date.now();
     var fieldInput = function (k) { return document.getElementById("f-" + fields[k]); };
     var clean = function (s) { return s.replace(/[\u0000-\u001f\u007f<>{}]/g, "").trim().replace(/\s+/g, " "); };

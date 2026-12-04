@@ -547,3 +547,9 @@ body.is-v4 .header.scrolled { -webkit-backdrop-filter: none; backdrop-filter: no
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, .45));
 }
 @media (min-width: 900px) { .v4-home .final img.final-mark { width: min(100%, 400px); margin: 0 auto; } }
+
+/* WhatsApp actions keep their own brand; quote/arrival actions stay red. */
+.v4-home .btn.btn-wa { background: linear-gradient(180deg, #25d366, #128c4a); border-color: #6ee7a0; box-shadow: 0 0 18px #25d36666, inset 0 1px 0 #ffffff40; }
+.v4-home .btn.btn-wa:hover { box-shadow: 0 0 26px #25d36688, inset 0 1px 0 #ffffff40; }
+.v4-home .field .search-input.vehicle-picker > input { padding-left: 42px; padding-right: 47px; }
+.v4-home .btn.btn-wa.pulse::before { box-shadow: 0 0 30px #25d366ee, 0 0 6px #ffffff59; }

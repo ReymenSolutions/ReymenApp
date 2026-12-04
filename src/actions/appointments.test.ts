@@ -314,3 +314,51 @@ describe("appointments actions", () => {
     });
   });
 });
+
+// Generic clients exercise the same backend without Workshop or Wolf configuration.
+describe('appointments for independent businesses and timezones', () => {
+  let businesses: {id:string;ownerId:string;timezone:string;serviceId:string;minutes:number}[]=[];
+  const appointments: string[]=[];
+  beforeAll(async()=>{
+    for(const [timezone,minutes] of [['America/New_York',45],['Asia/Kolkata',90]] as const){
+      const org=await createTestOrg('Generic agenda audit');
+      await prisma.organization.update({where:{id:org.id},data:{timezone}});
+      const user=await createTestUser(org.id,'OWNER','generic-agenda-owner');
+      const service=await prisma.service.create({data:{organizationId:org.id,name:'Consulta',durationMinutes:minutes,bufferMinutes:0}});
+      await prisma.availabilityRule.create({data:{organizationId:org.id,dayOfWeek:4,startMinute:540,endMinute:1080}});
+      businesses.push({id:org.id,ownerId:user.id,timezone,serviceId:service.id,minutes});
+    }
+  });
+  afterAll(async()=>{for(const business of businesses)await cleanupOrg(business.id);businesses=[];});
+  it('books each business service with its configured duration and canonical timezone',async()=>{
+    const {appointmentInputDate}=await import('@/lib/appointments/datetime-input');
+    for(const business of businesses){
+      authMock.mockResolvedValue(fakeSession({id:business.ownerId,role:'OWNER',organizationId:business.id}));
+      const start=appointmentInputDate('2026-12-10T14:00',business.timezone);
+      await createAppointment({title:'Consulta',serviceId:business.serviceId,startTime:start.toISOString()});
+      const appointment=await prisma.appointment.findFirstOrThrow({where:{organizationId:business.id}});
+      expect(appointment.startTime.toISOString()).toBe(business.timezone==='America/New_York'?'2026-12-10T19:00:00.000Z':'2026-12-10T08:30:00.000Z');
+      expect((appointment.endTime.getTime()-appointment.startTime.getTime())/60000).toBe(business.minutes);
+      expect(appointment.status).toBe('SCHEDULED');expect(appointment.source).toBe('manual');
+      expect(await prisma.organizationModule.count({where:{organizationId:business.id,module:'WORKSHOP'}})).toBe(0);
+      appointments.push(appointment.id);
+    }
+  });
+  it('cannot read, modify, reschedule or use a service belonging to another business',async()=>{
+    const [a,b]=businesses;
+    authMock.mockResolvedValue(fakeSession({id:a.ownerId,role:'OWNER',organizationId:a.id}));
+    await expect(updateAppointmentStatus(appointments[1],'CANCELLED')).rejects.toThrow('Cita no encontrada');
+    await expect(rescheduleAppointment({appointmentId:appointments[1],startTime:'2026-12-10T20:00:00Z',endTime:'2026-12-10T20:30:00Z'})).rejects.toThrow('Cita no encontrada');
+    await expect(createAppointment({title:'Other service',serviceId:b.serviceId,startTime:'2026-12-10T20:00:00Z'})).rejects.toThrow('Servicio no encontrado');
+    const {getAppointmentDetail}=await import('@/lib/appointments/detail');expect(await getAppointmentDetail(a.id,appointments[1])).toBeNull();
+    expect((await prisma.appointment.findUniqueOrThrow({where:{id:appointments[1]}})).status).toBe('SCHEDULED');
+  });
+  it('confirms and reschedules a generic appointment while preserving its own duration',async()=>{
+    const business=businesses[0];
+    authMock.mockResolvedValue(fakeSession({id:business.ownerId,role:'OWNER',organizationId:business.id}));
+    await updateAppointmentStatus(appointments[0],'CONFIRMED');
+    const {appointmentInputDate}=await import('@/lib/appointments/datetime-input');const start=appointmentInputDate('2026-12-10T16:00',business.timezone);
+    await rescheduleAppointment({appointmentId:appointments[0],startTime:start.toISOString(),endTime:new Date(start.getTime()+business.minutes*60000).toISOString()});
+    const appointment=await prisma.appointment.findUniqueOrThrow({where:{id:appointments[0]}});expect(appointment.startTime.toISOString()).toBe('2026-12-10T21:00:00.000Z');expect(appointment.status).toBe('CONFIRMED');expect((appointment.endTime.getTime()-appointment.startTime.getTime())/60000).toBe(45);
+  });
+});

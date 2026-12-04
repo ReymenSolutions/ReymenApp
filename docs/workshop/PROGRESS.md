@@ -320,3 +320,19 @@ Ajuste posterior solicitado: únicamente los textos/icono de recompensa de Wolf 
 ## Renovación visual de Clásica
 
 Solicitud posterior: renovar solo la presentación estándar para los demás negocios, con tarjeta marino metalizada, logo/inicial, datos reales de miembro, barra y porcentaje en el color de marca, selector separado, QR blanco y pie dinámico. Se reutilizan rutas/acciones y el cálculo del progreso; no hay cambios de reglas, modelo, datos o generación QR. Tokens --brand-color / --brand-contrast / --card-bg resueltos desde configuración existente; naranja solo como default. Wallet conserva sus requisitos de credenciales y rutas; sin configuración, el nuevo botón visual queda deshabilitado. Campos públicos de dirección/horarios no existen en Organization: la presentación del pie los admite, pero la ruta real omite lo no disponible, sin inventar ni exponer conocimiento privado. Detalles en docs/loyalty/CLASSIC-TEMPLATE.md. Las capturas contienen solo ejemplos pedidos por el usuario.
+
+### 2026-12-04 — Citas públicas de llegada (implementación TEST)
+
+Lance confirmó llegadas cada 30 minutos, con reserva de horario, sin garantía de atención inmediata. Nueva página `agendar.html` enlazada desde portada y menú, APIs públicas limitadas al Wolf configurado y reutilización de Citas/CRM con reserva Serializable e idempotencia. Configuración de recepción TEST sin inventar duraciones de reparación ni crear citas ficticias. El enlace existente de SmartCard admite la misma URL con origen identificado; no se modificó la SmartCard de producción. Activación, pruebas y límites en [APPOINTMENTS.md](APPOINTMENTS.md). Pendiente probar en VPS TEST antes de publicar/activar en producción.
+
+### 2026-12-04 — Ajustes después de probar citas en TEST
+
+El usuario confirmó que la reserva funciona. Se corrigió el ancho de fecha nativa en móvil, se compartió el selector editable marca/modelo con cotización, se alinearon lupa y flecha SVG y se restauró verde en los botones WhatsApp de portada. Citas ahora enlaza a una ficha completa con contacto, auto, motivo y controles existentes, protegida por sesión, CRM y organización. Detalles y validación en APPOINTMENTS.md; permanece en la misma rama TEST, sin activación productiva.
+
+### 2026-12-04 — UI Agenda/Ficha de Citas, mezcla V1/V2
+
+Nueva presentación de las rutas existentes: calendario con puntos en días ocupados, tarjetas por día/hora, contacto y auto visibles, búsqueda y chips combinables, estado vacío y contador. Ficha con ventana de recepción, banner auto/placa, datos opcionales sin filas vacías y acciones existentes. Estado se cambia solo en ficha; datos/acciones/esquema conservados. Toggle claro/oscuro y contraste exacto verificados, al igual que días sin citas y registro incompleto. No se cargaron ejemplos en la base: los datos reales se siguen consultando por organización. Agregar auto/cotización son atajos a flujos actuales. Detalles en APPOINTMENTS.md. CSS de la web versionado para evitar conservar en caché el rojo anterior de Enviar solicitud.
+
+### 2026-12-04 — Auditoría Citas y compatibilidad con otros negocios
+
+Corregidos control de tema duplicado (se hereda solo el global), acciones flotantes (ahora dentro de su ficha con contexto), atajo arbitrario al lunes, filtros mezclados, contadores de próximas y concurrencia visual de controles. Detectado y corregido envío manual de fecha sin zona horaria y reprogramación según dispositivo: ambos usan zona del negocio y UTC explícito. Verificados dos negocios sin Workshop con servicios 45/90 minutos y zonas Nueva York/Kolkata, sin cruces de datos. Pendientes funcionales claramente separados de atajos UI: asociación cita→vehículo/cotización, selector de contacto manual, historial paginado y Safari real. Informe en `docs/appointments/AUDIT_2026-12-04.md`; solo rama TEST.
