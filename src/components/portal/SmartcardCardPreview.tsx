@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, ChevronRight, Globe, Link as LinkIcon, Mail, MapPin, MessageCircle, Phone, ShoppingCart, Star } from "lucide-react";
+import { Bookmark, CalendarDays, ChevronRight, FileText, Globe, Link as LinkIcon, Mail, MapPin, MessageCircle, Phone, ShoppingCart, Star } from "lucide-react";
 import type { ProfileProduct } from "@/lib/smartcard-products";
 import { cardPalette, type CardTokens } from "@/lib/smartcard-theme";
 
@@ -60,6 +60,10 @@ function LinkGlyph({ icon, color }: { icon?: string | null; color: string }) {
       return <ShoppingCart {...p} />;
     case "reviews":
       return <Star {...p} />;
+    case "calendar":
+      return <CalendarDays {...p} />;
+    case "document":
+      return <FileText {...p} />;
     case "phone":
     case "whatsapp":
       return <Phone {...p} />;
@@ -104,6 +108,7 @@ export function SmartcardCardPreview({
   /** false en la galería de diseño de TEST (no hay «lo que estás editando»). */
   caption?: boolean;
 }) {
+  if (tokens.layout === "wolf") return <WolfCardReplica data={data} links={links} products={products} lang={lang} caption={caption} />;
   const t = (es: string, en: string) => (lang === "es" ? es : en);
   const { accent, dark } = tokens;
   const c = cardPalette(tokens);
@@ -269,6 +274,123 @@ export function SmartcardCardPreview({
       {caption && (
         <figcaption className="mt-2 text-center text-[11px] text-slate-500">
           {t("Réplica de la tarjeta con lo que estás editando. Los íconos de redes se muestran genéricos.", "Replica of the card with what you're editing. Social icons are shown generic.")}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+/**
+ * Réplica de la plantilla personalizada de Taller Wolf (smartcard-public WolfProfileView): misma
+ * presentación con los datos que se editan. Solo se usa cuando el tema tiene layout «wolf».
+ */
+function WolfCardReplica({ data, links, products, lang, caption }: { data: CardPreviewData; links: CardPreviewLink[]; products: ProfileProduct[]; lang: "es" | "en"; caption: boolean }) {
+  const t = (es: string, en: string) => (lang === "es" ? es : en);
+  const RED = "#E11D2E";
+  const [primary, ...rest] = links;
+  const line = { margin: "6px 0 0", fontSize: 14.5, lineHeight: 1.45, color: "#D1D5DB", textAlign: "center" } as const;
+  const contacts = [
+    data.phone?.trim() && { key: "call", label: t("Llamar", "Call"), icon: <Phone size={20} color="#FFFFFF" aria-hidden="true" /> },
+    data.whatsapp?.trim() && { key: "wa", label: "WhatsApp", icon: <MessageCircle size={20} color="#25D366" aria-hidden="true" /> },
+    data.email?.trim() && { key: "mail", label: t("Correo", "Email"), icon: <Mail size={20} color="#FFFFFF" aria-hidden="true" /> },
+  ].filter(Boolean) as { key: string; label: string; icon: React.ReactNode }[];
+  return (
+    <figure aria-label={t("Vista previa de la tarjeta", "Card preview")} className="mx-auto w-full max-w-[312px]">
+      <div className="overflow-hidden rounded-[28px] border-[6px] border-slate-800 shadow-lg">
+        <div className="max-h-[600px] overflow-y-auto" style={{ background: "#0B0B0C" }}>
+          <div style={{ width: 390, zoom: 0.76, color: "#FFFFFF", background: "linear-gradient(180deg, rgba(31,31,35,0.92), rgba(18,18,20,0.96)), #0B0B0C", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif" }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "22px 18px 30px" }}>
+              <span style={{ position: "relative", display: "block", width: 120, height: 120 }}>
+                <span style={{ display: "block", width: "100%", height: "100%", borderRadius: 9999, padding: 3, background: "#0B0B0C", border: `2.5px solid ${RED}`, boxShadow: "0 0 0 4px rgba(255,255,255,0.05), 0 12px 30px rgba(0,0,0,0.6)" }}>
+                  {data.photoUrl?.trim() ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={data.photoUrl} alt="" style={{ width: "100%", height: "100%", borderRadius: 9999, objectFit: "cover", display: "block" }} />
+                  ) : (
+                    <span style={{ width: "100%", height: "100%", borderRadius: 9999, background: "#111114", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, fontWeight: 800 }}>{initials(data.displayName)}</span>
+                  )}
+                </span>
+                {data.website?.trim() && (
+                  <span aria-hidden="true" style={{ position: "absolute", right: -2, bottom: 6, width: 34, height: 34, borderRadius: 9999, background: "#3F5F86", border: "3px solid #141416", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Globe size={17} color="#FFFFFF" />
+                  </span>
+                )}
+              </span>
+              <p style={{ margin: "14px 0 0", fontSize: 32, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.1, textAlign: "center" }}>{data.displayName.trim() || t("Tu nombre", "Your name")}</p>
+              {data.website?.trim() && <p style={{ ...line, marginTop: 8, color: "#C9CDD3" }}>{t("Toca el lobo · Visita nuestra web", "Tap the wolf · Visit our website")}</p>}
+              {data.jobTitle?.trim() && <p style={{ ...line, marginTop: 10 }}>{data.jobTitle}</p>}
+              {data.address?.trim() && <p style={{ ...line, fontSize: 12.5, letterSpacing: "-0.01em" }}>{data.address}</p>}
+              {data.bio?.trim() && <p style={{ ...line, fontSize: 13.5 }}>{data.bio}</p>}
+
+              {contacts.length > 0 && (
+                <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${contacts.length}, minmax(0, 1fr))`, gap: 10, marginTop: 18 }}>
+                  {contacts.map((b) => (
+                    <span key={b.key} style={{ height: 58, borderRadius: 12, background: "#1F2937", border: `1px solid ${RED}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                      {b.icon}
+                      <span style={{ fontSize: 13.5, fontWeight: 600 }}>{b.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <span style={{ marginTop: 12, width: "100%", height: 48, borderRadius: 12, background: "rgba(0,0,0,0.25)", border: `1px solid ${RED}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                <Bookmark size={18} color="#FFFFFF" aria-hidden="true" />
+                <span style={{ fontSize: 16, fontWeight: 700 }}>{t("Guardar contacto", "Save contact")}</span>
+              </span>
+              <span style={{ marginTop: 8, fontSize: 12.5, color: "#D1D5DB" }}>{t("Se guarda en tu teléfono en 1 toque", "Saves to your phone in one tap")}</span>
+
+              {primary && (
+                <div style={{ width: "100%", marginTop: 20 }}>
+                  <p style={{ margin: "0 0 10px 2px", fontSize: 13, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#E28A92" }}>{t("Enlaces", "Links")}</p>
+                  <span style={{ width: "100%", height: 58, borderRadius: 14, background: `linear-gradient(180deg, #E8283A, ${RED} 55%, #C81827)`, boxShadow: "0 10px 24px rgba(225,29,46,0.28)", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                    {primary.icon ? <LinkGlyph icon={primary.icon} color="#FFFFFF" /> : <FileText size={22} color="#FFFFFF" aria-hidden="true" />}
+                    <span style={{ fontSize: 20, fontWeight: 800 }}>{primary.title}</span>
+                  </span>
+                  {primary.subtitle && <p style={{ margin: "8px 0 0", fontSize: 13, color: "#D1D5DB", textAlign: "center" }}>{primary.subtitle}</p>}
+                  {rest.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
+                      {rest.map((l) => (
+                        <span key={l.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.05)" }}>
+                          <span style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 11, background: RED, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <LinkGlyph icon={l.icon} color="#FFFFFF" />
+                          </span>
+                          <span style={{ flexGrow: 1, minWidth: 0 }}>
+                            <span style={{ display: "block", fontSize: 17, fontWeight: 700, lineHeight: 1.25 }}>{l.title}</span>
+                            {l.subtitle && <span style={{ display: "block", marginTop: 2, fontSize: 13, fontWeight: 600, color: "#E5E7EB" }}>{l.subtitle}</span>}
+                          </span>
+                          <ChevronRight size={18} color="#9CA3AF" aria-hidden="true" />
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {products.length > 0 && (
+                <div style={{ width: "100%", marginTop: 18, display: "grid", gridTemplateColumns: products.length > 1 ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 10 }}>
+                  {products.map((p) => (
+                    <span key={p.id} style={{ display: "flex", flexDirection: "column", gap: 3, padding: "10px 12px 12px", borderRadius: 14, background: "rgba(255,255,255,0.05)" }}>
+                      {p.priceLabel && <span style={{ fontSize: 15, fontWeight: 800 }}>{p.priceLabel}</span>}
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>{p.title}</span>
+                      {p.subtitle && <span style={{ fontSize: 12, color: "#D1D5DB" }}>{p.subtitle}</span>}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {(data.address?.trim() || data.mapsUrl?.trim()) && (
+                <span style={{ width: "100%", marginTop: 14, height: 52, borderRadius: 14, border: "1px solid rgba(255,255,255,0.38)", background: "rgba(0,0,0,0.2)", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                  <MapPin size={20} color={RED} aria-hidden="true" />
+                  <span style={{ fontSize: 19, fontWeight: 800 }}>{t("Cómo llegar", "Get directions")}</span>
+                </span>
+              )}
+              <p style={{ margin: "14px 0 0", fontSize: 11.5, color: "#C9CDD3", textAlign: "center" }}>{t("Garantía 90 días / 5,000 km · Factura bajo demanda", "90-day / 5,000 km warranty · Invoice on request")}</p>
+              <p style={{ margin: "14px 0 0", fontSize: 12, color: "#B8BCC3", textAlign: "center" }}>{t("Creado con Reymen · Reportar problema", "Made with Reymen · Report a problem")}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      {caption && (
+        <figcaption className="mt-2 text-center text-[11px] text-slate-500">
+          {t("Réplica de la tarjeta con lo que estás editando.", "Replica of the card with what you're editing.")}
         </figcaption>
       )}
     </figure>

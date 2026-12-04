@@ -18,6 +18,25 @@ const VARIANTS: { name: string; tokens: CardTokens }[] = [
   { name: "Real Estate · claro beige", tokens: { primary: "#1B4332", accent: "#B45309", dark: false, background: null, layout: "real_estate" } },
 ];
 
+// Datos públicos de Taller Wolf (mismos de su web: dirección, horario y WhatsApp).
+const WOLF_TOKENS: CardTokens = { primary: "#FFFFFF", accent: "#E11D2E", dark: true, background: null, layout: "wolf" };
+const WOLF_DATA = {
+  displayName: "Taller Wolf",
+  jobTitle: "Afinación, frenos, suspensión y diagnóstico",
+  address: "Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L.",
+  bio: "Lun–Vie 9:00–19:00 · Sáb 9:00–15:00",
+  photoUrl: "/taller-wolf-cabeza.webp",
+  phone: "+528711079931",
+  whatsapp: "+528711079931",
+  email: "ricardo@tallerwolf.com",
+  website: "https://tallerwolf.com",
+};
+const WOLF_LINKS = [
+  { id: "w1", title: "Cotizar servicio", icon: "document", subtitle: "Obtén una cotización rápida y sin compromiso." },
+  { id: "w2", title: "Agenda tu cita", icon: "calendar", subtitle: "Programa fecha y hora con el taller" },
+  { id: "w3", title: "Factura bajo demanda", icon: "reviews", subtitle: "Solicita tu CFDI tras el servicio" },
+];
+
 export default async function SmartcardDesignPreview() {
   if (!isTestEnv()) notFound();
   const session = await auth();
@@ -57,6 +76,11 @@ export default async function SmartcardDesignPreview() {
             <SmartcardCardPreview data={data} links={links} products={[]} tokens={v.tokens} lang={lang === "en" ? "en" : "es"} caption={false} />
           </div>
         ))}
+      </div>
+      <h2 className="mt-10 text-lg font-semibold">{es ? "Plantilla personalizada · Taller Wolf" : "Custom template · Taller Wolf"}</h2>
+      <p className="mt-1 text-sm text-slate-600">{es ? "Solo para los perfiles con el tema «Taller Wolf». Las demás tarjetas usan las variantes de arriba." : "Only for profiles using the “Taller Wolf” theme. Other cards use the variants above."}</p>
+      <div className="mt-4 max-w-[320px]">
+        <SmartcardCardPreview data={WOLF_DATA} links={WOLF_LINKS} products={[]} tokens={WOLF_TOKENS} lang={lang === "en" ? "en" : "es"} caption={false} />
       </div>
       <p className="mt-6 text-sm"><Link href="/portal/smartcard" className="text-blue-800 underline">{es ? "Volver a SmartCard" : "Back to SmartCard"}</Link></p>
     </section>

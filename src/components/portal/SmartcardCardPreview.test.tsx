@@ -44,4 +44,21 @@ describe("SmartcardCardPreview", () => {
     const { container } = render(<SmartcardCardPreview lang="es" tokens={{ primary: "#1B4332", accent: "#D4A373", dark: false, background: "#EAD5C5" }} data={{ displayName: "X" }} links={[]} products={[]} />);
     expect(container.querySelector("[style*='background: rgb(234, 213, 197)']")).not.toBeNull();
   });
+  it("con el tema Taller Wolf usa su plantilla: botones con contorno rojo, llamada principal y «Cómo llegar»", () => {
+    render(
+      <SmartcardCardPreview
+        lang="es"
+        tokens={{ primary: "#FFFFFF", accent: "#E11D2E", dark: true, background: null, layout: "wolf" }}
+        data={{ displayName: "Taller Wolf", phone: "1", whatsapp: "1", email: "a@b.c", website: "https://tallerwolf.com", address: "Monterrey" }}
+        links={[{ id: "a", title: "Cotizar servicio", icon: "document", subtitle: "Obtén una cotización" }, { id: "b", title: "Agenda tu cita", icon: "calendar", subtitle: "Programa fecha y hora" }]}
+        products={[]}
+      />
+    );
+    expect(screen.getByText("Toca el lobo · Visita nuestra web")).toBeVisible();
+    for (const label of ["Llamar", "WhatsApp", "Correo"]) expect(screen.getByText(label).parentElement).toHaveStyle({ border: "1px solid #E11D2E", background: "#1F2937" });
+    expect(screen.getByText("Cotizar servicio")).toBeVisible();
+    expect(screen.getByText("Programa fecha y hora")).toBeVisible();
+    expect(screen.getByText("Cómo llegar")).toBeVisible();
+    expect(screen.queryByText("REYMEN")).toBeNull();
+  });
 });
