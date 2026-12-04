@@ -48,7 +48,7 @@ cd /home/emilianorm/reymen-smartcard && sudo docker compose -f infra/docker-comp
 ```
 
 **Desplegar la tarjeta pública.** `smartcard-public/deploy/update.sh` trae `main`, copia `smartcard-public/` a la carpeta viva y reconstruye los servicios indicados.
-- Con el script nuevo, que por omisión reconstruye solo `public`:
+- Con el script nuevo, que por omisión reconstruye solo `public`. Ojo: el script decide qué reconstruir **antes** de bajar `main`, así que la primera corrida después de fusionar el cambio todavía usa el comportamiento anterior. Esa vez hay que agregar `public`; desde la siguiente ya no.
   ```bash
   sudo /home/emilianorm/reymen-ai-ops-preview/smartcard-public/deploy/update.sh
   ```
