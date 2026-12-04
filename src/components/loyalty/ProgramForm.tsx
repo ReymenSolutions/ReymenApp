@@ -1,7 +1,8 @@
 "use client";
 
 import { WOLF_LOYALTY_PLANS } from "@/lib/loyalty/wolf-plans";
-import { WOLF_LOYALTY_STYLE } from "@/lib/loyalty/branding";
+import { loyaltyBranding, WOLF_LOYALTY_STYLE } from "@/lib/loyalty/branding";
+import premiumCss from "./PremiumLoyaltyCard.module.css";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -107,6 +108,8 @@ export function ProgramForm({
   }
 
   const goal = Math.min(50, Math.max(2, Number(v.visitGoal) || 2));
+  const previewBrand = loyaltyBranding({ slug: wolf ? "taller-wolf" : "", logoUrl }, v);
+  const wolfBlack = previewBrand.wolf && previewBrand.theme.cardTemplate === "premium";
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
@@ -272,21 +275,24 @@ export function ProgramForm({
       {/* Vista previa de la tarjeta del cliente */}
       <div className="lg:col-span-2">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{L.previewTitle}</p>
+        <div className={wolfBlack ? premiumCss.wolfBlack : undefined}>
         <LoyaltyCardFace
+          visualIdentity={wolfBlack ? "wolf-black" : undefined}
           lang={lang}
           businessName={businessName}
           rewardName={v.rewardName || undefined}
-          style={{ cardTemplate: v.cardTemplate, cardColor: v.cardColor, cardAccent: v.cardAccent, cardIcon: v.cardIcon }}
-          logoUrl={logoUrl}
+          style={previewBrand.theme}
+          logoUrl={previewBrand.logoUrl}
           topLabel={businessName}
           title={v.name || L.programNamePh}
-          greeting={L.hello(wolf ? (lang === "es" ? "Tu nombre" : "Your name") : "Mariana")}
+          greeting={wolfBlack ? (lang === "es" ? "Tu nombre" : "Your name") : L.hello(wolf ? (lang === "es" ? "Tu nombre" : "Your name") : "Mariana")}
           headline={L.visitsOf(Math.min(7, goal - 1), goal)}
           current={Math.min(7, goal - 1)}
           goal={goal}
           footer={<>{L.remainingVisits(goal - Math.min(7, goal - 1))} · {v.rewardName || L.rewardNamePh}</>}
-          quote={v.rewardHeadline || null}
+          quote={wolfBlack ? "Mecánica que te respalda" : v.rewardHeadline || null}
         />
+        </div>
       </div>
     </div>
   );
