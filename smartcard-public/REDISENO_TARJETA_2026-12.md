@@ -76,6 +76,7 @@ Solo para los perfiles con el theme `taller_wolf` (`layout: 'wolf'`); las demás
 - SmartCard desplegado con `smartcard-public/deploy/update.sh`.
 - Las dos migraciones de Supabase aplicadas: existe el theme `taller_wolf`.
 - Perfil de Taller Wolf transferido desde TEST; hay un registro `organization.wolf_profile_promoted` en `AuditLog`.
+- `admin.reymen.mx` (servicio `admin`) se desactiva: ReymenApp → Admin → SmartCard cubre todas sus pantallas, menos la subida de foto o logo a Storage, que allá se reemplaza por pegar la URL. `deploy/update.sh` ya no lo reconstruye. Mientras ese cambio no esté en `main`, correr `update.sh public ops`. Para apagarlo de forma reversible: `docker compose -f infra/docker-compose.yml stop admin` en `/home/emilianorm/reymen-smartcard`; con `up -d admin` vuelve.
 
 **Configurar el perfil de Taller Wolf:**
 1. En `app.reymen.mx` → Admin → Clientes → Taller Automotriz Wolf → pestaña SmartCard → «Crear su empresa en SmartCard». Crea y vincula la empresa, activa SmartCard con el límite del plan y da acceso a los usuarios activos.
