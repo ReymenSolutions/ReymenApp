@@ -208,9 +208,11 @@ export function WolfProfileView({ profile, slug, srcParam }: { profile: PublicPr
   return (
     <div
       style={{
-        position: 'relative',
-        width: '100%',
-        minHeight: '100dvh',
+        position: 'fixed',
+        inset: 0,
+        overflowY: 'auto',
+        overscrollBehavior: 'none',
+        WebkitOverflowScrolling: 'touch',
         backgroundColor: '#08080A',
         backgroundImage: `${NOISE}, ${GRAIN}`,
         fontFamily: FONT,
@@ -223,7 +225,7 @@ export function WolfProfileView({ profile, slug, srcParam }: { profile: PublicPr
         style={{
           maxWidth: 440,
           margin: '0 auto',
-          minHeight: '100dvh',
+          minHeight: '100%',
           padding: '19.5px 17px 28px',
           borderRadius: '22px 22px 0 0',
           backgroundColor: '#0E0E13',
