@@ -27,3 +27,7 @@ Los datos externos de SmartCard no se mezclan por nombre de negocio ni se consul
 Pruebas de presentación/progreso, logo e inicial, token de marca, campos vacíos y selección/confirmación con la misma acción. Se verifican tamaños 320/390/768 px. La captura comparativa es una vista previa sin socios ni QR válidos y no demuestra un despliegue al VPS.
 
 Validación final: 23 pruebas en cinco archivos aprobadas; `npm run typecheck`, ESLint de los componentes modificados y `npm run build` completados. La compilación emitió avisos de DATABASE_URL ausente en este entorno para otras páginas; no se validó base de datos ni despliegue real. `git diff --check` sin errores.
+
+## Ajuste visual azul eléctrico / naranja
+
+La Clásica usa ahora el acabado #123A7A → #0A1E4A, acento predeterminado #FF6B1A, medallón circular, bordes cálidos y brillo azul sutil. El primer número del encabezado existente se destaca sin modificar su texto o los valores de progreso. Los colores guardados por negocio se conservan. QR ilustrativo y datos de ejemplo solo en captura; la tarjeta real conserva datos y QR existentes. Verificados diez tests de componentes, TypeScript y ESLint; 320/390/768 px sin desbordamiento.

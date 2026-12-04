@@ -5,12 +5,12 @@ import { premiumProgress, type PremiumCardProps } from "./PremiumLoyaltyCard";
 import css from "./ClassicLoyaltyCard.module.css";
 
 export function classicTokens(input: PremiumCardProps["style"]): CSSProperties {
-  const s = cardStyle(input);
-  const base = isHexColor(input.cardColor) ? input.cardColor : "#0F2038";
+  const s = cardStyle({ ...input, cardAccent: input.cardAccent || "#FF6B1A" });
+  const base = isHexColor(input.cardColor) ? input.cardColor : "#123A7A";
   return {
     "--brand-color": s.accent,
     "--brand-contrast": s.onAccent,
-    "--brand-text": contrast(s.accent, "#0F2038") >= 4.5 ? s.accent : "#FFFFFF",
+    "--brand-text": contrast(s.accent, "#0A1E4A") >= 4.5 ? s.accent : "#FFFFFF",
     "--card-bg": s.dark ? base : `color-mix(in srgb, ${base} 30%, #050D1A)`,
   } as CSSProperties;
 }
@@ -33,7 +33,7 @@ export function ClassicLoyaltyCard(p: PremiumCardProps) {
     <div className={css.member}>
       <p className={css.name}>{p.greeting}</p>
       {(p.memberLabel || p.memberSince) && <p className={css.reference}>{[p.memberLabel,p.memberSince].filter(Boolean).join(" · ")}</p>}
-      <p className={css.counter}>{p.headline}</p>
+      <p className={css.counter}><span className={css.current}>{p.headline.match(/^\d+/)?.[0]}</span>{p.headline.replace(/^\d+/, "")}</p>
       <div className={css.progressRow}>
         <div className={css.track} role="progressbar" aria-label={es ? "Visitas acumuladas" : "Visit progress"} aria-valuemin={0} aria-valuemax={progress.goal} aria-valuenow={progress.current}>
           <div className={css.fill} style={{ width: `${progress.percent}%` }} />
