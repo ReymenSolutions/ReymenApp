@@ -87,3 +87,19 @@ La UI interna usa las rutas y acciones existentes y sirve a cualquier organizaci
 La URL del CSS de la web Wolf está versionada para evitar conservar en caché el rojo anterior de Enviar solicitud.
 
 Auditoría funcional, verificaciones y pendientes actuales: `docs/appointments/AUDIT_2026-12-04.md`.
+
+## Pase autorizado a producción
+
+PR #214 contiene la UI y reserva aprobadas. Para publicar y conectar el botón existente de SmartCard:
+
+```bash
+sudo /home/emilianorm/reymen-ai-ops-preview/deploy/update.sh && sudo bash /home/emilianorm/reymen-ai-ops-preview/deploy/activate-wolf-booking-production.sh
+```
+
+El segundo script exige main, el compose y contenedores conocidos de producción. Primero verifica la empresa SmartCard ligada a la organización Wolf (`companies.external_org_id`) y un único botón activo «Agendar Cita». Si hay ambigüedad, otro destino o falta configuración, se detiene. Respalda PostgreSQL y el overlay, prepara solo el servicio de recepción/horarios confirmados si no existen (conserva horarios existentes), y activa los dos parámetros de booking. Se conservan automáticamente al regenerar el sitio en actualizaciones futuras; no se copian otros secretos al overlay.
+
+Tras comprobar que el formulario público y su API funcionan, respalda el enlace y cambia **solo su URL y updated_at**, con comparación del destino anterior y filtros de ID/perfil. Conserva icono, título, orden y `/l/[id]` para seguimiento. Verifica el resolver público sin generar clics/citas de prueba; si falla la verificación, restaura la URL anterior.
+
+Destino final: `https://tallerwolf.com/agendar.html?source=smartcard`. La configuración usa datos/IDs de producción; no copia citas, contactos, credenciales o progresos de TEST. Los respaldos quedan en `backups/`; la copia temporal de credenciales se elimina al salir. Solo se muestran IDs públicos y estados de operación, nunca claves.
+
+El despliegue requiere ejecutar el comando en la VPS. El merge a main no implica que el servidor o la SmartCard ya se hayan actualizado.

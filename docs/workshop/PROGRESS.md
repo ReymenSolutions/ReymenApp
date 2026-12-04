@@ -336,3 +336,7 @@ Nueva presentación de las rutas existentes: calendario con puntos en días ocup
 ### 2026-12-04 — Auditoría Citas y compatibilidad con otros negocios
 
 Corregidos control de tema duplicado (se hereda solo el global), acciones flotantes (ahora dentro de su ficha con contexto), atajo arbitrario al lunes, filtros mezclados, contadores de próximas y concurrencia visual de controles. Detectado y corregido envío manual de fecha sin zona horaria y reprogramación según dispositivo: ambos usan zona del negocio y UTC explícito. Verificados dos negocios sin Workshop con servicios 45/90 minutos y zonas Nueva York/Kolkata, sin cruces de datos. Pendientes funcionales claramente separados de atajos UI: asociación cita→vehículo/cotización, selector de contacto manual, historial paginado y Safari real. Informe en `docs/appointments/AUDIT_2026-12-04.md`; solo rama TEST.
+
+### 2026-12-04 — Pase a producción autorizado
+
+El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
