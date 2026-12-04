@@ -31,3 +31,7 @@ Validación final: 23 pruebas en cinco archivos aprobadas; `npm run typecheck`, 
 ## Ajuste visual azul eléctrico / naranja
 
 La Clásica usa ahora el acabado #123A7A → #0A1E4A, acento predeterminado #FF6B1A, medallón circular, bordes cálidos y brillo azul sutil. El primer número del encabezado existente se destaca sin modificar su texto o los valores de progreso. Los colores guardados por negocio se conservan. QR ilustrativo y datos de ejemplo solo en captura; la tarjeta real conserva datos y QR existentes. Verificados diez tests de componentes, TypeScript y ESLint; 320/390/768 px sin desbordamiento.
+
+### Refinamiento conforme a referencia
+
+Se ajustan exclusivamente CSS y la clase del marco clásico: proporción alta de tarjeta, medallón cobre grabado, reflejos diagonales, marco interior en programa/QR, paleta metálica y QR reducido visualmente. Se mantiene el relleno proporcional real de visitas (3/10 = 30%, aunque el mockup muestre barra llena). Seis pruebas de tarjeta/selector y ESLint aprobados; captura a 393 px y sin desbordamientos a 320/393/768 px. Sin cambios de datos, QR o acciones.

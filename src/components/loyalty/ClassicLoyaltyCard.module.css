@@ -46,12 +46,44 @@
 .availableRewardBox p { color: inherit; }
 .qrSection [role="alert"] { background: #f1f5f9; color: #111827; border-color: var(--brand-color); }
 
-.current { color: var(--brand-text); }
-.card { min-height: 400px; }
-.card::after { content: ""; position: absolute; pointer-events: none; inset: 0; background: linear-gradient(145deg,transparent 75%,#428dff18 75.2%,transparent 76%),linear-gradient(32deg,transparent 10%,#98c5ff12 10.2%,transparent 10.5%); }
-.qrSection { border: 1px solid color-mix(in srgb,var(--brand-color) 45%,white); }
-.choice > p:first-child { text-align: center; color: var(--brand-text); letter-spacing: .12em; }
-.choice > div { border-color: color-mix(in srgb,var(--brand-color) 65%,transparent); }
-.choice.choice > button { color: var(--brand-text); border-color: var(--brand-color); background: transparent; }
-.choice.choice > button:disabled { color: var(--brand-text); opacity: .7; }
-.walletButton { border-color: color-mix(in srgb,var(--brand-color) 60%,transparent); }
+/* Reference finish: copper metal, etched frames and blue crystalline light. */
+.shell { --brand-metal: color-mix(in srgb,var(--brand-color) 60%,#ffe0b0); }
+.card {
+  min-height: 478px; padding: 24px; border-color: #6284ba70;
+  background: radial-gradient(ellipse at 18% 0%,#163b7160,transparent 65%), url('/loyalty/matte-grain.svg'), linear-gradient(140deg,#0c2348,#03132f 75%,#061c40);
+  box-shadow: inset 0 1px 2px #adcfff30,0 16px 35px #00000050;
+}
+.card::after { content: ""; pointer-events: none; position: absolute; inset: 0; background: linear-gradient(139deg,transparent 84%,#3d89e51f 84.2%,transparent 86%),linear-gradient(145deg,transparent 75%,#9fcaff35 75.1%,transparent 75.3%),linear-gradient(155deg,transparent 80%,#9fcaff20 80.1%,transparent 80.3%),linear-gradient(34deg,transparent 7%,#a7cbff30 7.1%,transparent 7.3%),linear-gradient(25deg,transparent 6%,#a7cbff30 6.1%,transparent 6.3%); }
+.card::before { content: ""; position: absolute; inset: auto 24px 78px; height: 1px; background: #ffffff21; pointer-events: none; }
+.initial { width: 48px; height: 48px; font-family: Georgia,serif; font-size: 29px; font-weight: 400; color: color-mix(in srgb,var(--brand-color) 70%,#80431c); text-shadow: 0 1px 0 #ffe3bc; background: radial-gradient(circle at 35% 25%,#ffe3b8,var(--brand-metal) 55%,var(--brand-color)); border-color: #ffd4a2; box-shadow: inset 0 0 0 3px #ffffff40,inset 0 0 0 5px #81471966,0 2px 8px #0006; }
+.businessName,.badge { color: var(--brand-metal,var(--brand-text)); }
+.badge { letter-spacing: .08em; }
+.badge strong { font-size: 10px; }
+.member { margin-top: 28px; padding-top: 18px; }
+.reference { color: #c3b4a7; }
+.counter { font-size: 34px; margin-top: 16px; }
+.current { color: var(--brand-metal,var(--brand-text)); }
+.progressRow { margin-top: 12px; }
+.percent { background: linear-gradient(130deg,#ffd3a0,var(--brand-color)); padding: 4px 10px; }
+.fill { background: linear-gradient(90deg,var(--brand-color),var(--brand-metal),#fff2ce,var(--brand-color)); }
+.remaining { margin-top: 12px; color: #d7c9bc; }
+.reward { margin-top: 26px; padding-top: 20px; color: var(--brand-metal,var(--brand-text)); }
+.choice.choice { position: relative; min-height: 196px; padding: 24px 18px 16px; border: 1px solid color-mix(in srgb,var(--brand-metal) 65%,transparent); border-radius: 18px; background: radial-gradient(ellipse at 50% 0%,#94745d25,transparent 45%),linear-gradient(125deg,#0c2348,#04152e); box-shadow: inset 0 0 0 3px #0a1e38,0 8px 25px #0005; }
+.choice::before,.qrSection::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb,var(--brand-metal) 55%,transparent); border-radius: 12px; pointer-events: none; }
+.choice > p:first-child { text-align: center; font-size: 14px; font-weight: 700; color: var(--brand-metal); letter-spacing: 0; margin-bottom: 18px; }
+.choice > div { border-color: color-mix(in srgb,var(--brand-metal) 70%,transparent); }
+.choice button[aria-expanded] { background: linear-gradient(130deg,var(--brand-metal),var(--brand-color)) !important; box-shadow: inset 0 1px 0 #ffe7ce80,0 3px 8px #0004; }
+.choice.choice > button { color: var(--brand-metal); border-color: var(--brand-metal); background: transparent; min-height: 38px; width: min(100%,200px); padding: 6px 14px; box-shadow: 0 0 7px #d2946140,inset 0 0 0 2px #cc9b6c33; }
+.choice.choice > button:disabled { color: var(--brand-metal); opacity: 1; }
+.qrSection { position: relative; padding: 18px 24px 20px; border: 1px solid #d6b99c; background: #fafafa; box-shadow: 0 0 0 1px #ffffff80; }
+.qrSection::before { border-color: #c8a78a; }
+.qrImage { width: 160px; margin-top: 12px; padding: 0; border-radius: 0; }
+.qrReward { margin-top: 0; font-size: 14px; line-height: 1.35; }
+.qrReward strong { font-size: 16px; }
+.walletButton { min-height: 44px; padding: 10px 16px; color: var(--brand-metal); border-color: var(--brand-metal); background: linear-gradient(110deg,#03132d,#081e40); box-shadow: 0 2px 8px #0003; }
+.walletButton:disabled { color: var(--brand-metal); }
+.footer { padding: 24px 20px 32px; background: linear-gradient(120deg,#0b2042,#04152d); color: #d7c9bc; }
+.footer p:first-child { color: var(--brand-metal); }
+@media (max-width:350px) { .card { padding: 20px; } .counter { font-size:30px; } }
+
+.backdrop { background: radial-gradient(ellipse at 0% 55%,#1268d35c,transparent 26%),radial-gradient(ellipse at 100% 35%,#005de65c,transparent 28%),repeating-linear-gradient(130deg,transparent 0 180px,#2266cb0c 181px,transparent 183px 340px),linear-gradient(145deg,#061c49,#001131) !important; }
