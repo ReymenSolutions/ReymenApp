@@ -58,8 +58,9 @@ export default async function LoyaltyCardPage({
             </a>
           )}
           {wallet.google && (
-            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900">
-              <Wallet className="h-4 w-4" aria-hidden="true" /> {L.walletGoogle}
+            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="mx-auto block w-fit rounded-full p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/icons/wallet/google-wallet-badge-${lang === "es" ? "es" : "en"}.svg`} alt={L.walletGoogle} width={lang === "es" ? 239 : 199} height={55} className="h-[55px] w-auto" />
             </a>
           )}
   </>;
@@ -131,6 +132,7 @@ export default async function LoyaltyCardPage({
             <div className={classicCss.walletOptions}>{walletLinks}</div>
           </details> : <button type="button" disabled className={classicCss.walletButton}>{lang === "es" ? "Agregar a Wallet" : "Add to Wallet"}</button>}
           {premium && <p className="flex items-start justify-center gap-1.5 pt-1 text-xs text-slate-500">
+
             <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {L.walletSaveTip}
           </p>}
