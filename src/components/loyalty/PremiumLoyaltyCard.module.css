@@ -41,31 +41,32 @@
 .choice button:focus-visible, .programOption:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
 
 /* Alternating woven bundles and fiber highlights; transparent to retain brand colors. */
-.card, .unified {
+.card {
   background-color: var(--card-base);
   background-image: linear-gradient(var(--carbon-veil, transparent), var(--carbon-veil, transparent)), radial-gradient(ellipse at 15% 0%, rgba(255,255,255,.06), transparent 65%), url("/loyalty/carbon-weave.svg");
   background-size: auto, auto, 20px 20px;
 }
 
 .unified {
-  overflow: hidden; border-radius: 26px; color: var(--card-ink);
+  overflow: hidden; border-radius: 26px; color: var(--card-ink); background: var(--card-base);
   border: 1px solid color-mix(in srgb, var(--card-ink) 40%, transparent);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 22px 45px rgba(0,0,0,.35);
 }
-.unified .card { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.unified .card { border: 0; border-radius: 0; box-shadow: none; }
 .unified .choice {
   margin: 0; padding: 22px 24px; border: 0; border-radius: 0;
   border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent);
-  background: rgba(0,0,0,.08); color: var(--card-ink);
+  background-color: #202427; color: #f8fafc;
+  background-image: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.045), transparent 75%), url("/loyalty/matte-grain.svg");
 }
-.unified .choiceLabel { color: var(--card-muted); }
-.unified .confirmButton { color: var(--card-ink); }
-.unified .programOptions { background: var(--card-base); }
-.qrSection { padding: 24px; text-align: center; color: var(--card-ink); border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); }
-.qrSection p { color: var(--card-muted); }
+.unified .choiceLabel { color: #b7bbc4; }
+.unified .confirmButton { color: #f8fafc; }
+.unified .programOptions { background: #202427; }
+.qrSection { padding: 24px; text-align: center; color: #111827; border-top: 1px solid #d1d5db; background-color: #f1f2f0; background-image: url("/loyalty/matte-grain.svg"); }
+.qrSection p { color: #475569; }
 .qrImage { display: block; margin-inline: auto; padding: 12px; border-radius: 14px; background: #fff; }
-.qrReward { display: flex; justify-content: center; align-items: flex-start; gap: 8px; margin-top: 20px; padding: 12px; border-radius: 12px; background: rgba(16,185,129,.10); color: var(--reward-ink); font-size: 14px; }
+.qrReward { display: flex; justify-content: center; align-items: flex-start; gap: 8px; margin-top: 20px; padding: 12px; border-radius: 12px; background: rgba(22,101,52,.06); color: #166534; font-size: 14px; }
 .qrReward svg { flex-shrink: 0; margin-top: 2px; }
-.joinedDetails { margin: 0; padding: 22px 24px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); color: var(--card-muted); background: rgba(0,0,0,.12); text-align: center; font-size: 12px; line-height: 1.7; font-style: normal; }
+.joinedDetails { margin: 0; padding: 22px 24px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); color: #d1d5db; background-color: #191d20; background-image: url("/loyalty/matte-grain.svg"); text-align: center; font-size: 12px; line-height: 1.7; font-style: normal; }
 
 .availableRewardBox { padding: 20px 24px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); background: rgba(16,185,129,.10); color: var(--reward-ink); text-align: center; }
