@@ -22,14 +22,14 @@ target_url="$(docker exec "$prod_app" printenv DATABASE_URL)"
 source_network="$(docker inspect "$test_db" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')"
 target_network="$(docker inspect "$prod_db" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')"
 [ -n "$source_network" ] && [ -n "$target_network" ] || { echo 'Missing database network'; exit 1; }
-docker run --rm --network "$source_network" -e DATABASE_URL="$source_url" -e REYMEN_ENV=test "$image" node scripts/promote-wolf-profile.mjs export > "$transfer_dir/wolf-profile.json"
-docker run --rm --network "$target_network" -e DATABASE_URL="$target_url" -e REYMEN_ENV=production -v "$transfer_dir:/transfer:ro" "$image" node scripts/promote-wolf-profile.mjs preview
+docker run --rm --network "$source_network" -e DATABASE_URL="$source_url" -e REYMEN_ENV=test -v "$(pwd)/scripts/promote-wolf-profile.mjs:/app/scripts/promote-wolf-profile.mjs:ro" "$image" node scripts/promote-wolf-profile.mjs export > "$transfer_dir/wolf-profile.json"
+docker run --rm --network "$target_network" -e DATABASE_URL="$target_url" -e REYMEN_ENV=production -v "$transfer_dir:/transfer:ro" -v "$(pwd)/scripts/promote-wolf-profile.mjs:/app/scripts/promote-wolf-profile.mjs:ro" "$image" node scripts/promote-wolf-profile.mjs preview
 if [ "$mode" = apply ]; then
   mkdir -p backups
   backup="backups/antes-de-perfil-wolf-$(date +%Y%m%d-%H%M%S).dump"
   docker exec "$prod_db" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup"
   [ -s "$backup" ] || { echo 'Empty backup: transfer stopped'; exit 1; }
-  docker run --rm --network "$target_network" -e DATABASE_URL="$target_url" -e REYMEN_ENV=production -v "$transfer_dir:/transfer:ro" "$image" node scripts/promote-wolf-profile.mjs apply
+  docker run --rm --network "$target_network" -e DATABASE_URL="$target_url" -e REYMEN_ENV=production -v "$transfer_dir:/transfer:ro" -v "$(pwd)/scripts/promote-wolf-profile.mjs:/app/scripts/promote-wolf-profile.mjs:ro" "$image" node scripts/promote-wolf-profile.mjs apply
   echo "Production profile updated. Backup: $backup"
 else
   echo 'Preview only. No changes applied. Use --apply to transfer the authorized Wolf profile.'
