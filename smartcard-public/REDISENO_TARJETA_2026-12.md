@@ -30,3 +30,8 @@ Si el acento de un tema claro de color no es el de fábrica, el fondo se tiñe d
 **Migración** `supabase/migrations/20261204120001_premium_theme_accents.sql`: actualiza los acentos de minimal y real_estate solo si conservan el color de fábrica. Se aplica a mano en Supabase, porque `deploy/update.sh` no corre migraciones. Sin ella, esas dos variantes conservan su acento anterior (#4F46E5 y #D4A373).
 
 **Admin:** el aviso de bajo contraste en Ajustes → Temas usa la regla nueva (texto blanco o #111111 sobre el acento).
+
+## Réplica en ReymenApp y vista en TEST
+
+- `src/components/portal/SmartcardCardPreview.tsx`, la réplica que se ve al editar un perfil en `/portal/smartcard`, usa el mismo diseño. La paleta compartida está en `cardPalette()` de `src/lib/smartcard-theme.ts`, y `resolveCardTokens` ahora incluye `layout`.
+- `/portal/smartcard/diseno` es una galería con las 4 variantes y un perfil ficticio, **solo en el ambiente de prueba** (`REYMEN_ENV=test`). En producción responde 404. Hace falta porque TEST no tiene llaves de SmartCard y el portal ahí muestra «no configurado»; desde ese aviso hay un enlace a la galería.
