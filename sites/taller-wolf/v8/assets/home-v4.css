@@ -503,23 +503,35 @@ body.is-v4 .header.scrolled { -webkit-backdrop-filter: none; backdrop-filter: no
 .v4-home .hero .wolf-mark img { width: 100%; height: auto; aspect-ratio: 640 / 660; animation: none; }
 @keyframes v4-mark-in { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
 
-/* Láser rojo: cruza WOLF por la mitad (79.4 % del alto del logo) y se queda encendido.
-   Línea de 2 px con brillo suave para que las letras sigan legibles. */
+/* Láser rojo DETRÁS de WOLF (dic 2026): pasa por la mitad de las letras (79.4 % del alto del logo),
+   se ve entre las letras y a los lados, y las letras plateadas lo tapan. Tres capas, todas detrás
+   del logo: halo difuso, línea fina incandescente y un destello que la recorre. Solo se animan
+   transform y opacity (sin repintado continuo). */
+.v4-home .hero .wolf-mark { isolation: isolate; }
+.v4-home .hero .wolf-mark img { position: relative; z-index: 2; }
 .v4-home .wolf-laser {
-  position: absolute; left: 2%; right: 2%; top: 79.4%; height: 2px; margin-top: -1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255, 30, 40, .9) 8%, #ff5a5f 50%, rgba(255, 30, 40, .9) 92%, transparent);
-  box-shadow: 0 0 6px 1px rgba(255, 20, 30, .85), 0 0 18px 2px rgba(227, 6, 19, .45);
-  border-radius: 2px; transform-origin: 0 50%;
-  animation: v4-laser-in .75s cubic-bezier(.7, 0, .2, 1) 1.25s both;
+  position: absolute; z-index: 1; left: -6%; right: -6%; top: 79.4%; height: 1.5px; margin-top: -.75px;
+  pointer-events: none; border-radius: 2px; transform-origin: 50% 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 40, 50, .55) 10%, #ff3b44 30%, #ffd9db 50%, #ff3b44 70%, rgba(255, 40, 50, .55) 90%, transparent);
+  box-shadow: 0 0 4px rgba(255, 50, 60, .9), 0 0 10px rgba(227, 6, 19, .55);
+  animation: v4-laser-in .9s cubic-bezier(.7, 0, .2, 1) 1.25s both;
 }
-/* Destello que recorre el láser sin parar (solo transform: no repinta). */
+/* Halo: banda roja difusa detrás de las letras; marca un filo rojo suave en sus bordes. */
+.v4-home .wolf-laser::before {
+  content: ""; position: absolute; left: 8%; right: 8%; top: 50%; height: 34px; margin-top: -17px; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 30, 40, .42), rgba(200, 0, 15, .16) 45%, transparent 72%);
+  animation: v4-laser-breathe 3.6s ease-in-out 2.2s infinite;
+}
+/* Destello blanco-rojo que recorre la línea de lado a lado. */
 .v4-home .wolf-laser::after {
-  content: ""; position: absolute; top: -3px; left: 0; width: 18%; height: 8px; border-radius: 8px;
-  background: radial-gradient(ellipse at center, rgba(255, 235, 235, .95), rgba(255, 60, 70, .55) 40%, transparent 70%);
-  transform: translateX(-120%); animation: v4-laser-run 3.2s cubic-bezier(.45, 0, .55, 1) 2.1s infinite;
+  content: ""; position: absolute; top: -2.5px; left: 0; width: 14%; height: 6.5px; border-radius: 8px;
+  background: radial-gradient(ellipse at center, rgba(255, 245, 245, .95), rgba(255, 70, 80, .6) 38%, transparent 70%);
+  transform: translateX(-120%); opacity: 0;
+  animation: v4-laser-run 3.6s cubic-bezier(.45, 0, .55, 1) 2.2s infinite;
 }
-@keyframes v4-laser-in { 0% { transform: scaleX(0); opacity: 1; } 100% { transform: scaleX(1); opacity: 1; } }
-@keyframes v4-laser-run { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(560%); } }
+@keyframes v4-laser-in { 0% { transform: scaleX(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: scaleX(1); opacity: 1; } }
+@keyframes v4-laser-breathe { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes v4-laser-run { 0% { transform: translateX(-120%); opacity: 0; } 8% { opacity: 1; } 55% { opacity: 1; } 62%, 100% { transform: translateX(760%); opacity: 0; } }
 
 .v4-home .hero .cta {
   width: 100%; max-width: 560px; margin: 18px 0 0; padding: 0;
@@ -536,7 +548,7 @@ body.is-v4 .header.scrolled { -webkit-backdrop-filter: none; backdrop-filter: no
   .v4-home .hero .media .wolf-scene { object-position: 30% center; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v4-home .hero .wolf-mark, .v4-home .wolf-laser, .v4-home .wolf-laser::after,
+  .v4-home .hero .wolf-mark, .v4-home .wolf-laser, .v4-home .wolf-laser::before, .v4-home .wolf-laser::after,
   .v4-home .btn.pulse::before, .v4-home .page { animation: none !important; }
   .v4-home .wolf-laser { transform: none; }
 }
