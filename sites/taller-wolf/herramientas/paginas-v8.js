@@ -589,3 +589,23 @@ fs.writeFileSync(path.join(out,"assets","service-options.js"), "window.TW_SERVIC
 console.log("ok: páginas y", Object.keys(EN).length, "textos en inglés");
 
 fs.copyFileSync(path.join(__dirname,"booking.css"),path.join(out,"assets","booking.css"));
+
+/* ---------- Versión de CSS y JS en cada página (caché) ----------
+   Cada referencia a assets/*.css|js lleva ?v=<huella del contenido>. Al cambiar un archivo cambia su
+   huella y el navegador baja el nuevo de inmediato, aunque tenga guardado el anterior (max-age 600). */
+{
+  const crypto = require("crypto");
+  const assetsDir = path.join(out, "assets");
+  const huella = (name) => {
+    const file = path.join(assetsDir, name);
+    return fs.existsSync(file) ? crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 10) : null;
+  };
+  for (const page of fs.readdirSync(out).filter((f) => f.endsWith(".html"))) {
+    const file = path.join(out, page);
+    const html = fs.readFileSync(file, "utf8").replace(/(["'])assets\/([a-z0-9-]+\.(?:css|js))(?:\?v=[^"']*)?\1/g, (m, q, name) => {
+      const v = huella(name);
+      return v ? `${q}assets/${name}?v=${v}${q}` : m;
+    });
+    fs.writeFileSync(file, html);
+  }
+}
