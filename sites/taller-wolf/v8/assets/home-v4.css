@@ -83,7 +83,7 @@
       position: relative; margin-top: 28px; min-height: 340px; border-radius: 6px; overflow: hidden;
       background: #070708;
     }
-    .v4-home .need-box img { position: absolute; right: 0; top: 0; height: 100%; width: 68%; object-fit: cover; object-position: 30% 50%; }
+    .v4-home .need-box img { position: absolute; right: 0; top: 0; height: 100%; width: 68%; object-fit: cover; object-position: 72% 50%; }
     .v4-home .need-box::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #070708 30%, rgba(7,7,8,.6) 45%, transparent 65%); }
     .v4-home .need-tabs { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; width: 36%; padding: 22px 0 0; }
     .v4-home .need-tab {
@@ -565,3 +565,6 @@ body.is-v4 .header.scrolled { -webkit-backdrop-filter: none; backdrop-filter: no
 .v4-home .btn.btn-wa:hover { box-shadow: 0 0 26px #25d36688, inset 0 1px 0 #ffffff40; }
 .v4-home .field .search-input.vehicle-picker > input { padding-left: 42px; padding-right: 47px; }
 .v4-home .btn.btn-wa.pulse::before { box-shadow: 0 0 30px #25d366ee, 0 0 6px #ffffff59; }
+
+/* Frenos (imagen 16:9 nueva): en celular se recorre a la derecha para que se vea la mordaza WOLF. */
+@media (max-width: 899px) { .v4-home .need-box img:not(.service-illustration) { object-position: 92% 50%; } }

@@ -42,7 +42,7 @@
   ];
   var services=["frenos","afinacion-mayor","diagnostico","suspension"];
   var caption=document.getElementById("need-caption"), cta=document.getElementById("need-cta"), box=root.querySelector(".need-box");
-  var serviceImages=["assets/video-v4/frenos.jpg","assets/servicios/afinacion-mayor.webp","assets/servicios/diagnostico.webp","assets/servicios/suspension.webp"];
+  var serviceImages=["assets/servicios/frenos-disco.webp","assets/servicios/afinacion-mayor.webp","assets/servicios/diagnostico.webp","assets/servicios/suspension.webp"];
   var serviceImage=box.querySelector("img");
   var selected=0;
   function renderNeed() {
