@@ -13,6 +13,7 @@ it('keeps entered fiscal data on a correctable rejection and supports retry', as
     await screen.findByText('Revisa CP fiscal');
     expect(screen.getByLabelText('CP fiscal')).toHaveValue('64001');
     expect(screen.getByLabelText('Nombre / razón social')).toHaveValue('Cliente');
+    await waitFor(() => expect(screen.getByRole('button', {name:'Preparar vista previa'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Preparar vista previa' }));
     await waitFor(() => expect(mock.push).toHaveBeenCalledWith('/portal/workshop/invoices?invoiceId=invoice'));
 });
