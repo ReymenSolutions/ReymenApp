@@ -17,6 +17,7 @@ export const getWorkshopContext = cache(async () => {
   ]);
   return {
     organizationId,
+    canInvoice: session.user.role === "OWNER" && process.env.WORKSHOP_FISCAL_SANDBOX_ENABLED === "true" && !!process.env.WORKSHOP_FISCAL_WOLF_ORG_ID && organizationId === process.env.WORKSHOP_FISCAL_WOLF_ORG_ID,
     mechanicId: session.user.role === "AGENT" ? session.user.id : null,
     orgName: org.name,
     timezone: org.timezone,

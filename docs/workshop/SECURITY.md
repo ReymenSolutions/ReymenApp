@@ -9,3 +9,10 @@
 - El teléfono de una solicitud pública no está verificado. Crear su Lead no enlaza automáticamente conversaciones ni clientes previos que compartan ese número. Para vincularla a un cliente y vehículo, el operador debe confirmar que verificó la identidad; la acción lo exige en servidor y lo registra en auditoría.
 
 Hay pruebas negativas de rol y organización para órdenes, inventario, compras, caja, PDF, fotos y servicios. El escaneo formal de seguridad no pudo ejecutarse porque su herramienta MCP no está disponible en este entorno; se hizo revisión manual de las rutas nuevas y se corrigió el enlace de identidad no verificada descrito arriba. Falta la aceptación integral del MVP y una revisión independiente antes de habilitar el módulo para clientes.
+
+
+## 9 diciembre 2026 — Facturación Fase 2A sandbox
+
+FiscalAccess exige sesión OWNER, WORKSHOP activo, flag sandbox e ID/slug exactos de Wolf. Credencial por RFC asociada en entorno confiable y respuestas PAC verificadas por organización/livemode. CSD cifrado AES-256-GCM con AAD tenant/RFC/campo; contraseña nunca retorna. Descargas privadas, tokens con expiración y guardas por tenant. Producción y credenciales live bloqueadas. Validación local CSD no sustituye padrón/revocación SAT.
+
+Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).

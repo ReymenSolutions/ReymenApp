@@ -10,3 +10,10 @@ Rutas privadas: `GET /api/workshop/quotes/:id/pdf` devuelve la cotización numer
 En Cotizaciones se puede elegir un concepto activo para precargar nombre y, si existen, precio y costo. El servidor sigue recalculando todas las líneas; el catálogo no sustituye la validación de importes.
 
 La landing, aún desactivada, usa `POST /api/workshop/public/inquiries`. Exige mismo origen, límite por IP, cuerpo de hasta 8 KiB, campo trampa y clave de idempotencia. Crea un `Lead` con `source=landing` y una `WorkshopLeadRequest` en una transacción. La acción privada `createWorkshopVehicleFromRequest` pide el VIN faltante y vincula o crea el `Customer` y `WorkshopVehicle` de esa misma organización. Se conserva el texto de la solicitud para precargar la cotización; los precios no se inventan.
+
+
+## 9 diciembre 2026 — Facturación Fase 2A sandbox
+
+Acciones Owner en `src/actions/workshop-fiscal.ts`: configurar emisor, cargar CSD local, clasificar conceptos, preparar, emitir/conciliar, cancelar, enviar correo y preparar enlaces WhatsApp. Descarga GET `/api/workshop/invoices/[id]/[format]` con sesión Owner o token HMAC acotado y expiración. Acciones devuelven errores saneados sin perder captura; ningún POST público de timbrado.
+
+Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
