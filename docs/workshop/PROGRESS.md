@@ -353,6 +353,6 @@ Verificación local de la entrega fiscal: migración desde cero en PostgreSQL de
 
 ### Cierre técnico independiente — Fase 2A
 
-Cierre independiente sin datos del cliente: 55 pruebas de unidad/integración y 8 Playwright autenticadas (móvil/escritorio, claro/oscuro) aprobadas localmente. Corregidos contraste por tema global, enlaces firmados bloqueados por proxy, motivo pendiente al recargar, edición del borrador, autorización ligada a revisión y cobro vigente, y respuestas tardías de leases. Añadidos preflight y CI fiscal dedicado. Sin emisión ni mensajes reales; integración PAC permanece pendiente de credenciales sandbox. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
+Cierre independiente sin datos del cliente: 56 pruebas de unidad/integración y 8 Playwright autenticadas (móvil/escritorio, claro/oscuro) aprobadas localmente. Corregidos contraste por tema global, enlaces firmados bloqueados por proxy, motivo pendiente al recargar, edición del borrador, autorización ligada a revisión y cobro vigente, y respuestas tardías de leases. Añadidos preflight y CI fiscal dedicado. Sin emisión ni mensajes reales; integración PAC permanece pendiente de credenciales sandbox. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
 
 Owner fiscal exige usuario vigente en BD y sesión directa; no suplantación. Verificadas revisiones, lease fencing y consistencia por concepto antes de enviar al PAC.

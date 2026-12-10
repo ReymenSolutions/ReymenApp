@@ -3,6 +3,7 @@ import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { prepareInvoice, stampInvoice, cancelInvoice } from './service';
+import { saveIssuerConfiguration } from './config';
 import { FiscalProviderError, type FiscalDocument } from './provider';
 const db = new PrismaClient(), suffix = randomUUID();
 let a: string, b: string, orderId: string, configId: string, customerId: string;
@@ -33,6 +34,8 @@ afterAll(async () => {
         await db.workshopQuote.deleteMany({ where: { organizationId: a } });
         await db.workshopVehicle.deleteMany({ where: { organizationId: a } });
         await db.customer.deleteMany({ where: { organizationId: a } });
+        await db.auditLog.deleteMany({ where: { organizationId: a } });
+        await db.user.deleteMany({ where: { organizationId: a } });
         await db.organization.delete({ where: { id: a } });
     }
     if (b)
@@ -92,10 +95,11 @@ async function newPaidOrder() {
 it('allows draft correction but binds stamping to the reviewed revision', async () => {
     const actor = { organizationId: a, userId: 'owner-test' }, source = await newPaidOrder();
     const id = await prepareInvoice(db, actor, source, configId, receiver), before = await db.workshopInvoice.findUniqueOrThrow({ where: { id } });
-    const same = await prepareInvoice(db, actor, source, configId, { ...receiver, cpFiscal: '64002' });
+    const same = await prepareInvoice(db, { ...actor, userId: 'other-owner-test' }, source, configId, { ...receiver, cpFiscal: '64002' });
     const corrected = await db.workshopInvoice.findUniqueOrThrow({ where: { id } });
     expect(same).toBe(id);
     expect(corrected.folio).toBe(before.folio);
+    expect(corrected.creadoPorId).toBe(before.creadoPorId);
     expect(corrected.revision).toBe(before.revision + 1);
     expect(corrected.receptor).toMatchObject({ cpFiscal: '64002' });
     const p = provider();
@@ -168,4 +172,18 @@ it('fences an expired worker so its delayed rejection cannot overwrite a new att
     resolveNew(ownDoc);
     await newAttempt;
     expect((await db.workshopInvoice.findUniqueOrThrow({ where: { id } })).estado).toBe('TIMBRADA');
+});
+it('allows correcting a draft-only PAC association while preserving reserved folios and freezing submitted issuers', async () => {
+    const user = await db.user.create({ data: { email: 'config-' + suffix + '@example.invalid', role: 'OWNER', organizationId: a } }), actor = { organizationId: a, userId: user.id };
+    const data = { rfc: 'AAA010101AAA', nombre: 'EMISOR SINTETICO', regimenFiscal: '601', cpFiscal: '64000', serie: 'CFG', folioSiguiente: 1, providerOrganizationId: 'placeholder-pac', credentialEnvRef: 'FACTURAPI_TEST_KEY_PLACEHOLDER', defaults: {}, activo: true };
+    await saveIssuerConfiguration(db, actor, data);
+    const cfg = await db.organizationFiscalConfig.findUniqueOrThrow({ where: { organizationId_rfc: { organizationId: a, rfc: data.rfc } } });
+    const source = await newPaidOrder(), id = await prepareInvoice(db, actor, source, cfg.id, receiver), next = (await db.organizationFiscalConfig.findUniqueOrThrow({ where: { id: cfg.id } })).folioSiguiente;
+    await saveIssuerConfiguration(db, actor, { ...data, folioSiguiente: next, providerOrganizationId: 'corrected-pac', credentialEnvRef: 'FACTURAPI_TEST_KEY_CORRECTED' });
+    expect((await db.organizationFiscalConfig.findUniqueOrThrow({ where: { id: cfg.id } })).providerOrganizationId).toBe('corrected-pac');
+    await expect(saveIssuerConfiguration(db, actor, { ...data, folioSiguiente: 1 })).rejects.toThrow('reservados');
+    await db.workshopInvoice.update({ where: { id }, data: { estado: 'INCIERTA', providerId: 'pending-synthetic' } });
+    await expect(saveIssuerConfiguration(db, actor, { ...data, folioSiguiente: next })).rejects.toThrow('identidad PAC');
+    await db.workshopInvoice.update({ where: { id }, data: { estado: 'ERROR' } });
+    await expect(prepareInvoice(db, actor, source, cfg.id, receiver)).rejects.toThrow('referencia PAC');
 });

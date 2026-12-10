@@ -15,6 +15,8 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
     return db.$transaction(async (tx) => {
         await tx.$queryRaw `SELECT id FROM "WorkshopWorkOrder" WHERE id=${orderId} AND "organizationId"=${actor.organizationId} FOR UPDATE`;
         const prior = await tx.workshopInvoice.findFirst({ where: { organizationId: actor.organizationId, workOrderId: orderId, estado: { not: 'CANCELADA' } } });
+        if (prior?.estado === 'ERROR' && (prior.providerId || prior.uuid))
+            throw Error('Existe una referencia PAC: concilia el resultado antes de preparar otra revisión.');
         if (prior && !['ERROR', 'BORRADOR'].includes(prior.estado))
             return prior.id;
         const order = await tx.workshopWorkOrder.findFirst({ where: { id: orderId, organizationId: actor.organizationId }, include: { items: { include: { part: { select: { claveProdServ: true, claveUnidad: true, objetoImp: true } } } }, cashMovements: true } });
@@ -34,7 +36,7 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
             throw Error('La corrección debe usar el mismo emisor.');
         const id = prior?.id ?? randomUUID(), key = randomUUID(), folio = prior?.folio ?? config.folioSiguiente;
         const payload = { type: 'I', payment_method: 'PUE', payment_form: form, currency: 'MXN', series: config.serie, folio_number: folio, external_id: id, idempotency_key: key, use: r.usoCfdiDefault, customer: { legal_name: r.nombre, tax_id: r.rfc, tax_system: r.regimenFiscal, address: { zip: r.cpFiscal } }, items: totals.items.map(i => ({ quantity: i.cantidad.toNumber(), product: { description: i.concepto, product_key: i.claveProdServ, unit_key: i.claveUnidad, price: i.valorUnitarioNeto.toNumber(), tax_included: false, taxability: i.objetoImp, taxes: [{ type: 'IVA', rate: 0.16 }] } })) };
-        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: actor.userId };
+        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
         if (prior) {
             await tx.workshopInvoiceItem.deleteMany({ where: { organizationId: actor.organizationId, invoiceId: id } });
             await tx.workshopInvoice.update({ where: { id }, data: { ...data, revision: { increment: 1 } } });
@@ -97,10 +99,13 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
         await acceptDocument(db, actor, id, doc, provider, attemptLease);
     }
     catch (error) {
-        const rejected = error instanceof FiscalProviderError && error.kind === 'REJECTED';
+        const rejected = error instanceof FiscalProviderError && error.kind === 'REJECTED' && !row.providerId && !row.uuid;
         const code = error instanceof FiscalProviderError ? error.safeCode : 'pac_result_uncertain';
-        await db.$transaction(async (tx) => { const changed = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease }, data: { estado: rejected ? 'ERROR' : 'INCIERTA', errorCode: code, leaseUntil: new Date(Date.now() + 90000) } }); if (changed.count)
-            await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'ERROR', { code }) }); });
+        await db.$transaction(async (tx) => {
+            const changed = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease }, data: { estado: rejected ? 'ERROR' : 'INCIERTA', errorCode: code, leaseUntil: new Date(Date.now() + 90000) } });
+            if (changed.count)
+                await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'ERROR', { code }) });
+        });
     }
 }
 export async function acceptDocument(db: PrismaClient, actor: FiscalActor, id: string, doc: FiscalDocument, provider: FiscalProvider, attemptLease?: Date) {
@@ -114,8 +119,11 @@ export async function acceptDocument(db: PrismaClient, actor: FiscalActor, id: s
     const [xml, pdf] = await Promise.all([provider.download(doc.id, 'xml'), provider.download(doc.id, 'pdf')]);
     if (!xml.toString('utf8').includes(doc.uuid) || pdf.subarray(0, 5).toString() !== '%PDF-')
         throw new FiscalProviderError('UNCERTAIN', 'pac_documents_invalid');
-    await db.$transaction(async (tx) => { const saved = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: { in: ['ENVIANDO', 'INCIERTA'] }, ...(attemptLease ? { leaseUntil: attemptLease } : {}) }, data: { providerId: doc.id, uuid: doc.uuid, xmlBytes: new Uint8Array(xml), pdfBytes: new Uint8Array(pdf), estado: 'TIMBRADA', timbradaEn: new Date(), errorCode: null, leaseUntil: null } }); if (saved.count)
-        await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'TIMBRADO', { providerId: doc.id, uuid: doc.uuid }) }); });
+    await db.$transaction(async (tx) => {
+        const saved = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: { in: ['ENVIANDO', 'INCIERTA'] }, ...(attemptLease ? { leaseUntil: attemptLease } : {}) }, data: { providerId: doc.id, uuid: doc.uuid, xmlBytes: new Uint8Array(xml), pdfBytes: new Uint8Array(pdf), estado: 'TIMBRADA', timbradaEn: new Date(), errorCode: null, leaseUntil: null } });
+        if (saved.count)
+            await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'TIMBRADO', { providerId: doc.id, uuid: doc.uuid }) });
+    });
 }
 export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: string, motive: string, substitution: string | undefined, provider: FiscalProvider) {
     if (!['01', '02', '03', '04'].includes(motive) || (motive === '01' && !substitution) || (!!substitution && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(substitution)))
@@ -129,8 +137,10 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
     if (substitution && substitution.toLowerCase() === row.uuid?.toLowerCase())
         throw Error('El UUID sustituto debe ser distinto del comprobante cancelado.');
     try {
-        const verify = (d: FiscalDocument) => { if (d.id !== row.providerId || d.livemode || (d.uuid && d.uuid !== row.uuid) || !new Prisma.Decimal(d.total).eq(row.total))
-            throw new FiscalProviderError('UNCERTAIN', 'pac_cancel_document_mismatch'); };
+        const verify = (d: FiscalDocument) => {
+            if (d.id !== row.providerId || d.livemode || (d.uuid && d.uuid !== row.uuid) || !new Prisma.Decimal(d.total).eq(row.total))
+                throw new FiscalProviderError('UNCERTAIN', 'pac_cancel_document_mismatch');
+        };
         let doc = await provider.get(row.providerId);
         verify(doc);
         const retryable = doc.cancellationStatus === 'none' || (row.estado === 'TIMBRADA' && ['rejected', 'expired'].includes(doc.cancellationStatus));

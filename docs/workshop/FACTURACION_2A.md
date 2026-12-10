@@ -53,7 +53,7 @@ RFC, razón social exacta, régimen fiscal, CP fiscal/lugar de expedición, seri
 ## Verificación local de esta entrega
 
 - Migraciones completas aplicadas desde cero en PostgreSQL 16 desechable; segunda base vacía usada para verificar el índice parcial final.
-- 55 pruebas en 10 archivos: dominio fiscal, concurrencia con PostgreSQL, cifrado/certificado sintético, permisos, formularios, dinero, pestañas y regresión de acciones de Talleres.
+- 56 pruebas en 10 archivos: dominio fiscal, concurrencia con PostgreSQL, cifrado/certificado sintético, permisos, formularios, dinero, pestañas y regresión de acciones de Talleres.
 - `npm run typecheck`, ESLint de archivos afectados y `npm run build`: correctos.
 - Doble clic emite una sola vez con proveedor simulado; timeout se recupera sin segunda emisión; rechazo conserva captura; eventos ajenos fallan por FK compuesta; cancelación espera aceptación y conserva archivos.
 - 8 pruebas Playwright autenticadas en Chromium con preferencias globales reales: 390/1440 px, claro/oscuro, contraste de Timbrada >=4.5:1, sin desbordamiento, receptor persistente, revisión de borrador, CSD sintético cifrado y contraseña borrada/no devuelta, motivo de cancelación persistente, descarga sin sesión con firma y rechazos de mecánico/otro negocio. Capturas sintéticas como artefacto de CI.
@@ -85,3 +85,5 @@ El proceso debe recibir las variables del entorno seguro del servidor. La primer
 Código, migración, controles locales, UI autenticada y aceptación sin PAC terminados para revisión en PR #217. Continúa bloqueado el timbrado/descarga/correo/cancelación contra Facturapi sandbox hasta cargar la clave de prueba y su asociación de emisor en variables seguras. La validación fiscal efectiva del cliente, su CSD real y la operación productiva requieren los datos y aprobación del contador enumerados arriba. No se habilitó ni desplegó facturación productiva.
 
 El permiso fiscal verifica el Owner activo en la base en cada operación, además de la sesión y el módulo; una suplantación administrativa no puede timbrar ni acceder a estos datos. Los importes se comprueban por concepto, no solo por total.
+
+Una asociación PAC de un emisor con borradores sin enviar puede corregirse conservando folios. Tras cualquier intento de emisión se bloquea esa identidad hasta conciliar. Una referencia PAC previa nunca se convierte en una revisión nueva por un rechazo posterior. El creador original se conserva y cada corrección se audita con su propio actor.

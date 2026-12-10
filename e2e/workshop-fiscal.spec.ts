@@ -7,12 +7,16 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
     test.skip(process.env.FISCAL_E2E_DISPOSABLE !== 'true', 'Requires explicit disposable fiscal_browser_test DB and a local app with sandbox flags.');
     test.describe.configure({ mode: 'serial' });
     test.setTimeout(60000);
-    test.beforeEach(async () => { assertFiscalDisposable(); const db = new PrismaClient(); try {
-        await db.rateLimitHit.deleteMany({ where: { key: { startsWith: 'login:' } } });
-    }
-    finally {
-        await db.$disconnect();
-    } });
+    test.beforeEach(async () => {
+        assertFiscalDisposable();
+        const db = new PrismaClient();
+        try {
+            await db.rateLimitHit.deleteMany({ where: { key: { startsWith: 'login:' } } });
+        }
+        finally {
+            await db.$disconnect();
+        }
+    });
     let issued: string, pending: string, draft: string, unpaidOrder: string;
     test.beforeAll(async () => {
         assertFiscalDisposable();
@@ -67,8 +71,8 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
                 await expect(page.getByRole('button', { name: 'Timbrar en sandbox' })).toBeDisabled();
                 await noOverflow(page);
                 await page.goto('/portal/workshop/invoices?settings=1');
-                await expect(page.getByText('CSD de prueba · cifrado local', { exact: true })).toBeVisible();
-                await expect(page.locator('input[name=password]')).toHaveValue('');
+                await expect(page.getByRole('heading', { name: 'CSD de prueba · cifrado local', exact: true }).first()).toBeVisible();
+                await expect(page.locator('input[name=password]:visible').first()).toHaveValue('');
                 await noOverflow(page);
             }
         });
@@ -134,12 +138,12 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
         cert.setIssuer([{ name: 'commonName', value: 'TEST ONLY' }]);
         cert.sign(forge.pki.privateKeyFromPem(pair.privateKey.export({ format: 'pem', type: 'pkcs8' }) as string), forge.md.sha256.create());
         const password = 'synthetic-e2e-csd-password', cer = Buffer.from(forge.pki.certificateToPem(cert)), key = pair.privateKey.export({ format: 'der', type: 'pkcs8', cipher: 'aes-256-cbc', passphrase: password });
-        await page.locator('input[name=cer]').setInputFiles({ name: 'synthetic.cer', mimeType: 'application/octet-stream', buffer: cer });
-        await page.locator('input[name=key]').setInputFiles({ name: 'synthetic.key', mimeType: 'application/octet-stream', buffer: key });
-        await page.locator('input[name=password]').fill(password);
+        await page.locator('input[name=cer]:visible').first().setInputFiles({ name: 'synthetic.cer', mimeType: 'application/octet-stream', buffer: cer });
+        await page.locator('input[name=key]:visible').first().setInputFiles({ name: 'synthetic.key', mimeType: 'application/octet-stream', buffer: key });
+        await page.locator('input[name=password]:visible').first().fill(password);
         await page.getByRole('button', { name: 'Validar y cifrar CSD de prueba' }).click();
         await expect(page.getByText(/Certificado: 01/)).toBeVisible();
-        await expect(page.locator('input[name=password]')).toHaveValue('');
+        await expect(page.locator('input[name=password]:visible').first()).toHaveValue('');
         const db = new PrismaClient();
         try {
             const row = await db.organizationFiscalConfig.findUniqueOrThrow({ where: { id: 'cfiscalbrowserconfig00001' }, select: { csdPasswordEncrypted: true, csdCerEncrypted: true, csdKeyEncrypted: true } });

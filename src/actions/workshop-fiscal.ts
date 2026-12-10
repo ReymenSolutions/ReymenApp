@@ -3,23 +3,13 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { fiscalAccess } from '@/lib/workshop/fiscal/access';
 import { receiverSchema, seal, validateCsd } from '@/lib/workshop/fiscal/security';
-import { defaultsSchema } from '@/lib/workshop/fiscal/snapshot';
+import { saveIssuerConfiguration } from '@/lib/workshop/fiscal/config';
 import { fiscalProvider } from '@/lib/workshop/fiscal/binding';
 import { prepareInvoice, stampInvoice, cancelInvoice } from '@/lib/workshop/fiscal/service';
 import { revalidatePath } from 'next/cache';
-const configSchema = receiverSchema.omit({ usoCfdiDefault: true }).extend({ serie: z.string().regex(/^[A-Z0-9-]{1,25}$/), folioSiguiente: z.coerce.number().int().min(1).max(2147483646), providerOrganizationId: z.string().regex(/^[a-zA-Z0-9_-]{5,100}$/), credentialEnvRef: z.string().regex(/^FACTURAPI_TEST_KEY_[A-Z0-9_]+$/), defaults: defaultsSchema, activo: z.boolean() });
-async function internal_saveFiscalConfig(input: unknown) {
-    const actor = await fiscalAccess(), d = configSchema.parse(input);
-    await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw `SELECT id FROM "Organization" WHERE id=${actor.organizationId} FOR UPDATE`;
-        const prior = await tx.organizationFiscalConfig.findUnique({ where: { organizationId_rfc: { organizationId: actor.organizationId, rfc: d.rfc } } });
-        if (prior && await tx.workshopInvoice.count({ where: { organizationId: actor.organizationId, fiscalConfigId: prior.id } })) {
-            if (prior.serie !== d.serie || prior.folioSiguiente !== d.folioSiguiente || prior.providerOrganizationId !== d.providerOrganizationId || prior.credentialEnvRef !== d.credentialEnvRef)
-                throw Error('Emisor con facturas: no cambies serie, folio ni identidad PAC desde esta configuración.');
-        }
-        await tx.organizationFiscalConfig.upsert({ where: { organizationId_rfc: { organizationId: actor.organizationId, rfc: d.rfc } }, create: { organizationId: actor.organizationId, ...d }, update: d });
-        await tx.auditLog.create({ data: { organizationId: actor.organizationId, userId: actor.userId, action: 'workshop.fiscal.config', resource: 'OrganizationFiscalConfig', metadata: { rfc: d.rfc, environment: 'sandbox' } } });
-    });
+async function internal_saveFiscalConfig(input:unknown){
+    const actor=await fiscalAccess();
+    await saveIssuerConfiguration(prisma,actor,input);
     revalidatePath('/portal/workshop');
 }
 async function internal_uploadFiscalCsd(configId: string, form: FormData) {
