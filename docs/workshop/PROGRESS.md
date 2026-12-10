@@ -340,3 +340,19 @@ Corregidos control de tema duplicado (se hereda solo el global), acciones flotan
 ### 2026-12-04 — Pase a producción autorizado
 
 El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
+
+
+## 9 diciembre 2026 — Facturación Fase 2A sandbox
+
+Implementación inicial Fase 2A sandbox: esquema/migración, adaptador Facturapi intercambiable, cifrado CSD local, preview/emisión idempotente/conciliación, UI Owner, archivos privados, reenvío y cancelación auditada. No se usaron credenciales ni CSD reales; no se emitió contra PAC ni se desplegó. La aceptación contra sandbox real queda pendiente de credenciales de prueba y validación del contador. Ver informe para límites concretos.
+
+Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+Verificación local de la entrega fiscal: migración desde cero en PostgreSQL desechable, 46 pruebas aprobadas (9 archivos), tipos, lint y build aprobados. Incluye doble clic concurrente, timeout, rechazo corregible, CSD sintético, límites de Owner/tenant y regresión de Talleres. Pendiente integración con sandbox real del PAC y aceptación visual autenticada; no desplegado.
+
+
+### Cierre técnico independiente — Fase 2A
+
+Cierre independiente sin datos del cliente: 56 pruebas de unidad/integración y 8 Playwright autenticadas (móvil/escritorio, claro/oscuro) aprobadas localmente. Corregidos contraste por tema global, enlaces firmados bloqueados por proxy, motivo pendiente al recargar, edición del borrador, autorización ligada a revisión y cobro vigente, y respuestas tardías de leases. Añadidos preflight y CI fiscal dedicado. Sin emisión ni mensajes reales; integración PAC permanece pendiente de credenciales sandbox. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
+
+Owner fiscal exige usuario vigente en BD y sesión directa; no suplantación. Verificadas revisiones, lease fencing y consistencia por concepto antes de enviar al PAC.

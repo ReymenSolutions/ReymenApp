@@ -194,6 +194,9 @@ const quoteInput = z.object({
   tiempoEstimado: z.string().trim().max(100).optional(),
   notas: z.string().trim().max(2000).optional(),
   items: z.array(z.object({
+    claveProdServ: z.string().regex(/^\d{8}$/).optional(),
+    claveUnidad: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),
+    objetoImp: z.enum(["01","02","03","04"]).optional(),
     tipo: z.enum(["REFACCION", "MANO_DE_OBRA", "SERVICIO"]),
     partId: z.string().optional(),
     concepto: z.string().trim().min(2).max(160),
@@ -217,7 +220,7 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   if (!vehicle) throw new UserError("Vehículo no encontrado en tu organización");
   const partIds = [...new Set(data.items.filter((item) => item.tipo === "REFACCION").map((item) => item.partId).filter((id): id is string => !!id))];
   if (data.items.some((item) => item.tipo === "REFACCION" && !item.partId)) throw new UserError("Selecciona una refacción del inventario para cada línea de refacción");
-  const parts = await prisma.workshopPart.findMany({ where: { organizationId: orgId, id: { in: partIds } }, select: { id: true } });
+  const parts = await prisma.workshopPart.findMany({ where: { organizationId: orgId, id: { in: partIds } }, select: { id: true, claveProdServ: true, claveUnidad: true, objetoImp: true } });
   if (parts.length !== partIds.length) throw new UserError("Una refacción no pertenece a tu organización");
   let totals;
   try {
@@ -261,6 +264,7 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       items: { create: data.items.map((item, index) => ({
         organizationId: orgId,
         tipo: item.tipo,
+        claveProdServ: item.claveProdServ ?? parts.find(p=>p.id===item.partId)?.claveProdServ, claveUnidad: item.claveUnidad ?? parts.find(p=>p.id===item.partId)?.claveUnidad, objetoImp: item.objetoImp ?? parts.find(p=>p.id===item.partId)?.objetoImp,
         partId: item.tipo === "REFACCION" ? item.partId : null,
         concepto: item.concepto,
         detalle: item.detalle || null,
@@ -402,6 +406,7 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
           organizationId: orgId,
           partId: item.partId,
           tipo: item.tipo,
+          claveProdServ: item.claveProdServ, claveUnidad: item.claveUnidad, objetoImp: item.objetoImp,
           concepto: item.concepto,
           detalle: item.detalle,
           cantidad: item.cantidad,
@@ -422,6 +427,9 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
 }
 
 const partInput = z.object({
+    claveProdServ: z.string().regex(/^\d{8}$/).optional(),
+    claveUnidad: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),
+    objetoImp: z.enum(["01","02","03","04"]).optional(),
   sku: z.string().trim().min(1).max(60),
   nombre: z.string().trim().min(2).max(160),
   unidad: z.string().trim().min(1).max(24),
@@ -444,7 +452,7 @@ export async function createWorkshopPart(input: z.input<typeof partInput>) {
   } catch { throw new UserError("Costo, precio o mínimo inválido"); }
   let part: { id: string };
   try {
-    part = await prisma.workshopPart.create({ data: { organizationId: orgId, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
+    part = await prisma.workshopPart.create({ data: { organizationId: orgId, claveProdServ: d.claveProdServ, claveUnidad: d.claveUnidad, objetoImp: d.objetoImp, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new UserError("Ya existe una refacción con ese SKU");
     throw error;
@@ -599,6 +607,9 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
 }
 
 const extraLineInput = z.object({
+    claveProdServ: z.string().regex(/^\d{8}$/).optional(),
+    claveUnidad: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),
+    objetoImp: z.enum(["01","02","03","04"]).optional(),
   requestKey: z.string().uuid(),
   tipo: z.enum(["REFACCION", "MANO_DE_OBRA", "SERVICIO"]),
   partId: z.string().optional(),
@@ -644,7 +655,7 @@ export async function addWorkshopAuthorizedLine(orderId: string, input: z.input<
         if (order.estado === "EN_REPARACION" && (await workshopStock(tx, orgId, part.id)).lt(d.cantidad)) throw new UserError("No hay existencias suficientes; registra primero una compra");
       }
       const item = await tx.workshopOrderItem.create({ data: {
-        organizationId: orgId, workOrderId: orderId, requestKey: d.requestKey, tipo: d.tipo, partId: d.tipo === "REFACCION" ? d.partId : null,
+        organizationId: orgId, workOrderId: orderId, requestKey: d.requestKey, claveProdServ: d.claveProdServ, claveUnidad: d.claveUnidad, objetoImp: d.objetoImp, tipo: d.tipo, partId: d.tipo === "REFACCION" ? d.partId : null,
         concepto: d.concepto, detalle: d.detalle || null, cantidad: d.cantidad, unidad: d.unidad,
         precioUnitarioNeto: d.precioUnitarioNeto, costoUnitarioNeto: d.costoUnitarioNeto || null,
         importeNeto: line.importeNeto, ivaImporte: line.ivaImporte, importeConIva: line.importeConIva,
@@ -893,7 +904,7 @@ export async function reviseWorkshopQuote(id:string) {
   const source=await prisma.workshopQuote.findFirstOrThrow({where:{id,organizationId:orgId},include:{items:true}});
   const result=await createWorkshopQuote({
     vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
-    items:source.items.map(i=>({tipo:i.tipo,partId:i.partId??undefined,concepto:i.concepto,detalle:i.detalle??"",cantidad:i.cantidad.toString(),unidad:i.unidad,precioUnitarioNeto:i.precioUnitarioNeto.toFixed(2),costoUnitarioNeto:i.costoUnitarioNeto?.toFixed(2)})),
+    items:source.items.map(i=>({claveProdServ:i.claveProdServ??undefined,claveUnidad:i.claveUnidad??undefined,objetoImp:i.objetoImp as "01"|"02"|"03"|"04"|undefined??undefined,tipo:i.tipo,partId:i.partId??undefined,concepto:i.concepto,detalle:i.detalle??"",cantidad:i.cantidad.toString(),unidad:i.unidad,precioUnitarioNeto:i.precioUnitarioNeto.toFixed(2),costoUnitarioNeto:i.costoUnitarioNeto?.toFixed(2)})),
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.quote.revision",resource:"WorkshopQuote",resourceId:result.id,metadata:{sourceId:id}});
   return result;
