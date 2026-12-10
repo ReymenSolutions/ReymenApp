@@ -17,7 +17,7 @@ export async function saveIssuerConfiguration(db: PrismaClient, actor: FiscalAct
             if (count && (prior.serie !== d.serie || prior.folioSiguiente !== d.folioSiguiente))
                 throw Error('El emisor tiene folios reservados. No cambies serie ni siguiente folio.');
             const identityChanged = prior.providerOrganizationId !== d.providerOrganizationId || prior.credentialEnvRef !== d.credentialEnvRef;
-            if (identityChanged && await tx.workshopInvoice.count({ where: { organizationId: actor.organizationId, fiscalConfigId: prior.id, OR: [{ estado: { not: 'BORRADOR' } }, { providerId: { not: null } }, { uuid: { not: null } }] } }))
+            if (identityChanged && await tx.workshopInvoice.count({ where: { organizationId: actor.organizationId, fiscalConfigId: prior.id, OR: [{ estado: { not: 'BORRADOR' } }, { providerId: { not: null } }, { uuid: { not: null } }, {events:{some:{tipo:{notIn:['BORRADOR','CORRECCION']}}}}] } }))
                 throw Error('No cambies la identidad PAC de un emisor con intentos de emisión. Primero concilia los resultados existentes.');
         }
         await tx.organizationFiscalConfig.upsert({ where: { organizationId_rfc: { organizationId: actor.organizationId, rfc: d.rfc } }, create: { organizationId: actor.organizationId, ...d }, update: d });

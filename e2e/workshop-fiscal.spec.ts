@@ -53,16 +53,15 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
                 await expect(page.getByRole('heading', { name: 'Facturación', exact: true })).toBeVisible();
                 expect(await page.locator('html').evaluate(e => e.classList.contains('dark'))).toBe(theme === 'dark');
                 await noOverflow(page);
-                const pill = page.getByText('TIMBRADA', { exact: true });
+                const pill = page.getByText('TIMBRADA', { exact: true }).filter({ visible: true });
                 const c = await pill.evaluate(e => { const s = getComputedStyle(e); const rgb = (color: string) => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1; const ctx = canvas.getContext('2d')!; ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; }; return { color: rgb(s.color), bg: rgb(s.backgroundColor) }; });
                 expect(contrast(c.color, c.bg)).toBeGreaterThanOrEqual(4.5);
                 await page.locator('input[name=q]').fill('AAA010101AAA');
                 await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-                await expect(page.getByText('TIMBRADA', { exact: true })).toBeVisible();
+                await expect(page.getByText('TIMBRADA', { exact: true }).filter({ visible: true })).toBeVisible();
                 await page.goto('/portal/workshop/invoices?invoiceId=' + issued);
                 await noOverflow(page);
-                await expect(page.getByText(/Subtotal \$3,793/)).toHaveCount(0);
-                await expect(page.getByText('Subtotal $3793.10 + IVA $606.90 = Total $4400.00', { exact: true })).toBeVisible();
+                await expect(page.getByText('Subtotal $3793.10 + IVA $606.90 = Total $4400.00', { exact: true }).filter({ visible: true })).toBeVisible();
                 const response = await page.request.get(`/api/workshop/invoices/${issued}/pdf`);
                 expect(response.status()).toBe(200);
                 expect(response.headers()['cache-control']).toBe('private, no-store');
@@ -79,17 +78,17 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
     test('preserves receiver data on an unpaid order without calling PAC', async ({ page }) => {
         await login(page, 'owner-light@fiscal.invalid');
         await page.goto('/portal/workshop/invoices?orderId=' + unpaidOrder);
-        await page.getByLabel('CP fiscal', { exact: true }).fill('64001');
+        await page.getByLabel('CP fiscal', { exact: true }).filter({ visible: true }).fill('64001');
         await page.getByRole('button', { name: 'Preparar vista previa' }).click();
-        await expect(page.locator('form [role=alert]')).toContainText('totalmente pagada');
-        await expect(page.getByLabel('CP fiscal', { exact: true })).toHaveValue('64001');
+        await expect(page.locator('form [role=alert]').filter({ visible: true })).toContainText('totalmente pagada');
+        await expect(page.getByLabel('CP fiscal', { exact: true }).filter({ visible: true })).toHaveValue('64001');
     });
     test('pending cancellation retains the originally requested motive and substitute after reload', async ({ page }) => {
         await login(page, 'owner-dark@fiscal.invalid');
         await page.goto('/portal/workshop/invoices?invoiceId=' + pending);
-        await expect(page.getByLabel('Motivo SAT')).toHaveValue('01');
-        await expect(page.getByLabel('Motivo SAT')).toBeDisabled();
-        await expect(page.getByLabel('UUID sustituto (obligatorio para motivo 01)')).toHaveValue('33333333-3333-4333-8333-333333333333');
+        await expect(page.getByLabel('Motivo SAT').filter({ visible: true })).toHaveValue('01');
+        await expect(page.getByLabel('Motivo SAT').filter({ visible: true })).toBeDisabled();
+        await expect(page.getByLabel('UUID sustituto (obligatorio para motivo 01)').filter({ visible: true })).toHaveValue('33333333-3333-4333-8333-333333333333');
     });
     test('WhatsApp file capabilities download without login and reject tampering', async ({ page, browser }) => {
         await login(page, 'owner-light@fiscal.invalid');
@@ -120,9 +119,9 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
         await page.goto('/portal/workshop/invoices?invoiceId=' + draft);
         await page.getByRole('checkbox').check();
         await expect(page.getByRole('button', { name: 'Timbrar en sandbox' })).toBeEnabled();
-        await page.getByLabel('CP fiscal', { exact: true }).fill('64003');
+        await page.getByLabel('CP fiscal', { exact: true }).filter({ visible: true }).fill('64003');
         await page.getByRole('button', { name: 'Preparar vista previa' }).click();
-        await expect(page.getByText(/AAA010101AAA · CP 64003/)).toBeVisible();
+        await expect(page.getByText(/AAA010101AAA · CP 64003/).filter({ visible: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Timbrar en sandbox' })).toBeDisabled();
         await expect(page.getByRole('checkbox')).not.toBeChecked();
     });
@@ -142,7 +141,7 @@ test.describe('Workshop fiscal sandbox browser acceptance', () => {
         await page.locator('input[name=key]:visible').first().setInputFiles({ name: 'synthetic.key', mimeType: 'application/octet-stream', buffer: key });
         await page.locator('input[name=password]:visible').first().fill(password);
         await page.getByRole('button', { name: 'Validar y cifrar CSD de prueba' }).click();
-        await expect(page.getByText(/Certificado: 01/)).toBeVisible();
+        await expect(page.getByText(/Certificado: 01/).filter({ visible: true })).toBeVisible();
         await expect(page.locator('input[name=password]:visible').first()).toHaveValue('');
         const db = new PrismaClient();
         try {

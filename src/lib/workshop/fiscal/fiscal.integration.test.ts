@@ -186,4 +186,5 @@ it('allows correcting a draft-only PAC association while preserving reserved fol
     await expect(saveIssuerConfiguration(db, actor, { ...data, folioSiguiente: next })).rejects.toThrow('identidad PAC');
     await db.workshopInvoice.update({ where: { id }, data: { estado: 'ERROR' } });
     await expect(prepareInvoice(db, actor, source, cfg.id, receiver)).rejects.toThrow('referencia PAC');
+    await db.workshopInvoice.update({where:{id},data:{estado:'BORRADOR',providerId:null}});await db.workshopInvoiceEvent.create({data:{organizationId:a,invoiceId:id,tipo:'ERROR',creadoPorId:user.id,detalle:{code:'synthetic_prior_attempt'}}});await expect(saveIssuerConfiguration(db,actor,{...data,folioSiguiente:next})).rejects.toThrow('identidad PAC');
 });
