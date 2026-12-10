@@ -16,4 +16,4 @@ it('keeps entered fiscal data on a correctable rejection and supports retry', as
     fireEvent.click(screen.getByRole('button', { name: 'Preparar vista previa' }));
     await waitFor(() => expect(mock.push).toHaveBeenCalledWith('/portal/workshop/invoices?invoiceId=invoice'));
 });
-it('requires explicit preview confirmation before any sandbox issuance', () => { render(<FiscalActions id="invoice" state="BORRADOR"/>); expect(screen.getByRole('button', { name: 'Timbrar en sandbox' })).toBeDisabled(); expect(mock.stamp).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole('checkbox')); expect(screen.getByRole('button', { name: 'Timbrar en sandbox' })).toBeEnabled(); });
+it('requires explicit preview confirmation before any sandbox issuance', () => { render(<FiscalActions id="invoice" state="BORRADOR" revision={1}/>); expect(screen.getByRole('button', { name: 'Timbrar en sandbox' })).toBeDisabled(); expect(mock.stamp).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole('checkbox')); expect(screen.getByRole('button', { name: 'Timbrar en sandbox' })).toBeEnabled(); });

@@ -16,3 +16,10 @@ Hay pruebas negativas de rol y organización para órdenes, inventario, compras,
 FiscalAccess exige sesión OWNER, WORKSHOP activo, flag sandbox e ID/slug exactos de Wolf. Credencial por RFC asociada en entorno confiable y respuestas PAC verificadas por organización/livemode. CSD cifrado AES-256-GCM con AAD tenant/RFC/campo; contraseña nunca retorna. Descargas privadas, tokens con expiración y guardas por tenant. Producción y credenciales live bloqueadas. Validación local CSD no sustituye padrón/revocación SAT.
 
 Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+
+### Cierre técnico independiente — Fase 2A
+
+Aceptación autenticada verificó denegación a AGENT y Owner de otro negocio, 404 ante firma alterada/archivo distinto, cifrado de un CSD sintético y ausencia de contraseña en HTML. Los endpoints de capacidad se limitan en el proxy a PDF/XML y siempre verifican autorización en ruta. Credenciales PAC ligadas por RFC y organización remota, sin reutilización entre identidades. Preflight no imprime secretos. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
+
+Owner fiscal exige usuario vigente en BD y sesión directa; no suplantación. Verificadas revisiones, lease fencing y consistencia por concepto antes de enviar al PAC.

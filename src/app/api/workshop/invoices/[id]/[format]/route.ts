@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: {
     try {
         if (token) {
             orgId = process.env.WORKSHOP_FISCAL_WOLF_ORG_ID ?? '';
-            if (process.env.WORKSHOP_FISCAL_SANDBOX_ENABLED !== 'true' || !orgId || !verifyFiscalFile(token, { organizationId: orgId, invoiceId: id, format: format as 'xml' | 'pdf' }) || !await hasModule(orgId, 'WORKSHOP'))
+            if (process.env.WORKSHOP_FISCAL_SANDBOX_ENABLED !== 'true' || !orgId || !verifyFiscalFile(token, { organizationId: orgId, invoiceId: id, format: format as 'xml' | 'pdf' }) || !await hasModule(orgId, 'WORKSHOP') || !await prisma.organization.count({ where: { id: orgId, slug: 'taller-wolf', isActive: true } }))
                 return new Response(null, { status: 404 });
         }
         else {

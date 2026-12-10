@@ -44,15 +44,41 @@ async function internal_uploadFiscalCsd(configId: string, form: FormData) {
     }
     revalidatePath('/portal/workshop');
 }
-async function internal_prepareFiscalInvoice(orderId: string, configId: string, receiver: unknown) { const actor = await fiscalAccess(); return prepareInvoice(prisma, actor, orderId, configId, receiverSchema.parse(receiver)); }
-async function ownedInvoice(id: string) { const actor = await fiscalAccess(); const row = await prisma.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId }, include: { fiscalConfig: true } }); if (!row || row.fiscalConfig.pacEnvironment !== 'sandbox' || row.fiscalConfig.pacProvider !== 'FACTURAPI')
-    throw Error('Factura no disponible.'); if (!row.fiscalConfig.activo)
-    throw Error('Emisor desactivado.'); const provider = fiscalProvider(row.fiscalConfig); return { actor, row, provider }; }
-async function internal_stampFiscalInvoice(id: string, confirmation: boolean) { if (confirmation !== true)
-    throw Error('Confirma la vista previa.'); const { actor, provider } = await ownedInvoice(id); await stampInvoice(prisma, actor, id, provider); revalidatePath('/portal/workshop'); }
-async function internal_cancelFiscalInvoice(id: string, motive: string, substitution?: string) { const { actor, provider } = await ownedInvoice(id); await cancelInvoice(prisma, actor, id, motive, substitution || undefined, provider); revalidatePath('/portal/workshop'); }
-async function internal_emailFiscalInvoice(id: string, email: string) { const to = z.string().email().max(254).parse(email); const { actor, row, provider } = await ownedInvoice(id); if (!row.providerId || !['TIMBRADA', 'CANCELADA'].includes(row.estado))
-    throw Error('Factura no emitida.'); await provider.email(row.providerId, to); await prisma.workshopInvoiceEvent.create({ data: { organizationId: actor.organizationId, invoiceId: id, tipo: 'REENVIO', detalle: { channel: 'email', status: 'accepted_by_provider' }, creadoPorId: actor.userId } }); }
+async function internal_prepareFiscalInvoice(orderId: string, configId: string, receiver: unknown) { const actor = await fiscalAccess(); const id = await prepareInvoice(prisma, actor, orderId, configId, receiverSchema.parse(receiver)); revalidatePath('/portal/workshop/invoices'); return id; }
+async function ownedInvoice(id: string) {
+    const actor = await fiscalAccess();
+    const row = await prisma.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId }, include: { fiscalConfig: true } });
+    if (!row || row.fiscalConfig.pacEnvironment !== 'sandbox' || row.fiscalConfig.pacProvider !== 'FACTURAPI')
+        throw Error('Factura no disponible.');
+    return { actor, row };
+}
+async function internal_stampFiscalInvoice(id: string, confirmation: boolean, revision: number) {
+    if (confirmation !== true)
+        throw Error('Confirma la vista previa.');
+    const { actor, row } = await ownedInvoice(id);
+    if (!row.fiscalConfig.activo)
+        throw Error('Emisor desactivado.');
+    await stampInvoice(prisma, actor, id, fiscalProvider(row.fiscalConfig), z.number().int().min(1).parse(revision));
+    revalidatePath('/portal/workshop');
+}
+async function internal_cancelFiscalInvoice(id: string, motive: string, substitution?: string) {
+    const { actor, row } = await ownedInvoice(id);
+    await cancelInvoice(prisma, actor, id, motive, substitution || undefined, fiscalProvider(row.fiscalConfig));
+    revalidatePath('/portal/workshop');
+}
+async function internal_emailFiscalInvoice(id: string, email: string) {
+    const to = z.string().email().max(254).parse(email), { actor, row } = await ownedInvoice(id);
+    if (!row.providerId || !['TIMBRADA', 'CANCELADA', 'CANCELACION_PENDIENTE'].includes(row.estado))
+        throw Error('Factura no emitida.');
+    try {
+        await fiscalProvider(row.fiscalConfig).email(row.providerId, to);
+        await prisma.workshopInvoiceEvent.create({ data: { organizationId: actor.organizationId, invoiceId: id, tipo: 'REENVIO', detalle: { channel: 'email', status: 'accepted_by_provider' }, creadoPorId: actor.userId } });
+    }
+    catch (error) {
+        await prisma.workshopInvoiceEvent.create({ data: { organizationId: actor.organizationId, invoiceId: id, tipo: 'ERROR', detalle: { operation: 'email', code: 'pac_email_failed' }, creadoPorId: actor.userId } });
+        throw error;
+    }
+}
 async function internal_shareFiscalInvoice(id: string) {
     const { actor, row } = await ownedInvoice(id);
     if (!row.uuid || !row.xmlBytes || !row.pdfBytes)

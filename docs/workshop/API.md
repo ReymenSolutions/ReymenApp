@@ -17,3 +17,8 @@ La landing, aún desactivada, usa `POST /api/workshop/public/inquiries`. Exige m
 Acciones Owner en `src/actions/workshop-fiscal.ts`: configurar emisor, cargar CSD local, clasificar conceptos, preparar, emitir/conciliar, cancelar, enviar correo y preparar enlaces WhatsApp. Descarga GET `/api/workshop/invoices/[id]/[format]` con sesión Owner o token HMAC acotado y expiración. Acciones devuelven errores saneados sin perder captura; ningún POST público de timbrado.
 
 Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+
+### Cierre técnico independiente — Fase 2A
+
+stampFiscalInvoice exige revisión confirmada además de confirmación explícita. Rechaza saldo o conceptos cambiados desde la vista previa. Cancelación incierta consulta primero y solo reenvía idéntico motivo/UUID si el PAC confirma none después del lease. Reenvíos y cancelaciones fallidos tienen eventos saneados. Compartir archivos conservados no requiere una clave PAC disponible. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.

@@ -12,3 +12,8 @@ Fuera de alcance: CFDI, agenda, nómina, multi-sucursal y portal del cliente. La
 Se incorpora Fase 2A CFDI 4.0 solo como piloto sandbox de Wolf, desactivado por defecto. Owner exclusivo, ingreso PUE con pago confirmado y preview; sin retail/global/PPD. No es facturación productiva habilitada.
 
 Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+
+### Cierre técnico independiente — Fase 2A
+
+Cierre de trabajo independiente: borrador editable con confirmación por revisión, cobro y conceptos revalidados antes de emitir. La aceptación autenticada en ambos temas quedó automatizada sin datos del cliente. Bloqueo externo: probar PAC real de sandbox con sus credenciales y luego validación fiscal del contador. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.

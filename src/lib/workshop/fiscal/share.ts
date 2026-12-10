@@ -5,8 +5,12 @@ type Claims = {
     format: 'xml' | 'pdf';
     expires: number;
 };
-function key() { const k = process.env.WORKSHOP_FISCAL_SHARE_KEY ?? ''; if (!/^[a-f0-9]{64}$/i.test(k))
-    throw Error('Configura la llave de enlaces fiscales privados.'); return Buffer.from(k, 'hex'); }
+function key() {
+    const k = process.env.WORKSHOP_FISCAL_SHARE_KEY ?? '';
+    if (!/^[a-f0-9]{64}$/i.test(k))
+        throw Error('Configura la llave de enlaces fiscales privados.');
+    return Buffer.from(k, 'hex');
+}
 export function signFiscalFile(claims: Omit<Claims, 'expires'>, now = Date.now()) { const payload = Buffer.from(JSON.stringify({ ...claims, expires: now + 15 * 60000 })).toString('base64url'); return payload + '.' + createHmac('sha256', key()).update(payload).digest('base64url'); }
 export function verifyFiscalFile(token: string, expected: Omit<Claims, 'expires'>, now = Date.now()): boolean {
     try {

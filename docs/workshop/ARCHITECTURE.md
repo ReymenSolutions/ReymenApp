@@ -15,3 +15,8 @@ La auditoría previa y diferencias respecto al prompt están en [FASE0_AUDITORIA
 Nuevo dominio `src/lib/workshop/fiscal`: guarda fiscal, snapshot Decimal, cifrado autenticado, enlaces temporales, FiscalProvider y adaptador Facturapi. Operación idempotente con lease/conciliación; no modifica el flujo operativo de Talleres. PDF/XML privados en PostgreSQL, sin bucket asumido.
 
 Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+
+### Cierre técnico independiente — Fase 2A
+
+Nueva suite dedicada `playwright.fiscal.config.ts`/workflow fiscal con PostgreSQL desechable y llaves efímeras. Colores fiscales CSS scoped responden a la clase global .dark; no existe control local de tema. Guard del proxy permite solo la ruta exacta de archivos con token; la ruta verifica firma, vencimiento, organización activa y módulo. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.

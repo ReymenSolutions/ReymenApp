@@ -30,13 +30,17 @@ export class FacturapiProvider implements FiscalProvider {
     }
     private async request(path: string, method = 'GET', body?: unknown, binary = false) {
         try {
-            const response = await fetch('https://www.facturapi.io/v2' + path, { method, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${this.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+            const response = await fetch('https://www.facturapi.io/v2' + path, { method, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000), headers: { 'Accept-Language': 'es', Authorization: `Bearer ${this.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
             if (!response.ok) {
                 // Only documented validation failures are safe to correct/reissue. Do not expose raw PAC payloads.
                 const rejected = method === 'POST' && path === '/invoices' && [400, 422].includes(response.status);
                 let code = `pac_http_${response.status}`;
                 if (rejected) {
-                    let detail = ''; try { detail = JSON.stringify(await response.json()).toLowerCase(); } catch {}
+                    let detail = '';
+                    try {
+                        detail = JSON.stringify(await response.json()).toLowerCase();
+                    }
+                    catch { }
                     code = /zip|postal/.test(detail) ? 'fiscal_postal_code_rejected' : /tax_system|r[eé]gimen/.test(detail) ? 'fiscal_regime_rejected' : /tax_id|rfc/.test(detail) ? 'fiscal_rfc_rejected' : /legal_name|raz[oó]n social/.test(detail) ? 'fiscal_legal_name_rejected' : 'fiscal_data_rejected';
                 }
                 throw new FiscalProviderError(rejected ? 'REJECTED' : 'UNCERTAIN', code);
@@ -60,6 +64,8 @@ export class FacturapiProvider implements FiscalProvider {
                 }
                 return Buffer.concat(chunks);
             }
+            if (method === 'POST' && path.endsWith('/email'))
+                return null;
             return await response.json();
         }
         catch (error) {
@@ -73,11 +79,20 @@ export class FacturapiProvider implements FiscalProvider {
             throw new FiscalProviderError('UNCERTAIN', 'sandbox_response_invalid');
         return { id: raw.id, uuid: typeof raw.uuid === 'string' ? raw.uuid : null, status: String(raw.status), cancellationStatus: String(raw.cancellation_status ?? 'none'), total: String(raw.total), livemode: false };
     }
-    async find(externalId: string) { const result = await this.request('/invoices?external_id=' + encodeURIComponent(externalId)); if (!Array.isArray(result.data) || result.data.length > 1 || result.total_results > 1 || result.has_more === true)
-        throw new FiscalProviderError('UNCERTAIN', 'pac_reconciliation_ambiguous'); return result.data.length ? this.document(result.data[0]) : null; }
-    async issue(payload: Prisma.JsonObject) { return this.document(await this.request('/invoices', 'POST', payload)); }
-    async get(id: string) { return this.document(await this.request('/invoices/' + encodeURIComponent(id))); }
+    async find(externalId: string) {
+        const result = await this.request('/invoices?external_id=' + encodeURIComponent(externalId));
+        if (!Array.isArray(result.data) || result.data.length > 1 || result.total_results > 1 || result.has_more === true)
+            throw new FiscalProviderError('UNCERTAIN', 'pac_reconciliation_ambiguous');
+        if (result.data.length && result.data[0].external_id !== externalId)
+            throw new FiscalProviderError('UNCERTAIN', 'pac_reference_mismatch');
+        return result.data.length ? this.document(result.data[0]) : null;
+    }
+    async issue(payload: Prisma.JsonObject) { const raw = await this.request('/invoices', 'POST', payload); if (raw.external_id !== payload.external_id)
+        throw new FiscalProviderError('UNCERTAIN', 'pac_reference_mismatch'); return this.document(raw); }
+    async get(id: string) { const doc = this.document(await this.request('/invoices/' + encodeURIComponent(id))); if (doc.id !== id)
+        throw new FiscalProviderError('UNCERTAIN', 'pac_reference_mismatch'); return doc; }
     async download(id: string, format: 'xml' | 'pdf') { return await this.request('/invoices/' + encodeURIComponent(id) + '/' + format, 'GET', undefined, true) as Buffer; }
-    async cancel(id: string, motive: string, substitution?: string) { const q = new URLSearchParams({ motive, ...(substitution ? { substitution } : {}) }); return this.document(await this.request('/invoices/' + encodeURIComponent(id) + '?' + q, 'DELETE')); }
+    async cancel(id: string, motive: string, substitution?: string) { const q = new URLSearchParams({ motive, ...(substitution ? { substitution } : {}) }); const doc = this.document(await this.request('/invoices/' + encodeURIComponent(id) + '?' + q, 'DELETE')); if (doc.id !== id)
+        throw new FiscalProviderError('UNCERTAIN', 'pac_reference_mismatch'); return doc; }
     async email(id: string, email: string) { await this.request('/invoices/' + encodeURIComponent(id) + '/email', 'POST', { email }); }
 }

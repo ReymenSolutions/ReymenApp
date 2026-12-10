@@ -4,9 +4,9 @@ Implementación de desarrollo, desactivada por defecto. No autoriza producción 
 
 ## Alcance y operación
 
-Owner de Wolf → Talleres → Facturación (entre Caja y Configuración) → Configuración fiscal. Un registro por RFC y organización permite preparar varios emisores sin compartir credenciales. No se habilitan otros clientes por instalar la migración. Órdenes listas/entregadas, con saldo cero y cobro confirmado reconciliado contra Caja, muestran Facturar. La factura usa las líneas actuales de la orden, incluidos adicionales autorizados, nunca solamente el encabezado de cotización. Un aviso pendiente del mecánico no es un pago.
+Owner vigente de Wolf (sesión directa, sin suplantación) → Talleres → Facturación (entre Caja y Configuración) → Configuración fiscal. Un registro por RFC y organización permite preparar varios emisores sin compartir credenciales. No se habilitan otros clientes por instalar la migración. Órdenes listas/entregadas, con saldo cero y cobro confirmado reconciliado contra Caja, muestran Facturar. La factura usa las líneas actuales de la orden, incluidos adicionales autorizados, nunca solamente el encabezado de cotización. Un aviso pendiente del mecánico no es un pago.
 
-Los datos fiscales se guardan en el Customer existente del CRM. Preparar reserva folio y persiste vista previa sin emitir; timbrar exige confirmación adicional. Las correcciones después de rechazo conservan captura, identidad de factura y folio. El receptor/emisor y los conceptos emitidos son snapshots privados.
+Los datos fiscales se guardan en el Customer existente del CRM. Preparar reserva folio y persiste vista previa sin emitir; timbrar exige confirmación adicional. Las correcciones en borrador y después de rechazo conservan captura, identidad de factura y folio. Cada revisión reinicia la confirmación; el servidor rechaza confirmar una revisión vieja. Antes de la primera emisión se revalidan estado, cobros, conceptos y emisor frente al snapshot. El receptor/emisor y los conceptos emitidos son snapshots privados.
 
 PUE/MXN/ingreso e IVA 16% objeto 02 son los tratamientos implementados; no se inventan otros tratamientos ni se convierten silenciosamente órdenes sin IVA. Servicios 78181500/E48 y refacciones H87 son propuestas editables; la clave de refacción no se inventa a partir de un rango. Se puede clasificar cada concepto antes de preparar. Caja distingue TARJETA, no crédito/débito: se requiere configurar 04/28 y verificarlo con contador. Empates de cobros mixtos se bloquean para revisión. El tratamiento de anticipos fiscales/PPD no está implementado; la evidencia de pago histórico debe revisarse con contador antes de uso real.
 
@@ -34,16 +34,15 @@ PDF y XML originales recibidos del PAC se conservan privados en PostgreSQL (`Byt
 
 Identidad de operación vinculada a orden (compartida con su cotización convertida). Transacción bloquea orden/emisor y reserva folio. Índice parcial de PostgreSQL permite una sola factura no cancelada por orden y conserva todas las canceladas. Otro timbrado tras cancelación puede preparar un nuevo comprobante sin borrar historial. No se implementa un asistente de sustitución para emitir simultáneamente dos comprobantes de la misma orden: motivo 01 exige UUID sustituto previamente emitido/validado por el operador.
 
-Estado ENVIANDO usa lease de 90 segundos; solo un proceso reclama la operación. Clave idempotente y payload congelados sobreviven al timeout. Se consulta Facturapi por external_id antes de emitir. Un 409 idempotency_key_in_use se trata como incierto, no como rechazo corregible. Después de 90 segundos, Conciliar recupera el documento con la misma operación. Respuesta pendiente sigue INCIERTA. Solo rechazos HTTP 400/422 de creación permiten corregir y preparar nueva revisión. No se registra el payload de errores del PAC ni la contraseña en logs.
+Estado ENVIANDO usa lease de 90 segundos; solo un proceso reclama la operación. El vencimiento también funciona como fencing: un trabajador viejo no puede sobrescribir el resultado de un intento nuevo con su respuesta tardía. Clave idempotente y payload congelados sobreviven al timeout. Se consulta Facturapi por external_id antes de emitir. Un 409 idempotency_key_in_use se trata como incierto, no como rechazo corregible. Después de 90 segundos, Conciliar recupera el documento con la misma operación. Respuesta pendiente sigue INCIERTA. Solo rechazos HTTP 400/422 de creación permiten corregir y preparar nueva revisión. No se registra el payload de errores del PAC ni la contraseña en logs.
 
-Respuestas exigen `livemode=false`, ID de organización PAC coincidente y total exacto. Se guardan UUID/PDF/XML solo con documento válido y total idéntico; diferencias se retienen como inciertas para conciliación. Cancelación solicitada no implica cancelación aceptada: consultar hasta confirmación; conservar originales y eventos. Si el resultado queda desconocido o el PAC mantiene un conflicto, revisión manual; no cambiar claves para forzar otro CFDI.
+Respuestas exigen `livemode=false`, ID de organización PAC coincidente y total exacto. Se guardan UUID/PDF/XML solo con documento válido y total idéntico; diferencias se retienen como inciertas para conciliación. Cancelación solicitada no implica cancelación aceptada: consultar hasta confirmación; conservar originales y eventos. Se conserva motivo/UUID al recargar. Si una solicitud nunca llegó al PAC (estado remoto none), puede reenviarse con el mismo motivo tras 90 segundos; no se vuelve a enviar mientras esté pendiente en el PAC. Si el resultado queda desconocido o el PAC mantiene un conflicto, revisión manual; no cambiar claves para forzar otro CFDI.
 
 ## Pendientes antes de afirmar aceptación completa
 
 - Ejecutar timbrado, descarga, correo y cancelación **reales en sandbox de Facturapi** con las credenciales de prueba de Reynol; no confundir simulaciones de pruebas con CFDI emitidos.
-- Confirmar contrato vigente de API y credenciales por emisor. Documentación consultada: https://docs.facturapi.io/api/ (idempotencia, taxability, facturas y cancelación).
+- Probar el contrato con las credenciales reales **de sandbox** por emisor. Contrato revisado con documentación pública: https://docs.facturapi.io/api/ (idempotencia, taxability, facturas y cancelación). Crear factura ya valida información del receptor según ese contrato; no se agrega una llamada separada al endpoint de padrón que requiere LiveKey, ni se crean clientes remotos adicionales. En sandbox esto no acredita validación real ante SAT.
 - Validación de padrón/SAT y certificación del tratamiento fiscal con contador.
-- Revisión visual en navegador autenticado, móvil y ambos temas; hay estilos explícitos de contraste y pruebas de formularios, pero no sustituye esa aceptación.
 - Emisión desde cotización sin orden no aplica: Caja no contiene pagos de cotizaciones independientes. Se debe convertir y cobrar la orden; acceso desde cotización convertida apunta a su misma orden.
 - Producción requiere trabajo adicional deliberado: hoy se bloquea en aplicación y constraints SQL, no se activa cambiando un selector de UI.
 
@@ -54,7 +53,35 @@ RFC, razón social exacta, régimen fiscal, CP fiscal/lugar de expedición, seri
 ## Verificación local de esta entrega
 
 - Migraciones completas aplicadas desde cero en PostgreSQL 16 desechable; segunda base vacía usada para verificar el índice parcial final.
-- 46 pruebas en 9 archivos: dominio fiscal, concurrencia con PostgreSQL, cifrado/certificado sintético, permisos, formularios, dinero, pestañas y regresión de acciones de Talleres.
+- 55 pruebas en 10 archivos: dominio fiscal, concurrencia con PostgreSQL, cifrado/certificado sintético, permisos, formularios, dinero, pestañas y regresión de acciones de Talleres.
 - `npm run typecheck`, ESLint de archivos afectados y `npm run build`: correctos.
 - Doble clic emite una sola vez con proveedor simulado; timeout se recupera sin segunda emisión; rechazo conserva captura; eventos ajenos fallan por FK compuesta; cancelación espera aceptación y conserva archivos.
-- No se ejecutaron llamadas reales al PAC, pruebas de entrega por correo/WhatsApp ni aceptación visual autenticada en móvil/ambos temas. No se crearon clientes, citas, órdenes ni facturas en bases reales.
+- 8 pruebas Playwright autenticadas en Chromium con preferencias globales reales: 390/1440 px, claro/oscuro, contraste de Timbrada >=4.5:1, sin desbordamiento, receptor persistente, revisión de borrador, CSD sintético cifrado y contraseña borrada/no devuelta, motivo de cancelación persistente, descarga sin sesión con firma y rechazos de mecánico/otro negocio. Capturas sintéticas como artefacto de CI.
+- No se ejecutaron llamadas reales al PAC ni pruebas de entrega efectiva por correo/WhatsApp. No se crearon clientes, citas, órdenes ni facturas en bases reales.
+
+
+## Reproducir la aceptación y revisar configuración
+
+La aceptación automatizada no necesita información de Wolf ni credenciales PAC. Requiere una base PostgreSQL **vacía y desechable** llamada exactamente `fiscal_browser_test` en localhost/127.0.0.1. El guard impide ejecutarla contra dominios remotos o bases con otros nombres. No es un seed de la aplicación. Usar la URL local de esa base para migración y prueba:
+
+```bash
+DATABASE_URL='<URL local de fiscal_browser_test>' npx prisma migrate deploy
+DATABASE_URL='<URL local de fiscal_browser_test>' FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts
+```
+
+`playwright.fiscal.config.ts` inicia y apaga su servidor local con llaves sintéticas aleatorias en memoria; nunca crea cuenta PAC ni timbra. En equipos sin navegador instalado: `npx playwright install chromium`. La suite normal omite estos tests si no está el flag de base desechable. `.github/workflows/workshop-fiscal-sandbox.yml` repite la aceptación con un PostgreSQL nuevo y publica capturas sin datos reales.
+
+Preflight operativo de solo lectura, sin imprimir valores secretos:
+
+```bash
+npx tsx scripts/check-workshop-fiscal-sandbox.ts
+npx tsx scripts/check-workshop-fiscal-sandbox.ts --database
+```
+
+El proceso debe recibir las variables del entorno seguro del servidor. La primera opción no abre la BD; la segunda verifica organización, módulo y emisores sin escribir. Un OK solo confirma configuración local, no un timbrado. Los únicos insumos externos para completar la aceptación PAC son la organización/clave de **prueba** y sus datos de emisor de sandbox; no hace falta CSD real ni datos fiscales reales de Wolf para esa prueba.
+
+## Límite de avance independiente
+
+Código, migración, controles locales, UI autenticada y aceptación sin PAC terminados para revisión en PR #217. Continúa bloqueado el timbrado/descarga/correo/cancelación contra Facturapi sandbox hasta cargar la clave de prueba y su asociación de emisor en variables seguras. La validación fiscal efectiva del cliente, su CSD real y la operación productiva requieren los datos y aprobación del contador enumerados arriba. No se habilitó ni desplegó facturación productiva.
+
+El permiso fiscal verifica el Owner activo en la base en cada operación, además de la sesión y el módulo; una suplantación administrativa no puede timbrar ni acceder a estos datos. Los importes se comprueban por concepto, no solo por total.

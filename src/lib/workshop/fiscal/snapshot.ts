@@ -22,6 +22,7 @@ export type SourceLine = {
 export function fiscalSnapshot(lines: SourceLine[], defaults: unknown) {
     const d = defaultsSchema.parse(defaults);
     const totals = calculateNetLines(lines.map(i => ({ cantidad: i.cantidad.toString(), precioUnitarioNeto: i.precioUnitarioNeto.toFixed(2) })));
+    if(lines.some((line,index)=>!line.importeNeto.eq(totals.lines[index].importeNeto)||line.ivaImporte.lt(0)||!line.importeConIva.eq(line.importeNeto.plus(line.ivaImporte)))) throw Error('Los importes por concepto no son consistentes. Revisa la orden antes de facturar.');
     const sourceNet = lines.reduce((s, l) => s.plus(l.importeNeto), new Prisma.Decimal(0));
     const sourceIva = lines.reduce((s, l) => s.plus(l.ivaImporte), new Prisma.Decimal(0));
     const sourceTotal = lines.reduce((s, l) => s.plus(l.importeConIva), new Prisma.Decimal(0));
