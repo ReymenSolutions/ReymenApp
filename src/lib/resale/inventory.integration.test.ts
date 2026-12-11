@@ -174,3 +174,53 @@ describe("Reventa — resumen y respuestas", () => {
     expect(offer.belowFloor).toBe(true);
   });
 });
+
+describe("Reventa — ganancia mínima por producto", () => {
+  it("la del producto manda sobre la general; vacía usa la general", async () => {
+    const special = await createProduct(a(), { title: "Pieza con poca ganancia", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "1000", minProfitMxn: "50", identificationConfirmed: true });
+    const r1 = await researchPrice(a(), special.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda", observedPrice: "2000", condition: "NUEVO_CON_ETIQUETA" }]);
+    expect(r1.calc.profitableFloor?.toNumber()).toBe(1050);
+    const normal = await createProduct(a(), { title: "Pieza normal", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "1000", identificationConfirmed: true });
+    const r2 = await researchPrice(a(), normal.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda", observedPrice: "2000", condition: "NUEVO_CON_ETIQUETA" }]);
+    expect(r2.calc.profitableFloor?.toNumber()).toBe(1149);
+    await updateProduct(a(), normal.id, { minProfitMxn: "300" });
+    const { currentCalculation } = await import("./inventory");
+    expect((await currentCalculation(orgId, normal.id)).calc.profitableFloor?.toNumber()).toBe(1300);
+    await updateProduct(a(), normal.id, { minProfitMxn: null });
+    expect((await currentCalculation(orgId, normal.id)).calc.profitableFloor?.toNumber()).toBe(1149);
+  });
+});
+
+describe("Reventa — interesados ligados al CRM", () => {
+  it("sin CRM no crea leads; con CRM crea o reutiliza y deja notas sin costo ni piso", async () => {
+    const { createInquiry } = await import("./replies");
+    const p = await pricedProduct(2);
+    await prisma.organizationModule.deleteMany({ where: { organizationId: orgId, module: "CRM" } });
+    const noCrm = await createInquiry(a(), { productId: p.id, contactName: "Sin CRM", contactPhone: "8110000001" });
+    expect(noCrm.leadId).toBeNull();
+
+    await prisma.organizationModule.upsert({ where: { organizationId_module: { organizationId: orgId, module: "CRM" } }, create: { organizationId: orgId, module: "CRM", status: "ACTIVE", source: "ADMIN_GRANTED" }, update: { status: "ACTIVE" } });
+    const q1 = await createInquiry(a(), { productId: p.id, contactName: "Ana López", contactPhone: "+52 81 1234 5678" });
+    expect(q1.leadId).toBeTruthy();
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: q1.leadId! } });
+    expect(lead.source).toBe("reventa");
+    expect(lead.phoneKey).toBe("8112345678");
+    // Mismo teléfono en otro formato → mismo Lead.
+    const q2 = await createInquiry(a(), { productId: p.id, contactName: "Ana", contactPhone: "811-234-5678" });
+    expect(q2.leadId).toBe(q1.leadId);
+    // Solo nombre (Marketplace): reutiliza el Lead de Reventa con ese nombre y sin teléfono.
+    const n1 = await createInquiry(a(), { productId: p.id, contactName: "Pedro Marketplace" });
+    const n2 = await createInquiry(a(), { productId: p.id, contactName: "pedro marketplace" });
+    expect(n1.leadId).toBeTruthy();
+    expect(n2.leadId).toBe(n1.leadId);
+
+    // Apartado y venta desde el interesado: el Lead pasa a la reservación y a la venta, con notas.
+    const { reservation } = await reserveProduct(a(), { productId: p.id, inquiryId: q1.id, idempotencyKey: key() });
+    expect(reservation.leadId).toBe(q1.leadId);
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "WHATSAPP", paymentMethod: "EFECTIVO", reservationId: reservation.id, idempotencyKey: key() });
+    expect(sale.leadId).toBe(q1.leadId);
+    const notes = await prisma.note.findMany({ where: { leadId: q1.leadId! }, orderBy: { createdAt: "asc" } });
+    expect(notes.map((n) => n.content).join(" | ")).toMatch(/preguntó[\s\S]*apartó[\s\S]*compró/);
+    expect(notes.map((n) => n.content).join(" ")).not.toMatch(/1,649|1,500|costo|piso|ganancia/i);
+  });
+});

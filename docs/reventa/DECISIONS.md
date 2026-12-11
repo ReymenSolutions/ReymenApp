@@ -28,4 +28,8 @@
 
 **D15. Botón de descripción en WhatsApp.** Lo ofrece el backend (`product_shared` → botón `resale_describe:<id>` → `describe`). Reymen no envía: n8n manda el mensaje y los botones. Funciona en cuanto se conecte el número.
 
+**D16. Interesados ligados al CRM, sin sacarlos de Reventa.** El interesado sigue pegado al producto (oferta, apartado, venta), porque el CRM no conoce precios ni inventario. Si la organización tiene CRM, se crea o reutiliza el Lead con el mismo camino que usa Realty (`withPlanCapacity`, `phoneKey`, enlace de conversaciones, auditoría, métrica) y se agregan notas al historial. El chat del agente vive en Agentes IA y la bandeja, no en Reventa.
+
+**D17. Ganancia mínima por producto.** Es opcional: si está vacía, se usa la general. Así una pieza que deja poco no hereda una exigencia que no le aplica.
+
 **D13. Métrica «ventas registradas el mismo día»:** no se muestra. La hora de la venta es la hora en que se captura, así que siempre daría 100 % y sería un dato inventado. Para medirla habría que capturar la hora real de la venta (está en TASKS).

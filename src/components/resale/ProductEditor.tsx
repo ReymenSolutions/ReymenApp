@@ -8,13 +8,13 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, tr, type Lang } from "@/lib/resale/labels";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
 
-type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; quantityOnHand: number; quantityReserved: number; paused: boolean };
+type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean };
 
 /** Corregir datos sin castigo: cambiar estado o variante invalida la revisión de precio vigente. */
 export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
   const t = tr(lang);
   const router = useRouter();
-  const [f, setF] = useState({ ...product, brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", quantity: String(product.quantityOnHand) });
+  const [f, setF] = useState({ ...product, brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand) });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   async function run(fn: () => Promise<void>, ok: string, then?: () => void) {
@@ -40,9 +40,10 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
           <label className="block text-sm font-bold">{t("Costo por pieza", "Cost per item")}<input className={input} inputMode="decimal" value={f.unitCost} onChange={(e) => set("unitCost", e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Gastos extra por pieza", "Extra costs per item")}<input className={input} inputMode="decimal" value={f.extraCosts} onChange={(e) => set("extraCosts", e.target.value)} /></label>
         </div>
+        <label className="block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}<input className={input} inputMode="decimal" placeholder={product.defaultMinProfit ? t(`General: $${product.defaultMinProfit}`, `General: $${product.defaultMinProfit}`) : "$"} value={f.minProfitMxn} onChange={(e) => set("minProfitMxn", e.target.value)} /><span className="mt-0.5 block text-xs font-normal text-slate-500">{t("Vacío = usa la general. Si la cambias, vuelve a revisar el precio.", "Empty = uses the general one. If you change it, re-check the price.")}</span></label>
         <label className="block text-sm font-bold">{t("Piezas que tienes", "Items on hand")}<input className={input} inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
         <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleProduct(product.id, {
-          title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, quantity: Number(f.quantity), identificationConfirmed: true,
+          title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, quantity: Number(f.quantity), identificationConfirmed: true,
         }), t("Guardado", "Saved"))}>{t("Guardar cambios", "Save changes")}</button>
         <div className="grid grid-cols-2 gap-2 pt-2">
           <button className={btnSoft} disabled={busy} onClick={() => run(() => pauseResaleProduct(product.id, !product.paused), product.paused ? t("Reanudado", "Resumed") : t("Pausado", "Paused"))}>{product.paused ? t("Reanudar", "Resume") : t("Pausar", "Pause")}</button>

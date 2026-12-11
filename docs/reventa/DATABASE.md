@@ -1,6 +1,6 @@
 # Base de datos
 
-La migración es `prisma/migrations/20261217090000_resale_pilot/migration.sql`. Es **aditiva**: crea 15 tablas y 20 enums, y agrega `RESALE` a `PlatformModule`. No toca datos existentes. Las relaciones inversas en `Organization` y `Lead` son solo de Prisma y no agregan columnas.
+Las migraciones son `20261217090000_resale_pilot` (todo el módulo) y `20261218090000_resale_product_min_profit` (una columna nueva). Es **aditiva**: crea 15 tablas y 20 enums, y agrega `RESALE` a `PlatformModule`. No toca datos existentes. Las relaciones inversas en `Organization` y `Lead` son solo de Prisma y no agregan columnas.
 
 ## Tablas
 
@@ -8,7 +8,7 @@ La migración es `prisma/migrations/20261217090000_resale_pilot/migration.sql`. 
 |---|---|
 | `ResaleSettings` | Una por organización: `minProfitMxn` (null significa que no hay sugerencias), `reservationHours` (24), días de vigencia de la evidencia (14 para moda, 30 para lo estable), `ceilingFactors` opcional y, para la Fase 2, `catalogFeedToken` (único) y `catalogContactUrl` |
 | `ResaleCounter` | Consecutivos por organización (`sku`, `sale`) |
-| `ResaleProduct` | Producto: SKU, datos confirmados, estado físico, `quantityOnHand` y `quantityReserved`, `unitCost`, `extraCosts`, `status` y `deletedAt` (borrado suave) |
+| `ResaleProduct` | Producto: SKU, datos confirmados, estado físico, `quantityOnHand` y `quantityReserved`, `unitCost`, `extraCosts`, `minProfitMxn` opcional (ganancia mínima de esa pieza; vacía = la general), `status` y `deletedAt` (borrado suave) |
 | `ResaleProductPhoto` | Fotos en bytes, ya normalizadas. La primera es la portada |
 | `ResalePriceResearch` | Cada revisión de precio con su resultado: referencia de nueva, techo, sugeridos, confianza, banderas y vencimiento |
 | `ResalePriceEvidence` | Fuentes que capturó la usuaria: tipo, nombre, URL, precio, envío, estado, si fue precio vendido y diferencias |

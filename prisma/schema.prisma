@@ -4459,6 +4459,8 @@ model ResaleProduct {
   quantityReserved   Int                 @default(0)
   unitCost           Decimal?            @db.Decimal(12, 2)
   extraCosts         Decimal             @default(0) @db.Decimal(12, 2)
+  /// Ganancia mínima de ESTA pieza; null = usa la general de ResaleSettings.
+  minProfitMxn       Decimal?            @db.Decimal(12, 2)
   status             ResaleProductStatus @default(BORRADOR)
   locationLabel      String?
   createdById        String?

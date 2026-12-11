@@ -26,13 +26,14 @@ export function ResaleSettingsForm({ lang, minProfitMxn, reservationHours, feedU
   return (
     <div className="space-y-3.5">
       <div className={card}>
-        <p className="text-2xl font-black leading-tight">{t("¿Cuánto quieres ganar como mínimo por pieza?", "Minimum profit per item?")}</p>
-        <p className="mt-1 text-sm text-slate-500">{t("Con esto Reymen calcula tu precio piso: costo + esta ganancia. Nunca se le muestra al cliente.", "Reymen uses it for your floor price: cost + this profit. Never shown to customers.")}</p>
+        <p className="text-2xl font-black leading-tight">{t("Ganancia mínima general", "General minimum profit")}</p>
+        <p className="mt-1 text-sm text-slate-500">{t("Lo menos que quieres ganar por pieza cuando no pones otra cantidad en el producto. Con esto Reymen calcula tu precio piso: costo + ganancia. Nunca se le muestra al cliente.", "The least you want to make per item when a product has no amount of its own. Reymen uses it for your floor price: cost + profit. Never shown to customers.")}</p>
+        <p className="mt-1 text-sm text-slate-500">{t("¿Una pieza deja menos o más? Ponle su propia ganancia al agregarla o en «Corregir datos».", "Some items make less or more? Set their own minimum when adding them or in “Edit details”.")}</p>
         <input className={`${bigInput} mt-3`} inputMode="decimal" placeholder="$" value={profit} onChange={(e) => setProfit(e.target.value)} />
       </div>
       <div className={card}>
-        <p className="font-black">{t("¿Cuántas horas dura un apartado?", "How many hours does a hold last?")}</p>
-        <p className="text-sm text-slate-500">{t("Al vencer, la pieza se libera sola.", "When it expires, the item is released automatically.")}</p>
+        <p className="font-black">{t("¿Cuántas horas le guardas una pieza a un cliente que la apartó?", "How many hours do you hold an item for a customer?")}</p>
+        <p className="text-sm text-slate-500">{t("Apartar es guardarle la pieza a alguien que dijo que la compra. Mientras está apartada no se le ofrece a nadie más. Si no pasa por ella en ese tiempo, vuelve a estar disponible sola. Ejemplo: 24 = un día.", "Holding means saving an item for someone who said they'll buy it. While held, it isn't offered to anyone else. If they don't pick it up in time, it becomes available again. Example: 24 = one day.")}</p>
         <input className={`${input} mt-2`} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} />
       </div>
       <button className={btnPrimary} disabled={busy} onClick={save}>{busy ? t("Guardando…", "Saving…") : t("Guardar", "Save")}</button>

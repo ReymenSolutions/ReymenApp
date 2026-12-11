@@ -126,7 +126,7 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
       {rows.map((r, i) => (
         <div key={i} className="mb-3 rounded-2xl bg-slate-50 p-3">
           <div className="flex flex-wrap gap-1.5">
-            {SOURCES.map((s) => <button key={s} type="button" onClick={() => set(i, { sourceType: s })} className={cn("rounded-full border px-2.5 py-1 text-xs font-bold", r.sourceType === s ? "border-[#0b5cff] bg-blue-50 text-[#0b3b8f]" : "border-slate-200 bg-white")}>{SOURCE_LABEL[s][lang]}</button>)}
+            {SOURCES.map((s) => <button key={s} type="button" onClick={() => set(i, { sourceType: s })} className={cn("rounded-full border px-2.5 py-1 text-xs font-bold", r.sourceType === s ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{SOURCE_LABEL[s][lang]}</button>)}
           </div>
           <input className={`${input} mt-2`} inputMode="decimal" placeholder={t("Precio $", "Price $")} value={r.observedPrice} onChange={(e) => set(i, { observedPrice: e.target.value })} />
           {r.sourceType !== "USUARIO" && <input className={`${input} mt-2 text-base`} placeholder={t("Tienda o enlace (opcional)", "Store or link (optional)")} value={r.sourceUrl || r.sourceName} onChange={(e) => (e.target.value.startsWith("http") ? set(i, { sourceUrl: e.target.value, sourceName: "" }) : set(i, { sourceName: e.target.value, sourceUrl: "" }))} />}

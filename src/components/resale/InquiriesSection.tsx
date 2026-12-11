@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createResaleInquiry, reserveResaleProduct, setResaleInquiryStatus, suggestResaleReplies } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
@@ -10,21 +11,22 @@ import { CHANNEL_LABEL, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnSecondary, btnSoft, card, input } from "./ui";
 
-type Inquiry = { id: string; contactName: string | null; channel: string; status: string; lastOffer: { amount: string; status: string } | null };
+type Inquiry = { id: string; contactName: string | null; channel: string; status: string; leadId: string | null; lastOffer: { amount: string; status: string } | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
 
 /**
  * Interesados y respuestas sugeridas (Fase 1): la usuaria anota lo que el cliente preguntó y Reymen prepara
  * textos con precios aprobados. Solo los textos que pasan el validador se pueden copiar. Nada se envía solo.
  */
-export function InquiriesSection({ lang, productId, inquiries }: { lang: Lang; productId: string; inquiries: Inquiry[] }) {
+export function InquiriesSection({ lang, productId, inquiries, crmEnabled }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   async function add() {
     setBusy(true);
-    try { await createResaleInquiry({ productId, contactName: name || null, channel: "FACEBOOK_MARKETPLACE" }); setName(""); router.refresh(); }
+    try { await createResaleInquiry({ productId, contactName: name || null, contactPhone: phone || null, channel: "FACEBOOK_MARKETPLACE" }); setName(""); setPhone(""); router.refresh(); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
@@ -32,9 +34,11 @@ export function InquiriesSection({ lang, productId, inquiries }: { lang: Lang; p
     <div className={card}>
       <p className="text-xl font-black">{t("Interesados", "Leads")}</p>
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó? Anótalo y Reymen te prepara la respuesta.", "Someone asked? Log it and Reymen drafts the reply.")}</p>
+      {crmEnabled && <p className="mt-1 text-xs text-slate-500">{t("Se guarda también en tu CRM como contacto (sin costos ni pisos).", "Also saved to your CRM as a contact (no costs or floors).")}</p>}
+      <input className={`${input} mt-2 text-base`} inputMode="tel" placeholder={t("Teléfono (opcional)", "Phone (optional)")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
       <div className="mt-2 flex gap-2">
         <input className={input} placeholder={t("Nombre de quien preguntó", "Who asked")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-        <button className="shrink-0 rounded-2xl bg-[#0b5cff] px-4 font-black text-white disabled:opacity-50" disabled={busy} onClick={add} aria-label={t("Agregar interesado", "Add lead")}><Plus className="h-6 w-6" aria-hidden /></button>
+        <button className="shrink-0 rounded-2xl bg-blue-600 px-4 font-black text-white disabled:opacity-50" disabled={busy} onClick={add} aria-label={t("Agregar interesado", "Add lead")}><Plus className="h-6 w-6" aria-hidden /></button>
       </div>
       <div className="mt-3 space-y-3">{inquiries.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} q={q} />)}</div>
     </div>
@@ -69,9 +73,10 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
   return (
     <div className="rounded-2xl bg-slate-50 p-3">
       <div className="flex items-center gap-3">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-[#0b3b8f]">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0">
           <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")}</p>
+          {q.leadId && <Link href={`/portal/leads/${q.leadId}`} className="inline-flex items-center gap-1 text-xs font-bold text-blue-600"><ExternalLink className="h-3 w-3" aria-hidden />{t("Ver en CRM", "View in CRM")}</Link>}
           <p className="text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.lastOffer ? ` · ${t("ofreció", "offered")} ${fmtMoney(q.lastOffer.amount, lang)}` : ""}{q.status === "APARTADO" ? ` · ${t("apartado", "held")}` : ""}</p>
         </div>
       </div>
@@ -82,7 +87,7 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
       </div>
       <div className="mt-2 flex gap-2">
         <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Ofreció $…", "Offered $…")} value={offer} onChange={(e) => setOffer(e.target.value)} />
-        <button className="shrink-0 rounded-2xl bg-[#e9f0ff] px-3 text-sm font-black text-[#0b3b8f] disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("Responder", "Reply")}</button>
+        <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("Responder", "Reply")}</button>
       </div>
       {replies && (
         <div className="mt-3 space-y-2">
@@ -92,7 +97,7 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
             <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`}>
               <p>{r.body}</p>
               {r.ok ? (
-                <button className="mt-1 font-black text-[#0b5cff]" onClick={async () => { try { await navigator.clipboard.writeText(r.body); toast.success(t("Copiado", "Copied")); } catch { toast.error("No se pudo copiar"); } }}>{t("Copiar", "Copy")}</button>
+                <button className="mt-1 font-black text-blue-600" onClick={async () => { try { await navigator.clipboard.writeText(r.body); toast.success(t("Copiado", "Copied")); } catch { toast.error("No se pudo copiar"); } }}>{t("Copiar", "Copy")}</button>
               ) : (
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
               )}

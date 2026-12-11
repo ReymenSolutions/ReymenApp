@@ -16,7 +16,7 @@ export async function resaleReport(orgId: string, now = new Date(), days = 30) {
     prisma.resaleSettings.findUnique({ where: { organizationId: orgId }, select: { minProfitMxn: true } }),
     prisma.resaleProduct.findMany({
       where: { organizationId: orgId, deletedAt: null },
-      select: { id: true, title: true, sku: true, status: true, createdAt: true, quantityOnHand: true, quantityReserved: true, unitCost: true, extraCosts: true, prices: { where: { supersededAt: null }, select: { listPrice: true, isManual: true }, take: 1 }, research: { orderBy: { researchedAt: "desc" }, take: 1, select: { confidence: true } } },
+      select: { id: true, title: true, sku: true, status: true, createdAt: true, quantityOnHand: true, quantityReserved: true, unitCost: true, extraCosts: true, minProfitMxn: true, prices: { where: { supersededAt: null }, select: { listPrice: true, isManual: true }, take: 1 }, research: { orderBy: { researchedAt: "desc" }, take: 1, select: { confidence: true } } },
     }),
     prisma.resaleSale.findMany({
       where: { organizationId: orgId, status: "CONFIRMADA", soldAt: { gte: from } },
@@ -48,11 +48,11 @@ export async function resaleReport(orgId: string, now = new Date(), days = 30) {
   const toAdvertise = minProfit
     ? withStock
         .filter((p) => p.status === "DISPONIBLE" && p.prices[0] && !p.prices[0].isManual && p.research[0]?.confidence === "ALTA" && p.quantityOnHand - p.quantityReserved >= 2 && p.unitCost)
-        .map((p) => ({ id: p.id, title: p.title, profit: p.prices[0].listPrice.minus(p.unitCost!).minus(p.extraCosts) }))
-        .filter((p) => p.profit.gte(minProfit.times(2)))
+        .map((p) => ({ id: p.id, title: p.title, minProfit: p.minProfitMxn, profit: p.prices[0].listPrice.minus(p.unitCost!).minus(p.extraCosts) }))
+        .filter((p) => p.profit.gte((p.minProfit ?? minProfit).times(2)))
         .sort((a, b) => b.profit.cmp(a.profit))
         .slice(0, 5)
-        .map((p) => ({ ...p, profit: p.profit.toString() }))
+        .map((p) => ({ id: p.id, title: p.title, profit: p.profit.toString() }))
     : [];
 
   // Volver a comprar (regla fija): productos que se vendieron en ≤14 días con ganancia positiva y hoy están agotados.
