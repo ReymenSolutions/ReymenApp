@@ -8,7 +8,7 @@ export const card = "rounded-[22px] border border-slate-200 bg-white p-4 shadow-
 export const btn = "inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-base font-extrabold transition active:scale-[.99] disabled:opacity-50";
 export const btnPrimary = cn(btn, "bg-blue-600 text-white");
 export const btnSecondary = cn(btn, "bg-blue-50 text-blue-800");
-export const btnSoft = cn(btn, "bg-slate-100 text-slate-800");
+export const btnSoft = cn(btn, "border border-slate-200 bg-slate-100 text-slate-800");
 export const btnSuccess = cn(btn, "bg-emerald-600 text-white");
 export const btnDanger = cn(btn, "bg-red-50 text-red-700");
 export const input = "w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-lg text-slate-900 outline-none focus:border-blue-600";
@@ -18,7 +18,7 @@ const TONE: Record<string, string> = {
   green: "bg-emerald-50 text-emerald-700",
   amber: "bg-amber-50 text-amber-800",
   blue: "bg-blue-50 text-blue-800",
-  slate: "bg-slate-100 text-slate-700",
+  slate: "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200",
   red: "bg-red-50 text-red-700",
 };
 

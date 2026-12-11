@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, CircleDollarSign, House, LayoutGrid, MessageCircle, Plus } from "lucide-react";
+import { BookOpen, CircleDollarSign, House, LayoutGrid, Plus, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/resale/labels";
 
@@ -7,7 +7,7 @@ const ITEMS = [
   { v: "inicio", Icon: House, es: "Inicio", en: "Home" },
   { v: "productos", Icon: LayoutGrid, es: "Productos", en: "Products" },
   { v: "agregar", Icon: Plus, es: "Agregar", en: "Add" },
-  { v: "mensajes", Icon: MessageCircle, es: "Interesados", en: "Leads" },
+  { v: "mensajes", Icon: Users, es: "Interesados", en: "Leads" },
   { v: "ventas", Icon: CircleDollarSign, es: "Ventas", en: "Sales" },
   { v: "ayuda", Icon: BookOpen, es: "Cómo usar", en: "How to" },
 ] as const;

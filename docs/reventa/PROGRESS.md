@@ -35,13 +35,19 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 - Usa la IA de la plataforma (`runAiCall`) solo con los datos capturados. Su texto pasa por el validador; si la IA no está disponible o su texto no pasa, se usa una plantilla y la interfaz dice cuál se usó.
 - WhatsApp (backend): `product_shared` ofrece el botón «Generar descripción» y `describe` devuelve el texto. Se activa cuando se conecte el número (ver Bloqueado).
 
+**Interesados ligados al CRM (probado):** si la organización tiene el módulo CRM, cada interesado crea o reutiliza un Lead (por teléfono o correo; sin ellos, por nombre entre los Leads de Reventa sin teléfono). Apartado y venta heredan el Lead, y el historial del cliente recibe notas de lo que preguntó, apartó y compró (precio de venta, nunca costo, piso ni ganancia). Sin CRM, Reventa funciona sola. Si el plan ya no admite más leads, el interesado se guarda igual sin enlace.
+
+**Ganancia mínima por producto (probado):** la de Ajustes es la general; cada producto puede tener la suya (`ResaleProduct.minProfitMxn`, migración `20261218090000_resale_product_min_profit`).
+
+**Contraste:** los colores fijos se cambiaron por la paleta del tema; el modo oscuro se revisó con capturas.
+
 **Interfaz:** todos los emojis se cambiaron por íconos de lucide-react. Nueva pestaña «Cómo usar» (`?v=ayuda`) con la guía completa del módulo en 11 temas.
 
 **Fase 3 (probado):**
 - Reporte de 30 días: canal, rotación, detenidos, top, recompra y qué anunciar (reglas fijas).
 - Métricas del piloto: productos por semana, % con precio verificado, mensajes bloqueados y revisiones de precio.
 
-**Pruebas:** `npx vitest run src/lib/resale` da 56/56. `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
+**Pruebas:** `npx vitest run src/lib/resale` da 58/58 (63 con las de traducción). `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
 
 ## Parcial
 

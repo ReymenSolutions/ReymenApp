@@ -61,7 +61,7 @@ const SECTIONS: Section[] = [
     id: "interesados", Icon: MessageCircle,
     title: { es: "5. Cuando alguien pregunta", en: "5. When someone asks" },
     steps: [
-      { es: "En la ficha del producto, en «Interesados», escribe el nombre de quien preguntó y toca +.", en: "On the product page, under “Leads”, type who asked and tap +." },
+      { es: "En la ficha del producto, en «Interesados», escribe el nombre de quien preguntó (y su teléfono si lo tienes) y toca +. Si tienes el CRM, también queda guardado ahí como contacto, con la nota de lo que preguntó.", en: "On the product page, under “Leads”, type who asked (and their phone if you have it) and tap +. If you have the CRM, they're also saved there as a contact, with a note of what they asked." },
       { es: "Toca lo que te preguntaron: «¿Sigue disponible?», «¿Cuánto cuesta?» o escribe cuánto te ofreció y toca «Responder».", en: "Tap what they asked: “Still available?”, “How much?” or type their offer and tap “Reply”." },
       { es: "Toca «Copiar» y pega la respuesta en Messenger o WhatsApp.", en: "Tap “Copy” and paste the reply into Messenger or WhatsApp." },
     ],

@@ -180,7 +180,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
               {offer?.status === "ESCALADA" && <Pill tone="amber">{t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")}</Pill>}
               {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {q.reservations[0].expiresAt.toLocaleString(lang === "es" ? "es-MX" : "en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" })}</Pill>}
-              <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}</p>
+              <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en CRM", "in CRM")}` : ""}</p>
             </div>
           </Link>
         );

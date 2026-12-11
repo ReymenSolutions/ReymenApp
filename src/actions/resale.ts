@@ -192,9 +192,9 @@ export async function updateResaleListing(listingId: string, productId: string, 
   refresh(productId);
 }
 
-export async function createResaleInquiry(input: { productId: string; contactName?: string | null; channel?: (typeof channels)[number]; note?: string | null }) {
+export async function createResaleInquiry(input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: (typeof channels)[number]; note?: string | null }) {
   const a = await actor();
-  const v = parse(z.object({ productId: id, contactName: opt(120), channel: z.enum(channels).optional(), note: opt(1000) }), input);
+  const v = parse(z.object({ productId: id, contactName: opt(120), contactPhone: opt(30), channel: z.enum(channels).optional(), note: opt(1000) }), input);
   const inquiry = await createInquiry(a, v);
   refresh(v.productId);
   return { id: inquiry.id };

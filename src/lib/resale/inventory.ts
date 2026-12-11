@@ -2,6 +2,7 @@ import { Prisma, type ResaleChannel, type ResalePaymentMethod, type ResalePaymen
 import { prisma } from "@/lib/prisma";
 import { UserError } from "@/lib/user-error";
 import { checkApproval, dec, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
+import { addResaleNote } from "./crm";
 
 /**
  * Inventario, apartados y ventas de Reymen Reventa (spec §7). Reglas:
@@ -416,7 +417,7 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
   const existing = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
   if (existing) return { reservation: existing, duplicate: true };
   try {
-    return await prisma.$transaction(async (tx) => {
+    const r = await prisma.$transaction(async (tx) => {
       const price = await currentPrice(tx, a.orgId, input.productId);
       if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
       if (agreedPrice && agreedPrice.lt(price.floorPrice)) throw new UserError("El precio acordado está debajo de tu piso");
@@ -425,18 +426,21 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
         WHERE id = ${input.productId} AND "organizationId" = ${a.orgId} AND "deletedAt" IS NULL
           AND status = 'DISPONIBLE' AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
       if (updated !== 1) throw new UserError("Ya no hay piezas disponibles para apartar");
+      let inquiryLead: string | null = null;
       if (input.inquiryId) {
         const inq = await tx.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: input.productId } });
         if (!inq) throw new UserError("Interesado no encontrado");
+        inquiryLead = inq.leadId;
         await tx.resaleInquiry.update({ where: { id: inq.id }, data: { status: "APARTADO", lastActivityAt: now } });
       }
+      const leadId = input.leadId ?? inquiryLead;
       if (input.leadId && !(await tx.lead.findFirst({ where: { id: input.leadId, organizationId: a.orgId }, select: { id: true } }))) throw new UserError("Cliente no encontrado");
       const reservation = await tx.resaleReservation.create({
         data: {
           organizationId: a.orgId,
           productId: input.productId,
           inquiryId: input.inquiryId ?? null,
-          leadId: input.leadId ?? null,
+          leadId: leadId ?? null,
           contactName: clean(input.contactName, 120),
           quantity: qty,
           agreedPrice,
@@ -448,9 +452,12 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
       });
       await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: input.productId, type: "APARTADO", reservedDelta: qty, refType: "ResaleReservation", refId: reservation.id, actorId: a.userId } });
       await audit(tx, a, "resale.reservation.create", "ResaleReservation", reservation.id, { productId: input.productId, quantity: qty, expiresAt: reservation.expiresAt.toISOString() });
-      await refreshStatus(tx, a.orgId, input.productId);
-      return { reservation, duplicate: false };
+      const product = await refreshStatus(tx, a.orgId, input.productId);
+      return { reservation, duplicate: false, productTitle: product.title };
     });
+    // CRM: nota en el historial del cliente (si el interesado está ligado a un Lead).
+    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}» hasta ${r.reservation.expiresAt.toLocaleString("es-MX", { timeZone: "America/Monterrey", dateStyle: "short", timeStyle: "short" })}.`);
+    return { reservation: r.reservation, duplicate: false };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const again = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
@@ -518,7 +525,7 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
   const existing = await prisma.resaleSale.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } }, include: { items: true } });
   if (existing) return { sale: existing, duplicate: true, marketplaceTaskId: null as string | null };
   try {
-    return await prisma.$transaction(async (tx) => {
+    const r = await prisma.$transaction(async (tx) => {
       const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null } });
       if (!p) throw new UserError("Producto no encontrado");
       if (p.unitCost === null) throw new UserError("Captura el costo antes de vender para calcular la ganancia");
@@ -550,7 +557,8 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       const total = unitPrice.times(qty);
       const costTotal = unitCost.plus(p.extraCosts).times(qty);
       const inquiryId = input.inquiryId ?? reservation?.inquiryId ?? null;
-      const leadId = input.leadId ?? reservation?.leadId ?? null;
+      const inquiryLead = !input.leadId && !reservation?.leadId && inquiryId ? (await tx.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId: a.orgId }, select: { leadId: true } }))?.leadId ?? null : null;
+      const leadId = input.leadId ?? reservation?.leadId ?? inquiryLead;
       if (leadId && !(await tx.lead.findFirst({ where: { id: leadId, organizationId: a.orgId }, select: { id: true } }))) throw new UserError("Cliente no encontrado");
       const sale = await tx.resaleSale.create({
         data: {
@@ -582,8 +590,11 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       });
       const product = await refreshStatus(tx, a.orgId, p.id);
       const marketplaceTaskId = await flagChannelsAfterStockChange(tx, a, product, now);
-      return { sale, duplicate: false, marketplaceTaskId };
+      return { sale, duplicate: false, marketplaceTaskId, productTitle: product.title };
     });
+    // CRM: la compra queda en el historial del cliente (precio de venta, nunca costo ni ganancia).
+    await addResaleNote(a.orgId, r.sale.leadId, a.userId, `Reventa: compró «${r.productTitle}» en $${r.sale.total.toNumber().toLocaleString("es-MX")} (${r.sale.folio}).`);
+    return { sale: r.sale, duplicate: false, marketplaceTaskId: r.marketplaceTaskId };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const again = await prisma.resaleSale.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } }, include: { items: true } });

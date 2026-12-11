@@ -4,6 +4,7 @@ import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
 import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
+import { addResaleNote, ensureLeadForInquiry } from "./crm";
 
 /**
  * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
@@ -63,16 +64,23 @@ async function loadContext(orgId: string, productId: string) {
   return { p, approved };
 }
 
-export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; channel?: ResaleChannel; note?: string | null }) {
-  return prisma.$transaction(async (tx) => {
+export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: ResaleChannel; note?: string | null }) {
+  const inquiry = await prisma.$transaction(async (tx) => {
     const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true } });
     if (!p) throw new UserError("Producto no encontrado");
-    const inquiry = await tx.resaleInquiry.create({
+    const created = await tx.resaleInquiry.create({
       data: { organizationId: a.orgId, productId: p.id, contactName: input.contactName?.trim().slice(0, 120) || null, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: input.note?.trim().slice(0, 1000) || null, createdById: a.userId },
     });
-    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.create", resource: "ResaleInquiry", resourceId: inquiry.id, metadata: { productId: p.id } } });
-    return inquiry;
+    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.create", resource: "ResaleInquiry", resourceId: created.id, metadata: { productId: p.id } } });
+    return created;
   });
+  // CRM (si la organización lo tiene): el interesado queda como Lead, reutilizando el que ya exista.
+  const link = await ensureLeadForInquiry(a.orgId, a.userId, { name: input.contactName, phone: input.contactPhone });
+  if (!link) return inquiry;
+  const product = await prisma.resaleProduct.findFirst({ where: { id: inquiry.productId }, select: { title: true } });
+  const updated = await prisma.resaleInquiry.update({ where: { id: inquiry.id }, data: { leadId: link.leadId } });
+  await addResaleNote(a.orgId, link.leadId, a.userId, `Reventa: preguntó por «${product?.title ?? "un producto"}» (${input.channel === "MERCADO_FISICO" ? "mercado" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
+  return updated;
 }
 
 export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INTERESADO" | "NO_COMPRO") {

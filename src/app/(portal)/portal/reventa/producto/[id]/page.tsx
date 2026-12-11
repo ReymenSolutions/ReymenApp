@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { hasModule } from "@/lib/modules";
 import { getResaleContext } from "@/lib/resale/context";
 import { currentCalculation, expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { buildListingText } from "@/lib/resale/marketplace";
@@ -36,10 +37,11 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   if (!p) notFound();
   const t = tr(ctx.lang);
   const lang = ctx.lang;
-  const [{ calc }, settings, research] = await Promise.all([
+  const [{ calc }, settings, research, crmEnabled] = await Promise.all([
     currentCalculation(ctx.organizationId, p.id),
     getResaleSettings(ctx.organizationId),
     prisma.resalePriceResearch.findFirst({ where: { organizationId: ctx.organizationId, productId: p.id }, orderBy: { researchedAt: "desc" }, include: { evidence: { orderBy: { observedAt: "desc" } } } }),
+    hasModule(ctx.organizationId, "CRM"),
   ]);
   const price = p.prices.find((x) => !x.supersededAt) ?? null;
   const costTotal = p.unitCost ? p.unitCost.plus(p.extraCosts) : null;
@@ -94,7 +96,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, channel: q.channel, status: q.status, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
+        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
       </section>
 
       <ProductEditor
