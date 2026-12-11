@@ -177,6 +177,21 @@ model Organization {
   workshopReminderConsents WorkshopReminderConsent[]
   workshopReminderLogs    WorkshopReminderLog[]
   workshopLeadRequests    WorkshopLeadRequest[]
+  resaleSettings          ResaleSettings?
+  resaleCounters          ResaleCounter[]
+  resaleProducts          ResaleProduct[]
+  resaleProductPhotos     ResaleProductPhoto[]
+  resalePriceResearch     ResalePriceResearch[]
+  resalePriceEvidence     ResalePriceEvidence[]
+  resaleApprovedPrices    ResaleApprovedPrice[]
+  resaleChannelListings   ResaleChannelListing[]
+  resaleInquiries         ResaleInquiry[]
+  resaleOffers            ResaleOffer[]
+  resaleReservations      ResaleReservation[]
+  resaleSales             ResaleSale[]
+  resaleSaleItems         ResaleSaleItem[]
+  resaleMovements         ResaleMovement[]
+  resaleSuggestedReplies  ResaleSuggestedReply[]
   loyaltyEventReceipts    LoyaltyEventReceipt[]
 
   @@index([slug])
@@ -327,6 +342,9 @@ model Lead {
   conversations Conversation[]
   realtyProfiles RealtyLeadProfile[]
   workshopRequests WorkshopLeadRequest[]
+  resaleInquiries  ResaleInquiry[]
+  resaleReservations ResaleReservation[]
+  resaleSales      ResaleSale[]
 
   @@unique([organizationId, externalId])
   @@index([organizationId])
@@ -1381,6 +1399,8 @@ enum PlatformModule {
   // matches, visitas ligadas a Appointment, cierres y campañas).
   REALTY
   WORKSHOP
+  // Reymen Reventa (/portal/reventa): revendedora por Marketplace y mercado. Ver docs/reventa/.
+  RESALE
 }
 
 // Talleres: importes siempre netos en Decimal; IVA y total se calculan y guardan
@@ -4241,4 +4261,511 @@ model StripeContractPrice {
   createdAt DateTime @default(now())
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   @@unique([organizationId, amountCents])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reymen Reventa (módulo RESALE, dic 2026). Piloto: una revendedora que vende por Facebook Marketplace
+// y en mercado físico. Reymen es la fuente de verdad de inventario, precios aprobados, apartados y ventas.
+// Montos en Decimal(12,2) MXN; fechas en UTC. Todas las tablas llevan organizationId. Ver docs/reventa/.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ResaleCondition {
+  NUEVO_CON_ETIQUETA
+  NUEVO_SIN_ETIQUETA
+  USADO_EXCELENTE
+  USADO_BUENO
+  CON_DEFECTO
+  DESCONOCIDO
+}
+
+enum ResaleAuthenticity {
+  NO_VERIFICADA
+  DECLARADA_POR_PROVEEDOR
+  VERIFICADA
+  NO_APLICA
+}
+
+enum ResaleProductStatus {
+  BORRADOR
+  PRECIO_PENDIENTE
+  DISPONIBLE
+  APARTADO
+  AGOTADO
+  PAUSADO
+  MERMA
+}
+
+// Vigencia de la evidencia de precio: moda/marca vence antes que productos estables.
+enum ResaleCategoryKind {
+  MODA_MARCA
+  ESTABLE
+}
+
+enum ResaleChannel {
+  FACEBOOK_MARKETPLACE
+  FACEBOOK_PAGE
+  INSTAGRAM
+  WHATSAPP
+  MERCADO_FISICO
+  WEB
+}
+
+enum ResaleListingStatus {
+  BORRADOR
+  ACTIVA
+  PAUSADA
+  APARTADA
+  VENDIDA
+  ELIMINADA
+  DESCONOCIDA
+}
+
+enum ResaleSyncMode {
+  MANUAL
+  ASISTIDA
+  API
+}
+
+enum ResaleResearchStatus {
+  PENDIENTE
+  COMPLETA
+  INSUFICIENTE
+  VENCIDA
+  RECHAZADA
+}
+
+enum ResaleConfidence {
+  ALTA
+  MEDIA
+  BAJA
+  INSUFICIENTE
+}
+
+enum ResaleEvidenceSource {
+  TIENDA_OFICIAL
+  RETAIL
+  MARKETPLACE_VENDIDO
+  MARKETPLACE_PUBLICADO
+  PROVEEDOR
+  USUARIO
+}
+
+enum ResaleInquiryStatus {
+  INTERESADO
+  OFERTO
+  APARTADO
+  VENDIDO
+  NO_COMPRO
+}
+
+enum ResaleOfferStatus {
+  RECIBIDA
+  ACEPTADA
+  RECHAZADA
+  EXPIRADA
+  ESCALADA
+}
+
+enum ResaleReservationStatus {
+  ACTIVO
+  VENCIDO
+  LIBERADO
+  CONVERTIDO
+}
+
+enum ResaleSaleStatus {
+  CONFIRMADA
+  CANCELADA
+}
+
+enum ResalePaymentMethod {
+  EFECTIVO
+  TRANSFERENCIA
+  TARJETA
+  OTRO
+}
+
+enum ResalePaymentStatus {
+  PENDIENTE
+  PAGADO
+}
+
+enum ResaleMovementType {
+  ALTA
+  AJUSTE
+  APARTADO
+  LIBERACION
+  VENTA
+  CANCELACION_VENTA
+  MERMA
+}
+
+enum ResaleReplyStatus {
+  LISTA
+  BLOQUEADA
+}
+
+// Configuración por organización. minProfitMxn vacío = no hay precio sugerido hasta configurarla.
+model ResaleSettings {
+  id                  String   @id @default(cuid())
+  organizationId      String   @unique
+  minProfitMxn        Decimal? @db.Decimal(12, 2)
+  reservationHours    Int      @default(24)
+  evidenceDaysFashion Int      @default(14)
+  evidenceDaysStable  Int      @default(30)
+  // Techo por estado frente al precio nuevo (0–1). Vacío = valores iniciales de la spec (§6.3).
+  ceilingFactors      Json?
+  /// Fase 2: llave secreta del feed de catálogo para Meta (null = feed apagado). Se rota desde Ajustes.
+  catalogFeedToken    String?  @unique
+  /// Destino de conversación del catálogo (p. ej. enlace wa.me o m.me). Meta exige un enlace por producto.
+  catalogContactUrl   String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// Consecutivos por organización (SKU y folio de venta).
+model ResaleCounter {
+  id             String @id @default(cuid())
+  organizationId String
+  key            String
+  value          Int    @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+}
+
+model ResaleProduct {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  sku                String
+  title              String
+  brand              String?
+  model              String?
+  variant            String?
+  category           String?
+  categoryKind       ResaleCategoryKind  @default(ESTABLE)
+  condition          ResaleCondition     @default(DESCONOCIDO)
+  description        String?             @db.Text
+  defects            String?             @db.Text
+  accessories        String?             @db.Text
+  authenticityStatus ResaleAuthenticity  @default(NO_VERIFICADA)
+  // Confianza de la identificación (0–1); null = capturada a mano sin sugerencia.
+  identificationConfidence Decimal?      @db.Decimal(3, 2)
+  identificationConfirmed  Boolean       @default(false)
+  quantityOnHand     Int                 @default(0)
+  quantityReserved   Int                 @default(0)
+  unitCost           Decimal?            @db.Decimal(12, 2)
+  extraCosts         Decimal             @default(0) @db.Decimal(12, 2)
+  status             ResaleProductStatus @default(BORRADOR)
+  locationLabel      String?
+  createdById        String?
+  deletedAt          DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  photos        ResaleProductPhoto[]
+  research      ResalePriceResearch[]
+  prices        ResaleApprovedPrice[]
+  listings      ResaleChannelListing[]
+  inquiries     ResaleInquiry[]
+  offers        ResaleOffer[]
+  reservations  ResaleReservation[]
+  saleItems     ResaleSaleItem[]
+  movements     ResaleMovement[]
+  replies       ResaleSuggestedReply[]
+
+  @@unique([organizationId, sku])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+}
+
+model ResaleProductPhoto {
+  id             String   @id @default(cuid())
+  organizationId String
+  productId      String
+  contentType    String
+  bytes          Bytes
+  sortOrder      Int      @default(0)
+  isCover        Boolean  @default(false)
+  // USUARIO | PROVEEDOR | GENERADA (las generadas no deben alterar color, estado ni defectos).
+  source         String   @default("USUARIO")
+  uploadedById   String?
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId])
+}
+
+model ResalePriceResearch {
+  id                       String               @id @default(cuid())
+  organizationId           String
+  productId                String
+  status                   ResaleResearchStatus @default(PENDIENTE)
+  identifiedVariant        String?
+  identificationConfidence Decimal?             @db.Decimal(3, 2)
+  newPriceReference        Decimal?             @db.Decimal(12, 2)
+  marketCeiling            Decimal?             @db.Decimal(12, 2)
+  suggestedListPrice       Decimal?             @db.Decimal(12, 2)
+  suggestedFloorPrice      Decimal?             @db.Decimal(12, 2)
+  confidence               ResaleConfidence     @default(INSUFICIENTE)
+  // Alertas del motor (MARGEN_INSUFICIENTE, VARIANTE_NO_IDENTIFICADA, FUENTES_DISPARES…).
+  flags                    String[]             @default([])
+  researchedAt             DateTime             @default(now())
+  expiresAt                DateTime?
+  summary                  String?              @db.Text
+  createdById              String?
+  createdAt                DateTime             @default(now())
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  evidence     ResalePriceEvidence[]
+  prices       ResaleApprovedPrice[]
+
+  @@index([organizationId, productId, researchedAt])
+}
+
+model ResalePriceEvidence {
+  id             String               @id @default(cuid())
+  organizationId String
+  researchId     String
+  sourceType     ResaleEvidenceSource
+  sourceName     String
+  sourceUrl      String?
+  observedPrice  Decimal              @db.Decimal(12, 2)
+  shippingCost   Decimal?             @db.Decimal(12, 2)
+  condition      ResaleCondition      @default(DESCONOCIDO)
+  variant        String?
+  observedAt     DateTime
+  isSoldPrice    Boolean              @default(false)
+  // Marcas que impiden mezclar sin avisar: mayoreo, outlet, preventa, réplica, otra variante/estado/accesorios, precio tachado.
+  differences    String[]             @default([])
+  notes          String?              @db.Text
+  createdAt      DateTime             @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  research     ResalePriceResearch @relation(fields: [researchId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, researchId])
+}
+
+// Versionado: cambiar precio crea una fila nueva y cierra la anterior (supersededAt). Solo una vigente por producto.
+model ResaleApprovedPrice {
+  id               String    @id @default(cuid())
+  organizationId   String
+  productId        String
+  listPrice        Decimal   @db.Decimal(12, 2)
+  floorPrice       Decimal   @db.Decimal(12, 2)
+  // Escalera de negociación: montos permitidos entre el publicado y el piso, de mayor a menor.
+  negotiationSteps Json      @default("[]")
+  validFrom        DateTime  @default(now())
+  validUntil       DateTime?
+  supersededAt     DateTime?
+  approvedById     String?
+  approvedAt       DateTime  @default(now())
+  researchId       String?
+  // Precio sin evidencia suficiente: capturado a mano y confirmado explícitamente.
+  isManual         Boolean   @default(false)
+  overrideReason   String?   @db.Text
+  brokenRules      String[]  @default([])
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  research     ResalePriceResearch? @relation(fields: [researchId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, productId, approvedAt])
+}
+
+model ResaleChannelListing {
+  id                String              @id @default(cuid())
+  organizationId    String
+  productId         String
+  channel           ResaleChannel
+  externalId        String?
+  externalUrl       String?
+  publishedPrice    Decimal?            @db.Decimal(12, 2)
+  status            ResaleListingStatus @default(BORRADOR)
+  syncMode          ResaleSyncMode      @default(MANUAL)
+  lastCheckedAt     DateTime?
+  needsManualUpdate Boolean             @default(false)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId])
+  @@index([organizationId, needsManualUpdate])
+}
+
+// Registro asistido de un interesado (Marketplace personal o mercado). Fase 2: conversationId liga la bandeja oficial.
+model ResaleInquiry {
+  id             String              @id @default(cuid())
+  organizationId String
+  productId      String
+  leadId         String?
+  contactName    String?
+  channel        ResaleChannel       @default(FACEBOOK_MARKETPLACE)
+  status         ResaleInquiryStatus @default(INTERESADO)
+  note           String?             @db.Text
+  conversationId String?
+  lastActivityAt DateTime            @default(now())
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  lead         Lead?               @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  offers       ResaleOffer[]
+  reservations ResaleReservation[]
+  replies      ResaleSuggestedReply[]
+
+  @@index([organizationId, productId])
+  @@index([organizationId, status, lastActivityAt])
+}
+
+model ResaleOffer {
+  id             String            @id @default(cuid())
+  organizationId String
+  productId      String
+  inquiryId      String?
+  amount         Decimal           @db.Decimal(12, 2)
+  status         ResaleOfferStatus @default(RECIBIDA)
+  belowFloor     Boolean           @default(false)
+  source         String            @default("MANUAL")
+  createdById    String?
+  createdAt      DateTime          @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inquiry      ResaleInquiry? @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, productId])
+}
+
+model ResaleReservation {
+  id             String                  @id @default(cuid())
+  organizationId String
+  productId      String
+  inquiryId      String?
+  leadId         String?
+  contactName    String?
+  quantity       Int                     @default(1)
+  agreedPrice    Decimal?                @db.Decimal(12, 2)
+  expiresAt      DateTime
+  status         ResaleReservationStatus @default(ACTIVO)
+  releasedAt     DateTime?
+  releaseReason  String?
+  idempotencyKey String
+  createdByType  String                  @default("USUARIO")
+  createdById    String?
+  createdAt      DateTime                @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inquiry      ResaleInquiry? @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  lead         Lead?          @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, expiresAt])
+  @@index([organizationId, productId, status])
+}
+
+model ResaleSale {
+  id             String              @id @default(cuid())
+  organizationId String
+  folio          String
+  channel        ResaleChannel
+  leadId         String?
+  inquiryId      String?
+  reservationId  String?
+  sellerUserId   String?
+  paymentMethod  ResalePaymentMethod
+  paymentStatus  ResalePaymentStatus @default(PENDIENTE)
+  subtotal       Decimal             @db.Decimal(12, 2)
+  total          Decimal             @db.Decimal(12, 2)
+  costTotal      Decimal             @db.Decimal(12, 2)
+  grossProfit    Decimal             @db.Decimal(12, 2)
+  soldAt         DateTime            @default(now())
+  status         ResaleSaleStatus    @default(CONFIRMADA)
+  cancelledAt    DateTime?
+  cancelReason   String?
+  idempotencyKey String
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead         Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  items        ResaleSaleItem[]
+
+  @@unique([organizationId, folio])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, soldAt])
+}
+
+model ResaleSaleItem {
+  id             String  @id @default(cuid())
+  organizationId String
+  saleId         String
+  productId      String
+  quantity       Int
+  unitPrice      Decimal @db.Decimal(12, 2)
+  unitCost       Decimal @db.Decimal(12, 2)
+  extraCosts     Decimal @default(0) @db.Decimal(12, 2)
+  lineProfit     Decimal @db.Decimal(12, 2)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sale         ResaleSale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  // Los productos no se borran (deletedAt); Cascade solo aplica al borrar la organización completa.
+  product      ResaleProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId])
+}
+
+model ResaleMovement {
+  id             String             @id @default(cuid())
+  organizationId String
+  productId      String
+  type           ResaleMovementType
+  onHandDelta    Int                @default(0)
+  reservedDelta  Int                @default(0)
+  refType        String?
+  refId          String?
+  actorId        String?
+  note           String?
+  createdAt      DateTime           @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId, createdAt])
+}
+
+// Respuesta sugerida (para copiar a Marketplace o enviar por canal oficial). Si el validador la bloquea, no se muestra
+// como lista: queda el borrador, el motivo y una tarea para la usuaria.
+model ResaleSuggestedReply {
+  id             String            @id @default(cuid())
+  organizationId String
+  productId      String
+  inquiryId      String?
+  customerOffer  Decimal?          @db.Decimal(12, 2)
+  body           String            @db.Text
+  status         ResaleReplyStatus
+  reasons        String[]          @default([])
+  generatedBy    String            @default("PLANTILLA")
+  taskId         String?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      ResaleProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inquiry      ResaleInquiry? @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, productId, createdAt])
 }

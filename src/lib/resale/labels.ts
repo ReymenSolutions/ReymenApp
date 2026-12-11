@@ -1,0 +1,74 @@
+// Módulo puro: etiquetas bilingües y formato de dinero de Reventa (cliente y servidor).
+export type Lang = "es" | "en";
+type L = { es: string; en: string };
+
+export const CONDITION_LABEL: Record<string, L> = {
+  NUEVO_CON_ETIQUETA: { es: "Nuevo con etiqueta", en: "New with tags" },
+  NUEVO_SIN_ETIQUETA: { es: "Nuevo sin etiqueta", en: "New without tags" },
+  USADO_EXCELENTE: { es: "Usado, excelente", en: "Used, excellent" },
+  USADO_BUENO: { es: "Usado, bueno", en: "Used, good" },
+  CON_DEFECTO: { es: "Con detalle", en: "With flaws" },
+  DESCONOCIDO: { es: "Sin definir", en: "Not set" },
+};
+
+export const STATUS_LABEL: Record<string, L & { tone: "green" | "amber" | "blue" | "slate" | "red" }> = {
+  BORRADOR: { es: "Falta confirmar", en: "Needs confirmation", tone: "slate" },
+  PRECIO_PENDIENTE: { es: "Sin precio", en: "No price", tone: "amber" },
+  DISPONIBLE: { es: "Disponible", en: "Available", tone: "green" },
+  APARTADO: { es: "Apartado", en: "Reserved", tone: "blue" },
+  AGOTADO: { es: "Vendido", en: "Sold out", tone: "slate" },
+  PAUSADO: { es: "Pausado", en: "Paused", tone: "slate" },
+  MERMA: { es: "Merma", en: "Shrinkage", tone: "red" },
+};
+
+export const CHANNEL_LABEL: Record<string, L> = {
+  FACEBOOK_MARKETPLACE: { es: "Marketplace", en: "Marketplace" },
+  FACEBOOK_PAGE: { es: "Página de Facebook", en: "Facebook Page" },
+  INSTAGRAM: { es: "Instagram", en: "Instagram" },
+  WHATSAPP: { es: "WhatsApp", en: "WhatsApp" },
+  MERCADO_FISICO: { es: "Mercado", en: "Market" },
+  WEB: { es: "Web", en: "Web" },
+};
+
+export const PAYMENT_LABEL: Record<string, L> = {
+  EFECTIVO: { es: "Efectivo", en: "Cash" },
+  TRANSFERENCIA: { es: "Transferencia", en: "Transfer" },
+  TARJETA: { es: "Tarjeta", en: "Card" },
+  OTRO: { es: "Otro", en: "Other" },
+};
+
+export const SOURCE_LABEL: Record<string, L> = {
+  TIENDA_OFICIAL: { es: "Tienda oficial", en: "Official store" },
+  RETAIL: { es: "Tienda departamental", en: "Retailer" },
+  MARKETPLACE_VENDIDO: { es: "Vendido en Marketplace", en: "Sold on Marketplace" },
+  MARKETPLACE_PUBLICADO: { es: "Publicado en Marketplace", en: "Listed on Marketplace" },
+  PROVEEDOR: { es: "Proveedor", en: "Supplier" },
+  USUARIO: { es: "Yo lo sé", en: "I know it" },
+};
+
+export const FLAG_LABEL: Record<string, L> = {
+  SIN_COSTO: { es: "Falta el costo.", en: "Cost is missing." },
+  SIN_GANANCIA_MINIMA: { es: "Configura tu ganancia mínima en Ajustes.", en: "Set your minimum profit in Settings." },
+  VARIANTE_NO_IDENTIFICADA: { es: "Confirma qué producto es (modelo y variante).", en: "Confirm the exact product and variant." },
+  SIN_EVIDENCIA: { es: "No hay precios de referencia.", en: "No reference prices." },
+  EVIDENCIA_VENCIDA: { es: "Algún precio de referencia ya es viejo.", en: "Some reference prices are outdated." },
+  EVIDENCIA_NO_EQUIVALENTE: { es: "Alguna fuente no es el mismo producto o estado; no se usó.", en: "Some sources aren't equivalent and were ignored." },
+  FUENTES_DISPARES: { es: "Las fuentes dan precios muy distintos.", en: "Sources disagree a lot." },
+  ESTADO_REQUIERE_REVISION: { es: "Con este estado el precio lo decides tú.", en: "With this condition, you set the price." },
+  MARGEN_INSUFICIENTE: { es: "Al precio que el mercado acepta no alcanzas tu ganancia mínima.", en: "At market price you don't reach your minimum profit." },
+  MARGEN_DELGADO: { es: "Margen delgado: la compraste cerca del precio de nueva.", en: "Thin margin: you bought it close to the new price." },
+};
+
+export function fmtMoney(v: string | number | null | undefined, lang: Lang = "es") {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return "—";
+  return `$${n.toLocaleString(lang === "es" ? "es-MX" : "en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+export const tr = (lang: Lang) => (es: string, en: string) => (lang === "es" ? es : en);
+
+export function newIdempotencyKey(prefix: string) {
+  const rnd = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return `${prefix}_${rnd}`.slice(0, 80);
+}

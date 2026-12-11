@@ -1,0 +1,101 @@
+import { test, expect, devices } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
+import { mkdirSync, writeFileSync } from "fs";
+
+/**
+ * Reymen Reventa, flujo del piloto en tamaño de celular: alta en 3 pasos → precio con fuente → aprobar →
+ * «Ya se vendió» → ganancia en el inicio. Costo y piso nunca aparecen en el texto para Marketplace.
+ */
+const prisma = new PrismaClient();
+const TEST_EMAIL = `e2e-resale-${Date.now()}@example.com`;
+const TEST_PASSWORD = "Reventa12345";
+const STATE = "test-results/resale-auth.json";
+mkdirSync("test-results", { recursive: true });
+writeFileSync(STATE, JSON.stringify({ cookies: [], origins: [] }));
+
+test.describe("Reymen Reventa (celular)", () => {
+  test.describe.configure({ mode: "serial" });
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["iPhone 13"];
+  test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, storageState: STATE });
+  let orgId = "";
+
+  test.beforeAll(async ({ browser }) => {
+    const org = await prisma.organization.create({ data: { name: `E2E Reventa ${Date.now()}`, slug: `e2e-reventa-${Date.now()}`, n8nWebhookSecret: randomBytes(32).toString("hex") } });
+    orgId = org.id;
+    await prisma.organizationModule.create({ data: { organizationId: org.id, module: "RESALE", status: "ACTIVE", source: "ADMIN_GRANTED" } });
+    await prisma.resaleSettings.create({ data: { organizationId: org.id, minProfitMxn: 149, reservationHours: 24 } });
+    await prisma.user.create({ data: { email: TEST_EMAIL, name: "E2E Reventa", role: "OWNER", organizationId: org.id, passwordHash: await bcrypt.hash(TEST_PASSWORD, 12) } });
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto("/login");
+    await page.fill('input[type="email"]', TEST_EMAIL);
+    await page.fill('input[type="password"]', TEST_PASSWORD);
+    await page.click('button[type="submit"]');
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
+    await ctx.storageState({ path: STATE });
+    await ctx.close();
+  });
+
+  test.afterAll(async () => {
+    await prisma.resaleProduct.deleteMany({ where: { organizationId: orgId } });
+    await prisma.resaleSale.deleteMany({ where: { organizationId: orgId } });
+    await prisma.task.deleteMany({ where: { organizationId: orgId } });
+    await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
+    await prisma.user.deleteMany({ where: { email: TEST_EMAIL } });
+    await prisma.organization.delete({ where: { id: orgId } }).catch(() => {});
+    await prisma.$disconnect();
+  });
+
+  test("alta, precio, venta y ganancia", async ({ page }) => {
+    await page.goto("/portal/reventa?v=agregar");
+    await page.getByRole("button", { name: "Sin foto por ahora" }).click();
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa Nolita 19");
+    await page.getByPlaceholder("Marca").fill("Coach");
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    await page.getByRole("button", { name: /Sí, es eso/ }).click();
+    await page.getByPlaceholder("$0").fill("1500");
+    await page.getByRole("button", { name: "Guardar y ver precio" }).click();
+    await page.waitForURL(/\/portal\/reventa\/producto\//);
+
+    // Fuente: tienda oficial $3,200 → techo 90% = $2,880 → sugerido $2,849; piso = 1,500 + 149.
+    await page.getByPlaceholder("Precio $").fill("3200");
+    await page.getByRole("button", { name: "Calcular precio" }).click();
+    await expect(page.getByText("Te conviene publicarla en")).toBeVisible();
+    await expect(page.getByText("$2,849").first()).toBeVisible();
+    await expect(page.locator("#precio").getByText("Precio revisado", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Usar este precio" }).click();
+    await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
+    await expect(page.getByText("$1,649").first()).toBeVisible();
+
+    // El texto de Marketplace no trae costo ni piso.
+    const listing = await page.locator("#marketplace").innerText();
+    expect(listing).toContain("$2,849");
+    expect(listing).not.toContain("1,649");
+    expect(listing).not.toContain("1,500");
+
+    // «Generar descripción del producto»: breve, con producto y precio, sin costo ni piso.
+    await page.getByRole("button", { name: "Generar descripción del producto" }).click();
+    const desc = page.locator("#marketplace .border-blue-200 p").first();
+    await expect(desc).toContainText("$2,849");
+    await expect(desc).toContainText("Coach");
+    expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
+    await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
+
+    // Venta: «Ya se vendió» → «Guardar venta» (precio, mercado y efectivo ya puestos).
+    await page.getByRole("button", { name: "Ya se vendió" }).click();
+    await page.getByRole("button", { name: "Guardar venta" }).click();
+    await expect(page.getByText("Venta guardada")).toBeVisible();
+    await expect(page.getByText("Ganaste $1,349")).toBeVisible();
+
+    await page.goto("/portal/reventa");
+    await expect(page.getByText("Ganancia de hoy: $1,349")).toBeVisible();
+    await page.screenshot({ path: "test-results/resale-home.png", fullPage: true });
+
+    // Pestaña «Cómo usar».
+    await page.getByRole("link", { name: "Cómo usar" }).click();
+    await expect(page.getByRole("heading", { name: "Cómo usar Reventa" })).toBeVisible();
+    await expect(page.getByText("4. Publicar en Marketplace")).toBeVisible();
+  });
+});

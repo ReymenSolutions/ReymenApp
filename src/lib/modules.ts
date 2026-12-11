@@ -25,6 +25,7 @@ export const MODULE_LABEL: Record<PlatformModule, string> = {
   LOYALTY: "Reymen Programa de lealtad",
   REALTY: "Reymen Real Estate",
   WORKSHOP: "Reymen Talleres",
+  RESALE: "Reymen Reventa",
 };
 
 const MODULE_LABEL_EN: Record<PlatformModule, string> = {
@@ -38,10 +39,11 @@ const MODULE_LABEL_EN: Record<PlatformModule, string> = {
   LOYALTY: "Reymen Loyalty Program",
   REALTY: "Reymen Real Estate",
   WORKSHOP: "Reymen Workshop",
+  RESALE: "Reymen Resale",
 };
 
 /** Todos los módulos, en el orden en que se muestran. */
-export const ALL_MODULES: PlatformModule[] = ["CRM", "AI_WHATSAPP", "AUTOMATIONS", "NFC_QR", "MARKETING_ADS", "FOOD_OPS", "REYMEN_POS", "LOYALTY", "REALTY", "WORKSHOP"];
+export const ALL_MODULES: PlatformModule[] = ["CRM", "AI_WHATSAPP", "AUTOMATIONS", "NFC_QR", "MARKETING_ADS", "FOOD_OPS", "REYMEN_POS", "LOYALTY", "REALTY", "WORKSHOP", "RESALE"];
 
 export function getModuleLabel(lang: "es" | "en"): Record<PlatformModule, string> {
   return lang === "es" ? MODULE_LABEL : MODULE_LABEL_EN;

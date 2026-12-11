@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { charmDown, checkApproval, dec, ladderBetween, profitAt, suggestPrice, type PricingInput } from "./pricing";
+
+const now = new Date("2026-12-11T12:00:00Z");
+const settings = { minProfitMxn: 149, evidenceDaysFashion: 14, evidenceDaysStable: 30 };
+
+// Spec §6.5: Coach Nolita 19, costo $2,750, precio nuevo informado por Reynol ≈ $3,200.
+const coach: PricingInput = {
+  unitCost: 2750,
+  condition: "NUEVO_CON_ETIQUETA",
+  categoryKind: "MODA_MARCA",
+  identificationConfirmed: true,
+  identificationConfidence: null,
+  evidence: [{ sourceType: "USUARIO", observedPrice: 3200, condition: "NUEVO_CON_ETIQUETA", observedAt: new Date("2026-12-10T12:00:00Z"), isSoldPrice: false }],
+  settings,
+  now,
+};
+
+describe("charmDown", () => {
+  it("baja a terminación 49/99 sin subir el valor", () => {
+    expect(charmDown(dec(2880)).toNumber()).toBe(2849);
+    expect(charmDown(dec(3000)).toNumber()).toBe(2999);
+    expect(charmDown(dec(2999)).toNumber()).toBe(2999);
+    expect(charmDown(dec(455)).toNumber()).toBe(449);
+    expect(charmDown(dec(7)).toNumber()).toBe(7);
+  });
+});
+
+describe("suggestPrice — Coach Nolita 19", () => {
+  const r = suggestPrice(coach);
+
+  it("sugiere un publicado no mayor al techo calculado", () => {
+    expect(r.newPriceReference?.toNumber()).toBe(3200);
+    expect(r.marketCeiling?.toNumber()).toBe(2880);
+    expect(r.suggestedListPrice?.toNumber()).toBe(2849);
+    expect(r.suggestedListPrice!.lte(r.marketCeiling!)).toBe(true);
+  });
+
+  it("no infla el precio para forzar ganancia: marca margen insuficiente y delgado", () => {
+    expect(r.profitableFloor?.toNumber()).toBe(2899);
+    expect(r.suggestedFloorPrice).toBeNull();
+    expect(r.flags).toContain("MARGEN_INSUFICIENTE");
+    expect(r.flags).toContain("MARGEN_DELGADO");
+  });
+
+  it("con solo el precio informado por la usuaria la confianza es MEDIA (por confirmar)", () => {
+    expect(r.confidence).toBe("MEDIA");
+    expect(r.verified).toBe(false);
+  });
+
+  it("rechaza $3,899 por superar el precio nuevo comparable, aun con motivo", () => {
+    const c = checkApproval({ listPrice: 3899, floorPrice: 3800, overrideReason: "Así la quiero" }, r);
+    expect(c.ok).toBe(false);
+    expect(c.blocking).toContain("ARRIBA_DEL_PRECIO_NUEVO");
+  });
+
+  it("permite $2,999 / $2,899 solo con motivo escrito (arriba del techo)", () => {
+    expect(checkApproval({ listPrice: 2999, floorPrice: 2899, confirmedManual: true }, r).ok).toBe(false);
+    expect(checkApproval({ listPrice: 2999, floorPrice: 2899, overrideReason: "x" }, r).ok).toBe(false); // MEDIA: falta confirmar
+    const c = checkApproval({ listPrice: 2999, floorPrice: 2899, steps: [2949], overrideReason: "Precio nuevo confirmado en tienda; margen mínimo", confirmedManual: true }, r);
+    expect(c.ok).toBe(true);
+    expect(c.overridable).toEqual(["ARRIBA_DEL_TECHO"]);
+    expect(profitAt(2999, 2750).toNumber()).toBe(249);
+    expect(profitAt(2899, 2750).toNumber()).toBe(149);
+    expect(ladderBetween(dec(2999), dec(2899)).map((d) => d.toNumber())).toEqual([2949]);
+  });
+});
+
+describe("suggestPrice — reglas de evidencia", () => {
+  it("sin evidencia: INSUFICIENTE y sin sugerencia", () => {
+    const r = suggestPrice({ ...coach, evidence: [] });
+    expect(r.confidence).toBe("INSUFICIENTE");
+    expect(r.suggestedListPrice).toBeNull();
+    expect(r.flags).toContain("SIN_EVIDENCIA");
+  });
+
+  it("variante no confirmada: INSUFICIENTE", () => {
+    const r = suggestPrice({ ...coach, identificationConfirmed: false, identificationConfidence: 0.6 });
+    expect(r.confidence).toBe("INSUFICIENTE");
+    expect(r.flags).toContain("VARIANTE_NO_IDENTIFICADA");
+  });
+
+  it("evidencia vencida (moda > 14 días) no se usa", () => {
+    const r = suggestPrice({ ...coach, evidence: [{ ...coach.evidence[0], observedAt: new Date("2026-11-01T00:00:00Z") }] });
+    expect(r.flags).toContain("EVIDENCIA_VENCIDA");
+    expect(r.suggestedListPrice).toBeNull();
+  });
+
+  it("mayoreo o réplica no cuentan como comparable equivalente", () => {
+    const r = suggestPrice({ ...coach, evidence: [{ ...coach.evidence[0], differences: ["REPLICA"] }] });
+    expect(r.flags).toContain("EVIDENCIA_NO_EQUIVALENTE");
+    expect(r.newPriceReference).toBeNull();
+  });
+
+  it("precio tachado se ignora si hay precio vigente", () => {
+    const r = suggestPrice({
+      ...coach,
+      evidence: [
+        { ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 4500, differences: ["PRECIO_TACHADO"] },
+        { ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 3200 },
+      ],
+    });
+    expect(r.newPriceReference?.toNumber()).toBe(3200);
+    expect(r.confidence).toBe("ALTA");
+  });
+
+  it("sin ganancia mínima configurada no hay sugerencia", () => {
+    const r = suggestPrice({ ...coach, settings: { ...settings, minProfitMxn: null } });
+    expect(r.flags).toContain("SIN_GANANCIA_MINIMA");
+    expect(r.suggestedListPrice).toBeNull();
+  });
+
+  it("con margen suficiente sugiere publicado, piso y escalón", () => {
+    const r = suggestPrice({ ...coach, unitCost: 1500, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL" }] });
+    expect(r.suggestedListPrice?.toNumber()).toBe(2849);
+    expect(r.suggestedFloorPrice?.toNumber()).toBe(1649);
+    expect(r.negotiationSteps.map((d) => d.toNumber())).toEqual([2249]);
+    expect(r.flags).not.toContain("MARGEN_DELGADO");
+  });
+
+  it("vendidos en Marketplace limitan el techo", () => {
+    const r = suggestPrice({
+      ...coach,
+      condition: "USADO_EXCELENTE",
+      unitCost: 1000,
+      evidence: [
+        { ...coach.evidence[0], sourceType: "TIENDA_OFICIAL" },
+        { sourceType: "MARKETPLACE_VENDIDO", observedPrice: 2000, condition: "USADO_EXCELENTE", observedAt: now, isSoldPrice: true },
+        { sourceType: "MARKETPLACE_VENDIDO", observedPrice: 2100, condition: "USADO_EXCELENTE", observedAt: now, isSoldPrice: true },
+      ],
+    });
+    // techo por estado 0.7 × 3200 = 2240; máximo vendido 2100 → techo 2100
+    expect(r.marketCeiling?.toNumber()).toBe(2100);
+    expect(r.suggestedListPrice?.toNumber()).toBe(2099);
+  });
+
+  it("precio manual exige confirmación explícita", () => {
+    const r = suggestPrice({ ...coach, unitCost: 100, evidence: [] });
+    expect(checkApproval({ listPrice: 500, floorPrice: 400 }, r).ok).toBe(false);
+    const c = checkApproval({ listPrice: 500, floorPrice: 400, confirmedManual: true }, r);
+    expect(c.ok).toBe(true);
+    expect(c.manual).toBe(true);
+  });
+
+  it("piso mayor que publicado nunca se aprueba", () => {
+    const r = suggestPrice(coach);
+    expect(checkApproval({ listPrice: 2500, floorPrice: 2600, overrideReason: "x" }, r).blocking).toContain("PISO_MAYOR_QUE_PUBLICADO");
+  });
+});

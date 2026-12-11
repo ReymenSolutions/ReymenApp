@@ -1,0 +1,91 @@
+import { prisma } from "@/lib/prisma";
+import { UserError } from "@/lib/user-error";
+import type { Actor } from "./inventory";
+
+/**
+ * Marketplace asistido (spec §9). Facebook no ofrece API para publicar en Marketplace personal: Reymen prepara
+ * el texto para copiar, guarda el enlace de la publicación y crea tareas cuando hay que marcarla a mano.
+ * Nada de scraping, bots ni contraseñas de Facebook.
+ */
+export function parseMarketplaceUrl(raw: string): { externalId: string; url: string } | null {
+  let url: URL;
+  try { url = new URL(raw.trim()); } catch { return null; }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (!(host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.com" || host.endsWith(".fb.com"))) return null;
+  const m = url.pathname.match(/\/marketplace\/item\/(\d{5,25})/);
+  if (!m) return null;
+  return { externalId: m[1], url: `https://www.facebook.com/marketplace/item/${m[1]}/` };
+}
+
+const CONDITION_TEXT: Record<string, { es: string; en: string }> = {
+  NUEVO_CON_ETIQUETA: { es: "Nuevo con etiqueta", en: "New with tags" },
+  NUEVO_SIN_ETIQUETA: { es: "Nuevo sin etiqueta", en: "New without tags" },
+  USADO_EXCELENTE: { es: "Usado en excelente estado", en: "Used, excellent condition" },
+  USADO_BUENO: { es: "Usado en buen estado", en: "Used, good condition" },
+  CON_DEFECTO: { es: "Con detalle (ver descripción)", en: "With flaws (see description)" },
+  DESCONOCIDO: { es: "", en: "" },
+};
+
+export type ListingSource = {
+  title: string;
+  brand: string | null;
+  model: string | null;
+  variant: string | null;
+  condition: string;
+  description: string | null;
+  defects: string | null;
+  accessories: string | null;
+  locationLabel?: string | null;
+};
+
+/**
+ * Texto de publicación hecho SOLO con datos confirmados y el precio publicado aprobado. Nunca incluye costo,
+ * piso, ganancia ni escalones (spec §5 reglas). No inventa autenticidad ni envío.
+ */
+export function buildListingText(p: ListingSource, listPrice: string | null) {
+  const title = [p.brand && !p.title.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, p.title, p.variant].filter(Boolean).join(" ").slice(0, 99);
+  const lines: string[] = [];
+  const cond = CONDITION_TEXT[p.condition]?.es;
+  if (cond) lines.push(cond + ".");
+  if (p.description) lines.push(p.description);
+  if (p.accessories) lines.push(`Incluye: ${p.accessories}`);
+  if (p.defects) lines.push(`Detalles: ${p.defects}`);
+  if (listPrice) lines.push(`Precio: $${Number(listPrice).toLocaleString("es-MX", { maximumFractionDigits: 2 })}`);
+  lines.push("Pregunta por disponibilidad.");
+  return { title, description: lines.join("\n") };
+}
+
+export async function registerMarketplaceListing(a: Actor, productId: string, rawUrl: string) {
+  const parsed = parseMarketplaceUrl(rawUrl);
+  if (!parsed) throw new UserError("Pega el enlace de la publicación de Marketplace (facebook.com/marketplace/item/…)");
+  return prisma.$transaction(async (tx) => {
+    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
+    if (!p) throw new UserError("Producto no encontrado");
+    const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
+    const dup = await tx.resaleChannelListing.findFirst({ where: { organizationId: a.orgId, channel: "FACEBOOK_MARKETPLACE", externalId: parsed.externalId } });
+    if (dup && dup.productId !== productId) throw new UserError("Ese enlace ya está ligado a otro producto");
+    const listing = dup
+      ? await tx.resaleChannelListing.update({ where: { id: dup.id }, data: { externalUrl: parsed.url, status: "ACTIVA", lastCheckedAt: new Date(), publishedPrice: price?.listPrice ?? dup.publishedPrice, needsManualUpdate: false } })
+      : await tx.resaleChannelListing.create({
+          data: { organizationId: a.orgId, productId, channel: "FACEBOOK_MARKETPLACE", externalId: parsed.externalId, externalUrl: parsed.url, publishedPrice: price?.listPrice ?? null, status: "ACTIVA", syncMode: "ASISTIDA", lastCheckedAt: new Date() },
+        });
+    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.link", resource: "ResaleChannelListing", resourceId: listing.id, metadata: { productId, externalId: parsed.externalId } } });
+    return listing;
+  });
+}
+
+/** La usuaria confirma que ya actualizó la publicación a mano (vendida, pausada o con nuevo precio). */
+export async function markListingUpdated(a: Actor, listingId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {
+  return prisma.$transaction(async (tx) => {
+    const l = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId } });
+    if (!l) throw new UserError("Publicación no encontrada");
+    const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId: l.productId, supersededAt: null } });
+    await tx.resaleChannelListing.update({ where: { id: l.id }, data: { status, needsManualUpdate: false, lastCheckedAt: new Date(), publishedPrice: status === "ACTIVA" ? price?.listPrice ?? l.publishedPrice : l.publishedPrice } });
+    if (status !== "ACTIVA") {
+      const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
+      await tx.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: `Marca vendida en Marketplace: ${p.title}`.slice(0, 200) }, data: { status: "DONE", completedAt: new Date(), completedById: a.userId } });
+    }
+    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.update", resource: "ResaleChannelListing", resourceId: l.id, metadata: { status } } });
+  });
+}

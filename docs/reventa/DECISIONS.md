@@ -1,0 +1,31 @@
+# Decisiones
+
+**D1. Módulo separado `RESALE`, sin depender de RETAIL.** La cadena de Codex que construye RETAIL (#195 y #197–#200) va 137 commits atrás de `main` y no tiene pruebas. Siguiendo la spec §3 (opción 2), Reventa es un módulo propio que reutiliza piezas comunes (AuditLog, Task, Lead, módulos comerciales, fotos con sharp y rate limit). Si RETAIL llega a `main`, se pueden compartir servicios después.
+
+**D2. No se reutiliza `Conversation` de la bandeja para Marketplace.** Ese modelo supone que la IA maneja la conversación (`aiHandled` es true por defecto) y que hay un canal oficial. Marketplace personal no tiene API, así que se usa `ResaleInquiry`, con un `conversationId` opcional para enlazarlo en la Fase 2.
+
+**D3. Contradicción en el caso Coach (pendiente de que Reynol confirme).** El factor de 90 % da un techo de $2,880, pero la spec espera $2,999 / $2,899. El motor sugiere dentro del techo y marca margen insuficiente. La persona puede aprobar $2,999 / $2,899 con motivo escrito porque queda por debajo del precio de nueva. $3,899 siempre se rechaza. Los factores se pueden configurar en `ResaleSettings.ceilingFactors`.
+
+**D4. La ganancia mínima es obligatoria por organización.** Si no está configurada, no hay sugerencia de precio. No se inventa un valor por defecto. En las pruebas se usa $149, que sale del caso Coach.
+
+**D5. El apartado dura 24 h por defecto** y se puede configurar entre 1 y 168 h. No hay anticipo (pendiente de la spec §13, punto 4).
+
+**D6. Confianza MEDIA.** Hay sugerencia, pero la interfaz la muestra «por confirmar» y el backend exige `confirmedManual`. Así se cumple «no disfrazar una estimación como dato confirmado» sin dejar a la usuaria sin ayuda.
+
+**D7. El piso nunca aparece en mensajes**, salvo cuando coincide con la oferta del propio cliente (aceptarla no revela nada nuevo). En una contraoferta debajo del piso se ofrece el menor escalón, nunca el piso.
+
+**D8. Respuestas sugeridas con plantillas fijas.** `runAiCall` solo acepta texto y no hay presupuesto aprobado para IA en este módulo. Para cuando exista un modelo, `agentValidate` valida su texto libre (Fase 2).
+
+**D9. Las ventas directas no tocan lo apartado.** Vender sin indicar un apartado solo descuenta piezas libres. Para vender una pieza apartada se usa «Ya pasó y pagó» sobre ese apartado.
+
+**D10. Precio debajo del piso al vender:** se permite con la casilla «Sí la vendí así», queda auditado (`belowFloor`) y la ganancia puede ser negativa. Refleja lo que pasó en realidad.
+
+**D11. Fase 2 sin envío.** Reymen devuelve el texto aprobado (`send`) y n8n es quien lo envía. En TEST no hay ningún canal conectado: nada sale hacia fuera.
+
+**D12. Feed de catálogo con llave en la URL.** Meta Commerce Manager lee una URL programada. Sin una llave válida se responde 404. La llave se puede rotar o apagar desde Ajustes, y el CSV neutraliza fórmulas (`=`, `+`, `-`, `@`).
+
+**D14. «Generar descripción» con IA real y red de seguridad.** Se usa la pasarela de IA de la plataforma (registra uso y presupuesto por organización) solo con los datos capturados. El texto pasa por el validador y debe traer el precio publicado. Si la IA no está configurada, falla o su texto no pasa, se usa una plantilla determinística y se dice cuál se usó: no hay IA simulada. Se puede apagar con `RESALE_AI_DESCRIPTIONS=off`.
+
+**D15. Botón de descripción en WhatsApp.** Lo ofrece el backend (`product_shared` → botón `resale_describe:<id>` → `describe`). Reymen no envía: n8n manda el mensaje y los botones. Funciona en cuanto se conecte el número.
+
+**D13. Métrica «ventas registradas el mismo día»:** no se muestra. La hora de la venta es la hora en que se captura, así que siempre daría 100 % y sería un dato inventado. Para medirla habría que capturar la hora real de la venta (está en TASKS).
