@@ -69,7 +69,8 @@ export type PricingFlag =
   | "FUENTES_DISPARES"
   | "ESTADO_REQUIERE_REVISION"
   | "MARGEN_INSUFICIENTE"
-  | "MARGEN_DELGADO";
+  | "MARGEN_DELGADO"
+  | "PRECIO_SOSPECHOSO";
 
 export type Confidence = "ALTA" | "MEDIA" | "BAJA" | "INSUFICIENTE";
 
@@ -120,9 +121,9 @@ export function suggestPrice(input: PricingInput): PricingResult {
 
   const costTotal = input.unitCost === null || input.unitCost === undefined ? null : dec(input.unitCost).plus(dec(input.extraCosts ?? 0));
   if (!costTotal) flags.add("SIN_COSTO");
-  const minProfit = input.settings.minProfitMxn === null || input.settings.minProfitMxn === undefined ? null : dec(input.settings.minProfitMxn);
-  if (!minProfit) flags.add("SIN_GANANCIA_MINIMA");
-  const profitableFloor = costTotal && minProfit ? costTotal.plus(minProfit) : null;
+  // Ganancia mínima opcional: sin ella el piso es el costo (nunca vender con pérdida). Cada producto puede tener la suya.
+  const minProfit = input.settings.minProfitMxn === null || input.settings.minProfitMxn === undefined ? dec(0) : dec(input.settings.minProfitMxn);
+  const profitableFloor = costTotal ? costTotal.plus(minProfit) : null;
 
   const variantOk = input.identificationConfirmed || (input.identificationConfidence ?? 0) >= 0.9;
   if (!variantOk) flags.add("VARIANTE_NO_IDENTIFICADA");
@@ -142,6 +143,9 @@ export function suggestPrice(input: PricingInput): PricingResult {
   const sold = equivalent.filter((e) => e.isSoldPrice && e.sourceType === "MARKETPLACE_VENDIDO" && e.condition === input.condition).map(withShipping);
 
   if (!newPriceReference && sold.length === 0) flags.add("SIN_EVIDENCIA");
+  // Un precio de nueva menor a la mitad de lo que costó suele ser un error de captura (ej. «32» en vez de «3,200»).
+  const suspicious = Boolean(costTotal && newPriceReference && newPriceReference.lt(costTotal.times(0.5)));
+  if (suspicious) flags.add("PRECIO_SOSPECHOSO");
   const disparate = spread(usableNew.map(withShipping)) > 0.2 || spread(sold) > 0.2;
   if (disparate) flags.add("FUENTES_DISPARES");
 
@@ -158,7 +162,7 @@ export function suggestPrice(input: PricingInput): PricingResult {
   const recognizedNew = newPrices.some((e) => RECOGNIZED_NEW_SOURCES.includes(e.sourceType));
   let confidence: Confidence;
   if (!variantOk || !marketCeiling) confidence = "INSUFICIENTE";
-  else if (disparate) confidence = "BAJA";
+  else if (disparate || suspicious) confidence = "BAJA";
   else if ((recognizedNew || sold.length >= 2) && !flags.has("EVIDENCIA_VENCIDA")) confidence = "ALTA";
   else confidence = "MEDIA";
 
@@ -221,8 +225,9 @@ export type ApprovalCheck = {
 /**
  * Valida un precio que la usuaria quiere aprobar contra el cálculo vigente.
  * - Piso > publicado o escalera fuera de rango: nunca se aprueba.
- * - Arriba del precio nuevo: solo con escasez documentada y motivo (spec §6.4).
- * - Arriba del techo o piso sin la ganancia mínima: con motivo.
+ * - Arriba del precio nuevo: solo con escasez documentada (spec §6.4).
+ * - Arriba del techo o piso sin la ganancia mínima: se permite; el motivo es opcional (si no hay, queda
+ *   «Decisión de la vendedora» en el historial).
  * - Sin evidencia, vencida o confianza MEDIA: confirmación explícita (sin evidencia queda como precio manual).
  */
 export function checkApproval(
@@ -238,7 +243,7 @@ export function checkApproval(
   if (steps.some((s, i) => s.gte(list) || s.lte(floor) || (i > 0 && s.gte(steps[i - 1])))) blocking.push("ESCALERA_INVALIDA");
 
   if (calc.newPriceReference && list.gt(calc.newPriceReference)) {
-    if (!p.scarcityNote?.trim() || !p.overrideReason?.trim()) blocking.push("ARRIBA_DEL_PRECIO_NUEVO");
+    if (!p.scarcityNote?.trim()) blocking.push("ARRIBA_DEL_PRECIO_NUEVO");
     else overridable.push("ARRIBA_DEL_PRECIO_NUEVO");
   }
   if (calc.marketCeiling && list.gt(calc.marketCeiling)) overridable.push("ARRIBA_DEL_TECHO");
@@ -248,11 +253,9 @@ export function checkApproval(
   if (manual) overridable.push("SIN_EVIDENCIA");
   if (calc.flags.includes("EVIDENCIA_VENCIDA")) overridable.push("EVIDENCIA_VENCIDA");
 
-  const needsReason = overridable.filter((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA").length > 0;
-  const missingReason = needsReason && !p.overrideReason?.trim();
   // Con confianza MEDIA hay sugerencia, pero la usuaria la confirma explícitamente (no se presenta como dato seguro).
   const missingConfirm = (manual || calc.confidence === "MEDIA" || calc.flags.includes("EVIDENCIA_VENCIDA")) && !p.confirmedManual;
-  return { ok: blocking.length === 0 && !missingReason && !missingConfirm, overridable, blocking, manual };
+  return { ok: blocking.length === 0 && !missingConfirm, overridable, blocking, manual };
 }
 
 /** Ganancia de una venta: precio − (costo + gastos asignables). Nunca se captura a mano. */

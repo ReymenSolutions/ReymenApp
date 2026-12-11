@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import { approveResalePrice, researchResalePrice } from "@/actions/resale";
+import { approveResalePrice, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, SOURCE_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,12 @@ type Approved = { listPrice: string; floorPrice: string; steps: string[]; isManu
 type Ev = { id: string; source: string; sourceName: string; url: string | null; price: string; sold: boolean; observedAt: string; condition: string };
 
 const SOURCES = ["TIENDA_OFICIAL", "RETAIL", "MARKETPLACE_VENDIDO", "MARKETPLACE_PUBLICADO", "USUARIO"] as const;
+const QUICK_REASONS = [
+  { es: "Conozco el mercado", en: "I know the market" },
+  { es: "Precio de tienda confirmado", en: "Store price confirmed" },
+  { es: "Quiero venderla rápido", en: "I want to sell it fast" },
+  { es: "Pieza difícil de conseguir", en: "Hard-to-find item" },
+];
 const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,\s]/g, "")) : NaN);
 
 /**
@@ -26,7 +32,8 @@ export function PriceSection(props: { lang: Lang; productId: string; condition: 
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
   const cost = num(calc.costTotal);
-  const verified = calc.confidence === "ALTA";
+  // Verde solo si la fuente es confiable Y el precio deja la ganancia pedida; si no, amarillo con la explicación.
+  const verified = calc.confidence === "ALTA" && !calc.flags.includes("MARGEN_INSUFICIENTE");
   const hasSuggestion = Boolean(calc.suggestedListPrice);
 
   return (
@@ -56,7 +63,6 @@ export function PriceSection(props: { lang: Lang; productId: string; condition: 
 
       {mode === "approve" && (
         <>
-          {!props.minProfitSet && <Warn>{FLAG_LABEL.SIN_GANANCIA_MINIMA[lang]}</Warn>}
           {!props.hasCost && <Warn>{FLAG_LABEL.SIN_COSTO[lang]}</Warn>}
           {hasSuggestion ? (
             <div className="text-center">
@@ -77,7 +83,7 @@ export function PriceSection(props: { lang: Lang; productId: string; condition: 
               {calc.newPriceReference && <p className="mt-1 text-sm">{t("Nueva cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
             </div>
           )}
-          {calc.flags.filter((f) => f !== "SIN_GANANCIA_MINIMA" && f !== "SIN_COSTO").map((f) => <p key={f} className="mt-2 text-sm text-amber-800">• {FLAG_LABEL[f]?.[lang] ?? f}</p>)}
+          {calc.flags.filter((f) => f !== "SIN_COSTO").map((f) => <p key={f} className="mt-2 text-sm text-amber-800">• {FLAG_LABEL[f]?.[lang] ?? f}</p>)}
           {calc.profitableFloor && calc.flags.includes("MARGEN_INSUFICIENTE") && <p className="mt-1 text-sm text-amber-800">{t("Para tu ganancia mínima necesitarías", "For your minimum profit you'd need")} {fmtMoney(calc.profitableFloor, lang)}.</p>}
           {/* key: al llegar un cálculo nuevo (tras revisar fuentes) el formulario se reinicia con la sugerencia. */}
           <ApproveForm key={`${calc.suggestedListPrice}-${calc.suggestedFloorPrice}-${calc.confidence}`} {...props} onApproved={() => setMode("view")} onCancel={approved ? () => setMode("view") : () => setMode("evidence")} />
@@ -97,6 +103,20 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
   const [rows, setRows] = useState([{ sourceType: "TIENDA_OFICIAL" as (typeof SOURCES)[number], sourceName: "", sourceUrl: "", observedPrice: "", isSoldPrice: false, sameCondition: true }]);
   const [busy, setBusy] = useState(false);
   const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  /** Lee el precio de la página pegada y lo pone en el campo para que la usuaria lo confirme. */
+  async function readLink(i: number, url: string) {
+    setBusy(true);
+    try {
+      const r = await readResalePriceFromLink(url);
+      if (r.ok) {
+        set(i, { observedPrice: String(r.result.price) });
+        toast.success(t(`Encontré ${fmtMoney(r.result.price, lang)} en ${r.result.host}. Revisa que sea el mismo producto.`, `Found ${fmtMoney(r.result.price, lang)} on ${r.result.host}. Check it's the same product.`));
+      } else {
+        toast.error(r.error === "SIN_PRECIO" ? t("Abrí la página pero no encontré el precio. Escríbelo tú.", "I opened the page but couldn't find the price. Type it.") : t("No pude abrir esa página. Escribe el precio.", "I couldn't open that page. Type the price."));
+      }
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo leer el enlace", "Couldn't read the link"))); }
+    finally { setBusy(false); }
+  }
   async function submit() {
     setBusy(true);
     try {
@@ -121,15 +141,20 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
   return (
     <>
       <p className="text-2xl font-black leading-tight">{t("¿En cuánto se vende?", "What does it sell for?")}</p>
-      <p className="mb-3 text-sm text-slate-500">{t("Busca el precio de nueva (tienda oficial o departamental) y, si puedes, lo que se ha vendido en Marketplace. Reymen no busca solo: tú pegas lo que encontraste.", "Look up the new price (official store or retailer) and, if you can, what sold on Marketplace. Reymen doesn't search on its own: you paste what you found.")}</p>
+      <p className="mb-3 text-sm text-slate-500">{t("Pega el enlace de la tienda y toca «Leer»: Reymen toma el precio de la página. Si no puede, escríbelo tú. Si sabes en cuánto se ha vendido en Marketplace, agrégalo como otra fuente.", "Paste the store link and tap “Read”: Reymen takes the price from the page. If it can't, type it. If you know what it sold for on Marketplace, add it as another source.")}</p>
       {evidence.length > 0 && <p className="mb-2 text-xs text-slate-500">{t("Última revisión", "Last check")}: {evidence.map((e) => `${e.source} ${fmtMoney(e.price, lang)}`).join(" · ")}</p>}
       {rows.map((r, i) => (
         <div key={i} className="mb-3 rounded-2xl bg-slate-50 p-3">
           <div className="flex flex-wrap gap-1.5">
             {SOURCES.map((s) => <button key={s} type="button" onClick={() => set(i, { sourceType: s })} className={cn("rounded-full border px-2.5 py-1 text-xs font-bold", r.sourceType === s ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{SOURCE_LABEL[s][lang]}</button>)}
           </div>
+          {r.sourceType !== "USUARIO" && (
+            <div className="mt-2 flex gap-2">
+              <input className={`${input} text-base`} placeholder={t("Pega el enlace o escribe la tienda", "Paste the link or type the store")} value={r.sourceUrl || r.sourceName} onChange={(e) => (e.target.value.startsWith("http") ? set(i, { sourceUrl: e.target.value, sourceName: "" }) : set(i, { sourceName: e.target.value, sourceUrl: "" }))} />
+              {r.sourceUrl && <button type="button" disabled={busy} onClick={() => readLink(i, r.sourceUrl)} className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 ring-1 ring-blue-200 disabled:opacity-50"><Link2 className="mx-auto h-4 w-4" aria-hidden />{t("Leer", "Read")}</button>}
+            </div>
+          )}
           <input className={`${input} mt-2`} inputMode="decimal" placeholder={t("Precio $", "Price $")} value={r.observedPrice} onChange={(e) => set(i, { observedPrice: e.target.value })} />
-          {r.sourceType !== "USUARIO" && <input className={`${input} mt-2 text-base`} placeholder={t("Tienda o enlace (opcional)", "Store or link (optional)")} value={r.sourceUrl || r.sourceName} onChange={(e) => (e.target.value.startsWith("http") ? set(i, { sourceUrl: e.target.value, sourceName: "" }) : set(i, { sourceName: e.target.value, sourceUrl: "" }))} />}
           {r.sourceType.startsWith("MARKETPLACE") && (
             <div className="mt-2 space-y-1 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" checked={r.isSoldPrice} onChange={(e) => set(i, { isSoldPrice: e.target.checked })} />{t("Se vendió en ese precio", "It sold at that price")}</label>
@@ -149,7 +174,8 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
   const t = tr(lang);
   const router = useRouter();
   const [list, setList] = useState(calc.suggestedListPrice ?? approved?.listPrice ?? "");
-  const [floor, setFloor] = useState(calc.suggestedFloorPrice ?? approved?.floorPrice ?? "");
+  // Sin piso sugerido, se propone lo mínimo que deja tu ganancia (o tu costo si no pediste ganancia mínima).
+  const [floor, setFloor] = useState(calc.suggestedFloorPrice ?? approved?.floorPrice ?? calc.profitableFloor ?? "");
   const [step, setStep] = useState(calc.steps[0] ?? approved?.steps[0] ?? "");
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState("");
@@ -188,7 +214,14 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
           <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" value={step} onChange={(e) => setStep(e.target.value)} /></label>
           {Number.isFinite(L) && Number.isFinite(num(calc.costTotal)) && <p className="text-sm">{t("Ganas", "Profit")}: <b>{fmtMoney(L - num(calc.costTotal), lang)}</b> · {t("en el piso", "at floor")} <b>{fmtMoney(F - num(calc.costTotal), lang)}</b></p>}
           {aboveNew && <><p className="text-sm font-bold text-red-700">{t("Es más que el precio de nueva. Solo si está agotado o es difícil de conseguir.", "Higher than new. Only if it's sold out or hard to find.")}</p><input className={input} placeholder={t("¿Por qué es escaso? (dónde lo comprobaste)", "Why is it scarce? (where you checked)")} value={scarcity} onChange={(e) => setScarcity(e.target.value)} /></>}
-          {needsReason && <input className={input} placeholder={t("Motivo (rompe una regla de precio)", "Reason (breaks a price rule)")} value={reason} onChange={(e) => setReason(e.target.value)} />}
+          {needsReason && (
+            <div>
+              <p className="text-sm font-bold">{t("¿Por qué este precio? (opcional)", "Why this price? (optional)")}</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {QUICK_REASONS.map((r) => <button key={r.es} type="button" onClick={() => setReason(reason === r[lang] ? "" : r[lang])} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", reason === r[lang] ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{r[lang]}</button>)}
+              </div>
+            </div>
+          )}
           <button className={btnPrimary} onClick={submit} disabled={busy || !list || !floor || (needsConfirm && !confirmed)}>{busy ? t("Guardando…", "Saving…") : t("Aprobar precio", "Approve price")}</button>
         </div>
       )}

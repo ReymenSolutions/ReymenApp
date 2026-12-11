@@ -12,7 +12,8 @@ Solo después de esos pasos se comunica algo al cliente, y siempre pasa por `val
 ## Cálculo (`suggestPrice`)
 
 - **Costo total** = `unitCost + extraCosts`.
-- **Piso rentable** = costo total + `minProfitMxn`. Si no hay costo o no hay ganancia mínima configurada, no se da sugerencia.
+- **Piso rentable** = costo total + ganancia mínima. La ganancia mínima es opcional y puede ser distinta por producto (la del producto manda sobre la general). Sin ninguna, el piso es el costo: nunca se sugiere vender con pérdida. Sin costo no hay sugerencia.
+- **Precio sospechoso:** si el precio de nueva es menor a la mitad del costo, se marca `PRECIO_SOSPECHOSO`, la confianza baja a `BAJA` y no se sugiere precio (casi siempre es un error de captura, como «32» en vez de «3,200»).
 - **Evidencia vigente:** 14 días para moda de marca y 30 para lo estable (configurable). La evidencia vencida se marca `EVIDENCIA_VENCIDA` y no se usa.
 - **Evidencia equivalente:** se descarta la que tiene diferencias (`MAYOREO`, `OUTLET`, `PREVENTA`, `REPLICA`, `OTRA_VARIANTE`, `OTRO_ESTADO` o `ACCESORIOS_DISTINTOS`) y se marca `EVIDENCIA_NO_EQUIVALENTE`.
 - **Precio de nueva:** es el menor precio vigente, incluido el envío, entre tienda oficial, retail, proveedor o usuaria, en estado nuevo. Un precio tachado solo se usa si no hay uno vigente.
@@ -46,10 +47,12 @@ Solo después de esos pasos se comunica algo al cliente, y siempre pasa por `val
 |---|---|
 | Piso > publicado, o montos ≤ 0 | Bloquea siempre |
 | Escalones fuera de rango o desordenados | Bloquea siempre |
-| Publicado > precio de nueva | Bloquea, salvo con **escasez documentada y motivo** |
-| Publicado > techo | Permitido con motivo escrito (`ARRIBA_DEL_TECHO`) |
-| Piso < piso rentable | Permitido con motivo escrito (`PISO_SIN_GANANCIA_MINIMA`) |
+| Publicado > precio de nueva | Bloquea, salvo con **escasez documentada** (dónde se comprobó) |
+| Publicado > techo | Permitido; motivo opcional (`ARRIBA_DEL_TECHO`) |
+| Piso < piso rentable | Permitido; motivo opcional (`PISO_SIN_GANANCIA_MINIMA`) |
 | Sin evidencia, evidencia vencida o confianza MEDIA | Exige la casilla de confirmación |
+
+Si se rompe una regla y no hay motivo, el historial guarda «Decisión de la vendedora». La interfaz ofrece motivos rápidos de un toque.
 
 Cada aprobación crea un `ResaleApprovedPrice` nuevo y marca el anterior con `supersededAt`. En el `AuditLog` queda el precio anterior, el nuevo, el motivo y las reglas rotas. Si el precio publicado en Marketplace ya no coincide, la publicación se marca `needsManualUpdate`.
 

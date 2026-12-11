@@ -48,14 +48,15 @@ describe("suggestPrice — Coach Nolita 19", () => {
     expect(r.verified).toBe(false);
   });
 
-  it("rechaza $3,899 por superar el precio nuevo comparable, aun con motivo", () => {
-    const c = checkApproval({ listPrice: 3899, floorPrice: 3800, overrideReason: "Así la quiero" }, r);
+  it("rechaza $3,899 por superar el precio nuevo comparable, aun con motivo (solo pasa con escasez documentada)", () => {
+    const c = checkApproval({ listPrice: 3899, floorPrice: 3800, overrideReason: "Así la quiero", confirmedManual: true }, r);
     expect(c.ok).toBe(false);
     expect(c.blocking).toContain("ARRIBA_DEL_PRECIO_NUEVO");
+    expect(checkApproval({ listPrice: 3899, floorPrice: 3800, scarcityNote: "Agotada en tienda oficial y Liverpool", confirmedManual: true }, r).ok).toBe(true);
   });
 
-  it("permite $2,999 / $2,899 solo con motivo escrito (arriba del techo)", () => {
-    expect(checkApproval({ listPrice: 2999, floorPrice: 2899, confirmedManual: true }, r).ok).toBe(false);
+  it("permite $2,999 / $2,899 (arriba del techo, motivo opcional) con confirmación", () => {
+    expect(checkApproval({ listPrice: 2999, floorPrice: 2899, confirmedManual: true }, r).ok).toBe(true);
     expect(checkApproval({ listPrice: 2999, floorPrice: 2899, overrideReason: "x" }, r).ok).toBe(false); // MEDIA: falta confirmar
     const c = checkApproval({ listPrice: 2999, floorPrice: 2899, steps: [2949], overrideReason: "Precio nuevo confirmado en tienda; margen mínimo", confirmedManual: true }, r);
     expect(c.ok).toBe(true);
@@ -104,9 +105,26 @@ describe("suggestPrice — reglas de evidencia", () => {
     expect(r.confidence).toBe("ALTA");
   });
 
-  it("sin ganancia mínima configurada no hay sugerencia", () => {
-    const r = suggestPrice({ ...coach, settings: { ...settings, minProfitMxn: null } });
-    expect(r.flags).toContain("SIN_GANANCIA_MINIMA");
+  it("sin ganancia mínima el piso es el costo (nunca vender con pérdida)", () => {
+    const r = suggestPrice({ ...coach, unitCost: 1500, settings: { ...settings, minProfitMxn: null } });
+    expect(r.profitableFloor?.toNumber()).toBe(1500);
+    expect(r.suggestedListPrice?.toNumber()).toBe(2849);
+    expect(r.suggestedFloorPrice?.toNumber()).toBe(1500);
+  });
+
+  it("ganancia mínima por producto distinta: jabón de $75 a $130 y bolsa de $2,750 a $2,999", () => {
+    const soap = suggestPrice({ ...coach, unitCost: 75, categoryKind: "ESTABLE", settings: { ...settings, minProfitMxn: 40 }, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 150 }] });
+    expect(soap.suggestedListPrice?.toNumber()).toBe(129);
+    expect(soap.suggestedFloorPrice?.toNumber()).toBe(115);
+    const bag = suggestPrice({ ...coach, settings: { ...settings, minProfitMxn: 149 }, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 3450 }] });
+    expect(bag.suggestedListPrice?.toNumber()).toBe(3099);
+    expect(bag.suggestedFloorPrice?.toNumber()).toBe(2899);
+  });
+
+  it("un precio de nueva absurdo frente al costo se marca y no se sugiere (ej. 32 en vez de 3,200)", () => {
+    const r = suggestPrice({ ...coach, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 32 }] });
+    expect(r.flags).toContain("PRECIO_SOSPECHOSO");
+    expect(r.confidence).toBe("BAJA");
     expect(r.suggestedListPrice).toBeNull();
   });
 

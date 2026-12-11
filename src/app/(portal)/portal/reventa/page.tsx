@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Camera } from "lucide-react";
+import { Camera, FileSpreadsheet } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getResaleContext } from "@/lib/resale/context";
 import { expireReservations, getResaleSettings } from "@/lib/resale/inventory";
@@ -27,7 +27,7 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
     <div className="mx-auto max-w-md pb-28 text-slate-900">
       <header className="mb-4">
         <p className="text-sm text-slate-500">Reymen Reventa · {t("Piloto", "Pilot")}</p>
-        <h1 className="text-3xl font-black">{TITLES[view][ctx.lang]}</h1>
+        {view !== "inicio" && <h1 className="text-3xl font-black">{TITLES[view][ctx.lang]}</h1>}
       </header>
       {view === "inicio" && <Home orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "productos" && <Products orgId={ctx.organizationId} lang={ctx.lang} filter={sp.f} />}
@@ -207,6 +207,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
           {s.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p></div>)}
         </div>
         <Link href="/portal/reventa?v=reportes" className={`${btnSecondary} mt-3`}>{t("Ver cómo te va (30 días)", "See 30-day report")}</Link>
+        <a href="/api/resale/export" className={`${btnSecondary} mt-2`} download><FileSpreadsheet className="h-5 w-5" aria-hidden />{t("Descargar Excel", "Download Excel")}</a>
       </div>
       {sales.length === 0 && <div className={card}><p className="text-slate-600">{t("Todavía no hay ventas.", "No sales yet.")}</p></div>}
       {sales.map((sale) => (
@@ -246,6 +247,7 @@ async function Reports({ orgId, lang }: { orgId: string; lang: Lang }) {
   );
   return (
     <div className="space-y-3.5">
+      <a href="/api/resale/export" className={btnSecondary} download><FileSpreadsheet className="h-5 w-5" aria-hidden />{t("Descargar Excel «Control de reventa»", "Download Excel “Resale control”")}</a>
       <div className={card}>
         <p className="text-slate-500">{t(`Últimos ${r.days} días`, `Last ${r.days} days`)}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(r.revenue, lang)}</p>

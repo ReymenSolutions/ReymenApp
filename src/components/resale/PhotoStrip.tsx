@@ -37,7 +37,7 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
           {busy ? "…" : <span className="flex flex-col items-center gap-1"><Camera className="h-8 w-8" aria-hidden />{t("Agregar foto", "Add photo")}</span>}
         </button>
       )}
-      <input ref={ref} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+      <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
     </div>
   );
 }

@@ -7,6 +7,8 @@
 
 const EN: Record<string, string> = {
   // ── Reymen Reventa ──
+  "Espera un momento antes de leer otro enlace": "Wait a moment before reading another link",
+  "Ese precio es más alto que nueva. Solo se permite si está agotado o es difícil de conseguir: escribe dónde lo comprobaste.": "That price is higher than new. It's only allowed if the item is sold out or hard to find: write where you checked.",
   "No se pudo generar una descripción segura; escríbela tú": "Couldn't generate a safe description; please write it yourself",
   "Cada fuente necesita un precio": "Each source needs a price",
   "Captura el costo antes de vender para calcular la ganancia": "Enter the cost before selling so profit can be calculated",

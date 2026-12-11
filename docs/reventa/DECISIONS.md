@@ -32,4 +32,12 @@
 
 **D17. Ganancia mínima por producto.** Es opcional: si está vacía, se usa la general. Así una pieza que deja poco no hereda una exigencia que no le aplica.
 
+**D18. Ganancia mínima opcional.** En la prueba con la vendedora quedó claro que un mínimo fijo no sirve para todo (jabón de $75 → $130; bolsa de $2,750 → $2,999). Sin mínimo, el piso es el costo; cada producto puede tener el suyo.
+
+**D19. Motivo opcional al romper una regla.** Exigirlo frenaba a la vendedora. Ahora es opcional con motivos rápidos; si no hay, el historial guarda «Decisión de la vendedora». Más caro que nueva sigue bloqueado salvo escasez documentada.
+
+**D20. Leer el precio del link pegado.** No es scraping: es una sola página que la usuaria pegó, a petición suya, y el precio se confirma antes de usarse. Si el sitio bloquea o no publica datos estructurados, se escribe a mano.
+
+**D21. Export a Excel con `exceljs`.** Se replica la hoja «Control de reventa»: «Precio de venta» es el promedio real vendido (o el publicado si no se ha vendido) y «¿Cuántos compré?» = existencia + vendidas, para que «Me quedan» coincida con Reymen. Los rangos se amplían si hay más de 60 productos.
+
 **D13. Métrica «ventas registradas el mismo día»:** no se muestra. La hora de la venta es la hora en que se captura, así que siempre daría 100 % y sería un dato inventado. Para medirla habría que capturar la hora real de la venta (está en TASKS).

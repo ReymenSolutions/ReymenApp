@@ -41,13 +41,21 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Contraste:** los colores fijos se cambiaron por la paleta del tema; el modo oscuro se revisó con capturas.
 
+**Correcciones tras la prueba con la vendedora (probado):**
+- Alta guiada de 9 pasos, una pregunta por pantalla, hasta dejar la pieza lista para publicar (`e2e/resale.spec.ts` la recorre completa).
+- Fotos desde la cámara o la galería (se quitó `capture`).
+- «Leer» precio del link de la tienda (`link-price.ts`, con pruebas de extracción y de SSRF). **No verificado contra mx.coach.com** desde el entorno de desarrollo (sin salida a ese sitio): si la página no publica el precio en datos estructurados o bloquea la descarga, se pide escribirlo.
+- Ganancia mínima opcional y precio sospechoso; motivo opcional con opciones rápidas; ya no sale «verde» cuando el precio deja pérdida.
+- Export a Excel «Control de reventa» (`/api/resale/export`), verificado al abrirlo en LibreOffice: las fórmulas calculan.
+- Se quitó el «Hola» del inicio.
+
 **Interfaz:** todos los emojis se cambiaron por íconos de lucide-react. Nueva pestaña «Cómo usar» (`?v=ayuda`) con la guía completa del módulo en 11 temas.
 
 **Fase 3 (probado):**
 - Reporte de 30 días: canal, rotación, detenidos, top, recompra y qué anunciar (reglas fijas).
 - Métricas del piloto: productos por semana, % con precio verificado, mensajes bloqueados y revisiones de precio.
 
-**Pruebas:** `npx vitest run src/lib/resale` da 58/58 (63 con las de traducción). `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
+**Pruebas:** `npx vitest run src/lib/resale` da 67/67 (72 con las de traducción). `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
 
 ## Parcial
 
