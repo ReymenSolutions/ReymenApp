@@ -48,6 +48,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 - Ganancia mínima opcional y precio sospechoso; motivo opcional con opciones rápidas; ya no sale «verde» cuando el precio deja pérdida.
 - Export a Excel «Control de reventa» (`/api/resale/export`), verificado al abrirlo en LibreOffice: las fórmulas calculan.
 - Se quitó el «Hola» del inicio.
+- Fotos: se reducen en el celular antes de subirse (lado mayor 1600 px, JPEG < ~900 KB). Las del iPhone pesaban varios MB y el proxy de TEST las rechazaba («la foto no se guardó»); también evita HEIC que no se dibuja en la vista previa (el recuadro vacío del paso 2). Se pueden elegir varias a la vez (botón «Agregar» del iPhone), en el alta y en la ficha, sin importar si el producto está disponible, apartado o vendido. Probado en e2e con una foto de > 1.5 MB.
+- «Omitir» en ganancia mínima (usa la general o solo protege el costo) y en «¿Cuánto cuesta nueva?» (pone su propio precio; sirve para vender al precio de tienda o más). Si con referencia pone más caro que nueva, la guía pide dónde comprobó que está agotada.
 
 **Interfaz:** todos los emojis se cambiaron por íconos de lucide-react. Nueva pestaña «Cómo usar» (`?v=ayuda`) con la guía completa del módulo en 11 temas.
 

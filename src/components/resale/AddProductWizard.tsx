@@ -10,6 +10,7 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { compressImage, photoErrorMessage } from "./compress-image";
 
 const CONDITIONS = ["NUEVO_CON_ETIQUETA", "NUEVO_SIN_ETIQUETA", "USADO_EXCELENTE", "USADO_BUENO", "CON_DEFECTO"] as const;
 const REASONS = [
@@ -28,11 +29,13 @@ function Question({ children, hint }: { children: React.ReactNode; hint?: React.
   );
 }
 
+/** Sube una foto ya reducida en el celular (ver compress-image.ts). */
 export async function uploadResalePhoto(productId: string, file: File) {
+  const small = await compressImage(file);
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", small);
   const res = await fetch(`/api/resale/products/${productId}/photos`, { method: "POST", body });
-  if (!res.ok) throw new Error(res.status === 413 ? "photo_too_large" : res.status === 422 ? "photo_limit" : "photo_failed");
+  if (!res.ok) throw new Error(res.status === 413 ? "photo_too_large" : res.status === 422 ? "photo_limit" : res.status === 400 ? "photo_unsupported" : "photo_failed");
 }
 
 type Calc = Awaited<ReturnType<typeof researchResalePrice>>;
@@ -52,7 +55,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [step, setStep] = useState<Step>("foto");
   const [busy, setBusy] = useState(false);
   // Datos del producto
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [brand, setBrand] = useState("");
@@ -72,6 +75,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [myList, setMyList] = useState("");
   const [myFloor, setMyFloor] = useState("");
   const [reason, setReason] = useState("");
+  const [scarcity, setScarcity] = useState("");
   const [approved, setApproved] = useState<{ list: string; floor: string } | null>(null);
   // Publicar
   const [desc, setDesc] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
@@ -85,10 +89,15 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   };
   const costNum = num(cost);
 
-  function pick(f: File | undefined) {
-    if (!f) return;
-    setPhoto(f);
-    setPreview(URL.createObjectURL(f));
+  async function pick(list: FileList | null) {
+    const files = Array.from(list ?? []).slice(0, 8);
+    if (!files.length) return;
+    setBusy(true);
+    // Se reducen aquí mismo: la vista previa ya es JPEG (las HEIC del iPhone a veces no se dibujan).
+    const small = await Promise.all(files.map((f) => compressImage(f)));
+    setPhotos(small);
+    setPreview(URL.createObjectURL(small[0]));
+    setBusy(false);
     go("nombre");
   }
 
@@ -100,10 +109,11 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
       });
       setProductId(id);
-      if (photo) {
-        try { await uploadResalePhoto(id, photo); }
-        catch { toast.error(t("El producto se guardó, pero la foto no. Súbela desde la ficha.", "Product saved, but the photo failed. Upload it from the product page.")); }
+      let failed: unknown = null;
+      for (const f of photos) {
+        try { await uploadResalePhoto(id, f); } catch (e) { failed = e; }
       }
+      if (failed) toast.error(`${t("El producto se guardó, pero una foto no.", "Product saved, but a photo failed.")} ${photoErrorMessage(failed, lang)}`);
       go("nueva");
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
     finally { setBusy(false); }
@@ -150,7 +160,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     setBusy(true);
     try {
       // Tocar «Usar este precio» o «Guardar precio» es la confirmación explícita de la usuaria.
-      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, confirmedManual: true });
+      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcityNote: scarcity || null, confirmedManual: true });
       setApproved({ list, floor });
       go("publicar");
       void generate(0);
@@ -181,12 +191,12 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       </div>
       <p className="text-xs font-bold text-slate-500">{t(`Paso ${progress + 1} de ${ORDER.length}`, `Step ${progress + 1} of ${ORDER.length}`)}</p>
       {/* Sin «capture»: el celular deja elegir entre tomar foto o escoger de la galería. */}
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
 
       {step === "foto" && (
         <>
-          <button type="button" onClick={() => fileRef.current?.click()} className="grid h-64 w-full place-items-center rounded-3xl border-2 border-dashed border-blue-300 bg-gradient-to-br from-blue-100 to-orange-50 p-6 text-center">
-            <span className="flex flex-col items-center"><Camera className="h-16 w-16 text-blue-600" aria-hidden strokeWidth={1.8} /><span className="mt-2 block text-xl font-black">{t("Toma o elige una foto", "Take or choose a photo")}</span><span className="mt-1 block text-sm text-slate-600">{t("Puedes usar la cámara o una foto de tu galería", "Use the camera or a photo from your gallery")}</span></span>
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grid h-64 w-full place-items-center rounded-3xl border-2 border-dashed border-blue-300 bg-gradient-to-br from-blue-100 to-orange-50 p-6 text-center">
+            <span className="flex flex-col items-center"><Camera className="h-16 w-16 text-blue-600" aria-hidden strokeWidth={1.8} /><span className="mt-2 block text-xl font-black">{t("Toma o elige una foto", "Take or choose a photo")}</span><span className="mt-1 block text-sm text-slate-600">{busy ? t("Preparando fotos…", "Preparing photos…") : t("Cámara o galería. Puedes elegir varias y tocar «Agregar».", "Camera or gallery. You can pick several and tap “Add”.")}</span></span>
           </button>
           <button className={btnSoft} onClick={() => go("nombre")}>{t("Sin foto por ahora", "No photo for now")}</button>
         </>
@@ -196,8 +206,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={card}>
           {preview && (
             // eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:)
-            <img src={preview} alt="" className="mb-3 h-40 w-full rounded-2xl object-cover" />
+            <img src={preview} alt="" className="mb-3 h-40 w-full rounded-2xl object-cover" onError={() => setPreview(null)} />
           )}
+          {photos.length > 1 && <p className="-mt-2 mb-2 text-xs font-bold text-slate-500">{t(`${photos.length} fotos`, `${photos.length} photos`)}</p>}
           <Question hint={t("Escríbelo como lo buscaría un cliente.", "Write it as a buyer would search for it.")}>{t("¿Qué es?", "What is it?")}</Question>
           <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} autoFocus />
           {!showExtra ? (
@@ -248,7 +259,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <Question hint={t("Es lo menos que quieres ganarle. Con eso Reymen calcula lo menos que debes aceptar. Si no tienes un mínimo, salta este paso: nunca te dejará vender por debajo de lo que te costó.", "The least you want to make on it. Reymen uses it to calculate the lowest you should accept. No minimum? Skip: it will never let you sell below your cost.")}>{t("¿Cuánto quieres ganar como mínimo con esta pieza?", "Minimum profit for this item?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder={defaultMinProfit ? fmtMoney(defaultMinProfit, lang) : "$0"} value={minProfit} onChange={(e) => setMinProfit(e.target.value)} />
           <button className={`${btnPrimary} mt-4`} disabled={busy || !minProfit.trim()} onClick={() => saveProduct(minProfit)}>{busy ? t("Guardando…", "Saving…") : t("Guardar y seguir", "Save and continue")}</button>
-          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setMinProfit(""); void saveProduct(""); }}>{defaultMinProfit ? t(`Usar mi ganancia general (${fmtMoney(defaultMinProfit, lang)})`, `Use my general minimum (${fmtMoney(defaultMinProfit, lang)})`) : t("No tengo un mínimo", "I don't have a minimum")}</button>
+          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setMinProfit(""); void saveProduct(""); }}>{t("Omitir", "Skip")}</button>
+          <p className="mt-1 text-center text-xs text-slate-500">{defaultMinProfit ? t(`Al omitir se usa tu ganancia general (${fmtMoney(defaultMinProfit, lang)}).`, `Skipping uses your general minimum (${fmtMoney(defaultMinProfit, lang)}).`) : t("Al omitir, Reymen solo cuida que no vendas por debajo de tu costo.", "If you skip, Reymen only makes sure you don't sell below cost.")}</p>
         </div>
       )}
 
@@ -266,7 +278,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
           {Number.isFinite(num(newPrice)) && num(newPrice) > 0 && costNum > 0 && num(newPrice) < costNum * 0.5 && <p className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL.PRECIO_SOSPECHOSO[lang]}</p>}
           <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(newPrice) > 0)} onClick={calculate}>{busy ? t("Calculando…", "Calculating…") : t("Ver precio sugerido", "See suggested price")}</button>
-          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setCalc(null); setMyList(""); setMyFloor(cost); go("otroPrecio"); }}>{t("No sé cuánto cuesta nueva", "I don't know the new price")}</button>
+          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setCalc(null); setMyList(""); setMyFloor(cost); go("otroPrecio"); }}>{t("Omitir: pongo mi precio", "Skip: I'll set my price")}</button>
+          <p className="mt-1 text-center text-xs text-slate-500">{t("Úsalo si no sabes cuánto cuesta nueva o si la vas a vender al mismo precio de tienda o más.", "Use it if you don't know the new price or will sell at store price or higher.")}</p>
         </div>
       )}
 
@@ -308,12 +321,17 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           {num(myList) > 0 && costNum > 0 && <p className={cn("mt-2 text-center font-bold", num(myList) - costNum < 0 ? "text-red-700" : "text-emerald-700")}>{t("Ganarías", "You'd make")} {fmtMoney(num(myList) - costNum, lang)}</p>}
           <p className="mt-4 text-sm font-bold">{t("Lo menos que aceptas (solo tú lo ves)", "The lowest you'll accept (private)")}</p>
           <input className={`${input} text-center text-xl font-black`} inputMode="decimal" placeholder={fmtMoney(cost, lang)} value={myFloor} onChange={(e) => setMyFloor(e.target.value)} />
-          {calc?.newPriceReference && num(myList) > num(calc.newPriceReference) && <p className="mt-2 text-sm font-bold text-red-700">{t("Es más que el precio de nueva. Normalmente no se vende así.", "That's more than the new price. Items rarely sell like that.")}</p>}
+          {calc?.newPriceReference && num(myList) > num(calc.newPriceReference) && (
+            <div className="mt-2">
+              <p className="text-sm font-bold text-red-700">{t(`Es más que el precio de nueva (${fmtMoney(calc.newPriceReference, lang)}). Solo se permite si está agotada o es difícil de conseguir.`, `That's more than the new price (${fmtMoney(calc.newPriceReference, lang)}). Only allowed if it's sold out or hard to find.`)}</p>
+              <input className={`${input} mt-1 text-base`} placeholder={t("¿Dónde comprobaste que está agotada?", "Where did you check it's sold out?")} value={scarcity} onChange={(e) => setScarcity(e.target.value)} maxLength={300} />
+            </div>
+          )}
           <p className="mt-4 text-sm font-bold">{t("¿Por qué este precio? (opcional)", "Why this price? (optional)")}</p>
           <div className="mt-1 flex flex-wrap gap-2">
             {REASONS.map((r) => <button key={r.es} type="button" onClick={() => setReason(reason === r[lang] ? "" : r[lang])} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", reason === r[lang] ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{r[lang]}</button>)}
           </div>
-          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList)} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
+          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || Boolean(calc?.newPriceReference && num(myList) > num(calc.newPriceReference) && !scarcity.trim())} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
           {num(myFloor) > num(myList) && <p className="mt-2 text-sm font-bold text-red-700">{t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you'll accept can't be above the listing price.")}</p>}
         </div>
       )}

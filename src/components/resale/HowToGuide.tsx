@@ -30,11 +30,11 @@ const SECTIONS: Section[] = [
     intro: { es: "Reymen te hace una pregunta por pantalla. Si te equivocas, toca la flecha para regresar.", en: "Reymen asks one question per screen. If you make a mistake, tap the arrow to go back." },
     steps: [
       { es: "Toca el botón azul «Agregar» de abajo.", en: "Tap the blue “Add” button at the bottom." },
-      { es: "Toma una foto o elige una de tu galería (o «Sin foto por ahora»).", en: "Take a photo or pick one from your gallery (or “No photo for now”)." },
+      { es: "Toma una foto o elige de tu galería; puedes marcar varias y tocar «Agregar» (o «Sin foto por ahora»).", en: "Take a photo or pick from your gallery; you can select several and tap “Add” (or “No photo for now”)." },
       { es: "Escribe qué es, como lo buscaría un cliente. Si quieres, agrega marca y color.", en: "Write what it is as a buyer would search it. Optionally add brand and color." },
       { es: "Toca su estado (nueva con etiqueta, usada, etc.).", en: "Tap its condition (new with tags, used, etc.)." },
       { es: "Escribe cuánto te costó y luego cuántas tienes.", en: "Enter what it cost you, then how many you have." },
-      { es: "Escribe cuánto quieres ganarle como mínimo, o toca «No tengo un mínimo». Ahí se guarda el producto.", en: "Enter your minimum profit for it, or tap “I don't have a minimum”. The product is saved there." },
+      { es: "Escribe cuánto quieres ganarle como mínimo, o toca «Omitir». Ahí se guarda el producto.", en: "Enter your minimum profit for it, or tap “Skip”. The product is saved there." },
     ],
     tip: { es: "Un jabón que te costó $75 puede dejarte $55 y una bolsa de $2,750 puede dejarte $249: por eso cada pieza puede tener su propia ganancia mínima.", en: "A $75 soap may make $55 and a $2,750 bag may make $249: that's why each item can have its own minimum." },
   },
@@ -43,7 +43,7 @@ const SECTIONS: Section[] = [
     title: { es: "3. Ponerle precio", en: "3. Set the price" },
     steps: [
       { es: "Pega el enlace de la tienda donde se vende nueva (Coach, Liverpool, Amazon…) y toca «Leer»: Reymen toma el precio de esa página. Revisa que sea el mismo producto.", en: "Paste the link of the store selling it new (Coach, Liverpool, Amazon…) and tap “Read”: Reymen takes the price from that page. Check it's the same product." },
-      { es: "Si Reymen no puede leerlo, escribe el precio tú. Si no lo sabes, toca «No sé cuánto cuesta nueva».", en: "If Reymen can't read it, type the price. If you don't know it, tap “I don't know the new price”." },
+      { es: "Si Reymen no puede leerlo, escribe el precio tú. Si no lo sabes, o la vas a vender al precio de tienda o más (por ejemplo, un sérum a $349), toca «Omitir: pongo mi precio».", en: "If Reymen can't read it, type the price. If you don't know it, or will sell at store price or higher (e.g. a $349 serum), tap “Skip: I'll set my price”." },
       { es: "Reymen te dice en cuánto publicarla, cuánto ganas y lo menos que debes aceptar.", en: "Reymen tells you the listing price, your profit and the lowest you should accept." },
       { es: "Toca «Usar este precio» o «Quiero otro precio» y escribe el tuyo. El motivo es opcional.", en: "Tap “Use this price” or “I want another price” and enter yours. The reason is optional." },
     ],
