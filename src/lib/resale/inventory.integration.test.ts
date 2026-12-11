@@ -49,7 +49,7 @@ describe("Reventa — inventario", () => {
     const { calc } = await researchPrice(a(), p.id, [{ sourceType: "USUARIO", sourceName: "Reynol", observedPrice: "3200", condition: "NUEVO_CON_ETIQUETA" }]);
     expect(calc.suggestedListPrice?.toNumber()).toBe(2849);
     await expect(approvePrice(a(), p.id, { listPrice: "3899", floorPrice: "3800", overrideReason: "x" })).rejects.toThrow(/más alto que nueva/);
-    await expect(approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899", confirmedManual: true })).rejects.toThrow(/motivo/);
+    await expect(approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899" })).rejects.toThrow(/Confirma/);
     const first = await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899", steps: ["2949"], overrideReason: "Precio nuevo confirmado", confirmedManual: true });
     expect(first.product.status).toBe("DISPONIBLE");
     await approvePrice(a(), p.id, { listPrice: "2949", floorPrice: "2899", overrideReason: "Bajé el publicado", confirmedManual: true });

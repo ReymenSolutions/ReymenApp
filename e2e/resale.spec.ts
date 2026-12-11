@@ -49,25 +49,37 @@ test.describe("Reymen Reventa (celular)", () => {
   });
 
   test("alta, precio, venta y ganancia", async ({ page }) => {
+    // Alta guiada: una pregunta por pantalla hasta dejarla lista para publicar.
     await page.goto("/portal/reventa?v=agregar");
     await page.getByRole("button", { name: "Sin foto por ahora" }).click();
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa Nolita 19");
+    await page.getByRole("button", { name: /Agregar marca o color/ }).click();
     await page.getByPlaceholder("Marca").fill("Coach");
+    await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
-    await page.getByRole("button", { name: /Sí, es eso/ }).click();
     await page.getByPlaceholder("$0").fill("1500");
-    await page.getByRole("button", { name: "Guardar y ver precio" }).click();
-    await page.waitForURL(/\/portal\/reventa\/producto\//);
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByText("¿Cuántas tienes?")).toBeVisible();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByPlaceholder("$149").fill("149");
+    await page.getByRole("button", { name: "Guardar y seguir" }).click();
 
-    // Fuente: tienda oficial $3,200 → techo 90% = $2,880 → sugerido $2,849; piso = 1,500 + 149.
-    await page.getByPlaceholder("Precio $").fill("3200");
-    await page.getByRole("button", { name: "Calcular precio" }).click();
+    // Precio de nueva escrito → sugerencia: techo 90% de $3,200 = $2,880 → $2,849; piso = 1,500 + 149.
+    await expect(page.getByText("¿Cuánto cuesta nueva?")).toBeVisible();
+    await page.getByPlaceholder("$0").fill("3200");
+    await page.getByRole("button", { name: "Ver precio sugerido" }).click();
     await expect(page.getByText("Te conviene publicarla en")).toBeVisible();
     await expect(page.getByText("$2,849").first()).toBeVisible();
-    await expect(page.locator("#precio").getByText("Precio revisado", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Usar este precio" }).click();
-    await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
     await expect(page.getByText("$1,649").first()).toBeVisible();
+    await page.getByRole("button", { name: "Usar este precio" }).click();
+
+    // Paso final: descripción lista para publicar, sin costo ni piso.
+    await expect(page.getByText("¡Lista para publicar!")).toBeVisible();
+    await expect(page.getByText(/Coach.*\$2,849/)).toBeVisible();
+    expect(await page.locator("text=1,649").count()).toBe(0);
+    await page.getByRole("link", { name: "Ver producto" }).click();
+    await page.waitForURL(/\/portal\/reventa\/producto\//);
+    await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
 
     // El texto de Marketplace no trae costo ni piso.
     const listing = await page.locator("#marketplace").innerText();

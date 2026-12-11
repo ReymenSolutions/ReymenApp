@@ -15,6 +15,9 @@ Servicios de dominio (filtran por organizationId) src/lib/resale/*.ts
   │  marketplace.ts  Marketplace asistido (enlace, texto, tareas)
   │  replies.ts      interesados y respuestas sugeridas (plantillas)
   │  summary.ts      resumen de «Hoy»
+  │  link-price.ts   leer el precio de la página que pegó la usuaria (JSON-LD/metas), con protección SSRF
+  │  excel-export.ts export «Control de reventa» (exceljs): 3 hojas con fórmulas vivas
+  │  crm.ts          enlace de interesados con Leads del CRM (si la organización tiene CRM)
   │  description.ts  «Generar descripción»: IA de la plataforma + validador, con plantilla de respaldo
   │  agent.ts        Fase 2: contrato del agente (catálogo, respuesta, validación, apartado, antifraude)
   │  catalog-feed.ts Fase 2: feed CSV para el catálogo de Meta
@@ -31,6 +34,7 @@ Postgres (Prisma) con CHECK e índices parciales    prisma/migrations/2026121709
 | `GET/DELETE /api/resale/photos/[id]` | sesión + módulo | Ver la foto (`?size=thumb`) o borrarla |
 | `GET /api/v1/resale/catalog?orgId=` | `X-Api-Key` = `n8nWebhookSecret` | Fase 2: catálogo para el agente, sin costo ni piso |
 | `POST /api/v1/resale/agent?orgId=` | `X-Api-Key` | Fase 2: `reply`, `validate`, `reserve`, `scan`, `product_shared` y `describe` (botón de WhatsApp) |
+| `GET /api/resale/export` | sesión + rol con costos + módulo | Descarga el Excel «Control de reventa» |
 | `GET /api/resale/feed/[token]` | llave secreta en la ruta | Fase 2: CSV para Meta Commerce Manager |
 | `GET /api/resale/feed/[token]/photos/[photoId]` | llave secreta | Foto de portada que usa el feed |
 

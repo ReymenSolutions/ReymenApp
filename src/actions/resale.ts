@@ -9,6 +9,8 @@ import * as inv from "@/lib/resale/inventory";
 import { markListingUpdated, registerMarketplaceListing } from "@/lib/resale/marketplace";
 import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
 import { generateListingDescription } from "@/lib/resale/description";
+import { readPriceFromLink } from "@/lib/resale/link-price";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { createInquiry, setInquiryStatus, suggestReplies, type ReplyIntent } from "@/lib/resale/replies";
 
 /**
@@ -107,7 +109,26 @@ export async function researchResalePrice(productId: string, evidence: z.input<t
   const a = await actor();
   const { calc } = await inv.researchPrice(a, parse(id, productId), parse(z.array(evidenceInput).min(1).max(20), evidence));
   refresh(productId);
-  return { confidence: calc.confidence, flags: calc.flags };
+  const s = (d: { toString(): string } | null) => (d ? d.toString() : null);
+  return {
+    confidence: calc.confidence,
+    flags: calc.flags,
+    newPriceReference: s(calc.newPriceReference),
+    marketCeiling: s(calc.marketCeiling),
+    profitableFloor: s(calc.profitableFloor),
+    suggestedListPrice: s(calc.suggestedListPrice),
+    suggestedFloorPrice: s(calc.suggestedFloorPrice),
+    steps: calc.negotiationSteps.map(String),
+    costTotal: s(calc.costTotal),
+  };
+}
+
+/** Lee el precio publicado en la página que pegó la usuaria, para que lo confirme. No guarda nada. */
+export async function readResalePriceFromLink(url: string) {
+  const a = await actor();
+  const rate = await checkRateLimit(`resale-link-price:${a.orgId}`, { limit: 40, windowMs: 3_600_000 });
+  if (!rate.allowed) throw new UserError("Espera un momento antes de leer otro enlace");
+  return readPriceFromLink(parse(z.string().max(1000), url));
 }
 
 const approvalInput = z.object({

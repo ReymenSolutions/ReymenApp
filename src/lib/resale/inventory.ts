@@ -341,14 +341,13 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   const steps = (input.steps ?? []).map((s) => money(s, "escalón")).filter((s): s is Prisma.Decimal => Boolean(s));
   const { research, calc } = await currentCalculation(a.orgId, productId, now);
   const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: input.scarcityNote, confirmedManual: input.confirmedManual }, calc);
-  if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Ese precio es más alto que nueva. Solo se permite con escasez documentada y motivo.");
+  if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Ese precio es más alto que nueva. Solo se permite si está agotado o es difícil de conseguir: escribe dónde lo comprobaste.");
   if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
   if (check.blocking.includes("ESCALERA_INVALIDA")) throw new UserError("Los escalones deben ir de mayor a menor, entre el publicado y el piso");
-  if (!check.ok) {
-    const needsReason = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA") && !input.overrideReason?.trim();
-    throw new UserError(needsReason ? "Este precio rompe una regla: escribe el motivo" : check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
-  }
-  const reason = [clean(input.overrideReason, 500), clean(input.scarcityNote, 500) && `Escasez: ${clean(input.scarcityNote, 500)}`].filter(Boolean).join(" · ") || null;
+  if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
+  // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
+  const brokeRule = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA");
+  const reason = [clean(input.overrideReason, 500), clean(input.scarcityNote, 500) && `Escasez: ${clean(input.scarcityNote, 500)}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
     const prev = await currentPrice(tx, a.orgId, productId);

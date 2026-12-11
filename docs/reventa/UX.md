@@ -8,7 +8,7 @@ La interfaz sigue `reymen-reventa-prototipo.html`: botones grandes, una decisió
 |---|---|
 | `/portal/reventa` (Inicio) | «Hoy vendiste» y «Ganancia de hoy» (o «Todavía no hay ventas»), disponibles y apartados, alertas («Falta actualizar Marketplace», productos sin precio, ofertas debajo del piso) y los botones Agregar producto y Registrar venta |
 | `?v=productos` | Lista con filtros (Todos, Disponibles, Sin precio, Apartados, Vendidos), foto, precio y estado |
-| `?v=agregar` | Alta en 3 pasos: foto (o «Sin foto por ahora») → ¿qué es? y estado («Sí, es eso») → ¿cuánto te costó? y cuántas tienes |
+| `?v=agregar` | Alta guiada en 9 pasos, una pregunta por pantalla y flecha para regresar: foto (cámara o galería) → ¿qué es? (marca y color opcionales) → estado → costo → cantidad → ganancia mínima (opcional; aquí se guarda) → ¿cuánto cuesta nueva? (pegar link y «Leer», o escribirlo) → precio sugerido («Usar este precio» / «Quiero otro precio») → lista para publicar (descripción, copiar, abrir Marketplace) |
 | `?v=mensajes` | Interesados activos, su última oferta y si está escalada o apartada |
 | `?v=ventas` | Últimos 7 días por canal, lista de ventas, «Ya me pagó» y «Deshacer venta» (pide motivo) |
 | `?v=reportes` | Fase 3: 30 días, cuánto tarda en venderse una pieza, productos detenidos (14 y 30 días), lo que más ganancia dejó, qué conviene volver a comprar y qué conviene anunciar (reglas visibles) y las métricas del piloto |
@@ -18,6 +18,8 @@ La interfaz sigue `reymen-reventa-prototipo.html`: botones grandes, una decisió
 
 ## Decisiones de experiencia
 
+- **Leer precio del link:** al pegar el enlace de la tienda, «Leer» descarga esa página (solo esa, a petición de la usuaria) y toma el precio de sus datos estructurados (JSON-LD o metas de producto). Lo muestra para que ella confirme; si no puede, se escribe a mano. Protegido contra SSRF (solo https, sin IPs privadas, tope de tamaño y tiempo).
+- **Excel:** «Descargar Excel» en Ventas y en «Cómo te va» baja el «Control de reventa» con el mismo formato que usaba la vendedora (tres hojas, amarillas = datos, verdes = fórmulas, resumen del mes y ranking).
 - **Precio explicado en palabras:** «Nueva cuesta aprox. $3,200 · Te conviene publicarla en $2,849 · Si la vendes en eso, ganas $X · No la bajes de $Y». Si no está verificado se dice («🟡 Precio por confirmar» o «No encontré un precio seguro»). Nunca se presenta una estimación como un hecho.
 - **Venta en 2 toques** después de elegir el producto: «Ya se vendió» → «Guardar venta». El precio publicado, el canal Mercado y el pago en Efectivo ya vienen puestos; se pueden cambiar con un toque. Con transferencia la venta queda «por cobrar» hasta que la usuaria confirma.
 - **Un error no castiga:** «Deshacer venta» regresa la pieza al inventario. «Corregir datos» guarda la corrección, y si cambia el estado o la variante, la revisión de precio vigente se invalida.

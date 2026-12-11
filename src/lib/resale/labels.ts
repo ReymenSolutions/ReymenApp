@@ -56,6 +56,7 @@ export const FLAG_LABEL: Record<string, L> = {
   FUENTES_DISPARES: { es: "Las fuentes dan precios muy distintos.", en: "Sources disagree a lot." },
   ESTADO_REQUIERE_REVISION: { es: "Con este estado el precio lo decides tú.", en: "With this condition, you set the price." },
   MARGEN_INSUFICIENTE: { es: "Al precio que el mercado acepta no alcanzas tu ganancia mínima.", en: "At market price you don't reach your minimum profit." },
+  PRECIO_SOSPECHOSO: { es: "El precio de nueva es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
   MARGEN_DELGADO: { es: "Margen delgado: la compraste cerca del precio de nueva.", en: "Thin margin: you bought it close to the new price." },
 };
 
