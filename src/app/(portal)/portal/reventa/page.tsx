@@ -24,14 +24,14 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
   await expireReservations(new Date(), { organizationId: ctx.organizationId });
   const t = tr(ctx.lang);
   return (
-    <div className="mx-auto max-w-md pb-28 text-[#10233f]">
+    <div className="mx-auto max-w-md pb-28 text-slate-900">
       <header className="mb-4">
         <p className="text-sm text-slate-500">Reymen Reventa · {t("Piloto", "Pilot")}</p>
         <h1 className="text-3xl font-black">{TITLES[view][ctx.lang]}</h1>
       </header>
       {view === "inicio" && <Home orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "productos" && <Products orgId={ctx.organizationId} lang={ctx.lang} filter={sp.f} />}
-      {view === "agregar" && <AddProductWizard lang={ctx.lang} />}
+      {view === "agregar" && <AddProductWizard lang={ctx.lang} defaultMinProfit={(await getResaleSettings(ctx.organizationId)).minProfitMxn?.toString() ?? null} />}
       {view === "mensajes" && <Messages orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "ventas" && <Sales orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "ajustes" && <Settings orgId={ctx.organizationId} lang={ctx.lang} />}
@@ -66,7 +66,7 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
       {settings.minProfitMxn === null && (
         <div className={`${card} border-l-[6px] border-l-amber-400 bg-amber-50`}>
           <strong className="block text-base">{t("Antes de empezar: ¿cuánto quieres ganar como mínimo por pieza?", "Before starting: what's your minimum profit per item?")}</strong>
-          <p className="mt-1 text-sm text-slate-600">{t("Sin esto Reymen no sugiere precios.", "Without it Reymen won't suggest prices.")}</p>
+          <p className="mt-1 text-sm text-slate-600">{t("Es tu ganancia general. Puedes poner otra distinta en cada producto. Sin ninguna de las dos, Reymen no sugiere precios.", "It's your general minimum. You can set a different one per product. Without either, Reymen won't suggest prices.")}</p>
           <Link href="/portal/reventa?v=ajustes" className={`${btnSecondary} mt-3`}>{t("Configurar", "Set up")}</Link>
         </div>
       )}
@@ -96,8 +96,8 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
       <Link href="/portal/reventa?v=agregar" className={`${btnPrimary} text-lg`}><Camera className="h-6 w-6" aria-hidden /> {t("Agregar producto", "Add product")}</Link>
       <Link href="/portal/reventa?v=productos&f=DISPONIBLE" className={btnSecondary}>{t("Registrar una venta", "Record a sale")}</Link>
       <div className="grid grid-cols-2 gap-2 text-sm font-bold">
-        <Link href="/portal/reventa?v=reportes" className="rounded-2xl bg-white p-3 text-center text-[#0b3b8f]">{t("Cómo te va", "How it's going")}</Link>
-        <Link href="/portal/reventa?v=ajustes" className="rounded-2xl bg-white p-3 text-center text-[#0b3b8f]">{t("Ajustes", "Settings")}</Link>
+        <Link href="/portal/reventa?v=reportes" className="rounded-2xl bg-white p-3 text-center text-blue-800">{t("Cómo te va", "How it's going")}</Link>
+        <Link href="/portal/reventa?v=ajustes" className="rounded-2xl bg-white p-3 text-center text-blue-800">{t("Ajustes", "Settings")}</Link>
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ async function Products({ orgId, lang, filter }: { orgId: string; lang: Lang; fi
     <div className="space-y-3">
       <div className="-mx-1 flex gap-2 overflow-x-auto pb-1">
         {FILTERS.map((x) => (
-          <Link key={x.id} href={`/portal/reventa?v=productos&f=${x.id}`} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold ${x.id === f ? "bg-[#0b5cff] text-white" : "bg-white text-slate-700 border border-slate-200"}`}>{x[lang]}</Link>
+          <Link key={x.id} href={`/portal/reventa?v=productos&f=${x.id}`} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold ${x.id === f ? "bg-blue-600 text-white" : "bg-white text-slate-700 border border-slate-200"}`}>{x[lang]}</Link>
         ))}
       </div>
       {products.length === 0 && <div className={card}><p className="text-slate-600">{t("No hay productos aquí todavía.", "No products here yet.")}</p><Link href="/portal/reventa?v=agregar" className={`${btnPrimary} mt-3`}>{t("Agregar producto", "Add product")}</Link></div>}
@@ -174,7 +174,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
         const offer = q.offers[0];
         return (
           <Link key={q.id} href={`/portal/reventa/producto/${q.product.id}#interesados`} className={`${card} flex gap-3`}>
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-[#0b3b8f]">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
             <div className="min-w-0">
               <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}

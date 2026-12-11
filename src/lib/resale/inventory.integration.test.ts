@@ -174,3 +174,19 @@ describe("Reventa — resumen y respuestas", () => {
     expect(offer.belowFloor).toBe(true);
   });
 });
+
+describe("Reventa — ganancia mínima por producto", () => {
+  it("la del producto manda sobre la general; vacía usa la general", async () => {
+    const special = await createProduct(a(), { title: "Pieza con poca ganancia", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "1000", minProfitMxn: "50", identificationConfirmed: true });
+    const r1 = await researchPrice(a(), special.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda", observedPrice: "2000", condition: "NUEVO_CON_ETIQUETA" }]);
+    expect(r1.calc.profitableFloor?.toNumber()).toBe(1050);
+    const normal = await createProduct(a(), { title: "Pieza normal", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "1000", identificationConfirmed: true });
+    const r2 = await researchPrice(a(), normal.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda", observedPrice: "2000", condition: "NUEVO_CON_ETIQUETA" }]);
+    expect(r2.calc.profitableFloor?.toNumber()).toBe(1149);
+    await updateProduct(a(), normal.id, { minProfitMxn: "300" });
+    const { currentCalculation } = await import("./inventory");
+    expect((await currentCalculation(orgId, normal.id)).calc.profitableFloor?.toNumber()).toBe(1300);
+    await updateProduct(a(), normal.id, { minProfitMxn: null });
+    expect((await currentCalculation(orgId, normal.id)).calc.profitableFloor?.toNumber()).toBe(1149);
+  });
+});

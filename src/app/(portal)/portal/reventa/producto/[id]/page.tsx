@@ -48,7 +48,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const listing = buildListingText(p, price ? price.listPrice.toString() : null);
 
   return (
-    <div className="mx-auto max-w-md space-y-3.5 pb-16 text-[#10233f]">
+    <div className="mx-auto max-w-md space-y-3.5 pb-16 text-slate-900">
       <BackLink href="/portal/reventa?v=productos">{t("Productos", "Products")}</BackLink>
       <div className={card}>
         <PhotoStrip productId={p.id} photos={p.photos} lang={lang} />
@@ -67,7 +67,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
           productId={p.id}
           condition={p.condition}
           hasCost={Boolean(costTotal)}
-          minProfitSet={settings.minProfitMxn !== null}
+          minProfitSet={(p.minProfitMxn ?? settings.minProfitMxn) !== null}
           approved={price ? { listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString(), steps: price.negotiationSteps as string[], isManual: price.isManual, profitAtList: costTotal ? profitAt(price.listPrice, costTotal).toString() : null, profitAtFloor: costTotal ? profitAt(price.floorPrice, costTotal).toString() : null, approvedAt: price.approvedAt.toISOString(), overrideReason: price.overrideReason } : null}
           calc={{ newPriceReference: s(calc.newPriceReference), marketCeiling: s(calc.marketCeiling), profitableFloor: s(calc.profitableFloor), suggestedListPrice: s(calc.suggestedListPrice), suggestedFloorPrice: s(calc.suggestedFloorPrice), steps: calc.negotiationSteps.map(String), confidence: calc.confidence, flags: calc.flags, costTotal: s(calc.costTotal) }}
           evidence={(research?.evidence ?? []).map((e) => ({ id: e.id, source: SOURCE_LABEL[e.sourceType][lang], sourceName: e.sourceName, url: e.sourceUrl, price: e.observedPrice.toString(), sold: e.isSoldPrice, observedAt: e.observedAt.toISOString(), condition: CONDITION_LABEL[e.condition][lang] }))}
@@ -99,7 +99,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
 
       <ProductEditor
         lang={lang}
-        product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO" }}
+        product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO" }}
       />
 
       <details className={card}>

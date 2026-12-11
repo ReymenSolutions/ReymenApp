@@ -33,7 +33,7 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
         </button>
       ))}
       {photos.length < 8 && (
-        <button type="button" disabled={busy} onClick={() => ref.current?.click()} className="grid h-28 w-28 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50 text-sm font-bold text-[#0b3b8f]">
+        <button type="button" disabled={busy} onClick={() => ref.current?.click()} className="grid h-28 w-28 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50 text-sm font-bold text-blue-800">
           {busy ? "…" : <span className="flex flex-col items-center gap-1"><Camera className="h-8 w-8" aria-hidden />{t("Agregar foto", "Add photo")}</span>}
         </button>
       )}

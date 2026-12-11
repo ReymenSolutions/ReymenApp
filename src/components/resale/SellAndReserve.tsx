@@ -154,7 +154,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
 function Chips<T extends string>({ value, options, label, onChange }: { value: T; options: readonly T[]; label: (v: T) => string; onChange: (v: T) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {options.map((o) => <button key={o} type="button" onClick={() => onChange(o)} className={cn("rounded-full border px-3 py-2 text-sm font-bold", value === o ? "border-[#0b5cff] bg-blue-50 text-[#0b3b8f]" : "border-slate-200 bg-white")}>{label(o)}</button>)}
+      {options.map((o) => <button key={o} type="button" onClick={() => onChange(o)} className={cn("rounded-full border px-3 py-2 text-sm font-bold", value === o ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{label(o)}</button>)}
     </div>
   );
 }

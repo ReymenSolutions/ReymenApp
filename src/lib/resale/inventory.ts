@@ -91,6 +91,8 @@ export type ProductInput = {
   quantity?: number;
   unitCost?: string | null;
   extraCosts?: string | null;
+  /** Ganancia mínima de esta pieza; vacío = usa la general. */
+  minProfitMxn?: string | null;
   identificationConfirmed?: boolean;
   locationLabel?: string | null;
 };
@@ -107,6 +109,7 @@ export async function createProduct(a: Actor, input: ProductInput) {
   if (!Number.isFinite(qty) || qty < 0 || qty > 9999) throw new UserError("Revisa la cantidad");
   const unitCost = money(input.unitCost, "costo");
   const extraCosts = money(input.extraCosts, "gasto extra") ?? dec(0);
+  const minProfitMxn = money(input.minProfitMxn, "ganancia mínima");
   return prisma.$transaction(async (tx) => {
     const n = await nextCounter(tx, a.orgId, "sku");
     const sku = `RV-${String(n).padStart(4, "0")}`;
@@ -128,6 +131,7 @@ export async function createProduct(a: Actor, input: ProductInput) {
         quantityOnHand: qty,
         unitCost,
         extraCosts,
+        minProfitMxn,
         identificationConfirmed: confirmed,
         locationLabel: clean(input.locationLabel, 80),
         status: confirmed ? "PRECIO_PENDIENTE" : "BORRADOR",
@@ -158,6 +162,7 @@ export async function updateProduct(a: Actor, productId: string, input: Partial<
     if (input.condition) data.condition = input.condition;
     if (input.unitCost !== undefined) data.unitCost = money(input.unitCost, "costo");
     if (input.extraCosts !== undefined) data.extraCosts = money(input.extraCosts, "gasto extra") ?? dec(0);
+    if (input.minProfitMxn !== undefined) data.minProfitMxn = money(input.minProfitMxn, "ganancia mínima");
     if (input.identificationConfirmed !== undefined) data.identificationConfirmed = input.identificationConfirmed;
     let delta = 0;
     if (input.quantity !== undefined) {
@@ -268,7 +273,7 @@ export async function researchPrice(a: Actor, productId: string, evidence: Evide
       identificationConfirmed: p.identificationConfirmed,
       identificationConfidence: p.identificationConfidence ? Number(p.identificationConfidence) : null,
       evidence: rows,
-      settings: { minProfitMxn: settings.minProfitMxn, evidenceDaysFashion: settings.evidenceDaysFashion, evidenceDaysStable: settings.evidenceDaysStable, ceilingFactors: settings.ceilingFactors as Record<string, number> | null },
+      settings: { minProfitMxn: p.minProfitMxn ?? settings.minProfitMxn, evidenceDaysFashion: settings.evidenceDaysFashion, evidenceDaysStable: settings.evidenceDaysStable, ceilingFactors: settings.ceilingFactors as Record<string, number> | null },
       now,
     });
     await tx.resalePriceResearch.updateMany({ where: { organizationId: a.orgId, productId: p.id, status: "COMPLETA" }, data: { status: "VENCIDA" } });
@@ -312,7 +317,7 @@ export async function currentCalculation(orgId: string, productId: string, now =
     identificationConfirmed: p.identificationConfirmed,
     identificationConfidence: p.identificationConfidence ? Number(p.identificationConfidence) : null,
     evidence: (research?.evidence ?? []).map((e) => ({ ...e, condition: e.condition as Condition })),
-    settings: { minProfitMxn: settings.minProfitMxn, evidenceDaysFashion: settings.evidenceDaysFashion, evidenceDaysStable: settings.evidenceDaysStable, ceilingFactors: settings.ceilingFactors as Record<string, number> | null },
+    settings: { minProfitMxn: p.minProfitMxn ?? settings.minProfitMxn, evidenceDaysFashion: settings.evidenceDaysFashion, evidenceDaysStable: settings.evidenceDaysStable, ceilingFactors: settings.ceilingFactors as Record<string, number> | null },
     now,
   });
   return { research: research ? { id: research.id } : null, calc };

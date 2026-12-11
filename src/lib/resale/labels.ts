@@ -48,7 +48,7 @@ export const SOURCE_LABEL: Record<string, L> = {
 
 export const FLAG_LABEL: Record<string, L> = {
   SIN_COSTO: { es: "Falta el costo.", en: "Cost is missing." },
-  SIN_GANANCIA_MINIMA: { es: "Configura tu ganancia mínima en Ajustes.", en: "Set your minimum profit in Settings." },
+  SIN_GANANCIA_MINIMA: { es: "Falta la ganancia mínima: ponla en Ajustes (general) o en «Corregir datos» de este producto.", en: "Minimum profit missing: set it in Settings (general) or in this product's “Edit details”." },
   VARIANTE_NO_IDENTIFICADA: { es: "Confirma qué producto es (modelo y variante).", en: "Confirm the exact product and variant." },
   SIN_EVIDENCIA: { es: "No hay precios de referencia.", en: "No reference prices." },
   EVIDENCIA_VENCIDA: { es: "Algún precio de referencia ya es viejo.", en: "Some reference prices are outdated." },

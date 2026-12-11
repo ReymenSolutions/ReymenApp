@@ -6,7 +6,7 @@ import type { Lang } from "@/lib/resale/labels";
 import { card } from "./ui";
 
 type Step = { es: string; en: string };
-type Section = { id: string; Icon: React.ElementType; title: Step; intro?: Step; steps: Step[]; tip?: Step; href?: { to: string; es: string; en: string } };
+type Section = { id: string; Icon: React.ElementType; title: Step; intro?: Step; warn?: boolean; steps: Step[]; tip?: Step; href?: { to: string; es: string; en: string } };
 
 /**
  * Guía «Cómo usar» del módulo completo, en palabras simples, para una usuaria sin experiencia en sistemas.
@@ -18,8 +18,9 @@ const SECTIONS: Section[] = [
     title: { es: "1. Antes de empezar (una sola vez)", en: "1. Before you start (once)" },
     steps: [
       { es: "Toca «Ajustes» en Inicio.", en: "Tap “Settings” on Home." },
-      { es: "Escribe cuánto quieres ganar como mínimo por pieza. Con eso Reymen calcula tu precio piso: lo menos que aceptas. Solo tú lo ves.", en: "Enter your minimum profit per item. Reymen uses it to calculate your floor price: the lowest you'll accept. Only you see it." },
-      { es: "Elige cuántas horas dura un apartado (por ejemplo, 24). Al vencer, la pieza vuelve a estar disponible sola.", en: "Choose how many hours a hold lasts (e.g. 24). When it expires, the item becomes available again automatically." },
+      { es: "Escribe tu ganancia mínima general: lo menos que quieres ganar por pieza. Con eso Reymen calcula tu precio piso (lo menos que aceptas). Solo tú lo ves.", en: "Enter your general minimum profit: the least you want to make per item. Reymen uses it for your floor price (the lowest you'll accept). Only you see it." },
+      { es: "Si alguna pieza deja menos (o más), ponle su propia ganancia mínima al agregarla o en «Corregir datos».", en: "If an item makes less (or more), give it its own minimum when adding it or in “Edit details”." },
+      { es: "Elige cuántas horas le guardas una pieza a quien la aparta (por ejemplo, 24 = un día). Si no pasa por ella, vuelve a estar disponible sola.", en: "Choose how many hours you hold an item for whoever reserves it (e.g. 24 = one day). If they don't pick it up, it becomes available again." },
     ],
     href: { to: "/portal/reventa?v=ajustes", es: "Ir a Ajustes", en: "Go to Settings" },
   },
@@ -30,7 +31,7 @@ const SECTIONS: Section[] = [
       { es: "Toca el botón azul «Agregar» de abajo.", en: "Tap the blue “Add” button at the bottom." },
       { es: "Toma la foto del producto (o «Sin foto por ahora»).", en: "Take the product photo (or “No photo for now”)." },
       { es: "Escribe qué es, como lo buscaría un cliente (ej. «Bolsa Coach Nolita 19»), la marca, color o talla, y elige el estado. Toca «Sí, es eso».", en: "Write what it is as a buyer would search it, the brand, color or size, and pick the condition. Tap “Yes, that's it”." },
-      { es: "Escribe cuánto te costó y cuántas tienes. Toca «Guardar y ver precio».", en: "Enter what it cost you and how many you have. Tap “Save and see price”." },
+      { es: "Escribe cuánto te costó y cuántas tienes. Si esta pieza debe dejar otra ganancia mínima, escríbela; si no, déjalo vacío. Toca «Guardar y ver precio».", en: "Enter what it cost you and how many you have. If this item needs a different minimum profit, enter it; otherwise leave it empty. Tap “Save and see price”." },
     ],
     tip: { es: "El costo nunca aparece en publicaciones ni en respuestas a clientes.", en: "The cost never appears in listings or customer replies." },
   },
@@ -69,6 +70,7 @@ const SECTIONS: Section[] = [
   {
     id: "apartar", Icon: Clock,
     title: { es: "6. Apartar", en: "6. Hold an item" },
+    intro: { es: "Apartar es guardarle la pieza a alguien que dijo que la compra. Mientras está apartada, no se le ofrece a nadie más.", en: "Holding means saving an item for someone who said they'll buy it. While held, it isn't offered to anyone else." },
     steps: [
       { es: "Toca «Apartar» (o «Apartar para esta persona» desde Interesados) y escribe el nombre.", en: "Tap “Hold” (or “Hold for them” from Leads) and enter the name." },
       { es: "La pieza deja de ofrecerse mientras esté apartada.", en: "The item stops being offered while it's on hold." },
@@ -115,6 +117,7 @@ const SECTIONS: Section[] = [
   {
     id: "whatsapp", Icon: PackagePlus,
     title: { es: "11. WhatsApp y catálogo (cuando se conecten)", en: "11. WhatsApp & catalog (once connected)" },
+    warn: true,
     intro: { es: "Todavía no hay número de WhatsApp conectado, así que esto aún no funciona en tu teléfono.", en: "No WhatsApp number is connected yet, so this doesn't work on your phone yet." },
     steps: [
       { es: "Cuando se conecte, al compartir un producto en el chat el asistente te ofrecerá el botón «Generar descripción» y te responderá con el texto listo para publicar.", en: "Once connected, when you share a product in the chat the assistant will offer a “Generate description” button and reply with ready-to-post text." },
@@ -136,7 +139,7 @@ export function HowToGuide({ lang }: { lang: Lang }) {
   return (
     <div className="space-y-3">
       <div className={`${card} flex gap-3 bg-blue-50`}>
-        <BookOpen className="mt-0.5 h-6 w-6 shrink-0 text-[#0b5cff]" aria-hidden />
+        <BookOpen className="mt-0.5 h-6 w-6 shrink-0 text-blue-600" aria-hidden />
         <div>
           <p className="font-black">{lang === "es" ? "Así se usa Reventa" : "How Resale works"}</p>
           <p className="text-sm text-slate-600">{lang === "es" ? "Foto, costo, precio y venta. Reymen hace las cuentas. Toca cada tema para ver los pasos." : "Photo, cost, price and sale. Reymen does the math. Tap each topic to see the steps."}</p>
@@ -146,20 +149,22 @@ export function HowToGuide({ lang }: { lang: Lang }) {
       {SECTIONS.map((s, i) => (
         <details key={s.id} className={card} open={i === 0}>
           <summary className="flex cursor-pointer list-none items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0b5cff]"><s.Icon className="h-5 w-5" aria-hidden /></span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><s.Icon className="h-5 w-5" aria-hidden /></span>
             <span className="font-black">{L(s.title)}</span>
           </summary>
-          {s.intro && <p className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800"><CircleAlert className="h-4 w-4 shrink-0" aria-hidden />{L(s.intro)}</p>}
+          {s.intro && (s.warn
+            ? <p className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800"><CircleAlert className="h-4 w-4 shrink-0" aria-hidden />{L(s.intro)}</p>
+            : <p className="mt-3 rounded-xl bg-blue-50 p-2 text-sm text-slate-700">{L(s.intro)}</p>)}
           <ol className="mt-3 space-y-2">
             {s.steps.map((st, j) => (
               <li key={j} className="flex gap-2.5 text-[15px] leading-snug">
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#0b5cff] text-xs font-black text-white">{j + 1}</span>
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-600 text-xs font-black text-white">{j + 1}</span>
                 <span>{L(st)}</span>
               </li>
             ))}
           </ol>
           {s.tip && <p className="mt-3 flex gap-2 rounded-xl bg-slate-50 p-2.5 text-sm text-slate-700"><CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />{L(s.tip)}</p>}
-          {s.href && <Link href={s.href.to} className="mt-3 inline-flex items-center gap-1 text-sm font-black text-[#0b5cff]"><LayoutGrid className="h-4 w-4" aria-hidden />{s.href[lang]}</Link>}
+          {s.href && <Link href={s.href.to} className="mt-3 inline-flex items-center gap-1 text-sm font-black text-blue-600"><LayoutGrid className="h-4 w-4" aria-hidden />{s.href[lang]}</Link>}
         </details>
       ))}
 

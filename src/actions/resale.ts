@@ -49,6 +49,7 @@ const productInput = z.object({
   quantity: z.number().int().min(0).max(9999).optional(),
   unitCost: opt(20),
   extraCosts: opt(20),
+  minProfitMxn: opt(20),
   identificationConfirmed: z.boolean().optional(),
   locationLabel: opt(80),
 });

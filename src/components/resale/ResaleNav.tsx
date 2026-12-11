@@ -24,7 +24,7 @@ export function ResaleNav({ current, lang }: { current: string; lang: Lang }) {
             aria-current={current === v ? "page" : undefined}
             className={cn(
               "flex flex-col items-center gap-0.5 rounded-2xl px-0.5 py-1.5 text-[10.5px] font-extrabold leading-tight",
-              v === "agregar" ? "-mt-5 bg-[#0b5cff] pt-3 text-white shadow-[0_10px_22px_rgba(11,92,255,.3)] md:mt-0" : current === v ? "bg-blue-50 text-[#0b5cff]" : "text-slate-500",
+              v === "agregar" ? "-mt-5 bg-blue-600 pt-3 text-white shadow-[0_10px_22px_rgba(11,92,255,.3)] md:mt-0" : current === v ? "bg-blue-50 text-blue-600" : "text-slate-500",
             )}
           >
             <Icon className="h-5 w-5" aria-hidden strokeWidth={2.4} />

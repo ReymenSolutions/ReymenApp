@@ -34,7 +34,7 @@ export function InquiriesSection({ lang, productId, inquiries }: { lang: Lang; p
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó? Anótalo y Reymen te prepara la respuesta.", "Someone asked? Log it and Reymen drafts the reply.")}</p>
       <div className="mt-2 flex gap-2">
         <input className={input} placeholder={t("Nombre de quien preguntó", "Who asked")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-        <button className="shrink-0 rounded-2xl bg-[#0b5cff] px-4 font-black text-white disabled:opacity-50" disabled={busy} onClick={add} aria-label={t("Agregar interesado", "Add lead")}><Plus className="h-6 w-6" aria-hidden /></button>
+        <button className="shrink-0 rounded-2xl bg-blue-600 px-4 font-black text-white disabled:opacity-50" disabled={busy} onClick={add} aria-label={t("Agregar interesado", "Add lead")}><Plus className="h-6 w-6" aria-hidden /></button>
       </div>
       <div className="mt-3 space-y-3">{inquiries.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} q={q} />)}</div>
     </div>
@@ -69,7 +69,7 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
   return (
     <div className="rounded-2xl bg-slate-50 p-3">
       <div className="flex items-center gap-3">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-[#0b3b8f]">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0">
           <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")}</p>
           <p className="text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.lastOffer ? ` · ${t("ofreció", "offered")} ${fmtMoney(q.lastOffer.amount, lang)}` : ""}{q.status === "APARTADO" ? ` · ${t("apartado", "held")}` : ""}</p>
@@ -82,7 +82,7 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
       </div>
       <div className="mt-2 flex gap-2">
         <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Ofreció $…", "Offered $…")} value={offer} onChange={(e) => setOffer(e.target.value)} />
-        <button className="shrink-0 rounded-2xl bg-[#e9f0ff] px-3 text-sm font-black text-[#0b3b8f] disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("Responder", "Reply")}</button>
+        <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("Responder", "Reply")}</button>
       </div>
       {replies && (
         <div className="mt-3 space-y-2">
@@ -92,7 +92,7 @@ function InquiryCard({ lang, productId, q }: { lang: Lang; productId: string; q:
             <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`}>
               <p>{r.body}</p>
               {r.ok ? (
-                <button className="mt-1 font-black text-[#0b5cff]" onClick={async () => { try { await navigator.clipboard.writeText(r.body); toast.success(t("Copiado", "Copied")); } catch { toast.error("No se pudo copiar"); } }}>{t("Copiar", "Copy")}</button>
+                <button className="mt-1 font-black text-blue-600" onClick={async () => { try { await navigator.clipboard.writeText(r.body); toast.success(t("Copiado", "Copied")); } catch { toast.error("No se pudo copiar"); } }}>{t("Copiar", "Copy")}</button>
               ) : (
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
               )}
