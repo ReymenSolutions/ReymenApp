@@ -1,6 +1,7 @@
 import { test, expect, devices } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import sharp from "sharp";
 import { randomBytes } from "crypto";
 import { mkdirSync, writeFileSync } from "fs";
 
@@ -51,7 +52,14 @@ test.describe("Reymen Reventa (celular)", () => {
   test("alta, precio, venta y ganancia", async ({ page }) => {
     // Alta guiada: una pregunta por pantalla hasta dejarla lista para publicar.
     await page.goto("/portal/reventa?v=agregar");
-    await page.getByRole("button", { name: "Sin foto por ahora" }).click();
+    // Foto pesada como las del iPhone (varios MB): el celular la reduce antes de subirla (< 1 MB al servidor).
+    const raw = Buffer.alloc(2600 * 2000 * 3);
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 2654435761) >>> 24;
+    const bigPhoto = await sharp(raw, { raw: { width: 2600, height: 2000, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+    expect(bigPhoto.length).toBeGreaterThan(1_500_000);
+    const uploads: number[] = [];
+    page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/resale/products/")) uploads.push(r.postDataBuffer()?.length ?? 0); });
+    await page.locator('input[type="file"]').setInputFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: bigPhoto });
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa Nolita 19");
     await page.getByRole("button", { name: /Agregar marca o color/ }).click();
     await page.getByPlaceholder("Marca").fill("Coach");
@@ -63,6 +71,9 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByPlaceholder("$149").fill("149");
     await page.getByRole("button", { name: "Guardar y seguir" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nueva?")).toBeVisible();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toBeLessThan(1_000_000);
 
     // Precio de nueva escrito → sugerencia: techo 90% de $3,200 = $2,880 → $2,849; piso = 1,500 + 149.
     await expect(page.getByText("¿Cuánto cuesta nueva?")).toBeVisible();
@@ -80,6 +91,14 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("link", { name: "Ver producto" }).click();
     await page.waitForURL(/\/portal\/reventa\/producto\//);
     await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
+    await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(1);
+    // Agregar 2 fotos más a la vez desde la ficha (producto ya creado).
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "a.jpg", mimeType: "image/jpeg", buffer: bigPhoto },
+      { name: "b.jpg", mimeType: "image/jpeg", buffer: bigPhoto },
+    ]);
+    await expect(page.getByText("2 foto(s) agregada(s)")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(3);
 
     // El texto de Marketplace no trae costo ni piso.
     const listing = await page.locator("#marketplace").innerText();
