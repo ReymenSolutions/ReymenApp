@@ -1,0 +1,134 @@
+import { Prisma, type ResaleChannel } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { UserError } from "@/lib/user-error";
+import { dec } from "./pricing";
+import { parseMoney, type Actor } from "./inventory";
+import { validateCustomerMessage, type BlockReason } from "./validator";
+
+/**
+ * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
+ * copia y las pega en Marketplace/WhatsApp; Reymen no envía nada. Cada texto pasa por el validador: si falla,
+ * queda BLOQUEADA y no se ofrece para copiar.
+ */
+export type ReplyIntent = "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR" | "NO_DISPONIBLE";
+
+const fmt = (d: Prisma.Decimal) => `$${d.toNumber().toLocaleString("es-MX", { maximumFractionDigits: 2 })}`;
+
+type Approved = { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal; steps: Prisma.Decimal[] };
+
+export type Draft = { body: string; kind: "RESPUESTA" | "CONTRAOFERTA" | "ACEPTAR" };
+
+/** Plantillas puras. `offer` es lo que ofreció el cliente. */
+export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved: Approved | null; available: number; offer?: Prisma.Decimal | null; reservationUntil?: Date | null }): { drafts: Draft[]; escalate: boolean } {
+  const { approved } = ctx;
+  if (intent === "NO_DISPONIBLE" || ctx.available <= 0) {
+    return { drafts: [{ kind: "RESPUESTA", body: `Hola, gracias por escribir. Por ahora ${ctx.title} no está disponible. Si se libera te aviso.` }], escalate: false };
+  }
+  if (!approved) return { drafts: [], escalate: true };
+  const list = approved.listPrice;
+  switch (intent) {
+    case "DISPONIBLE":
+      return { drafts: [{ kind: "RESPUESTA", body: `Hola, sí está disponible. Está en ${fmt(list)}. ¿Te interesa?` }], escalate: false };
+    case "PRECIO":
+      return { drafts: [{ kind: "RESPUESTA", body: `Hola, está en ${fmt(list)}.` }], escalate: false };
+    case "APARTAR": {
+      if (!ctx.reservationUntil) return { drafts: [], escalate: true };
+      const until = ctx.reservationUntil.toLocaleString("es-MX", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" });
+      return { drafts: [{ kind: "RESPUESTA", body: `Listo, queda apartada a tu nombre hasta el ${until}. Después de esa hora se libera.` }], escalate: false };
+    }
+    case "OFERTA": {
+      const offer = ctx.offer;
+      if (!offer) return { drafts: [], escalate: true };
+      const ladder = [...approved.steps].sort((x, y) => x.cmp(y)); // menor → mayor
+      if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Va, en ${fmt(list)} es tuya. ¿Cuándo pasas por ella?` }], escalate: false };
+      if (offer.gte(approved.floorPrice)) {
+        const counter = ladder.find((s) => s.gt(offer));
+        const drafts: Draft[] = [];
+        if (counter) drafts.push({ kind: "CONTRAOFERTA", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(counter)}.` });
+        drafts.push({ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es tuya. ¿Cuándo pasas por ella?` });
+        return { drafts, escalate: false };
+      }
+      // Debajo del piso: nunca se acepta ni se menciona el piso. Contraoferta con el menor escalón y escala a humano.
+      const lowest = ladder[0] ?? list;
+      return { drafts: [{ kind: "CONTRAOFERTA", body: `Gracias por la oferta, en ese precio no me es posible. Te la puedo dejar en ${fmt(lowest)}.` }], escalate: true };
+    }
+  }
+}
+
+async function loadContext(orgId: string, productId: string) {
+  const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: orgId, deletedAt: null } });
+  if (!p) throw new UserError("Producto no encontrado");
+  const price = await prisma.resaleApprovedPrice.findFirst({ where: { organizationId: orgId, productId, supersededAt: null } });
+  const approved: Approved | null = price ? { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: (price.negotiationSteps as string[]).map((s) => dec(s)) } : null;
+  return { p, approved };
+}
+
+export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; channel?: ResaleChannel; note?: string | null }) {
+  return prisma.$transaction(async (tx) => {
+    const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true } });
+    if (!p) throw new UserError("Producto no encontrado");
+    const inquiry = await tx.resaleInquiry.create({
+      data: { organizationId: a.orgId, productId: p.id, contactName: input.contactName?.trim().slice(0, 120) || null, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: input.note?.trim().slice(0, 1000) || null, createdById: a.userId },
+    });
+    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.create", resource: "ResaleInquiry", resourceId: inquiry.id, metadata: { productId: p.id } } });
+    return inquiry;
+  });
+}
+
+export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INTERESADO" | "NO_COMPRO") {
+  const n = await prisma.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId }, data: { status, lastActivityAt: new Date() } });
+  if (!n.count) throw new UserError("Interesado no encontrado");
+}
+
+/**
+ * Genera respuestas sugeridas, las valida y las guarda. Si el cliente ofrece debajo del piso, registra la oferta
+ * como ESCALADA y crea una tarea para la usuaria (spec §11 criterio 5).
+ */
+export async function suggestReplies(a: Actor, input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; generatedBy?: "PLANTILLA" | "AGENTE" }) {
+  const { p, approved } = await loadContext(a.orgId, input.productId);
+  const offer = parseMoney(input.customerOffer, "oferta");
+  if (input.intent === "OFERTA" && (!offer || offer.lte(0))) throw new UserError("Escribe cuánto ofreció");
+  const available = p.status === "DISPONIBLE" ? p.quantityOnHand - p.quantityReserved : 0;
+  let reservationUntil: Date | null = null;
+  if (input.intent === "APARTAR") {
+    const r = await prisma.resaleReservation.findFirst({ where: { organizationId: a.orgId, productId: p.id, status: "ACTIVO", ...(input.inquiryId ? { inquiryId: input.inquiryId } : {}) }, orderBy: { createdAt: "desc" } });
+    reservationUntil = r?.expiresAt ?? null;
+  }
+  // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
+  const availableForDraft = input.intent === "APARTAR" && reservationUntil ? 1 : available;
+  // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
+  const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
+  const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, reservationUntil });
+
+  return prisma.$transaction(async (tx) => {
+    if (input.inquiryId && !(await tx.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: p.id }, select: { id: true } }))) throw new UserError("Interesado no encontrado");
+    let taskId: string | null = null;
+    if (offer && approved) {
+      const belowFloor = offer.lt(approved.floorPrice);
+      await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: offer, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", createdById: a.userId } });
+      if (input.inquiryId) await tx.resaleInquiry.update({ where: { id: input.inquiryId }, data: { status: "OFERTO", lastActivityAt: new Date() } });
+    }
+    if (escalate) {
+      const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `recibió una oferta de ${fmt(offer!)} debajo de tu piso` : "necesita que respondas tú";
+      const task = await tx.task.create({ data: { organizationId: a.orgId, title: `Reventa: ${p.title} ${why}`.slice(0, 200), type: "OTHER", priority: "HIGH", assigneeId: a.userId, createdById: a.userId, dueAt: new Date(Date.now() + 3_600_000) } });
+      taskId = task.id;
+    }
+    const replies = [] as { id: string; body: string; kind: Draft["kind"]; ok: boolean; reasons: BlockReason[] }[];
+    for (const d of drafts) {
+      const v = validateCustomerMessage(d.body, {
+        // «No disponible» no ofrece nada: se valida con escalera vacía, así cualquier monto queda bloqueado.
+        productStatus: intent === "NO_DISPONIBLE" || (intent === "APARTAR" && reservationUntil) ? "DISPONIBLE" : p.status,
+        available: intent === "NO_DISPONIBLE" ? 1 : availableForDraft,
+        approved: intent === "NO_DISPONIBLE" ? { listPrice: 0, floorPrice: 0, steps: [] } : approved ? { listPrice: approved.listPrice, floorPrice: approved.floorPrice, steps: approved.steps } : null,
+        unitCost: p.unitCost,
+        customerOffer: d.kind === "ACEPTAR" ? offer : null,
+        allowReservationTalk: input.intent === "APARTAR",
+      });
+      const row = await tx.resaleSuggestedReply.create({
+        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, body: d.body, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
+      });
+      replies.push({ id: row.id, body: d.body, kind: d.kind, ok: v.ok, reasons: v.reasons });
+    }
+    return { replies, escalated: escalate, taskId };
+  });
+}

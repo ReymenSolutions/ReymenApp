@@ -21,6 +21,8 @@
 - Al dar comandos para el VPS: **una sola línea**, lista para copiar y pegar. Desde el celular, los saltos de línea se pegan mal.
 - Antes de afirmar que algo funciona, probarlo: pruebas, build y, en lo visual, navegador (Playwright con Chromium).
 
+**Reymen Reventa (2026-12):** el módulo `RESALE` (`/portal/reventa`) tiene su propia documentación en [docs/reventa/](reventa/README.md). Su estado real está en `docs/reventa/PROGRESS.md` y la forma de continuar en `docs/reventa/HANDOFF.md`. **[B]** Se prueba primero en TEST; no está en producción.
+
 ---
 
 ## 1. Nombres (decisión final del usuario)
