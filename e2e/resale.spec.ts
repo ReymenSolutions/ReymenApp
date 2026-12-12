@@ -106,8 +106,8 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(listing).not.toContain("1,649");
     expect(listing).not.toContain("1,500");
 
-    // «Generar descripción»: sin IA configurada (mock) el botón dice que es plantilla. Breve, con producto y precio.
-    await page.getByRole("button", { name: "Generar descripción (plantilla)" }).click();
+    // «Generar descripción»: el botón dice «con IA» o «(plantilla)» según haya llave de IA. Breve, con producto y precio.
+    await page.getByRole("button", { name: /^Generar descripción (con IA|\(plantilla\))$/ }).click();
     const desc = page.locator("#marketplace .border-blue-200 p").first();
     await expect(desc).toContainText("$2,849");
     await expect(desc).toContainText("Coach");
