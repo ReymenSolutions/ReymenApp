@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { runAiCall } from "@/lib/ai/gateway";
-import { activeProviderName } from "@/lib/ai/providers";
+import { activeProviderName, getProvider } from "@/lib/ai/providers";
 import { UserError } from "@/lib/user-error";
 import type { Actor } from "./inventory";
 import { validateCustomerMessage } from "./validator";
@@ -85,9 +85,11 @@ function cleanAiText(raw: string): string {
   return t.slice(0, MAX_LEN);
 }
 
-/** ¿Hay un proveedor de IA real configurado? Si no, la descripción sale de una plantilla y así se rotula. */
+/** ¿Hay un proveedor de IA real con su llave configurada? Si no, la descripción sale de una plantilla y así se rotula. */
 export function aiDescriptionsAvailable() {
-  return activeProviderName() !== "mock" && process.env.RESALE_AI_DESCRIPTIONS !== "off";
+  if (process.env.RESALE_AI_DESCRIPTIONS === "off") return false;
+  const name = activeProviderName();
+  return name !== "mock" && Boolean(getProvider(name)?.isConfigured());
 }
 
 export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number } = {}) {
