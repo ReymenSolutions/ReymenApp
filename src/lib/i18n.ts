@@ -43,6 +43,7 @@ export const strings = {
     loyalty: "Lealtad",
     realty: "Real Estate",
     workshop: "Talleres",
+    resale: "Reventa",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notificaciones",
@@ -601,6 +602,7 @@ export const strings = {
     loyalty: "Loyalty",
     realty: "Real Estate",
     workshop: "Workshop",
+    resale: "Resale",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notifications",

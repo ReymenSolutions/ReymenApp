@@ -1,0 +1,189 @@
+import { test, expect, devices } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import sharp from "sharp";
+import { randomBytes } from "crypto";
+import { mkdirSync, writeFileSync } from "fs";
+
+/**
+ * Reymen Reventa, flujo del piloto en tamaño de celular: alta en 3 pasos → precio con fuente → aprobar →
+ * «Ya se vendió» → ganancia en el inicio. Costo y piso nunca aparecen en el texto para Marketplace.
+ */
+const prisma = new PrismaClient();
+const TEST_EMAIL = `e2e-resale-${Date.now()}@example.com`;
+const TEST_PASSWORD = "Reventa12345";
+const STATE = "test-results/resale-auth.json";
+mkdirSync("test-results", { recursive: true });
+writeFileSync(STATE, JSON.stringify({ cookies: [], origins: [] }));
+
+test.describe("Reymen Reventa (celular)", () => {
+  test.describe.configure({ mode: "serial" });
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["iPhone 13"];
+  test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, storageState: STATE });
+  let orgId = "";
+
+  test.beforeAll(async ({ browser }) => {
+    const org = await prisma.organization.create({ data: { name: `E2E Reventa ${Date.now()}`, slug: `e2e-reventa-${Date.now()}`, n8nWebhookSecret: randomBytes(32).toString("hex") } });
+    orgId = org.id;
+    await prisma.organizationModule.create({ data: { organizationId: org.id, module: "RESALE", status: "ACTIVE", source: "ADMIN_GRANTED" } });
+    await prisma.resaleSettings.create({ data: { organizationId: org.id, minProfitMxn: 149, reservationHours: 24 } });
+    await prisma.user.create({ data: { email: TEST_EMAIL, name: "E2E Reventa", role: "OWNER", organizationId: org.id, passwordHash: await bcrypt.hash(TEST_PASSWORD, 12) } });
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto("/login");
+    await page.fill('input[type="email"]', TEST_EMAIL);
+    await page.fill('input[type="password"]', TEST_PASSWORD);
+    await page.click('button[type="submit"]');
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
+    await ctx.storageState({ path: STATE });
+    await ctx.close();
+  });
+
+  test.afterAll(async () => {
+    await prisma.resaleProduct.deleteMany({ where: { organizationId: orgId } });
+    await prisma.resaleSale.deleteMany({ where: { organizationId: orgId } });
+    await prisma.task.deleteMany({ where: { organizationId: orgId } });
+    await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
+    await prisma.user.deleteMany({ where: { email: TEST_EMAIL } });
+    await prisma.organization.delete({ where: { id: orgId } }).catch(() => {});
+    await prisma.$disconnect();
+  });
+
+  test("alta, precio, venta y ganancia", async ({ page }) => {
+    // Alta guiada: una pregunta por pantalla hasta dejarla lista para publicar.
+    await page.goto("/portal/reventa?v=agregar");
+    // Foto pesada como las del iPhone (varios MB): el celular la reduce antes de subirla (< 1 MB al servidor).
+    const raw = Buffer.alloc(2600 * 2000 * 3);
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 2654435761) >>> 24;
+    const bigPhoto = await sharp(raw, { raw: { width: 2600, height: 2000, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+    expect(bigPhoto.length).toBeGreaterThan(1_500_000);
+    const uploads: number[] = [];
+    page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/resale/products/")) uploads.push(r.postDataBuffer()?.length ?? 0); });
+    await page.locator('input[type="file"]').setInputFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: bigPhoto });
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa Nolita 19");
+    await page.getByRole("button", { name: /Agregar marca o color/ }).click();
+    await page.getByPlaceholder("Marca").fill("Coach");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    await page.getByPlaceholder("$0").fill("1500");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByText("¿Cuántas tienes?")).toBeVisible();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByPlaceholder("$149").fill("149");
+    await page.getByRole("button", { name: "Guardar y seguir" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toBeLessThan(1_000_000);
+
+    // Precio de nueva escrito → sugerencia: techo 90% de $3,200 = $2,880 → $2,849; piso = 1,500 + 149.
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
+    await page.getByPlaceholder("$0").fill("3200");
+    await page.getByRole("button", { name: "Ver precio sugerido" }).click();
+    await expect(page.getByText("Te conviene publicarlo en")).toBeVisible();
+    await expect(page.getByText("$2,849").first()).toBeVisible();
+    await expect(page.getByText("$1,649").first()).toBeVisible();
+    await page.getByRole("button", { name: "Usar este precio" }).click();
+
+    // Paso final: descripción lista para publicar, sin costo ni piso.
+    await expect(page.getByText("¡Listo para publicar!")).toBeVisible();
+    await expect(page.getByText(/Coach.*\$2,849/)).toBeVisible();
+    expect(await page.locator("text=1,649").count()).toBe(0);
+    await page.getByRole("link", { name: "Ver producto" }).click();
+    await page.waitForURL(/\/portal\/reventa\/producto\//);
+    await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
+    await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(1);
+    // Agregar 2 fotos más a la vez desde la ficha (producto ya creado).
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "a.jpg", mimeType: "image/jpeg", buffer: bigPhoto },
+      { name: "b.jpg", mimeType: "image/jpeg", buffer: bigPhoto },
+    ]);
+    await expect(page.getByText("2 foto(s) agregada(s)")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(3);
+
+    // El texto de Marketplace no trae costo ni piso.
+    const listing = await page.locator("#marketplace").innerText();
+    expect(listing).toContain("$2,849");
+    expect(listing).not.toContain("1,649");
+    expect(listing).not.toContain("1,500");
+
+    // «Generar descripción»: el botón dice «con IA» o «(plantilla)» según haya llave de IA. Breve, con producto y precio.
+    await page.getByRole("button", { name: /^Generar descripción (con IA|\(plantilla\))$/ }).click();
+    const desc = page.locator("#marketplace .border-blue-200 p").first();
+    await expect(desc).toContainText("$2,849");
+    await expect(desc).toContainText("Coach");
+    expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
+    await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
+
+    // Interesado: nombre primero, «Agregar interesado»; oferta debajo del piso → alerta → «Ya le contesté».
+    await page.locator("#inq-name").fill("Ana Prueba");
+    await page.getByRole("button", { name: "Agregar interesado" }).click();
+    await expect(page.locator("#interesados").getByText("Ana Prueba", { exact: true })).toBeVisible();
+    await page.getByPlaceholder("Me ofreció $…").fill("1000");
+    await page.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(page.getByText(/Respuesta de plantilla/)).toBeVisible();
+    expect(await page.locator("#interesados").innerText()).not.toMatch(/1,649|1,500/);
+    await page.getByRole("button", { name: "Ya le contesté" }).click();
+    await expect(page.getByRole("button", { name: "Ya le contesté" })).toHaveCount(0);
+
+    // Venta: «Ya se vendió» → precio y mercado físico + efectivo ya puestos → «¿Ya tienes el dinero?» → «Guardar venta».
+    await page.getByRole("button", { name: "Ya se vendió" }).click();
+    await expect(page.getByText("tianguis, bazar o en persona")).toBeVisible();
+    // «Guardar venta» espera a que ella diga si ya tiene el dinero (no viene marcado).
+    await expect(page.getByRole("button", { name: "Guardar venta" })).toBeDisabled();
+    await page.getByRole("button", { name: "Sí, ya lo tengo" }).click();
+    await page.getByRole("button", { name: "Guardar venta" }).click();
+    await expect(page.getByText("Venta guardada")).toBeVisible();
+    await expect(page.getByText("Ganaste $1,349")).toBeVisible();
+    // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
+    await page.reload();
+    await expect(page.getByText("Sin piezas").filter({ visible: true }).first()).toBeVisible();
+    await page.getByText("Corregir datos", { exact: true }).click();
+    await expect(page.getByText(/Producto vendido: este precio queda como historial/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Agregar interesado" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Borrar producto" })).toHaveCount(0);
+    // Barra inferior también en la ficha.
+    await expect(page.getByRole("link", { name: "Interesados" })).toBeVisible();
+
+    // Búsqueda de productos.
+    await page.goto("/portal/reventa?v=productos");
+    await page.getByPlaceholder("Buscar por nombre, marca o clave").fill("nolita");
+    await page.getByRole("button", { name: "Buscar" }).click();
+    await expect(page.getByText("Bolsa Nolita 19").first()).toBeVisible();
+
+    await page.goto("/portal/reventa");
+    await expect(page.getByText("Ganancia de hoy: $1,349").filter({ visible: true }).first()).toBeVisible();
+    await page.screenshot({ path: "test-results/resale-home.png", fullPage: true });
+
+    // Pestaña «Cómo usar».
+    await page.getByRole("link", { name: "Cómo usar" }).click();
+    await expect(page.getByRole("heading", { name: "Cómo usar Reventa" })).toBeVisible();
+    await expect(page.getByText("4. Publicar en Marketplace")).toBeVisible();
+  });
+
+  test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {
+    const jpg = await sharp({ create: { width: 900, height: 700, channels: 3, background: "#b08060" } }).jpeg().toBuffer();
+    let failNext = true;
+    await page.route("**/api/resale/products/*/photos", (route) => {
+      if (failNext) { failNext = false; return route.fulfill({ status: 500, body: "" }); }
+      return route.continue();
+    });
+    await page.goto("/portal/reventa?v=agregar");
+    await page.waitForLoadState("networkidle"); // la página ya hidratada recibe el archivo
+    await page.locator('input[type="file"]').setInputFiles({ name: "foto-prueba-bolsa.jpg", mimeType: "image/jpeg", buffer: jpg });
+    // Vista previa inmediata en el paso siguiente.
+    await expect(page.locator('img[src^="blob:"]')).toBeVisible({ timeout: 15_000 });
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa prueba foto");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    await page.getByPlaceholder("$0").fill("500");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Omitir" }).click();
+    await expect(page.getByText("La foto no se guardó")).toBeVisible();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toHaveCount(0);
+    await page.getByRole("button", { name: "Reintentar subir foto" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
+    expect(await prisma.resaleProductPhoto.count({ where: { organizationId: orgId, product: { title: "Bolsa prueba foto" } } })).toBe(1);
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title: "Bolsa prueba foto" } })).toBe(1);
+  });
+});

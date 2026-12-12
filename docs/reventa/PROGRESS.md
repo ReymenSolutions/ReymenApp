@@ -1,0 +1,95 @@
+# Estado real (2026-12-11)
+
+Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No está en producción.** Se despliega primero a TEST.
+
+## Funcionando (probado)
+
+| Criterio (prompt) | Cómo se probó |
+|---|---|
+| 2. Sin precio aprobado no se ofrece | `validator.test.ts`, `replies.test.ts` y el apartado rechazado en `inventory.integration.test.ts` |
+| 3. Coach rechaza $3,899 | `pricing.test.ts` e `inventory.integration.test.ts` |
+| 4. Ningún precio fuera de la escalera | `validator.test.ts` y `agent.integration.test.ts` (texto libre bloqueado) |
+| 5. Oferta debajo del piso se escala | `replies.test.ts` e integración (oferta `ESCALADA` y tarea) |
+| 6. Venta simultánea de la última pieza → una sola | `inventory.integration.test.ts` (`Promise.allSettled`) |
+| 7. Venta en mercado → tarea para Marketplace | `inventory.integration.test.ts` |
+| 8. Apartado vencido libera y deja auditoría | `inventory.integration.test.ts` y el reloj `runAutomationTick` |
+| 9. Captura de Marketplace no crea venta | No existe una ruta que cree ventas desde capturas (el OCR está pendiente) |
+| 10. Pago sin confirmar no queda pagado | El estado por defecto es `PENDIENTE`; solo la usuaria marca «Ya me pagó» |
+| 11. Venta en ≤ 3 toques | 2 toques; `e2e/resale.spec.ts` |
+| 12. Resumen sin fórmulas | `summary.ts`, `reports.ts` y e2e («Ganancia de hoy») |
+| 13. Precio no verificado se muestra como tal | UI 🟡 / «No encontré un precio seguro»; confirmación exigida en el backend |
+| 14. Costo y piso nunca en mensajes | Validador, catálogo del agente, feed y texto de Marketplace (e2e) |
+| 15. Historial y motivo de cambios de precio | Integración (`supersededAt` y `resale.price.change`) |
+| 16. Aislamiento entre organizaciones | Integración (aislamiento) |
+
+**Fase 2, backend (probado):**
+- Catálogo del agente sin costo ni piso.
+- `reply` y `validate`, que bloquea el texto libre con montos no permitidos o con el costo, y crea tarea.
+- Apartado idempotente por `externalMessageId`.
+- Antifraude (`scan`).
+- Feed CSV para Meta, con la llave, «out of stock» al agotarse y neutralización de fórmulas.
+
+**Generar descripción (probado):**
+- Botón «Generar descripción del producto» en la ficha (sección Marketplace) y «Generar otra».
+- Texto breve y llamativo con producto y precio publicado; nunca costo, piso ni escalones.
+- Usa la IA de la plataforma (`runAiCall`) solo con los datos capturados. Su texto pasa por el validador; si la IA no está disponible o su texto no pasa, se usa una plantilla y la interfaz dice cuál se usó.
+- WhatsApp (backend): `product_shared` ofrece el botón «Generar descripción» y `describe` devuelve el texto. Se activa cuando se conecte el número (ver Bloqueado).
+
+**Interesados ligados al CRM (probado):** si la organización tiene el módulo CRM, cada interesado crea o reutiliza un Lead (por teléfono o correo; sin ellos, por nombre entre los Leads de Reventa sin teléfono). Apartado y venta heredan el Lead, y el historial del cliente recibe notas de lo que preguntó, apartó y compró (precio de venta, nunca costo, piso ni ganancia). Sin CRM, Reventa funciona sola. Si el plan ya no admite más leads, el interesado se guarda igual sin enlace.
+
+**Ganancia mínima por producto (probado):** la de Ajustes es la general; cada producto puede tener la suya (`ResaleProduct.minProfitMxn`, migración `20261218090000_resale_product_min_profit`).
+
+**Contraste:** los colores fijos se cambiaron por la paleta del tema; el modo oscuro se revisó con capturas.
+
+**Correcciones tras la prueba con la vendedora (probado):**
+- Alta guiada de 9 pasos, una pregunta por pantalla, hasta dejar la pieza lista para publicar (`e2e/resale.spec.ts` la recorre completa).
+- Fotos desde la cámara o la galería (se quitó `capture`).
+- «Leer» precio del link de la tienda (`link-price.ts`, con pruebas de extracción y de SSRF). **No verificado contra mx.coach.com** desde el entorno de desarrollo (sin salida a ese sitio): si la página no publica el precio en datos estructurados o bloquea la descarga, se pide escribirlo.
+- Ganancia mínima opcional y precio sospechoso; motivo opcional con opciones rápidas; ya no sale «verde» cuando el precio deja pérdida.
+- Export a Excel «Control de reventa» (`/api/resale/export`), verificado al abrirlo en LibreOffice: las fórmulas calculan.
+- Se quitó el «Hola» del inicio.
+- Fotos: se reducen en el celular antes de subirse (lado mayor 1600 px, JPEG < ~900 KB). Las del iPhone pesaban varios MB y el proxy de TEST las rechazaba («la foto no se guardó»); también evita HEIC que no se dibuja en la vista previa (el recuadro vacío del paso 2). Se pueden elegir varias a la vez (botón «Agregar» del iPhone), en el alta y en la ficha, sin importar si el producto está disponible, apartado o vendido. Probado en e2e con una foto de > 1.5 MB.
+- «Omitir» en ganancia mínima (usa la general o solo protege el costo) y en «¿Cuánto cuesta nueva?» (pone su propio precio; sirve para vender al precio de tienda o más). Si con referencia pone más caro que nueva, la guía pide dónde comprobó que está agotada.
+
+**Interfaz:** todos los emojis se cambiaron por íconos de lucide-react. Nueva pestaña «Cómo usar» (`?v=ayuda`) con la guía completa del módulo en 11 temas.
+
+**Fase 3 (probado):**
+- Reporte de 30 días: canal, rotación, detenidos, top, recompra y qué anunciar (reglas fijas).
+- Métricas del piloto: productos por semana, % con precio verificado, mensajes bloqueados y revisiones de precio.
+
+**Pruebas:** `npx vitest run src/lib/resale` da 67/67 (72 con las de traducción). `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
+
+**Revisión funcional del 11-dic (probado con pruebas automáticas):**
+- P0: venta bloqueada sin precio aprobado; pérdida con confirmación propia y «Perdiste $X» en rojo; motor de precio con sugerencia válida de un toque (Coach 2,999/2,899–2,900, sérum 349/349); más caro que nuevo con motivo, fuente, fecha y explicación auditados.
+- P1: «Ver contacto» abre `/portal/leads/{id}` (solo con CRM). Oportunidad por interesado que avanza de etapa, tareas ligadas al contacto que se cierran solas, notas sin duplicar con folio de venta. Alertas que se limpian: oferta escalada al vender, al decir «No compró», con una oferta nueva o con «Ya le contesté»; deshacer venta restaura al interesado y quita el aviso de Marketplace (antes no corría: `cancelSale` hacía `return` antes de esa parte). Historial de interesados plegado. «Borrar producto», merma y deshacer venta con confirmación en pantalla; ocultos en productos sin piezas. Descripción rotulada «con IA» o «(plantilla)»; «Leer» siempre visible con resultado en pantalla; aviso de que la foto no se reconoce.
+- P2: piso explicado en línea; textos sin género («Si se vende en eso…», «es para ti»); «Cómo vas usando Reymen» en vez de «Métricas del piloto»; «Registrar una venta» → «Toca el producto que vendiste»; Mercado físico + Efectivo solo si no está en Marketplace; selector de cantidad; «Ya vino y pagó»; interesado con nombre primero y botón «Agregar interesado»; apartado con teléfono, hora exacta de liberación y «Sin anticipo»; búsqueda de productos; filtros sin barra cortada; barra inferior en la ficha; motivos guardados en español; fechas en America/Monterrey (también notas del contacto en CRM).
+- Pruebas: `src/lib/resale/review-dec11.integration.test.ts` (11) + `pricing.test.ts` (22, con prueba de propiedades) + ajustes en `inventory.integration.test.ts`; e2e actualizado.
+
+**Ronda 2 del 11-dic (probado con pruebas automáticas):**
+- Fotos: causa real encontrada y reproducida (403 por comparar el origen detrás del proxy) y corregida; vista previa permitida en la CSP; el alta no avanza si la foto falla («Reintentar subir foto» / «Seguir sin foto»); en la ficha cada foto muestra vista previa mientras sube y «Reintentar» si falla. e2e con fallo simulado.
+- Descripción: tope de 8 s para la IA, plantilla que ya no se bloquea con números del nombre, texto mínimo de respaldo y, en el alta, opción de escribirla a mano. Nunca «Generando…» eterno.
+- Estados: Inicio = Interesados; respuestas viejas se borran al cambiar el estado; deshacer venta con Marketplace vendido pide reactivarla; producto agotado sin «Apartar», sin interesados nuevos, sin cambiar precio, sin descripción ni enlace nuevos.
+- CRM: «Tarea»/«Completada» en vez de «Pendiente»; una sola tarea de cobro por apartado; nota en cada apartado; contacto y oportunidad con la misma etapa; fechas del encabezado e historial en la zona de la organización; recuadro que explica Oportunidades, etapas y «Valor en juego» en contactos de Reventa.
+- Sobreprecio: evidencia basura rechazada en pantalla y servidor. Ventas: «Perdiste/Pérdida $X» en rojo también en registros viejos y totales.
+- Venta: «¿Ya tienes el dinero?» sin marcar; «1 pieza» visible; «Mercado físico = tianguis, bazar o en persona».
+
+## Parcial
+
+- **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).
+- **Investigación de precio:** es asistida, con fuentes que captura la usuaria. No busca precios por sí sola, y es a propósito: no hay scraping.
+- **Fase 2, agente:** el contrato HTTP está listo y probado, pero **ningún canal está conectado**. Falta el flujo de n8n que reciba los mensajes de WhatsApp, Instagram o Messenger y llame a `/api/v1/resale/agent`.
+- **Fase 2, catálogo Meta:** el feed funciona. Falta que alguien lo dé de alta en Commerce Manager (es un paso manual del dueño).
+
+## Pendiente
+
+- Identificar el producto por foto con IA (la pasarela de IA no acepta imágenes) y dictar el costo por voz.
+- OCR de capturas de Marketplace, siempre con confirmación humana.
+- Plantillas por categoría (Fase 3).
+- Capturar la hora real de la venta, para medir el «registro el mismo día».
+- Anticipo para apartados (decisión pendiente de la spec §13).
+
+## Bloqueado
+
+- **Messenger, Instagram y WhatsApp oficiales:** necesitan una app de Meta con permisos aprobados, una Página e Instagram profesional vinculados, y un número dedicado. Todavía no existen.
+- **Publicaciones programadas y Ads (Fase 3):** necesitan una app de Meta con permisos de anuncios y presupuesto. La spec §7.5 indica no activarlos en el piloto.
+- **Organización piloto:** no está definida. Hay que activar el módulo `RESALE` en TEST para la organización que elija Reynol.

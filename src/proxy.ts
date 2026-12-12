@@ -40,6 +40,8 @@ export default auth(async (req) => {
   const isPublicRetailRoute = pathname === "/tienda" || pathname.startsWith("/tienda/");
   // Wallet: Apple llama al servicio web del pase (se autentica con el token del pase) y Google descarga el logo del programa.
   const isWalletRoute = pathname.startsWith("/api/wallet/");
+  // Reventa: feed de catálogo para Meta; se autentica con la llave secreta en la ruta (sin llave válida → 404).
+  const isResaleFeedRoute = pathname.startsWith("/api/resale/feed/");
 
   // Public routes — webhook and cron routes authenticate themselves
   // (HMAC signature / CRON_SECRET) rather than via session, /api/v1/* routes
@@ -48,7 +50,7 @@ export default auth(async (req) => {
   // route) so n8n's pull requests must not be redirected to /login here, and
   // the health check must be reachable by load balancers/uptime monitors
   // without a session
-  if (isAuthPage || isWebhookRoute || isApiV1Route || isAuthApiRoute || isCronRoute || isHealthRoute || isFeedbackRoute || isPublicLoyaltyRoute || isPublicRealtyRoute || isPublicWorkshopRoute || isPublicRetailRoute || isPublicApiRoute || isPrivateChatVisitor || isWalletRoute) {
+  if (isAuthPage || isWebhookRoute || isApiV1Route || isAuthApiRoute || isCronRoute || isHealthRoute || isFeedbackRoute || isPublicLoyaltyRoute || isPublicRealtyRoute || isPublicWorkshopRoute || isPublicRetailRoute || isPublicApiRoute || isPrivateChatVisitor || isWalletRoute || isResaleFeedRoute) {
     return NextResponse.next();
   }
 

@@ -1,0 +1,270 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { assertModuleEnabled } from "@/lib/modules";
+import { UserError } from "@/lib/user-error";
+import * as inv from "@/lib/resale/inventory";
+import { markListingUpdated, registerMarketplaceListing } from "@/lib/resale/marketplace";
+import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
+import { generateListingDescription } from "@/lib/resale/description";
+import { readPriceFromLink } from "@/lib/resale/link-price";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { createInquiry, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent } from "@/lib/resale/replies";
+
+/**
+ * Acciones de Reymen Reventa. Toda acción valida sesión, rol y módulo RESALE, y opera solo sobre la
+ * organización de la sesión (los servicios filtran por organizationId).
+ */
+const ROLES = ["OWNER", "ADMIN", "SUPER_ADMIN", "MANAGER"];
+
+async function actor(): Promise<inv.Actor> {
+  const session = await auth();
+  const orgId = session?.user.organizationId;
+  if (!orgId || !ROLES.includes(session.user.role)) throw new UserError("No autorizado");
+  await assertModuleEnabled(orgId, "RESALE");
+  return { orgId, userId: session.user.id };
+}
+
+const refresh = (productId?: string) => {
+  revalidatePath("/portal/reventa");
+  if (productId) revalidatePath(`/portal/reventa/producto/${productId}`);
+};
+
+const id = z.string().min(1).max(40);
+const conditions = ["NUEVO_CON_ETIQUETA", "NUEVO_SIN_ETIQUETA", "USADO_EXCELENTE", "USADO_BUENO", "CON_DEFECTO", "DESCONOCIDO"] as const;
+const channels = ["FACEBOOK_MARKETPLACE", "FACEBOOK_PAGE", "INSTAGRAM", "WHATSAPP", "MERCADO_FISICO", "WEB"] as const;
+const opt = (max: number) => z.string().max(max).nullish();
+
+const productInput = z.object({
+  title: z.string().max(140),
+  brand: opt(80),
+  model: opt(80),
+  variant: opt(120),
+  category: opt(80),
+  categoryKind: z.enum(["MODA_MARCA", "ESTABLE"]).optional(),
+  condition: z.enum(conditions).optional(),
+  description: opt(2000),
+  defects: opt(1000),
+  accessories: opt(1000),
+  quantity: z.number().int().min(0).max(9999).optional(),
+  unitCost: opt(20),
+  extraCosts: opt(20),
+  minProfitMxn: opt(20),
+  identificationConfirmed: z.boolean().optional(),
+  locationLabel: opt(80),
+});
+
+const parse = <T>(schema: z.ZodType<T>, v: unknown): T => {
+  const r = schema.safeParse(v);
+  if (!r.success) throw new UserError("Revisa los datos");
+  return r.data;
+};
+
+export async function createResaleProduct(input: z.input<typeof productInput>) {
+  const a = await actor();
+  const p = await inv.createProduct(a, parse(productInput, input));
+  refresh();
+  return { id: p.id, sku: p.sku };
+}
+
+export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {
+  const a = await actor();
+  await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input));
+  refresh(productId);
+}
+
+export async function pauseResaleProduct(productId: string, paused: boolean) {
+  const a = await actor();
+  await inv.setProductPaused(a, parse(id, productId), paused);
+  refresh(productId);
+}
+
+export async function deleteResaleProduct(productId: string) {
+  const a = await actor();
+  await inv.deleteProduct(a, parse(id, productId));
+  refresh();
+}
+
+export async function shrinkResaleProduct(productId: string, quantity: number, reason: string) {
+  const a = await actor();
+  await inv.recordShrinkage(a, parse(id, productId), quantity, parse(z.string().max(300), reason));
+  refresh(productId);
+}
+
+const evidenceInput = z.object({
+  sourceType: z.enum(["TIENDA_OFICIAL", "RETAIL", "MARKETPLACE_VENDIDO", "MARKETPLACE_PUBLICADO", "PROVEEDOR", "USUARIO"]),
+  sourceName: z.string().max(120),
+  sourceUrl: opt(1000),
+  observedPrice: z.string().max(20),
+  shippingCost: opt(20),
+  condition: z.enum(conditions),
+  isSoldPrice: z.boolean().optional(),
+  differences: z.array(z.string().max(30)).max(8).optional(),
+  notes: opt(500),
+});
+
+export async function researchResalePrice(productId: string, evidence: z.input<typeof evidenceInput>[]) {
+  const a = await actor();
+  const { calc } = await inv.researchPrice(a, parse(id, productId), parse(z.array(evidenceInput).min(1).max(20), evidence));
+  refresh(productId);
+  const s = (d: { toString(): string } | null) => (d ? d.toString() : null);
+  return {
+    confidence: calc.confidence,
+    flags: calc.flags,
+    newPriceReference: s(calc.newPriceReference),
+    marketCeiling: s(calc.marketCeiling),
+    profitableFloor: s(calc.profitableFloor),
+    suggestedListPrice: s(calc.suggestedListPrice),
+    suggestedFloorPrice: s(calc.suggestedFloorPrice),
+    steps: calc.negotiationSteps.map(String),
+    costTotal: s(calc.costTotal),
+  };
+}
+
+/** Lee el precio publicado en la página que pegó la usuaria, para que lo confirme. No guarda nada. */
+export async function readResalePriceFromLink(url: string) {
+  const a = await actor();
+  const rate = await checkRateLimit(`resale-link-price:${a.orgId}`, { limit: 40, windowMs: 3_600_000 });
+  if (!rate.allowed) throw new UserError("Espera un momento antes de leer otro enlace");
+  return readPriceFromLink(parse(z.string().max(1000), url));
+}
+
+const approvalInput = z.object({
+  listPrice: z.string().max(20),
+  floorPrice: z.string().max(20),
+  steps: z.array(z.string().max(20)).max(5).optional(),
+  overrideReason: opt(500),
+  scarcity: z.object({ reason: z.enum(["AGOTADO_EN_TIENDA", "EDICION_LIMITADA", "VARIANTE_DIFICIL", "OTRO"]), source: z.string().max(200), checkedOn: z.string().max(10), explanation: z.string().max(500) }).nullish(),
+  confirmedManual: z.boolean().optional(),
+});
+
+export async function approveResalePrice(productId: string, input: z.input<typeof approvalInput>) {
+  const a = await actor();
+  await inv.approvePrice(a, parse(id, productId), parse(approvalInput, input));
+  refresh(productId);
+}
+
+const reserveInput = z.object({
+  productId: id,
+  quantity: z.number().int().min(1).max(999).optional(),
+  contactName: opt(120),
+  inquiryId: id.nullish(),
+  agreedPrice: opt(20),
+  hours: z.number().int().min(1).max(168).optional(),
+  idempotencyKey: z.string().max(80),
+});
+
+export async function reserveResaleProduct(input: z.input<typeof reserveInput>) {
+  const a = await actor();
+  const r = await inv.reserveProduct(a, parse(reserveInput, input));
+  refresh(input.productId);
+  return { id: r.reservation.id, expiresAt: r.reservation.expiresAt.toISOString() };
+}
+
+export async function releaseResaleReservation(reservationId: string, productId: string) {
+  const a = await actor();
+  await inv.releaseReservation(a, parse(id, reservationId), "Liberado por la usuaria");
+  refresh(productId);
+}
+
+const saleInput = z.object({
+  productId: id,
+  quantity: z.number().int().min(1).max(999).optional(),
+  unitPrice: z.string().max(20),
+  channel: z.enum(channels),
+  paymentMethod: z.enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"]),
+  paymentStatus: z.enum(["PENDIENTE", "PAGADO"]).optional(),
+  reservationId: id.nullish(),
+  inquiryId: id.nullish(),
+  belowFloorConfirmed: z.boolean().optional(),
+  lossConfirmed: z.boolean().optional(),
+  idempotencyKey: z.string().max(80),
+});
+
+export async function recordResaleSale(input: z.input<typeof saleInput>) {
+  const a = await actor();
+  const r = await inv.recordSale(a, parse(saleInput, input));
+  refresh(input.productId);
+  return { id: r.sale.id, folio: r.sale.folio, total: r.sale.total.toString(), profit: r.sale.grossProfit.toString(), marketplaceTaskId: r.marketplaceTaskId, duplicate: r.duplicate };
+}
+
+export async function cancelResaleSale(saleId: string, reason: string) {
+  const a = await actor();
+  await inv.cancelSale(a, parse(id, saleId), parse(z.string().max(300), reason));
+  refresh();
+}
+
+export async function markResaleSalePaid(saleId: string) {
+  const a = await actor();
+  await inv.markSalePaid(a, parse(id, saleId));
+  refresh();
+}
+
+export async function linkResaleMarketplace(productId: string, url: string) {
+  const a = await actor();
+  await registerMarketplaceListing(a, parse(id, productId), parse(z.string().max(1000), url));
+  refresh(productId);
+}
+
+export async function updateResaleListing(listingId: string, productId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {
+  const a = await actor();
+  await markListingUpdated(a, parse(id, listingId), parse(z.enum(["ACTIVA", "VENDIDA", "PAUSADA", "ELIMINADA"]), status));
+  refresh(productId);
+}
+
+export async function createResaleInquiry(input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: (typeof channels)[number]; note?: string | null }) {
+  const a = await actor();
+  const v = parse(z.object({ productId: id, contactName: opt(120), contactPhone: opt(30), channel: z.enum(channels).optional(), note: opt(1000) }), input);
+  const inquiry = await createInquiry(a, v);
+  refresh(v.productId);
+  return { id: inquiry.id };
+}
+
+export async function setResaleInquiryStatus(inquiryId: string, productId: string, status: "INTERESADO" | "NO_COMPRO") {
+  const a = await actor();
+  await setInquiryStatus(a, parse(id, inquiryId), parse(z.enum(["INTERESADO", "NO_COMPRO"]), status));
+  refresh(productId);
+}
+
+/** La usuaria ya contestó una oferta escalada: se quita la alerta y se completa su tarea. */
+export async function markResaleOfferAttended(offerId: string, productId: string) {
+  const a = await actor();
+  await markOfferAttended(a, parse(id, offerId));
+  refresh(productId);
+}
+
+export async function suggestResaleReplies(input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null }) {
+  const a = await actor();
+  const v = parse(z.object({ productId: id, intent: z.enum(["DISPONIBLE", "PRECIO", "OFERTA", "APARTAR", "NO_DISPONIBLE"]), inquiryId: id.nullish(), customerOffer: opt(20) }), input);
+  const r = await suggestReplies(a, v);
+  refresh(v.productId);
+  return r;
+}
+
+export async function saveResaleSettings(input: { minProfitMxn: string | null; reservationHours: number }) {
+  const a = await actor();
+  const v = parse(z.object({ minProfitMxn: z.string().max(20).nullable(), reservationHours: z.number().int() }), input);
+  await inv.saveResaleSettings(a, v);
+  refresh();
+}
+
+export async function rotateResaleCatalogToken(contactUrl: string | null) {
+  const a = await actor();
+  const token = await rotateCatalogToken(a, parse(z.string().max(500).nullable(), contactUrl));
+  refresh();
+  return { token };
+}
+
+export async function disableResaleCatalogFeed() {
+  const a = await actor();
+  await disableCatalogFeed(a);
+  refresh();
+}
+
+/** «Generar descripción»: texto breve y llamativo con producto y precio publicado (sin costo ni piso). */
+export async function generateResaleDescription(productId: string, variant = 0) {
+  const a = await actor();
+  return generateListingDescription(a, parse(id, productId), { variant: parse(z.number().int().min(0).max(1000), variant) });
+}

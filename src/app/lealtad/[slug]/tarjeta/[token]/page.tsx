@@ -1,3 +1,8 @@
+import classicCss from "@/components/loyalty/ClassicLoyaltyCard.module.css";
+import { LoyaltyBusinessFooter } from "@/components/loyalty/LoyaltyBusinessFooter";
+import premiumCss from "@/components/loyalty/PremiumLoyaltyCard.module.css";
+import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
+import { loyaltyBranding } from "@/lib/loyalty/branding";
 import { prisma } from "@/lib/prisma";
 import { MemberProgramChoice } from "@/components/loyalty/MemberProgramChoice";
 import type { Metadata } from "next";
@@ -33,6 +38,7 @@ export default async function LoyaltyCardPage({
   if (!card) return <PublicMessage text={L.cardNotFound} />;
 
   const { org, program, member } = card;
+  const brand = loyaltyBranding(org, program);
   const programs = await prisma.loyaltyProgram.findMany({ where: { organizationId: org.id, status: "ACTIVE" }, select: { id: true, name: true } });
   const p = progressOf(member.cycleVisits, program.rule.visitGoal);
   const url = `${getAppUrl()}${memberCardPath(org.slug, token)}`;
@@ -40,18 +46,42 @@ export default async function LoyaltyCardPage({
   const wallet = getWalletAvailability();
   const reward = member.availableRewards[0] ?? null;
 
+  const premium = brand.theme.cardTemplate === "premium";
+  const choice = (programs.length > 1 || !member.isSelected || !programs.some((p) => p.id === program.id)) ? (
+    <MemberProgramChoice slug={slug} token={token} current={program.id} selected={member.isSelected} programs={programs} lang={lang} theme={brand.theme} />
+  ) : null;
+
+  const walletLinks = <>
+          {wallet.apple && (
+            <a href={`${memberCardPath(org.slug, token)}/wallet/apple`} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-black text-sm font-semibold text-white">
+              <Wallet className="h-4 w-4" aria-hidden="true" /> {L.walletApple}
+            </a>
+          )}
+          {wallet.google && (
+            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="mx-auto block w-fit rounded-full p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/icons/wallet/google-wallet-badge-${lang === "es" ? "es" : "en"}.svg`} alt={L.walletGoogle} width={lang === "es" ? 239 : 199} height={55} className="h-[55px] w-auto" />
+            </a>
+          )}
+  </>;
+
   return (
-    <PublicShell businessName={org.name} logoUrl={org.logoUrl} theme={program}>
-      {/* Elegir programa solo tiene sentido con más de uno, o si la tarjeta muestra uno anterior o en pausa. */}
-      {(programs.length > 1 || !member.isSelected || !programs.some((p) => p.id === program.id)) && (
-        <MemberProgramChoice slug={slug} token={token} current={program.id} selected={member.isSelected} programs={programs} lang={lang} />
-      )}
+    <PublicShell wolfBlack={brand.wolf && premium} unified={premium} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {/* Tarjeta */}
       <LoyaltyCardFace
         size="lg"
-        style={program}
+        visualIdentity={brand.wolf && premium ? "wolf-black" : undefined}
+        lang={lang}
+        businessName={org.name}
+        memberLabel={brand.wolf && premium ? `Nº WOLF-${member.reference}` : `Nº ${member.reference}`}
+        memberSince={L.memberSince(shortDate(member.createdAt, lang))}
+        rewardName={reward?.rewardName || program.rule.rewardName}
+        rewardAvailable={!!reward}
+        quote={brand.wolf ? "Mecánica que te respalda" : program.rule.rewardHeadline}
+        style={brand.theme}
+        logoUrl={brand.logoUrl}
         topLabel={program.name}
-        greeting={L.hello(firstName(member.name))}
+        greeting={!premium || brand.wolf ? firstName(member.name) : L.hello(firstName(member.name))}
         headline={L.visitsOf(p.current, p.goal)}
         current={p.current}
         goal={p.goal}
@@ -64,51 +94,48 @@ export default async function LoyaltyCardPage({
         }
       />
 
+      {choice}
       {member.deficitVisits > 0 && <p role="status" className="mx-6 my-4 text-sm">{lang === "es" ? `Visitas por compensar tras cancelaciones: ${member.deficitVisits}.` : `Visits to replace after cancellations: ${member.deficitVisits}.`}</p>}
       {reward && (
-        <div className="mx-6 -mt-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 p-4 text-center text-white shadow-lg">
+        <div className={premium ? premiumCss.availableRewardBox : classicCss.availableRewardBox}>
           <PartyPopper className="mx-auto h-8 w-8" aria-hidden="true" />
           <p className="mt-1 text-lg font-bold">{L.rewardReadyTitle}</p>
           <p className="text-base">{reward.rewardName}</p>
           <p className="mt-1 inline-block rounded-full bg-white/20 px-3 py-0.5 text-xs font-semibold">{L.rewardReadyStatus}</p>
-          {member.availableRewards.length > 1 && <p className="mt-1 text-xs text-emerald-100">+{member.availableRewards.length - 1}</p>}
+          {member.availableRewards.length > 1 && <p className="mt-1 text-xs">+{member.availableRewards.length - 1}</p>}
         </div>
       )}
 
-      <div className="px-6 py-5 text-center">
+      <div className={premium ? premiumCss.qrSection : classicCss.qrSection}>
+        {(!premium || brand.wolf) && <p className="mb-4 text-sm">{L.showQr}</p>}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qr} alt={L.qrAlt} width={220} height={220} className="mx-auto rounded-xl border border-slate-100" />
-        <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>
+        <img src={qr} alt={L.qrAlt} width={220} height={220} className={premium ? premiumCss.qrImage : classicCss.qrImage} />
+        {premium && !brand.wolf && <p className="mt-2 text-sm text-slate-500">{L.showQr}</p>}
 
-        <div className="mt-5 flex items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          <Gift className="h-4 w-4 text-orange-500" aria-hidden="true" />
+        <div className={premium ? premiumCss.qrReward : classicCss.qrReward}>
+          {premium && <Gift className="h-4 w-4" aria-hidden="true" />}
           <span>
-            {L.rewardLabel}: <strong>{program.rule.rewardName}</strong>
-            {program.rule.rewardDescription ? ` — ${program.rule.rewardDescription}` : ""}
+            {(!premium || brand.wolf) ? (lang === "es" ? "Tu recompensa" : "Your reward") : premium ? (reward ? (lang === "es" ? "Recompensa disponible" : "Reward available") : (lang === "es" ? "Próxima recompensa" : "Next reward")) : L.rewardLabel}: <strong>{premium && reward ? reward.rewardName : program.rule.rewardName}</strong>
+            {program.rule.rewardDescription ? (brand.wolf && premium ? <small className={premiumCss.rewardDescription}>{program.rule.rewardDescription}</small> : ` — ${program.rule.rewardDescription}`) : ""}
           </span>
         </div>
 
-        {/* Wallet: solo se ofrece la que tiene credenciales. Sin ninguna, el cliente ve únicamente el consejo de guardar la página. */}
+        {/* Se conservan proveedores y rutas. Clásica agrupa la presentación; sin credenciales, el botón está deshabilitado. */}
         <div className="mt-5 space-y-2">
           {walletError && (
             <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {walletError === "limited" ? L.walletErrorLimited : walletError === "not_configured" ? L.walletErrorNotConfigured : L.walletErrorUnavailable}
             </p>
           )}
-          {wallet.apple && (
-            <a href={`${memberCardPath(org.slug, token)}/wallet/apple`} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-black text-sm font-semibold text-white">
-              <Wallet className="h-4 w-4" aria-hidden="true" /> {L.walletApple}
-            </a>
-          )}
-          {wallet.google && (
-            <a href={`${memberCardPath(org.slug, token)}/wallet/google`} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900">
-              <Wallet className="h-4 w-4" aria-hidden="true" /> {L.walletGoogle}
-            </a>
-          )}
-          <p className="flex items-start justify-center gap-1.5 pt-1 text-xs text-slate-500">
+          {premium ? walletLinks : (wallet.apple || wallet.google) ? <details>
+            <summary className={classicCss.walletButton}><Wallet size={17} aria-hidden="true" />{lang === "es" ? "Agregar a Wallet" : "Add to Wallet"}</summary>
+            <div className={classicCss.walletOptions}>{walletLinks}</div>
+          </details> : <button type="button" disabled className={classicCss.walletButton}>{lang === "es" ? "Agregar a Wallet" : "Add to Wallet"}</button>}
+          {premium && <p className="flex items-start justify-center gap-1.5 pt-1 text-xs text-slate-500">
+
             <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {L.walletSaveTip}
-          </p>
+          </p>}
         </div>
 
         <p className="mt-5 text-xs text-slate-400">
@@ -116,6 +143,7 @@ export default async function LoyaltyCardPage({
           {member.redeemedCount > 0 ? ` · ${L.redeemedSoFar(member.redeemedCount)}` : ""}
         </p>
       </div>
+      {!premium ? <LoyaltyBusinessFooter name={org.name} /> : brand.wolf && <WolfLoyaltyDetails lang={lang} joined={premium} />}
     </PublicShell>
   );
 }

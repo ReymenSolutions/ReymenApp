@@ -1,0 +1,3 @@
+# Sitio de prueba: no indexar. En producción se reemplaza por uno que permita el rastreo.
+User-agent: *
+Disallow: /

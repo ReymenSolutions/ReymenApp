@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ChevronDown, Home, ListChecks, LayoutDashboard, Users, Zap, BarChart3, Settings, MessageSquare, Calendar, FileText, LogOut, Bot, Upload, GitBranch, Rocket, UtensilsCrossed, CreditCard, Contact, X, Gift, Building2, Wrench,
+  ChevronDown, Home, ListChecks, LayoutDashboard, Users, Zap, BarChart3, Settings, MessageSquare, Calendar, FileText, LogOut, Bot, Upload, GitBranch, Rocket, UtensilsCrossed, CreditCard, Contact, X, Gift, Building2, Wrench, Tag,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import type { PlatformModule } from "@prisma/client";
@@ -49,6 +49,7 @@ function useNavItems() {
     loyalty: t.loyalty,
     realty: t.realty,
     workshop: t.workshop,
+    resale: t.resale,
   };
 }
 
@@ -70,6 +71,7 @@ const NAV_ITEMS: { href: string; key: keyof ReturnType<typeof useNavItems>; icon
   { href: "/portal/loyalty", key: "loyalty", icon: Gift, section: "business", module: "LOYALTY" },
   { href: "/portal/realty", key: "realty", icon: Building2, section: "business", module: "REALTY" },
   { href: "/portal/workshop", key: "workshop", icon: Wrench, section: "business", module: "WORKSHOP" },
+  { href: "/portal/reventa", key: "resale", icon: Tag, section: "business", module: "RESALE" },
 
   // Con el módulo CRM, lo de clientes vive en UNA entrada "CRM" con pestañas (Hoy, Inbox, Leads, Pipeline,
   // Clientes del negocio). Sin CRM se conservan las entradas sueltas que sí aplican.

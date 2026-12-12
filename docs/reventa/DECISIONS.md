@@ -1,0 +1,66 @@
+# Decisiones
+
+**D1. Módulo separado `RESALE`, sin depender de RETAIL.** La cadena de Codex que construye RETAIL (#195 y #197–#200) va 137 commits atrás de `main` y no tiene pruebas. Siguiendo la spec §3 (opción 2), Reventa es un módulo propio que reutiliza piezas comunes (AuditLog, Task, Lead, módulos comerciales, fotos con sharp y rate limit). Si RETAIL llega a `main`, se pueden compartir servicios después.
+
+**D2. No se reutiliza `Conversation` de la bandeja para Marketplace.** Ese modelo supone que la IA maneja la conversación (`aiHandled` es true por defecto) y que hay un canal oficial. Marketplace personal no tiene API, así que se usa `ResaleInquiry`, con un `conversationId` opcional para enlazarlo en la Fase 2.
+
+**D3. Contradicción en el caso Coach (pendiente de que Reynol confirme).** El factor de 90 % da un techo de $2,880, pero la spec espera $2,999 / $2,899. El motor sugiere dentro del techo y marca margen insuficiente. La persona puede aprobar $2,999 / $2,899 con motivo escrito porque queda por debajo del precio de nueva. $3,899 siempre se rechaza. Los factores se pueden configurar en `ResaleSettings.ceilingFactors`.
+
+**D4. La ganancia mínima es obligatoria por organización.** Si no está configurada, no hay sugerencia de precio. No se inventa un valor por defecto. En las pruebas se usa $149, que sale del caso Coach.
+
+**D5. El apartado dura 24 h por defecto** y se puede configurar entre 1 y 168 h. No hay anticipo (pendiente de la spec §13, punto 4).
+
+**D6. Confianza MEDIA.** Hay sugerencia, pero la interfaz la muestra «por confirmar» y el backend exige `confirmedManual`. Así se cumple «no disfrazar una estimación como dato confirmado» sin dejar a la usuaria sin ayuda.
+
+**D7. El piso nunca aparece en mensajes**, salvo cuando coincide con la oferta del propio cliente (aceptarla no revela nada nuevo). En una contraoferta debajo del piso se ofrece el menor escalón, nunca el piso.
+
+**D8. Respuestas sugeridas con plantillas fijas.** `runAiCall` solo acepta texto y no hay presupuesto aprobado para IA en este módulo. Para cuando exista un modelo, `agentValidate` valida su texto libre (Fase 2).
+
+**D9. Las ventas directas no tocan lo apartado.** Vender sin indicar un apartado solo descuenta piezas libres. Para vender una pieza apartada se usa «Ya pasó y pagó» sobre ese apartado.
+
+**D10. Precio debajo del piso al vender:** se permite con la casilla «Sí la vendí así», queda auditado (`belowFloor`) y la ganancia puede ser negativa. Refleja lo que pasó en realidad.
+
+**D11. Fase 2 sin envío.** Reymen devuelve el texto aprobado (`send`) y n8n es quien lo envía. En TEST no hay ningún canal conectado: nada sale hacia fuera.
+
+**D12. Feed de catálogo con llave en la URL.** Meta Commerce Manager lee una URL programada. Sin una llave válida se responde 404. La llave se puede rotar o apagar desde Ajustes, y el CSV neutraliza fórmulas (`=`, `+`, `-`, `@`).
+
+**D14. «Generar descripción» con IA real y red de seguridad.** Se usa la pasarela de IA de la plataforma (registra uso y presupuesto por organización) solo con los datos capturados. El texto pasa por el validador y debe traer el precio publicado. Si la IA no está configurada, falla o su texto no pasa, se usa una plantilla determinística y se dice cuál se usó: no hay IA simulada. Se puede apagar con `RESALE_AI_DESCRIPTIONS=off`.
+
+**D15. Botón de descripción en WhatsApp.** Lo ofrece el backend (`product_shared` → botón `resale_describe:<id>` → `describe`). Reymen no envía: n8n manda el mensaje y los botones. Funciona en cuanto se conecte el número.
+
+**D16. Interesados ligados al CRM, sin sacarlos de Reventa.** El interesado sigue pegado al producto (oferta, apartado, venta), porque el CRM no conoce precios ni inventario. Si la organización tiene CRM, se crea o reutiliza el Lead con el mismo camino que usa Realty (`withPlanCapacity`, `phoneKey`, enlace de conversaciones, auditoría, métrica) y se agregan notas al historial. El chat del agente vive en Agentes IA y la bandeja, no en Reventa.
+
+**D17. Ganancia mínima por producto.** Es opcional: si está vacía, se usa la general. Así una pieza que deja poco no hereda una exigencia que no le aplica.
+
+**D18. Ganancia mínima opcional.** En la prueba con la vendedora quedó claro que un mínimo fijo no sirve para todo (jabón de $75 → $130; bolsa de $2,750 → $2,999). Sin mínimo, el piso es el costo; cada producto puede tener el suyo.
+
+**D19. Motivo opcional al romper una regla.** Exigirlo frenaba a la vendedora. Ahora es opcional con motivos rápidos; si no hay, el historial guarda «Decisión de la vendedora». Más caro que nueva sigue bloqueado salvo escasez documentada.
+
+**D20. Leer el precio del link pegado.** No es scraping: es una sola página que la usuaria pegó, a petición suya, y el precio se confirma antes de usarse. Si el sitio bloquea o no publica datos estructurados, se escribe a mano.
+
+**D21. Export a Excel con `exceljs`.** Se replica la hoja «Control de reventa»: «Precio de venta» es el promedio real vendido (o el publicado si no se ha vendido) y «¿Cuántos compré?» = existencia + vendidas, para que «Me quedan» coincida con Reymen. Los rangos se amplían si hay más de 60 productos.
+
+**D13. Métrica «ventas registradas el mismo día»:** no se muestra. La hora de la venta es la hora en que se captura, así que siempre daría 100 % y sería un dato inventado. Para medirla habría que capturar la hora real de la venta (está en TASKS).
+
+**D22. La sugerencia siempre es válida (revisión 11-dic).** Antes, si el piso rentable no cabía bajo el techo, no había sugerencia y la usuaria terminaba con precios incoherentes (sérum 309/349). Ahora el motor sube lo justo, con tope en el precio de nuevo, y siempre cumple publicado ≥ piso ≥ costo + ganancia mínima. Si ni así alcanza, no sugiere (`SIN_MARGEN_POSIBLE`).
+
+**D23. Pérdida nunca en silencio.** Vender sin precio aprobado está bloqueado. Debajo del piso y con pérdida son dos confirmaciones distintas, y la pantalla dice «Perdiste $X» en rojo (nunca «Ganaste $-X»).
+
+**D24. Más caro que nuevo con evidencia estructurada.** Texto libre suelto no basta: motivo, fuente, fecha reciente (≤ 30 días) y explicación, auditados.
+
+**D25. El CRM avanza con Reventa.** Cada interesado con contacto tiene una oportunidad «Reventa: producto» en el embudo principal: preguntó → Contactado, ofreció → Calificado, apartó → Propuesta, compró → Ganado, no compró → Perdido; deshacer la venta la regresa a Propuesta (y al contacto, si no tiene otra ganada). Las tareas (oferta escalada, cobrar y entregar el apartado) se ligan al contacto y a la oportunidad y se cierran solas al resolverse. Las notas no se repiten (misma nota en 12 h) y nunca llevan costo, piso ni ganancia. Si el CRM falla, Reventa sigue (try/catch).
+
+**D26. Confirmaciones en pantalla, no ventanas del navegador.** `window.confirm`/`prompt` no aparecen en algunos navegadores dentro de apps (por eso «Borrar producto» parecía no hacer nada). Todas las acciones peligrosas confirman dentro de la página y muestran el resultado. Pausar, merma y borrar se ocultan en productos sin piezas.
+
+**D27. Fechas en America/Monterrey.** Todas las fechas de Reventa usan `fmtDateTime`/`fmtDate` de `labels.ts` con zona fija; las notas del contacto usan la zona de la organización.
+
+**D28. Subida de fotos detrás del proxy (ronda 2).** La ruta comparaba el Origin del navegador (`https://apptest.reymen.mx`) contra `request.url`, que detrás del proxy trae el host interno: todo respondía 403 («No se pudo subir la foto»). Ahora `isSameOriginRequest` (src/lib/same-origin.ts) acepta el host público (`X-Forwarded-Host`/`Host`), el interno y `AUTH_URL`/`NEXTAUTH_URL`; otro sitio o sin Origin sigue en 403. Las rutas de fotos de Taller (`src/app/api/workshop/...`) usan la misma comparación vieja y no se tocaron en esta ronda.
+
+**D29. Vista previa con `blob:` en la CSP.** `img-src` no permitía `blob:`, así que el navegador bloqueaba la vista previa local (el «recuadro vacío») y la reducción de fotos de respaldo con `<img>`. Se agregó solo a `img-src`.
+
+**D30. La descripción nunca se cuelga ni falla.** La IA tiene tope de 8 s; después se usa la plantilla local. El validador ignora los números del propio nombre del producto (año, modelo), que antes bloqueaban la plantilla («PRUEBA 2026-12-11 … Nolita 19»). Si ninguna redacción pasa, queda «nombre + precio». La plantilla ya no usa género.
+
+**D31. Evidencia de sobreprecio con reglas compartidas.** `src/lib/resale/evidence.ts` (puro) valida fuente identificable (enlace con dominio real o nombre de tienda), explicación no repetitiva (≥ 3 palabras distintas) y fecha real de los últimos 30 días, igual en pantalla y en servidor.
+
+**D32. Estados alineados.** El contacto del CRM toma el estado de su oportunidad más avanzada (también al regresar: liberar → Contactado). Las tareas de Reventa se reabren en vez de duplicarse. La nota se omite solo si repite la última nota del contacto. Deshacer una venta ya marcada vendida en Marketplace pide «Reactiva en Marketplace». Inicio cuenta solo ofertas de interesados activos. Un producto sin piezas no acepta interesados, precio, enlace ni descripción nuevos (pantalla y servidor). En el CRM, el tipo de tarea genérico se llama «Tarea» (antes «Pendiente», que confundía con tareas completadas) y las completadas dicen «Completada». Fechas del contacto en la zona de la organización.
+

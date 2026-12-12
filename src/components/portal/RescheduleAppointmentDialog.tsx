@@ -14,31 +14,34 @@ import { usePreferences } from "@/context/preferences";
 import { rescheduleAppointment } from "@/actions/appointments";
 import { getErrorMessage } from "@/lib/user-error";
 
-function toLocalDatetimeValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
+import { appointmentInputDate, appointmentInputValue } from "@/lib/appointments/datetime-input";
 
 export function RescheduleAppointmentDialog({
   appointmentId,
   currentStart,
   currentEnd,
+  triggerLabel,
+  disabled = false,
+  timezone,
 }: {
   appointmentId: string;
   currentStart: Date;
   currentEnd: Date;
+  triggerLabel?: string;
+  disabled?: boolean;
+  timezone: string;
 }) {
   const { lang } = usePreferences();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const durationMs = currentEnd.getTime() - currentStart.getTime();
-  const [startTime, setStartTime] = useState(toLocalDatetimeValue(currentStart));
+  const [startTime, setStartTime] = useState(appointmentInputValue(currentStart, timezone));
 
   async function handleSubmit() {
     setLoading(true);
     try {
-      const newStart = new Date(startTime);
+      const newStart = appointmentInputDate(startTime, timezone);
       const newEnd = new Date(newStart.getTime() + durationMs);
       await rescheduleAppointment({ appointmentId, startTime: newStart.toISOString(), endTime: newEnd.toISOString() });
       toast.success(lang === "es" ? "Cita reprogramada" : "Appointment rescheduled");
@@ -55,10 +58,12 @@ export function RescheduleAppointmentDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button
+          disabled={disabled}
           className="rounded p-1 text-slate-400 hover:bg-slate-50 hover:text-slate-700"
           title={lang === "es" ? "Reprogramar" : "Reschedule"}
         >
           <CalendarClock className="h-3.5 w-3.5" />
+          {triggerLabel && <span>{triggerLabel}</span>}
         </button>
       </DialogTrigger>
       <DialogContent>
@@ -66,6 +71,7 @@ export function RescheduleAppointmentDialog({
           <DialogTitle>{lang === "es" ? "Reprogramar cita" : "Reschedule appointment"}</DialogTitle>
         </DialogHeader>
         <div className="space-y-2 py-2">
+          <p className="text-xs text-slate-500">{lang === "es" ? "Zona horaria del negocio" : "Business timezone"}: {timezone}</p>
           <Label htmlFor="rescheduleappointmentdialog-f1">{lang === "es" ? "Nueva fecha y hora de inicio" : "New start date and time"}</Label>
           <Input id="rescheduleappointmentdialog-f1" type="datetime-local" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           <p className="text-xs text-slate-400">

@@ -48,5 +48,9 @@ next-env.d.ts
 .env.preview.bak
 .env.staging
 .env.test
+.wolf-site.htpasswd
 .pg_password_preview.txt
 *.dump
+
+# Configuración del sitio Wolf generada para el VPS
+/docker/docker-compose.wolf-production.yml

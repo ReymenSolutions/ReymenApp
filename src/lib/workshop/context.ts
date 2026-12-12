@@ -17,9 +17,11 @@ export const getWorkshopContext = cache(async () => {
   ]);
   return {
     organizationId,
+    mechanicId: session.user.role === "AGENT" ? session.user.id : null,
     orgName: org.name,
     timezone: org.timezone,
     lang,
     canManageFinancials: ["OWNER", "ADMIN", "SUPER_ADMIN"].includes(session.user.role),
+    canPrintQuotes: ["OWNER", "ADMIN", "SUPER_ADMIN", "MANAGER", "AGENT"].includes(session.user.role),
   };
 });

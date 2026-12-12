@@ -1,0 +1,95 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Copy, ExternalLink, FileText, RefreshCw, Sparkles } from "lucide-react";
+import { generateResaleDescription, linkResaleMarketplace, updateResaleListing } from "@/actions/resale";
+import { getErrorMessage } from "@/lib/user-error";
+import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+
+type Listing = { id: string; channel: string; url: string | null; status: string; needsManualUpdate: boolean; publishedPrice: string | null };
+
+async function copy(text: string, ok: string) {
+  try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("No se pudo copiar"); }
+}
+
+/** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
+export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean }) {
+  const t = tr(lang);
+  const router = useRouter();
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [generated, setGenerated] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
+  const [variant, setVariant] = useState(0);
+  async function generate() {
+    setBusy(true);
+    try {
+      const r = await generateResaleDescription(productId, variant);
+      setGenerated(r);
+      setVariant((v) => v + 1);
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo generar", "Could not generate"))); }
+    finally { setBusy(false); }
+  }
+  async function run(fn: () => Promise<void>, ok: string) {
+    setBusy(true);
+    try { await fn(); toast.success(ok); router.refresh(); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
+  }
+  return (
+    <div className={card}>
+      <p className="text-xl font-black">Marketplace</p>
+      {soldOut ? (
+        <p className="text-sm text-slate-500">{t("Ya no tienes piezas de este producto: no hay nada que publicar. Abajo quedan sus publicaciones como historial.", "No items left: nothing to list. Its listings stay below as history.")}</p>
+      ) : !hasPrice ? (
+        <p className="text-sm text-slate-500">{t("Aprueba el precio para preparar la publicación.", "Approve the price to prepare the listing.")}</p>
+      ) : (
+        <>
+          <p className="text-sm text-slate-500">{t("Copia y pega en Facebook. Reymen no publica solo ni usa tu contraseña.", "Copy and paste into Facebook. Reymen doesn't post or use your password.")}</p>
+          <div className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm">
+            <p className="font-black">{text.title}</p>
+            <p className="whitespace-pre-line text-slate-700">{text.description}</p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button className={btnSecondary} onClick={() => copy(text.title, t("Título copiado", "Title copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar título", "Copy title")}</button>
+            <button className={btnSecondary} onClick={() => copy(text.description, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar texto", "Copy text")}</button>
+          </div>
+
+          <button className={`${btnPrimary} mt-2`} disabled={busy} onClick={generate}>
+            {generated ? <RefreshCw className="h-5 w-5" aria-hidden /> : aiDescriptions ? <Sparkles className="h-5 w-5" aria-hidden /> : <FileText className="h-5 w-5" aria-hidden />}
+            {busy ? t("Generando…", "Generating…") : generated ? t("Generar otra descripción", "Generate another") : aiDescriptions ? t("Generar descripción con IA", "Generate description with AI") : t("Generar descripción (plantilla)", "Generate description (template)")}
+          </button>
+          {!generated && <p className="mt-1 text-xs text-slate-500">{aiDescriptions ? t("La IA redacta solo con tus datos; Reymen la revisa antes de mostrarla.", "AI writes only from your data; Reymen checks it before showing it.") : t("Sin IA: se arma con una plantilla a partir de tus datos.", "No AI: it's built from a template with your data.")}</p>}
+          {generated && (
+            <div className="mt-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm">
+              <p className="text-[15px] leading-relaxed text-slate-800">{generated.text}</p>
+              <p className="mt-1 text-xs text-slate-500">{generated.source === "IA" ? t("Redactada con IA solo con los datos que capturaste y revisada por Reymen (sin costo ni piso).", "Written by AI only from your data and checked by Reymen (no cost or floor).") : t("Hecha con una plantilla a partir de tus datos (la IA no está disponible). Revisada por Reymen.", "Made from a template with your data (AI unavailable). Checked by Reymen.")}</p>
+              <button className={`${btnSecondary} mt-2`} onClick={() => copy(generated.text, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar descripción", "Copy description")}</button>
+            </div>
+          )}
+          <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener noreferrer" className={`${btnSoft} mt-2`}><ExternalLink className="h-4 w-4" aria-hidden />{t("Abrir Marketplace", "Open Marketplace")}</a>
+        </>
+      )}
+
+      {listings.map((l) => (
+        <div key={l.id} className={`mt-3 rounded-2xl p-3 ${l.needsManualUpdate ? "border-l-[6px] border-l-amber-400 bg-amber-50" : "bg-slate-50"}`}>
+          <p className="font-black">{l.channel} · {l.status === "ACTIVA" ? t("Publicada", "Live") : l.status === "VENDIDA" ? t("Marcada vendida", "Marked sold") : l.status}{l.publishedPrice ? ` · ${fmtMoney(l.publishedPrice, lang)}` : ""}</p>
+          {l.needsManualUpdate && l.status === "VENDIDA" && <p className="text-sm font-bold text-amber-800">{t("Se deshizo la venta y tienes la pieza otra vez: en Facebook vuelve a ponerla disponible.", "The sale was undone and you have the item again: make it available again on Facebook.")}</p>}
+          {l.needsManualUpdate && l.status !== "VENDIDA" && <p className="text-sm font-bold text-amber-800">{soldOut ? t("Ya no tienes piezas: márcala vendida en Facebook.", "No items left: mark it sold on Facebook.") : t("Hay que actualizarla a mano (se apartó o cambió el precio).", "Needs a manual update (held or price changed).")}</p>}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {l.url && <a href={l.url} target="_blank" rel="noopener noreferrer" className={btnSoft}>{t("Abrir", "Open")}</a>}
+            {l.needsManualUpdate && l.status === "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo: publicada otra vez", "Done: live again"))}>{t("Ya la reactivé", "Reactivated")}</button>}
+            {l.needsManualUpdate && l.status !== "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "VENDIDA"), t("Listo", "Done"))}>{t("Ya la marqué vendida", "Marked sold")}</button>}
+            {l.needsManualUpdate && l.status !== "VENDIDA" && !soldOut && <button className={btnSecondary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo", "Done"))}>{t("Ya la actualicé", "Updated")}</button>}
+          </div>
+        </div>
+      ))}
+
+      {!soldOut && <div className="mt-3">
+        <p className="text-sm font-bold">{t("¿Ya lo publicaste? Pega el enlace:", "Already listed? Paste the link:")}</p>
+        <input className={`${input} mt-1 text-base`} placeholder="https://www.facebook.com/marketplace/item/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <button className={`${btnSecondary} mt-2`} disabled={busy || !url.trim()} onClick={() => run(async () => { await linkResaleMarketplace(productId, url); setUrl(""); }, t("Publicación ligada", "Listing linked"))}>{t("Guardar enlace", "Save link")}</button>
+      </div>}
+    </div>
+  );
+}
