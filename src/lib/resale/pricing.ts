@@ -70,6 +70,7 @@ export type PricingFlag =
   | "ESTADO_REQUIERE_REVISION"
   | "MARGEN_INSUFICIENTE"
   | "MARGEN_DELGADO"
+  | "SIN_MARGEN_POSIBLE"
   | "PRECIO_SOSPECHOSO";
 
 export type Confidence = "ALTA" | "MEDIA" | "BAJA" | "INSUFICIENTE";
@@ -104,6 +105,14 @@ export function charmDown(value: D): D {
   }
   const base = v.plus(1).div(10).floor().times(10).minus(1);
   return base.gt(v) ? base.minus(10) : base;
+}
+
+/** Precio «de terminación» hacia arriba: el menor …49/…99 (desde $1,000) o …9 que sea >= al valor. */
+export function charmUp(value: D): D {
+  const v = value.ceil();
+  if (v.lt(10)) return v;
+  const step = v.gte(1000) ? 50 : 10;
+  return v.plus(1).div(step).ceil().times(step).minus(1);
 }
 
 function spread(values: D[]): number {
@@ -169,16 +178,28 @@ export function suggestPrice(input: PricingInput): PricingResult {
   let suggestedListPrice: D | null = null;
   let suggestedFloorPrice: D | null = null;
   const blocked = confidence === "INSUFICIENTE" || confidence === "BAJA" || !costTotal || !profitableFloor;
+  // Regla: publicado >= piso >= costo + ganancia mínima. Nunca se sugiere un par que la rompa.
   if (!blocked && marketCeiling) {
-    suggestedListPrice = charmDown(marketCeiling);
-    if (profitableFloor!.gt(marketCeiling)) {
-      // No inflar el precio para forzar ganancia: sin piso válido; la usuaria decide (con motivo) o no compra así.
-      flags.add("MARGEN_INSUFICIENTE");
+    const floor = profitableFloor!;
+    const atMarket = charmDown(marketCeiling);
+    if (floor.lte(atMarket)) {
+      suggestedListPrice = atMarket;
+      suggestedFloorPrice = floor;
     } else {
-      suggestedFloorPrice = Prisma.Decimal.min(profitableFloor!, suggestedListPrice);
-      if (suggestedFloorPrice.lt(profitableFloor!)) {
-        flags.add("MARGEN_INSUFICIENTE");
-        suggestedFloorPrice = null;
+      // Para ganar el mínimo hay que publicar arriba del precio típico de reventa (techo), pero nunca arriba de nueva.
+      flags.add("MARGEN_INSUFICIENTE");
+      const cap = newPriceReference ?? marketCeiling;
+      const room = Prisma.Decimal.max(dec(20), floor.times(0.03)).ceil();
+      let list: D | null = charmUp(floor.plus(room));
+      if (list.gt(cap)) {
+        const down = charmDown(cap);
+        list = down.gte(floor) ? down : cap.floor().gte(floor) ? cap.floor() : null;
+      }
+      if (list) {
+        suggestedListPrice = list;
+        suggestedFloorPrice = floor;
+      } else {
+        flags.add("SIN_MARGEN_POSIBLE");
       }
     }
   }

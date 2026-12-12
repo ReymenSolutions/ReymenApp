@@ -71,21 +71,21 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByPlaceholder("$149").fill("149");
     await page.getByRole("button", { name: "Guardar y seguir" }).click();
-    await expect(page.getByText("¿Cuánto cuesta nueva?")).toBeVisible();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
     expect(uploads).toHaveLength(1);
     expect(uploads[0]).toBeLessThan(1_000_000);
 
     // Precio de nueva escrito → sugerencia: techo 90% de $3,200 = $2,880 → $2,849; piso = 1,500 + 149.
-    await expect(page.getByText("¿Cuánto cuesta nueva?")).toBeVisible();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
     await page.getByPlaceholder("$0").fill("3200");
     await page.getByRole("button", { name: "Ver precio sugerido" }).click();
-    await expect(page.getByText("Te conviene publicarla en")).toBeVisible();
+    await expect(page.getByText("Te conviene publicarlo en")).toBeVisible();
     await expect(page.getByText("$2,849").first()).toBeVisible();
     await expect(page.getByText("$1,649").first()).toBeVisible();
     await page.getByRole("button", { name: "Usar este precio" }).click();
 
     // Paso final: descripción lista para publicar, sin costo ni piso.
-    await expect(page.getByText("¡Lista para publicar!")).toBeVisible();
+    await expect(page.getByText("¡Listo para publicar!")).toBeVisible();
     await expect(page.getByText(/Coach.*\$2,849/)).toBeVisible();
     expect(await page.locator("text=1,649").count()).toBe(0);
     await page.getByRole("link", { name: "Ver producto" }).click();
@@ -106,19 +106,43 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(listing).not.toContain("1,649");
     expect(listing).not.toContain("1,500");
 
-    // «Generar descripción del producto»: breve, con producto y precio, sin costo ni piso.
-    await page.getByRole("button", { name: "Generar descripción del producto" }).click();
+    // «Generar descripción»: sin IA configurada (mock) el botón dice que es plantilla. Breve, con producto y precio.
+    await page.getByRole("button", { name: "Generar descripción (plantilla)" }).click();
     const desc = page.locator("#marketplace .border-blue-200 p").first();
     await expect(desc).toContainText("$2,849");
     await expect(desc).toContainText("Coach");
     expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
     await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
 
-    // Venta: «Ya se vendió» → «Guardar venta» (precio, mercado y efectivo ya puestos).
+    // Interesado: nombre primero, «Agregar interesado»; oferta debajo del piso → alerta → «Ya le contesté».
+    await page.locator("#inq-name").fill("Ana Prueba");
+    await page.getByRole("button", { name: "Agregar interesado" }).click();
+    await expect(page.locator("#interesados").getByText("Ana Prueba", { exact: true })).toBeVisible();
+    await page.getByPlaceholder("Me ofreció $…").fill("1000");
+    await page.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(page.getByText(/Respuesta de plantilla/)).toBeVisible();
+    expect(await page.locator("#interesados").innerText()).not.toMatch(/1,649|1,500/);
+    await page.getByRole("button", { name: "Ya le contesté" }).click();
+    await expect(page.getByRole("button", { name: "Ya le contesté" })).toHaveCount(0);
+
+    // Venta: «Ya se vendió» → precio y mercado físico + efectivo ya puestos → «Guardar venta».
     await page.getByRole("button", { name: "Ya se vendió" }).click();
     await page.getByRole("button", { name: "Guardar venta" }).click();
     await expect(page.getByText("Venta guardada")).toBeVisible();
     await expect(page.getByText("Ganaste $1,349")).toBeVisible();
+    // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
+    await page.reload();
+    await expect(page.getByText("Sin piezas")).toBeVisible();
+    await page.getByText("Corregir datos").click();
+    await expect(page.getByRole("button", { name: "Borrar producto" })).toHaveCount(0);
+    // Barra inferior también en la ficha.
+    await expect(page.getByRole("link", { name: "Interesados" })).toBeVisible();
+
+    // Búsqueda de productos.
+    await page.goto("/portal/reventa?v=productos");
+    await page.getByPlaceholder("Buscar por nombre, marca o clave").fill("nolita");
+    await page.getByRole("button", { name: "Buscar" }).click();
+    await expect(page.getByText("Bolsa Nolita 19").first()).toBeVisible();
 
     await page.goto("/portal/reventa");
     await expect(page.getByText("Ganancia de hoy: $1,349")).toBeVisible();

@@ -10,6 +10,9 @@ import { phoneKey } from "@/lib/phone";
 import { linkOrphanConversations, linkOrphanCustomers } from "@/lib/crm-link";
 import { logAudit } from "@/lib/audit";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
+import { getDefaultPipeline } from "@/lib/pipelines";
+import { syncLeadStatusFromOpportunity } from "@/lib/lead-status-sync";
+import type { LeadStatus } from "@prisma/client";
 
 export const RESALE_LEAD_SOURCE = "reventa";
 
@@ -58,8 +61,98 @@ export async function ensureLeadForInquiry(organizationId: string, userId: strin
 export async function addResaleNote(organizationId: string, leadId: string | null | undefined, userId: string | null, content: string) {
   if (!leadId) return;
   try {
-    await prisma.note.create({ data: { organizationId, leadId, authorId: userId, content: content.slice(0, 1000) } });
+    const text = content.slice(0, 1000);
+    // Sin notas repetidas: la misma nota en las últimas 12 horas no se vuelve a escribir.
+    const dup = await prisma.note.findFirst({ where: { organizationId, leadId, content: text, createdAt: { gte: new Date(Date.now() - 12 * 3_600_000) } }, select: { id: true } });
+    if (dup) return;
+    await prisma.note.create({ data: { organizationId, leadId, authorId: userId, content: text } });
   } catch {
     console.error("[resale] CRM note failed");
   }
 }
+
+// ───────────── Avance del CRM con Reventa (revisión 11-dic) ─────────────
+// Interesado → Contactado · Ofertó → Calificado · Apartado → Propuesta · Vendido → Ganado · No compró → Perdido.
+// Se usa la etapa del embudo principal que lleva a ese estado; el estado del contacto lo sincroniza la misma regla del CRM.
+
+export type InquiryPhase = "INTERESADO" | "OFERTO" | "APARTADO" | "VENDIDO" | "NO_COMPRO" | "REABIERTO";
+const PHASE_STATUS: Record<InquiryPhase, LeadStatus> = { INTERESADO: "CONTACTED", OFERTO: "QUALIFIED", APARTADO: "PROPOSAL", VENDIDO: "WON", NO_COMPRO: "LOST", REABIERTO: "PROPOSAL" };
+const OPEN_ORDER: LeadStatus[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"];
+
+async function stageForStatus(organizationId: string, target: LeadStatus) {
+  const pipeline = await getDefaultPipeline(organizationId);
+  if (!pipeline) return null;
+  const stages = await prisma.pipelineStage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { order: "asc" } });
+  if (target === "WON") return stages.find((s) => s.isWon) ?? null;
+  if (target === "LOST") return stages.find((s) => s.isLost) ?? null;
+  const exact = stages.find((s) => s.leadStatus === target && !s.isWon && !s.isLost);
+  if (exact) return exact;
+  // Embudo personalizado sin estados: se elige por posición entre las etapas abiertas.
+  const open = stages.filter((s) => !s.isWon && !s.isLost);
+  if (!open.length) return null;
+  const rank = Math.max(0, OPEN_ORDER.indexOf(target));
+  return open[Math.min(open.length - 1, Math.round((rank / (OPEN_ORDER.length - 1)) * (open.length - 1)))];
+}
+
+/** Mueve (o crea) la oportunidad del interesado a la etapa de la fase. Nunca rompe la operación de Reventa. */
+export async function syncInquiryToCrm(organizationId: string, userId: string | null, inquiryId: string, phase: InquiryPhase, opts: { amount?: number | null } = {}) {
+  try {
+    if (!(await hasModule(organizationId, "CRM"))) return;
+    const inq = await prisma.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId }, include: { product: { select: { title: true, prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 } } } } });
+    if (!inq?.leadId) return;
+    const target = PHASE_STATUS[phase];
+    const stage = await stageForStatus(organizationId, target);
+    if (!stage) return;
+    const closing = target === "WON" || target === "LOST";
+    const amount = opts.amount ?? (inq.product.prices[0] ? Number(inq.product.prices[0].listPrice) : null);
+    let opportunityId = inq.opportunityId;
+    const existing = opportunityId ? await prisma.opportunity.findFirst({ where: { id: opportunityId, organizationId } }) : null;
+    if (!existing) {
+      const opp = await prisma.opportunity.create({
+        data: { organizationId, leadId: inq.leadId, pipelineStageId: stage.id, title: `Reventa: ${inq.product.title}`.slice(0, 200), amount, ownerId: userId, tags: ["reventa"], closedAt: closing ? new Date() : null },
+      });
+      opportunityId = opp.id;
+      await prisma.resaleInquiry.update({ where: { id: inq.id }, data: { opportunityId } });
+    } else {
+      await prisma.opportunity.update({ where: { id: existing.id }, data: { pipelineStageId: stage.id, ...(amount !== null ? { amount } : {}), closedAt: closing ? new Date() : null } });
+    }
+    const before = await prisma.lead.findFirst({ where: { id: inq.leadId }, select: { status: true } });
+    await syncLeadStatusFromOpportunity({ organizationId, opportunityId: opportunityId!, userId });
+    // Deshacer una venta: el contacto que quedó «Ganado» solo por esta venta regresa a «Propuesta».
+    if (phase === "REABIERTO" && before?.status === "WON") {
+      const otherWon = await prisma.opportunity.count({ where: { organizationId, leadId: inq.leadId, id: { not: opportunityId! }, pipelineStage: { isWon: true } } });
+      if (!otherWon) await prisma.lead.update({ where: { id: inq.leadId }, data: { status: "PROPOSAL" } });
+    }
+  } catch {
+    console.error("[resale] CRM sync failed");
+  }
+}
+
+/** Tarea ligada al contacto (y a su oportunidad) para que aparezca en su ficha del CRM. */
+export async function createLeadTask(organizationId: string, userId: string | null, t: { leadId: string | null; opportunityId?: string | null; title: string; description?: string; dueAt: Date; priority?: "NORMAL" | "HIGH" }) {
+  try {
+    const task = await prisma.task.create({
+      data: { organizationId, title: t.title.slice(0, 200), description: t.description?.slice(0, 2000), type: "OTHER", priority: t.priority ?? "NORMAL", dueAt: t.dueAt, leadId: t.leadId, opportunityId: t.opportunityId ?? null, assigneeId: userId, createdById: userId },
+      select: { id: true },
+    });
+    return task.id;
+  } catch {
+    return null;
+  }
+}
+
+export async function completeTasks(organizationId: string, taskIds: (string | null | undefined)[], userId: string | null) {
+  const ids = taskIds.filter((x): x is string => Boolean(x));
+  if (!ids.length) return;
+  await prisma.task.updateMany({ where: { organizationId, id: { in: ids }, status: "OPEN" }, data: { status: "DONE", completedAt: new Date(), completedById: userId } });
+}
+
+/** Ofertas debajo del piso que siguen esperando respuesta: se marcan atendidas y se cierran sus tareas. */
+export async function resolveEscalatedOffers(organizationId: string, userId: string | null, where: { productId?: string; inquiryId?: string; offerId?: string }, status: "RECHAZADA" | "ACEPTADA" | "EXPIRADA" = "RECHAZADA") {
+  const offers = await prisma.resaleOffer.findMany({ where: { organizationId, status: "ESCALADA", ...(where.offerId ? { id: where.offerId } : {}), ...(where.productId ? { productId: where.productId } : {}), ...(where.inquiryId ? { inquiryId: where.inquiryId } : {}) }, select: { id: true, taskId: true } });
+  if (!offers.length) return 0;
+  await prisma.resaleOffer.updateMany({ where: { id: { in: offers.map((o) => o.id) } }, data: { status } });
+  await completeTasks(organizationId, offers.map((o) => o.taskId), userId);
+  return offers.length;
+}
+

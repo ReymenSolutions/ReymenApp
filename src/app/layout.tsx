@@ -38,7 +38,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SessionProvider>
           <PreferencesProvider initialTheme={initialTheme} initialLang={initialLang}>
             {children}
-            <Toaster position="top-right" richColors />
+            {/* En celular el aviso baja un poco para no tapar el encabezado (revisión Reventa 11-dic). */}
+            <Toaster position="top-right" richColors mobileOffset={{ top: 72 }} />
             {isTestEnv() && (
               <div role="status" className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-amber-400 py-0.5 text-center text-xs font-bold uppercase tracking-wide text-amber-950">
                 Ambiente de prueba · los cambios aquí no afectan a producción

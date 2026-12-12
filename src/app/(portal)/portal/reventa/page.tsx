@@ -1,36 +1,35 @@
 import Link from "next/link";
-import { Camera, FileSpreadsheet } from "lucide-react";
+import { Camera, FileSpreadsheet, Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getResaleContext } from "@/lib/resale/context";
 import { expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { dayRange, resaleSummary } from "@/lib/resale/summary";
-import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtDate, fmtDateTime, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { ResaleNav } from "@/components/resale/ResaleNav";
 import { AddProductWizard } from "@/components/resale/AddProductWizard";
 import { ResaleSettingsForm } from "@/components/resale/ResaleSettingsForm";
 import { SaleRowActions } from "@/components/resale/SaleRowActions";
 import { HowToGuide } from "@/components/resale/HowToGuide";
 import { resaleReport } from "@/lib/resale/reports";
-import { Pill, StatusPill, Thumb, btnPrimary, btnSecondary, card } from "@/components/resale/ui";
+import { Pill, StatusPill, Thumb, btnPrimary, btnSecondary, card, input } from "@/components/resale/ui";
 
 type View = "inicio" | "productos" | "agregar" | "mensajes" | "ventas" | "ajustes" | "reportes" | "ayuda";
 const VIEWS: View[] = ["inicio", "productos", "agregar", "mensajes", "ventas", "ajustes", "reportes", "ayuda"];
 
-export default async function ResalePage({ searchParams }: { searchParams: Promise<{ v?: string; f?: string }> }) {
+export default async function ResalePage({ searchParams }: { searchParams: Promise<{ v?: string; f?: string; q?: string; vender?: string }> }) {
   const ctx = await getResaleContext();
   const sp = await searchParams;
   const view: View = VIEWS.includes(sp.v as View) ? (sp.v as View) : "inicio";
   // Libera apartados vencidos de esta organización al abrir (el reloj del VPS también lo hace cada 5 min).
   await expireReservations(new Date(), { organizationId: ctx.organizationId });
-  const t = tr(ctx.lang);
   return (
     <div className="mx-auto max-w-md pb-28 text-slate-900">
       <header className="mb-4">
-        <p className="text-sm text-slate-500">Reymen Reventa · {t("Piloto", "Pilot")}</p>
+        <p className="text-sm text-slate-500">Reymen Reventa</p>
         {view !== "inicio" && <h1 className="text-3xl font-black">{TITLES[view][ctx.lang]}</h1>}
       </header>
       {view === "inicio" && <Home orgId={ctx.organizationId} lang={ctx.lang} />}
-      {view === "productos" && <Products orgId={ctx.organizationId} lang={ctx.lang} filter={sp.f} />}
+      {view === "productos" && <Products orgId={ctx.organizationId} lang={ctx.lang} filter={sp.f} q={sp.q} selling={sp.vender === "1"} />}
       {view === "agregar" && <AddProductWizard lang={ctx.lang} defaultMinProfit={(await getResaleSettings(ctx.organizationId)).minProfitMxn?.toString() ?? null} />}
       {view === "mensajes" && <Messages orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "ventas" && <Sales orgId={ctx.organizationId} lang={ctx.lang} />}
@@ -94,7 +93,7 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
       {s.withoutPrice > 0 && <Link href="/portal/reventa?v=productos&f=SIN_PRECIO" className={`${card} block`}><strong>{t(`${s.withoutPrice} producto(s) sin precio aprobado`, `${s.withoutPrice} product(s) without approved price`)}</strong><p className="text-sm text-slate-500">{t("No se ofrecen hasta que apruebes su precio.", "They aren't offered until you approve a price.")}</p></Link>}
       {s.escalatedOffers > 0 && <Link href="/portal/reventa?v=mensajes" className={`${card} block`}><strong>{t(`${s.escalatedOffers} oferta(s) debajo de tu piso`, `${s.escalatedOffers} offer(s) below your floor`)}</strong><p className="text-sm text-slate-500">{t("Necesitan tu respuesta.", "They need your answer.")}</p></Link>}
       <Link href="/portal/reventa?v=agregar" className={`${btnPrimary} text-lg`}><Camera className="h-6 w-6" aria-hidden /> {t("Agregar producto", "Add product")}</Link>
-      <Link href="/portal/reventa?v=productos&f=DISPONIBLE" className={btnSecondary}>{t("Registrar una venta", "Record a sale")}</Link>
+      <Link href="/portal/reventa?v=productos&f=DISPONIBLE&vender=1" className={btnSecondary}>{t("Registrar una venta", "Record a sale")}</Link>
       <div className="grid grid-cols-2 gap-2 text-sm font-bold">
         <Link href="/portal/reventa?v=reportes" className="rounded-2xl bg-white p-3 text-center text-blue-800">{t("Cómo te va", "How it's going")}</Link>
         <Link href="/portal/reventa?v=ajustes" className="rounded-2xl bg-white p-3 text-center text-blue-800">{t("Ajustes", "Settings")}</Link>
@@ -111,12 +110,18 @@ const FILTERS: { id: string; es: string; en: string }[] = [
   { id: "AGOTADO", es: "Vendidos", en: "Sold" },
 ];
 
-async function Products({ orgId, lang, filter }: { orgId: string; lang: Lang; filter?: string }) {
+async function Products({ orgId, lang, filter, q, selling }: { orgId: string; lang: Lang; filter?: string; q?: string; selling: boolean }) {
   const t = tr(lang);
+  const query = (q ?? "").trim().slice(0, 80);
   const f = FILTERS.some((x) => x.id === filter) ? filter! : "TODOS";
   const statusWhere = f === "SIN_PRECIO" ? { in: ["BORRADOR", "PRECIO_PENDIENTE"] as ("BORRADOR" | "PRECIO_PENDIENTE")[] } : f === "TODOS" ? undefined : (f as "DISPONIBLE" | "APARTADO" | "AGOTADO");
   const products = await prisma.resaleProduct.findMany({
-    where: { organizationId: orgId, deletedAt: null, ...(statusWhere ? { status: statusWhere } : {}) },
+    where: {
+      organizationId: orgId,
+      deletedAt: null,
+      ...(statusWhere ? { status: statusWhere } : {}),
+      ...(query ? { OR: [{ title: { contains: query, mode: "insensitive" as const } }, { brand: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }, { variant: { contains: query, mode: "insensitive" as const } }] } : {}),
+    },
     orderBy: { updatedAt: "desc" },
     take: 200,
     include: {
@@ -127,20 +132,28 @@ async function Products({ orgId, lang, filter }: { orgId: string; lang: Lang; fi
   });
   return (
     <div className="space-y-3">
-      <div className="-mx-1 flex gap-2 overflow-x-auto pb-1">
+      {selling && <p className="rounded-2xl bg-emerald-50 p-3 text-base font-black text-emerald-800">{t("Toca el producto que vendiste.", "Tap the item you sold.")}</p>}
+      <form action="/portal/reventa" method="get" className="flex gap-2" role="search">
+        <input type="hidden" name="v" value="productos" />
+        {f !== "TODOS" && <input type="hidden" name="f" value={f} />}
+        {selling && <input type="hidden" name="vender" value="1" />}
+        <input name="q" defaultValue={query} className={`${input} text-base`} placeholder={t("Buscar por nombre, marca o clave", "Search by name, brand or code")} maxLength={80} aria-label={t("Buscar producto", "Search product")} />
+        <button className="shrink-0 rounded-2xl bg-blue-600 px-4 text-white" aria-label={t("Buscar", "Search")}><Search className="h-5 w-5" aria-hidden /></button>
+      </form>
+      <div className="flex flex-wrap gap-2">
         {FILTERS.map((x) => (
-          <Link key={x.id} href={`/portal/reventa?v=productos&f=${x.id}`} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold ${x.id === f ? "bg-blue-600 text-white" : "bg-white text-slate-700 border border-slate-200"}`}>{x[lang]}</Link>
+          <Link key={x.id} href={`/portal/reventa?v=productos&f=${x.id}${query ? `&q=${encodeURIComponent(query)}` : ""}${selling ? "&vender=1" : ""}`} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-bold ${x.id === f ? "bg-blue-600 text-white" : "bg-white text-slate-700 border border-slate-200"}`}>{x[lang]}</Link>
         ))}
       </div>
-      {products.length === 0 && <div className={card}><p className="text-slate-600">{t("No hay productos aquí todavía.", "No products here yet.")}</p><Link href="/portal/reventa?v=agregar" className={`${btnPrimary} mt-3`}>{t("Agregar producto", "Add product")}</Link></div>}
+      {products.length === 0 && <div className={card}><p className="text-slate-600">{query ? t(`No encontré productos con «${query}».`, `No products match “${query}”.`) : t("No hay productos aquí todavía.", "No products here yet.")}</p><Link href="/portal/reventa?v=agregar" className={`${btnPrimary} mt-3`}>{t("Agregar producto", "Add product")}</Link></div>}
       {products.map((p) => {
         const available = p.quantityOnHand - p.quantityReserved;
         return (
-          <Link key={p.id} href={`/portal/reventa/producto/${p.id}`} className={`${card} flex items-center gap-3.5`}>
+          <Link key={p.id} href={`/portal/reventa/producto/${p.id}${selling ? "#vender" : ""}`} className={`${card} flex items-center gap-3.5`}>
             <Thumb photoId={p.photos[0]?.id ?? null} alt={p.title} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-black">{p.title}</p>
-              <p className="text-sm text-slate-500">{p.sku} · {t(`${available} de ${p.quantityOnHand} libre(s)`, `${available} of ${p.quantityOnHand} free`)}{p.listings.length ? ` · ${p.listings.map((l) => CHANNEL_LABEL[l.channel][lang]).join(", ")}` : ""}</p>
+              <p className="text-sm text-slate-500">{p.sku} · {p.quantityOnHand <= 0 ? t("sin piezas", "none left") : p.quantityOnHand === 1 ? (available === 1 ? t("1 pieza", "1 item") : t("1 pieza apartada", "1 item held")) : t(`${available} de ${p.quantityOnHand} piezas disponibles`, `${available} of ${p.quantityOnHand} items available`)}{p.listings.length ? ` · ${p.listings.map((l) => CHANNEL_LABEL[l.channel][lang]).join(", ")}` : ""}</p>
               <p className="mt-0.5 text-xl font-black">{p.prices[0] ? fmtMoney(p.prices[0].listPrice.toString(), lang) : <span className="text-base text-amber-700">{t("Sin precio", "No price")}</span>}</p>
               <div className="mt-1 flex flex-wrap gap-1.5"><StatusPill status={p.status} lang={lang} />{p.quantityReserved > 0 && p.status !== "APARTADO" && <Pill tone="blue">{t(`${p.quantityReserved} apartado(s)`, `${p.quantityReserved} reserved`)}</Pill>}<Pill>{CONDITION_LABEL[p.condition][lang]}</Pill></div>
             </div>
@@ -179,7 +192,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
               <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
               {offer?.status === "ESCALADA" && <Pill tone="amber">{t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")}</Pill>}
-              {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {q.reservations[0].expiresAt.toLocaleString(lang === "es" ? "es-MX" : "en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" })}</Pill>}
+              {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {fmtDateTime(q.reservations[0].expiresAt, lang)}</Pill>}
               <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en CRM", "in CRM")}` : ""}</p>
             </div>
           </Link>
@@ -215,7 +228,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate font-black">{sale.items.map((i) => i.product.title).join(", ")}</p>
-              <p className="text-sm text-slate-500">{sale.folio} · {CHANNEL_LABEL[sale.channel][lang]} · {PAYMENT_LABEL[sale.paymentMethod][lang]} · {sale.soldAt.toLocaleDateString(lang === "es" ? "es-MX" : "en-US", { day: "numeric", month: "short", timeZone: "America/Monterrey" })}</p>
+              <p className="text-sm text-slate-500">{sale.folio} · {CHANNEL_LABEL[sale.channel][lang]} · {PAYMENT_LABEL[sale.paymentMethod][lang]} · {fmtDate(sale.soldAt, lang)}</p>
             </div>
             <div className="text-right">
               <p className="text-lg font-black">{fmtMoney(sale.total.toString(), lang)}</p>
@@ -284,12 +297,12 @@ async function Reports({ orgId, lang }: { orgId: string; lang: Lang }) {
       </div>
 
       <details className={card}>
-        <summary className="cursor-pointer font-black">{t("Métricas del piloto", "Pilot metrics")}</summary>
+        <summary className="cursor-pointer font-black">{t("Cómo vas usando Reymen", "How you're using Reymen")}</summary>
         <ul className="mt-2 space-y-1 text-sm">
-          <li>{t("Productos registrados por semana", "Products added per week")}: <b>{r.metrics.productsPerWeek}</b></li>
-          <li>{t("Productos con precio verificado", "Products with verified price")}: <b>{r.metrics.verifiedPricePct === null ? "—" : `${r.metrics.verifiedPricePct}%`}</b> {t(`de ${r.metrics.pricedProducts} con precio`, `of ${r.metrics.pricedProducts} priced`)}</li>
-          <li>{t("Mensajes bloqueados por regla", "Messages blocked by rules")}: <b>{r.metrics.blockedMessages}</b></li>
-          <li>{t("Revisiones de precio", "Price checks")}: <b>{r.metrics.priceChecks}</b></li>
+          <li>{t("Productos que agregas por semana", "Products you add per week")}: <b>{r.metrics.productsPerWeek}</b></li>
+          <li>{t("Productos con precio comprobado en tienda", "Products with a store-checked price")}: <b>{r.metrics.verifiedPricePct === null ? "—" : `${r.metrics.verifiedPricePct}%`}</b> {t(`de ${r.metrics.pricedProducts} con precio`, `of ${r.metrics.pricedProducts} priced`)}</li>
+          <li>{t("Respuestas que Reymen frenó por traer un precio no permitido", "Replies Reymen stopped for having a disallowed price")}: <b>{r.metrics.blockedMessages}</b></li>
+          <li>{t("Veces que revisaste precios", "Times you checked prices")}: <b>{r.metrics.priceChecks}</b></li>
         </ul>
       </details>
     </div>

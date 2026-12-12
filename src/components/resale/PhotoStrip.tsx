@@ -19,6 +19,7 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
   const router = useRouter();
   const ref = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
   const free = MAX - photos.length;
 
   async function upload(list: FileList | null) {
@@ -41,15 +42,16 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
   }
 
   async function remove(id: string) {
-    if (!window.confirm(t("¿Borrar esta foto?", "Delete this photo?"))) return;
     const res = await fetch(`/api/resale/photos/${id}`, { method: "DELETE" });
-    if (res.ok) router.refresh(); else toast.error(t("No se pudo borrar", "Could not delete"));
+    setPick(null);
+    if (res.ok) { toast.success(t("Foto borrada", "Photo deleted")); router.refresh(); } else toast.error(t("No se pudo borrar", "Could not delete"));
   }
 
   return (
+    <div>
     <div className="flex gap-2 overflow-x-auto">
       {photos.map((p) => (
-        <button key={p.id} type="button" onClick={() => remove(p.id)} className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100" title={t("Tocar para borrar", "Tap to delete")}>
+        <button key={p.id} type="button" onClick={() => setPick(pick === p.id ? null : p.id)} className={`h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100 ${pick === p.id ? "ring-4 ring-red-400" : ""}`} aria-pressed={pick === p.id}>
           {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
           <img src={`/api/resale/photos/${p.id}?size=thumb`} alt="" className="h-full w-full object-cover" />
         </button>
@@ -64,6 +66,13 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
         </button>
       )}
       <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+    </div>
+    {pick && (
+      <div className="mt-2 flex gap-2">
+        <button type="button" className="flex-1 rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" onClick={() => setPick(null)}>{t("Cancelar", "Cancel")}</button>
+        <button type="button" className="flex-1 rounded-xl bg-red-600 px-3 py-2 text-sm font-black text-white" onClick={() => remove(pick)}>{t("Borrar esta foto", "Delete this photo")}</button>
+      </div>
+    )}
     </div>
   );
 }

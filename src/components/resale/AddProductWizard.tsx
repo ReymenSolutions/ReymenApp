@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, CircleAlert, CircleCheck, Copy, ExternalLink, Link2, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, CircleAlert, CircleCheck, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
 import { approveResalePrice, createResaleProduct, generateResaleDescription, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { compressImage, photoErrorMessage } from "./compress-image";
+import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 
 const CONDITIONS = ["NUEVO_CON_ETIQUETA", "NUEVO_SIN_ETIQUETA", "USADO_EXCELENTE", "USADO_BUENO", "CON_DEFECTO"] as const;
 const REASONS = [
@@ -75,7 +76,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [myList, setMyList] = useState("");
   const [myFloor, setMyFloor] = useState("");
   const [reason, setReason] = useState("");
-  const [scarcity, setScarcity] = useState("");
+  const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
   const [approved, setApproved] = useState<{ list: string; floor: string } | null>(null);
   // Publicar
   const [desc, setDesc] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
@@ -88,6 +89,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     if (prev[step]) go(prev[step]!);
   };
   const costNum = num(cost);
+  const aboveNew = Boolean(calc?.newPriceReference && num(myList) > num(calc.newPriceReference));
 
   async function pick(list: FileList | null) {
     const files = Array.from(list ?? []).slice(0, 8);
@@ -160,7 +162,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     setBusy(true);
     try {
       // Tocar «Usar este precio» o «Guardar precio» es la confirmación explícita de la usuaria.
-      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcityNote: scarcity || null, confirmedManual: true });
+      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: true });
       setApproved({ list, floor });
       go("publicar");
       void generate(0);
@@ -198,6 +200,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grid h-64 w-full place-items-center rounded-3xl border-2 border-dashed border-blue-300 bg-gradient-to-br from-blue-100 to-orange-50 p-6 text-center">
             <span className="flex flex-col items-center"><Camera className="h-16 w-16 text-blue-600" aria-hidden strokeWidth={1.8} /><span className="mt-2 block text-xl font-black">{t("Toma o elige una foto", "Take or choose a photo")}</span><span className="mt-1 block text-sm text-slate-600">{busy ? t("Preparando fotos…", "Preparing photos…") : t("Cámara o galería. Puedes elegir varias y tocar «Agregar».", "Camera or gallery. You can pick several and tap “Add”.")}</span></span>
           </button>
+          <p className="text-center text-xs text-slate-500">{t("La foto es para tu inventario y tu publicación. Reymen no reconoce el producto en la foto: en el siguiente paso tú escribes qué es.", "The photo is for your stock and your listing. Reymen doesn't recognize the item in the photo: you type what it is next.")}</p>
           <button className={btnSoft} onClick={() => go("nombre")}>{t("Sin foto por ahora", "No photo for now")}</button>
         </>
       )}
@@ -267,7 +270,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       {step === "nueva" && (
         <div className={card}>
           <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-emerald-700"><CircleCheck className="h-4 w-4" aria-hidden />{t("Producto guardado", "Product saved")}</p>
-          <Question hint={t("Pega el enlace de la tienda (Coach, Liverpool, Amazon…) y Reymen lee el precio. O escríbelo si ya lo sabes.", "Paste the store link (Coach, Liverpool, Amazon…) and Reymen reads the price. Or type it if you know it.")}>{t("¿Cuánto cuesta nueva?", "How much does it cost new?")}</Question>
+          <Question hint={t("Pega el enlace de la tienda (Coach, Liverpool, Amazon…) y Reymen lee el precio. O escríbelo si ya lo sabes.", "Paste the store link (Coach, Liverpool, Amazon…) and Reymen reads the price. Or type it if you know it.")}>{t("¿Cuánto cuesta nuevo?", "How much does it cost new?")}</Question>
           <div className="flex gap-2">
             <input className={`${input} text-base`} inputMode="url" placeholder="https://…" value={link} onChange={(e) => { setLink(e.target.value); setFound(null); setLinkError(null); }} />
             <button type="button" className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 ring-1 ring-blue-200 disabled:opacity-50" disabled={busy || !link.trim()} onClick={readLink}><Link2 className="mx-auto h-4 w-4" aria-hidden />{t("Leer", "Read")}</button>
@@ -287,13 +290,13 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={card}>
           {calc.suggestedListPrice ? (
             <div className="text-center">
-              <p className="text-slate-500">{t("Te conviene publicarla en", "You should list it at")}</p>
+              <p className="text-slate-500">{t("Te conviene publicarlo en", "You should list it at")}</p>
               <p className="text-5xl font-black tracking-tight">{fmtMoney(calc.suggestedListPrice, lang)}</p>
               <div className={cn("mt-3 rounded-2xl border p-3 text-left", calc.flags.includes("MARGEN_INSUFICIENTE") ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50")}>
-                {calc.newPriceReference && <p>{t("Nueva cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
-                <p>{t("Si la vendes en eso, ganas", "If sold at that, you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - costNum, lang)}</b>.</p>
-                {calc.suggestedFloorPrice && <p>{t("No la bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.</p>}
-                {calc.flags.includes("MARGEN_INSUFICIENTE") && <p className="mt-1 text-sm font-bold text-amber-800">{t(`A ese precio no alcanzas la ganancia que pediste (${fmtMoney(calc.profitableFloor, lang)} sería lo mínimo). Puedes poner otro precio.`, `At that price you don't reach your minimum (${fmtMoney(calc.profitableFloor, lang)} would be the least). You can set another price.`)}</p>}
+                {calc.newPriceReference && <p>{t("Nuevo cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
+                <p>{t("Si se vende en eso, ganas", "If sold at that, you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - costNum, lang)}</b>.</p>
+                {calc.suggestedFloorPrice && <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>}
+                {calc.flags.includes("MARGEN_INSUFICIENTE") && <p className="mt-1 text-sm font-bold text-amber-800">{FLAG_LABEL.MARGEN_INSUFICIENTE[lang]}</p>}
               </div>
               {calc.flags.filter((f) => f === "MARGEN_DELGADO").map((f) => <p key={f} className="mt-2 text-sm text-amber-800">{FLAG_LABEL[f][lang]}</p>)}
               <div className="mt-4 space-y-2">
@@ -304,7 +307,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           ) : (
             <>
               <p className="text-2xl font-black leading-tight">{t("No encontré un precio seguro.", "I couldn't find a safe price.")}</p>
-              {calc.flags.filter((f) => ["PRECIO_SOSPECHOSO", "ESTADO_REQUIERE_REVISION", "FUENTES_DISPARES"].includes(f)).map((f) => <p key={f} className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL[f]?.[lang]}</p>)}
+              {calc.flags.filter((f) => ["SIN_MARGEN_POSIBLE", "PRECIO_SOSPECHOSO", "ESTADO_REQUIERE_REVISION", "FUENTES_DISPARES"].includes(f)).map((f) => <p key={f} className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL[f]?.[lang]}</p>)}
               <div className="mt-4 space-y-2">
                 <button className={btnPrimary} onClick={() => go("otroPrecio")}>{t("Poner mi precio", "Set my price")}</button>
                 <button className={btnSoft} onClick={() => go("nueva")}>{t("Corregir el precio de nueva", "Fix the new price")}</button>
@@ -321,17 +324,12 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           {num(myList) > 0 && costNum > 0 && <p className={cn("mt-2 text-center font-bold", num(myList) - costNum < 0 ? "text-red-700" : "text-emerald-700")}>{t("Ganarías", "You'd make")} {fmtMoney(num(myList) - costNum, lang)}</p>}
           <p className="mt-4 text-sm font-bold">{t("Lo menos que aceptas (solo tú lo ves)", "The lowest you'll accept (private)")}</p>
           <input className={`${input} text-center text-xl font-black`} inputMode="decimal" placeholder={fmtMoney(cost, lang)} value={myFloor} onChange={(e) => setMyFloor(e.target.value)} />
-          {calc?.newPriceReference && num(myList) > num(calc.newPriceReference) && (
-            <div className="mt-2">
-              <p className="text-sm font-bold text-red-700">{t(`Es más que el precio de nueva (${fmtMoney(calc.newPriceReference, lang)}). Solo se permite si está agotada o es difícil de conseguir.`, `That's more than the new price (${fmtMoney(calc.newPriceReference, lang)}). Only allowed if it's sold out or hard to find.`)}</p>
-              <input className={`${input} mt-1 text-base`} placeholder={t("¿Dónde comprobaste que está agotada?", "Where did you check it's sold out?")} value={scarcity} onChange={(e) => setScarcity(e.target.value)} maxLength={300} />
-            </div>
-          )}
+          {aboveNew && calc?.newPriceReference && <ScarcityForm lang={lang} newPrice={calc.newPriceReference} value={scarcity} onChange={setScarcity} />}
           <p className="mt-4 text-sm font-bold">{t("¿Por qué este precio? (opcional)", "Why this price? (optional)")}</p>
           <div className="mt-1 flex flex-wrap gap-2">
-            {REASONS.map((r) => <button key={r.es} type="button" onClick={() => setReason(reason === r[lang] ? "" : r[lang])} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", reason === r[lang] ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{r[lang]}</button>)}
+            {REASONS.map((r) => <button key={r.es} type="button" onClick={() => setReason(reason === r.es ? "" : r.es)} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", reason === r.es ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{r[lang]}</button>)}
           </div>
-          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || Boolean(calc?.newPriceReference && num(myList) > num(calc.newPriceReference) && !scarcity.trim())} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
+          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || (aboveNew && !scarcityComplete(scarcity))} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
           {num(myFloor) > num(myList) && <p className="mt-2 text-sm font-bold text-red-700">{t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you'll accept can't be above the listing price.")}</p>}
         </div>
       )}
@@ -339,7 +337,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       {step === "publicar" && approved && (
         <div className={card}>
           <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-700"><CircleCheck className="h-4 w-4" aria-hidden />{t("Precio guardado", "Price saved")}: {fmtMoney(approved.list, lang)}</p>
-          <p className="mt-2 text-2xl font-black leading-tight">{t("¡Lista para publicar!", "Ready to list!")}</p>
+          <p className="mt-2 text-2xl font-black leading-tight">{t("¡Listo para publicar!", "Ready to list!")}</p>
           <p className="text-sm text-slate-500">{t("Copia la descripción y pégala en Marketplace.", "Copy the description and paste it into Marketplace.")}</p>
           <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50 p-3">
             <p className="text-[15px] leading-relaxed">{desc ? desc.text : t("Generando descripción…", "Generating description…")}</p>
@@ -352,7 +350,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener noreferrer" className={`${btnSoft} mt-2`}><ExternalLink className="h-4 w-4" aria-hidden />{t("Abrir Marketplace", "Open Marketplace")}</a>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {productId && <Link href={`/portal/reventa/producto/${productId}`} className={btnSoft}>{t("Ver producto", "View product")}</Link>}
-            <button className={btnSoft} onClick={() => { router.push("/portal/reventa?v=agregar"); window.location.reload(); }}><Sparkles className="h-4 w-4" aria-hidden />{t("Agregar otro", "Add another")}</button>
+            <button className={btnSoft} onClick={() => { router.push("/portal/reventa?v=agregar"); window.location.reload(); }}><Plus className="h-4 w-4" aria-hidden />{t("Agregar otro", "Add another")}</button>
           </div>
         </div>
       )}

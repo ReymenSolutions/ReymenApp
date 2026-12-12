@@ -85,6 +85,11 @@ function cleanAiText(raw: string): string {
   return t.slice(0, MAX_LEN);
 }
 
+/** ¿Hay un proveedor de IA real configurado? Si no, la descripción sale de una plantilla y así se rotula. */
+export function aiDescriptionsAvailable() {
+  return activeProviderName() !== "mock" && process.env.RESALE_AI_DESCRIPTIONS !== "off";
+}
+
 export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number } = {}) {
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");
@@ -111,7 +116,7 @@ export async function generateListingDescription(a: Actor, productId: string, op
   let text: string | null = null;
   let source: "IA" | "PLANTILLA" = "PLANTILLA";
   let note: string | null = null;
-  if (activeProviderName() !== "mock" && process.env.RESALE_AI_DESCRIPTIONS !== "off") {
+  if (aiDescriptionsAvailable()) {
     try {
       const { system, user } = aiPrompt(facts);
       const r = await runAiCall(

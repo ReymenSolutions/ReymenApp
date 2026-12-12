@@ -41,3 +41,15 @@
 **D21. Export a Excel con `exceljs`.** Se replica la hoja «Control de reventa»: «Precio de venta» es el promedio real vendido (o el publicado si no se ha vendido) y «¿Cuántos compré?» = existencia + vendidas, para que «Me quedan» coincida con Reymen. Los rangos se amplían si hay más de 60 productos.
 
 **D13. Métrica «ventas registradas el mismo día»:** no se muestra. La hora de la venta es la hora en que se captura, así que siempre daría 100 % y sería un dato inventado. Para medirla habría que capturar la hora real de la venta (está en TASKS).
+
+**D22. La sugerencia siempre es válida (revisión 11-dic).** Antes, si el piso rentable no cabía bajo el techo, no había sugerencia y la usuaria terminaba con precios incoherentes (sérum 309/349). Ahora el motor sube lo justo, con tope en el precio de nuevo, y siempre cumple publicado ≥ piso ≥ costo + ganancia mínima. Si ni así alcanza, no sugiere (`SIN_MARGEN_POSIBLE`).
+
+**D23. Pérdida nunca en silencio.** Vender sin precio aprobado está bloqueado. Debajo del piso y con pérdida son dos confirmaciones distintas, y la pantalla dice «Perdiste $X» en rojo (nunca «Ganaste $-X»).
+
+**D24. Más caro que nuevo con evidencia estructurada.** Texto libre suelto no basta: motivo, fuente, fecha reciente (≤ 30 días) y explicación, auditados.
+
+**D25. El CRM avanza con Reventa.** Cada interesado con contacto tiene una oportunidad «Reventa: producto» en el embudo principal: preguntó → Contactado, ofreció → Calificado, apartó → Propuesta, compró → Ganado, no compró → Perdido; deshacer la venta la regresa a Propuesta (y al contacto, si no tiene otra ganada). Las tareas (oferta escalada, cobrar y entregar el apartado) se ligan al contacto y a la oportunidad y se cierran solas al resolverse. Las notas no se repiten (misma nota en 12 h) y nunca llevan costo, piso ni ganancia. Si el CRM falla, Reventa sigue (try/catch).
+
+**D26. Confirmaciones en pantalla, no ventanas del navegador.** `window.confirm`/`prompt` no aparecen en algunos navegadores dentro de apps (por eso «Borrar producto» parecía no hacer nada). Todas las acciones peligrosas confirman dentro de la página y muestran el resultado. Pausar, merma y borrar se ocultan en productos sin piezas.
+
+**D27. Fechas en America/Monterrey.** Todas las fechas de Reventa usan `fmtDateTime`/`fmtDate` de `labels.ts` con zona fija; las notas del contacto usan la zona de la organización.

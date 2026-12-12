@@ -27,10 +27,15 @@ Solo después de esos pasos se comunica algo al cliente, y siempre pasa por `val
   | Usado bueno | 0.55 |
   | Con defecto o desconocido | Sin techo automático (lo decide una persona) |
 
-- **Publicado sugerido:** `charmDown(techo)`, que redondea hacia abajo a …49 o …99 desde $1,000, y a …9 por debajo de eso. Nunca sube el precio.
-- **Piso sugerido:** el piso rentable, siempre que quepa debajo del publicado. Si el piso rentable queda por encima del techo, se marca `MARGEN_INSUFICIENTE` y no se sugiere piso: **no se infla el precio para forzar la ganancia**.
+- **Invariante (revisión 11-dic):** toda sugerencia cumple **publicado ≥ piso ≥ costo + gastos + ganancia mínima**, y el publicado nunca pasa del precio de nuevo. Lo cubre una prueba de propiedades en `pricing.test.ts`.
+- **Si el piso rentable cabe bajo el techo:** publicado = `charmDown(techo)` (…49/…99 desde $1,000, …9 abajo) y piso = piso rentable.
+- **Si no cabe** (`MARGEN_INSUFICIENTE`): se sube lo justo. Publicado = `charmUp(piso + holgura)`, holgura = máx($20, 3 % del piso), con tope en el precio de nuevo (o el techo si no hay precio de nuevo). Si con el tope ya no cabe el piso, publicado = piso. Así hay sugerencia de un toque («Usar este precio») y se avisa que puede tardar más en venderse.
+- **Si ni el precio de nuevo alcanza** para la ganancia mínima: `SIN_MARGEN_POSIBLE`, sin sugerencia; la usuaria pone su precio o baja su ganancia mínima.
+- Ejemplos: Coach (costo 2,750, nuevo 3,200, mínimo 150) → **$2,999 / $2,900**; sérum (costo 199, nuevo 349, mínimo 150) → **$349 / $349**.
 - **Margen delgado:** se marca `MARGEN_DELGADO` cuando el costo total es ≥ 80 % del precio de nueva.
-- **Escalón de regateo:** el punto medio entre publicado y piso, si hay al menos $20 de diferencia.
+- **Escalón de regateo:** el punto medio entre publicado y piso, si hay al menos $20 de diferencia. Si la usuaria aprueba sin escalones, el backend arma la escalera (`ladderBetween`) para que una contraoferta nunca salte del publicado al piso.
+- **Más caro que nuevo:** solo con evidencia estructurada: motivo (agotado en tienda, edición limitada, color/talla difícil, otro), dónde se comprobó (≥ 3 caracteres), fecha de los últimos 30 días y explicación (≥ 15 caracteres). Todo queda en el `AuditLog` y el motivo del precio dice «Más caro que nuevo — …».
+- **Ventas:** sin precio aprobado no se registra venta. Debajo del piso exige `belowFloorConfirmed`; con pérdida (precio < costo + gastos) exige además `lossConfirmed`, y la pantalla lo dice en rojo («Perdiste $750»). La auditoría guarda `belowFloor` y `loss`.
 
 ### Confianza (spec §6.2)
 
@@ -60,12 +65,12 @@ Cada aprobación crea un `ResaleApprovedPrice` nuevo y marca el anterior con `su
 
 Datos: costo $2,750, precio de nueva informado por Reynol ≈ $3,200 y ganancia mínima de $149.
 
-- **Techo:** 0.9 × 3,200 = **$2,880**. El publicado sugerido es **$2,849**.
-- **Piso rentable:** 2,750 + 149 = **$2,899**, que queda por encima del techo. Se marcan `MARGEN_INSUFICIENTE` y `MARGEN_DELGADO`, y no hay piso sugerido.
-- **$3,899 se rechaza** aunque haya motivo, porque supera el precio de nueva (`ARRIBA_DEL_PRECIO_NUEVO`).
-- **$2,999 / $2,899** se aprueba solo con motivo escrito (`ARRIBA_DEL_TECHO`) y con confirmación (la confianza es MEDIA, porque la fuente es la usuaria). Las ganancias son $249 y $149, y el escalón es **$2,949**.
+- **Techo:** 0.9 × 3,200 = **$2,880**.
+- **Piso rentable:** 2,750 + 149 = **$2,899**, por encima del techo → `MARGEN_INSUFICIENTE` y `MARGEN_DELGADO`.
+- **Sugerencia de un toque (desde la revisión 11-dic):** **$2,999 / $2,899**, escalón **$2,949**. Ganancias $249 y $149.
+- **$3,899 se rechaza** salvo evidencia de escasez completa, porque supera el precio de nuevo.
 
-**Contradicción reportada:** la spec dice que $2,999 / $2,899 es «una salida razonable», pero su propio factor de 90 % da un techo de $2,880. Se resolvió así: el motor sugiere dentro del techo, y la persona puede aprobar $2,999 / $2,899 con motivo, ya que sigue por debajo del precio de nueva. Pendiente de que Reynol lo confirme (DECISIONS.md, D3).
+La contradicción de la spec (techo de 90 % contra «$2,999 / $2,899 es razonable») quedó resuelta a favor de la sugerencia válida: se sube lo mínimo sin pasar del precio de nuevo (DECISIONS.md, D22).
 
 ## Validador de mensajes (`validator.ts`)
 
