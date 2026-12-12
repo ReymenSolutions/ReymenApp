@@ -36,7 +36,7 @@ export async function uploadResalePhoto(productId: string, file: File) {
   const body = new FormData();
   body.append("file", small);
   const res = await fetch(`/api/resale/products/${productId}/photos`, { method: "POST", body });
-  if (!res.ok) throw new Error(res.status === 413 ? "photo_too_large" : res.status === 422 ? "photo_limit" : res.status === 400 ? "photo_unsupported" : "photo_failed");
+  if (!res.ok) throw new Error(res.status === 413 ? "photo_too_large" : res.status === 422 ? "photo_limit" : res.status === 400 ? "photo_unsupported" : res.status === 401 || res.status === 403 ? "photo_forbidden" : "photo_failed");
 }
 
 type Calc = Awaited<ReturnType<typeof researchResalePrice>>;
@@ -67,6 +67,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [qty, setQty] = useState(1);
   const [minProfit, setMinProfit] = useState("");
   const [productId, setProductId] = useState<string | null>(null);
+  // Fotos que no se pudieron subir: se quedan aquí para reintentar sin volver a crear el producto.
+  const [failedPhotos, setFailedPhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   // Precio
   const [link, setLink] = useState("");
   const [found, setFound] = useState<{ price: number; host: string; title: string | null } | null>(null);
@@ -81,6 +84,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   // Publicar
   const [desc, setDesc] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
   const [variantN, setVariantN] = useState(0);
+  const [descState, setDescState] = useState<"generando" | "lista" | "error">("generando");
+  const [descError, setDescError] = useState<string | null>(null);
+  const [manualDesc, setManualDesc] = useState("");
 
   const progress = Math.max(0, ORDER.indexOf(step === "otroPrecio" ? "precio" : step));
   const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -103,22 +109,41 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     go("nombre");
   }
 
+  /** Sube las fotos; devuelve las que fallaron (y el motivo) para ofrecer «Reintentar» sin perder el alta. */
+  async function uploadAll(id: string, files: File[]) {
+    const failed: File[] = [];
+    let lastError: unknown = null;
+    for (const f of files) {
+      try { await uploadResalePhoto(id, f); } catch (e) { failed.push(f); lastError = e; }
+    }
+    setFailedPhotos(failed);
+    setPhotoError(failed.length ? photoErrorMessage(lastError, lang) : null);
+    return failed.length === 0;
+  }
+
   async function saveProduct(profit: string) {
     setBusy(true);
     try {
-      const { id } = await createResaleProduct({
-        title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
-        categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
-      });
-      setProductId(id);
-      let failed: unknown = null;
-      for (const f of photos) {
-        try { await uploadResalePhoto(id, f); } catch (e) { failed = e; }
+      let id = productId;
+      if (!id) {
+        ({ id } = await createResaleProduct({
+          title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
+          categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
+        }));
+        setProductId(id);
       }
-      if (failed) toast.error(`${t("El producto se guardó, pero una foto no.", "Product saved, but a photo failed.")} ${photoErrorMessage(failed, lang)}`);
-      go("nueva");
+      // Si una foto falla, NO se avanza como si nada: se queda aquí con «Reintentar» o «Seguir sin foto».
+      if (await uploadAll(id, failedPhotos.length ? failedPhotos : photos)) go("nueva");
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
     finally { setBusy(false); }
+  }
+
+  async function retryPhotos() {
+    if (!productId) return;
+    setBusy(true);
+    try {
+      if (await uploadAll(productId, failedPhotos)) { toast.success(t("Foto guardada", "Photo saved")); go("nueva"); }
+    } finally { setBusy(false); }
   }
 
   async function readLink() {
@@ -172,11 +197,19 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
 
   async function generate(v: number) {
     if (!productId) return;
+    setDescState("generando");
     try {
       const r = await generateResaleDescription(productId, v);
       setDesc(r);
+      setManualDesc(r.text);
       setVariantN(v + 1);
-    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo generar", "Could not generate"))); }
+      setDescState("lista");
+    } catch (e) {
+      // Nunca se queda «Generando…»: se ofrece escribirla a mano con un texto base.
+      setDescState("error");
+      setDescError(getErrorMessage(e, t("No se pudo generar la descripción.", "Couldn't generate the description.")));
+      if (!manualDesc) setManualDesc(`${title}. ${t("Precio", "Price")}: ${approved ? fmtMoney(approved.list, lang) : ""}`);
+    }
   }
 
   async function copy(text: string) {
@@ -257,7 +290,21 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         </div>
       )}
 
-      {step === "ganancia" && (
+      {step === "ganancia" && productId && photoError && (
+        <div className={card}>
+          <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-700"><CircleCheck className="h-4 w-4" aria-hidden />{t("Producto guardado", "Product saved")}</p>
+          <p className="mt-2 text-xl font-black text-red-700">{failedPhotos.length === 1 ? t("La foto no se guardó", "The photo wasn't saved") : t(`${failedPhotos.length} fotos no se guardaron`, `${failedPhotos.length} photos weren't saved`)}</p>
+          <p className="text-sm text-slate-600">{photoError}</p>
+          {preview && (
+            // eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:)
+            <img src={preview} alt="" className="mt-3 h-32 w-32 rounded-2xl object-cover opacity-70" />
+          )}
+          <button className={`${btnPrimary} mt-3`} disabled={busy} onClick={retryPhotos}>{busy ? t("Subiendo…", "Uploading…") : t("Reintentar subir foto", "Retry photo upload")}</button>
+          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setFailedPhotos([]); setPhotoError(null); go("nueva"); }}>{t("Seguir sin foto (la agrego después)", "Continue without photo (add it later)")}</button>
+        </div>
+      )}
+
+      {step === "ganancia" && !(productId && photoError) && (
         <div className={card}>
           <Question hint={t("Es lo menos que quieres ganarle. Con eso Reymen calcula lo menos que debes aceptar. Si no tienes un mínimo, salta este paso: nunca te dejará vender por debajo de lo que te costó.", "The least you want to make on it. Reymen uses it to calculate the lowest you should accept. No minimum? Skip: it will never let you sell below your cost.")}>{t("¿Cuánto quieres ganar como mínimo con esta pieza?", "Minimum profit for this item?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder={defaultMinProfit ? fmtMoney(defaultMinProfit, lang) : "$0"} value={minProfit} onChange={(e) => setMinProfit(e.target.value)} />
@@ -340,12 +387,24 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <p className="mt-2 text-2xl font-black leading-tight">{t("¡Listo para publicar!", "Ready to list!")}</p>
           <p className="text-sm text-slate-500">{t("Copia la descripción y pégala en Marketplace.", "Copy the description and paste it into Marketplace.")}</p>
           <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50 p-3">
-            <p className="text-[15px] leading-relaxed">{desc ? desc.text : t("Generando descripción…", "Generating description…")}</p>
-            {desc && <p className="mt-1 text-xs text-slate-500">{desc.source === "IA" ? t("Redactada con IA solo con tus datos y revisada por Reymen.", "Written by AI only from your data and checked by Reymen.") : t("Hecha con una plantilla a partir de tus datos. Revisada por Reymen.", "Made from a template with your data. Checked by Reymen.")}</p>}
+            {descState === "generando" && <p className="text-[15px] leading-relaxed">{t("Generando descripción… (unos segundos)", "Generating description… (a few seconds)")}</p>}
+            {descState === "lista" && desc && (
+              <>
+                <p className="text-[15px] leading-relaxed">{desc.text}</p>
+                <p className="mt-1 text-xs text-slate-500">{desc.source === "IA" ? t("Redactada con IA solo con tus datos y revisada por Reymen.", "Written by AI only from your data and checked by Reymen.") : t("Hecha con una plantilla a partir de tus datos. Revisada por Reymen.", "Made from a template with your data. Checked by Reymen.")}</p>
+              </>
+            )}
+            {descState === "error" && (
+              <>
+                <p className="text-sm font-bold text-red-700">{descError} {t("Escríbela tú (puedes editar este texto) o toca «Otra» para reintentar.", "Write it yourself (you can edit this text) or tap “Another” to retry.")}</p>
+                <textarea className={`${input} mt-2 text-base`} rows={3} value={manualDesc} onChange={(e) => setManualDesc(e.target.value)} maxLength={600} aria-label={t("Descripción", "Description")} />
+                <p className="mt-1 text-xs text-slate-500">{t("No pongas tu costo ni lo menos que aceptas.", "Don't include your cost or the lowest you accept.")}</p>
+              </>
+            )}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button className={btnPrimary} disabled={!desc} onClick={() => desc && copy(desc.text)}><Copy className="h-4 w-4" aria-hidden />{t("Copiar", "Copy")}</button>
-            <button className={btnSecondary} onClick={() => generate(variantN)}><RefreshCw className="h-4 w-4" aria-hidden />{t("Otra", "Another")}</button>
+            <button className={btnPrimary} disabled={descState === "generando" || (descState === "error" && !manualDesc.trim())} onClick={() => copy(descState === "error" ? manualDesc : desc?.text ?? "")}><Copy className="h-4 w-4" aria-hidden />{descState === "generando" ? t("Espera…", "Wait…") : t("Copiar", "Copy")}</button>
+            <button className={btnSecondary} disabled={descState === "generando"} onClick={() => generate(variantN)}><RefreshCw className="h-4 w-4" aria-hidden />{t("Otra", "Another")}</button>
           </div>
           <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener noreferrer" className={`${btnSoft} mt-2`}><ExternalLink className="h-4 w-4" aria-hidden />{t("Abrir Marketplace", "Open Marketplace")}</a>
           <div className="mt-4 grid grid-cols-2 gap-2">

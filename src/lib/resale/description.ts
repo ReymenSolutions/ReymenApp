@@ -14,10 +14,11 @@ import { validateCustomerMessage } from "./validator";
  *   determinística y se indica cuál se usó. Nunca se presenta como dato algo que no se capturó.
  */
 const CONDITION: Record<string, string> = {
-  NUEVO_CON_ETIQUETA: "nueva con etiqueta",
-  NUEVO_SIN_ETIQUETA: "nueva sin etiqueta",
-  USADO_EXCELENTE: "en excelente estado",
-  USADO_BUENO: "en buen estado",
+  // Sin género: el producto puede ser «la bolsa» o «el perfume».
+  NUEVO_CON_ETIQUETA: "nuevo con etiqueta",
+  NUEVO_SIN_ETIQUETA: "nuevo sin etiqueta",
+  USADO_EXCELENTE: "usado, excelente",
+  USADO_BUENO: "usado, buen estado",
   CON_DEFECTO: "con detalle (ver descripción)",
   DESCONOCIDO: "",
 };
@@ -36,6 +37,7 @@ export type DescriptionFacts = {
 
 const money = (v: string) => `$${Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 })}`;
 const MAX_LEN = 420;
+const AI_TIMEOUT_MS = 8_000;
 const trimDot = (s: string) => s.trim().replace(/\.+$/, "");
 
 /** Plantillas llamativas sin datos inventados. `variant` elige otra redacción («Generar otra»). */
@@ -45,11 +47,12 @@ export function templateDescription(f: DescriptionFacts, variant = 0): string {
   const cond = CONDITION[f.condition] ?? "";
   const extras = [f.accessories ? `Incluye ${trimDot(f.accessories)}.` : "", f.defects ? `Detalle: ${trimDot(f.defects)}.` : ""].filter(Boolean).join(" ");
   const price = money(f.listPrice);
+  const state = cond ? ` Estado: ${cond}.` : "";
   const options = [
-    `${name}${cond ? `, ${cond}` : ""}. ${extras} Precio: ${price}. ¡Pregunta por ella antes de que se vaya!`,
-    `¿Buscabas ${name}? Aquí está${cond ? `, ${cond}` : ""}. ${extras} Llévatela en ${price}. Escríbeme para apartarla.`,
-    `Disponible: ${name}${cond ? `, ${cond}` : ""}. ${extras} Solo ${price}. Mándame mensaje y te doy detalles.`,
-    `${name} a ${price}${cond ? `, ${cond}` : ""}. ${extras} Lista para estrenar dueña. Escríbeme.`,
+    `${name}.${state} ${extras} Precio: ${price}. ¡Pregunta antes de que se acabe!`,
+    `¿Buscabas ${name}? Aquí está.${state} ${extras} Precio: ${price}. Escríbeme para apartar.`,
+    `Disponible: ${name}.${state} ${extras} Solo ${price}. Mándame mensaje y te doy detalles.`,
+    `${name} a ${price}.${state} ${extras} Escríbeme y es para ti.`,
   ];
   const chosen = options[Math.abs(variant) % options.length];
   return chosen.replace(/\s+/g, " ").replace(/ \./g, ".").trim().slice(0, MAX_LEN);
@@ -95,6 +98,7 @@ export function aiDescriptionsAvailable() {
 export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number } = {}) {
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");
+  if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
   const price = await prisma.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
   if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
   const facts: DescriptionFacts = {
@@ -109,7 +113,7 @@ export async function generateListingDescription(a: Actor, productId: string, op
     listPrice: price.listPrice.toString(),
   };
   // Validación: solo el precio publicado (sin escalones) y debe aparecer.
-  const ctx = { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] as string[] }, unitCost: p.unitCost };
+  const ctx = { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] as string[] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant] };
   const passes = (text: string) => {
     const v = validateCustomerMessage(text, ctx);
     return { ok: v.ok && v.amounts.some((n) => price.listPrice.eq(n)), reasons: v.reasons };
@@ -121,10 +125,15 @@ export async function generateListingDescription(a: Actor, productId: string, op
   if (aiDescriptionsAvailable()) {
     try {
       const { system, user } = aiPrompt(facts);
-      const r = await runAiCall(
-        { organizationId: a.orgId, agentKey: "resale:description", operation: "draft", origin: "resale", requestId: `resale-desc-${productId}-${Date.now()}-${opts.variant ?? 0}` },
-        { system, messages: [{ role: "user", content: user }], maxOutputTokens: 300 },
-      );
+      // Tope de espera: si la IA tarda, se usa la plantilla al instante (nunca un «Generando…» eterno).
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const r = await Promise.race([
+        runAiCall(
+          { organizationId: a.orgId, agentKey: "resale:description", operation: "draft", origin: "resale", requestId: `resale-desc-${productId}-${Date.now()}-${opts.variant ?? 0}` },
+          { system, messages: [{ role: "user", content: user }], maxOutputTokens: 300 },
+        ),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("tardó más de 8 s")), AI_TIMEOUT_MS); }),
+      ]).finally(() => clearTimeout(timer));
       if ("text" in r) {
         const candidate = cleanAiText(r.text);
         const check = passes(candidate);
@@ -138,8 +147,16 @@ export async function generateListingDescription(a: Actor, productId: string, op
     }
   }
   if (!text) {
-    text = templateDescription(facts, opts.variant ?? 0);
-    if (!passes(text).ok) throw new UserError("No se pudo generar una descripción segura; escríbela tú");
+    // Plantilla local: se prueban las redacciones y, si ninguna pasa (por ejemplo, porque la descripción
+    // capturada trae una palabra interna), queda la mínima «nombre + precio», que siempre es segura.
+    const v0 = opts.variant ?? 0;
+    const candidates = [0, 1, 2, 3].map((i) => templateDescription(facts, v0 + i));
+    text = candidates.find((c) => passes(c).ok) ?? null;
+    if (!text) {
+      const minimal = `${p.title.slice(0, 120)}. Precio: ${money(facts.listPrice)}.`;
+      text = passes(minimal).ok ? minimal : `Precio: ${money(facts.listPrice)}. Escríbeme para más detalles.`;
+      note = `${note ? `${note}; ` : ""}plantilla mínima`;
+    }
   }
   await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.generate", resource: "ResaleProduct", resourceId: productId, metadata: { source, note } } });
   return { text, source };

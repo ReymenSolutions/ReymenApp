@@ -87,7 +87,7 @@ const SECTIONS: Section[] = [
     title: { es: "7. Registrar una venta", en: "7. Record a sale" },
     steps: [
       { es: "En Inicio toca «Registrar una venta» y luego el producto que vendiste (o ábrelo y toca «Ya se vendió»). Si tiene varias piezas, elige cuántas.", en: "On Home tap “Record a sale” and then the item you sold (or open it and tap “It sold”). If it has several items, choose how many." },
-      { es: "El precio aprobado ya viene puesto. Toca dónde se vendió y cómo te pagó. Si el producto no tiene precio aprobado, primero apruébalo.", en: "The approved price is pre-filled. Tap where it sold and how they paid. If the item has no approved price, approve it first." },
+      { es: "El precio aprobado ya viene puesto. Toca dónde se vendió («Mercado físico» = tianguis, bazar o en persona), cómo te pagó y si ya tienes el dinero. Si el producto no tiene precio aprobado, primero apruébalo.", en: "The approved price is pre-filled. Tap where it sold (“In person” = flea market, bazaar or face to face), how they paid and whether you have the money. If the item has no approved price, approve it first." },
       { es: "Si el precio deja pérdida o queda debajo de tu piso, Reymen te lo dice en rojo y te pide confirmarlo.", en: "If the price means a loss or is below your floor, Reymen shows it in red and asks you to confirm." },
       { es: "Toca «Guardar venta». Reymen descuenta el inventario y te dice cuánto ganaste.", en: "Tap “Save sale”. Reymen updates stock and shows your profit." },
     ],

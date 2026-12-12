@@ -62,9 +62,10 @@ export async function addResaleNote(organizationId: string, leadId: string | nul
   if (!leadId) return;
   try {
     const text = content.slice(0, 1000);
-    // Sin notas repetidas: la misma nota en las últimas 12 horas no se vuelve a escribir.
-    const dup = await prisma.note.findFirst({ where: { organizationId, leadId, content: text, createdAt: { gte: new Date(Date.now() - 12 * 3_600_000) } }, select: { id: true } });
-    if (dup) return;
+    // Sin notas repetidas seguidas: si la última nota del contacto es la misma (doble toque, misma pregunta),
+    // no se vuelve a escribir. Un segundo apartado después de liberar sí deja su nota.
+    const last = await prisma.note.findFirst({ where: { organizationId, leadId }, orderBy: { createdAt: "desc" }, select: { content: true, createdAt: true } });
+    if (last && last.content === text && Date.now() - last.createdAt.getTime() < 12 * 3_600_000) return;
     await prisma.note.create({ data: { organizationId, leadId, authorId: userId, content: text } });
   } catch {
     console.error("[resale] CRM note failed");
@@ -116,21 +117,43 @@ export async function syncInquiryToCrm(organizationId: string, userId: string | 
     } else {
       await prisma.opportunity.update({ where: { id: existing.id }, data: { pipelineStageId: stage.id, ...(amount !== null ? { amount } : {}), closedAt: closing ? new Date() : null } });
     }
-    const before = await prisma.lead.findFirst({ where: { id: inq.leadId }, select: { status: true } });
     await syncLeadStatusFromOpportunity({ organizationId, opportunityId: opportunityId!, userId });
-    // Deshacer una venta: el contacto que quedó «Ganado» solo por esta venta regresa a «Propuesta».
-    if (phase === "REABIERTO" && before?.status === "WON") {
-      const otherWon = await prisma.opportunity.count({ where: { organizationId, leadId: inq.leadId, id: { not: opportunityId! }, pipelineStage: { isWon: true } } });
-      if (!otherWon) await prisma.lead.update({ where: { id: inq.leadId }, data: { status: "PROPOSAL" } });
-    }
+    await alignLeadStatus(organizationId, inq.leadId);
   } catch {
     console.error("[resale] CRM sync failed");
   }
 }
 
+/**
+ * El estado del contacto cuenta la misma historia que sus oportunidades: ganado si alguna está ganada; si no, la
+ * etapa abierta más avanzada; si todas están perdidas, perdido. Así, al liberar un apartado, contacto y
+ * oportunidad regresan juntos a «Contactado» (la regla general del CRM solo avanza, nunca regresa).
+ */
+async function alignLeadStatus(organizationId: string, leadId: string) {
+  const opps = await prisma.opportunity.findMany({ where: { organizationId, leadId }, select: { pipelineStage: { select: { order: true, isWon: true, isLost: true, leadStatus: true } } } });
+  if (!opps.length) return;
+  const stages = opps.map((o) => o.pipelineStage);
+  let status: LeadStatus | null = null;
+  if (stages.some((s) => s.isWon)) status = "WON";
+  else {
+    const open = stages.filter((s) => !s.isLost).sort((x, y) => y.order - x.order);
+    status = open.length ? open[0].leadStatus ?? null : "LOST";
+  }
+  if (!status) return;
+  await prisma.lead.updateMany({ where: { id: leadId, organizationId, status: { not: status } }, data: { status } });
+}
+
 /** Tarea ligada al contacto (y a su oportunidad) para que aparezca en su ficha del CRM. */
 export async function createLeadTask(organizationId: string, userId: string | null, t: { leadId: string | null; opportunityId?: string | null; title: string; description?: string; dueAt: Date; priority?: "NORMAL" | "HIGH" }) {
   try {
+    // Una sola tarea por asunto: si ya existe (p. ej. «cobrar y entregar» de un apartado liberado), se reabre.
+    if (t.leadId) {
+      const existing = await prisma.task.findFirst({ where: { organizationId, leadId: t.leadId, title: t.title.slice(0, 200) }, orderBy: { createdAt: "desc" }, select: { id: true } });
+      if (existing) {
+        await prisma.task.update({ where: { id: existing.id }, data: { status: "OPEN", completedAt: null, completedById: null, dueAt: t.dueAt, description: t.description?.slice(0, 2000), priority: t.priority ?? "NORMAL", opportunityId: t.opportunityId ?? null } });
+        return existing.id;
+      }
+    }
     const task = await prisma.task.create({
       data: { organizationId, title: t.title.slice(0, 200), description: t.description?.slice(0, 2000), type: "OTHER", priority: t.priority ?? "NORMAL", dueAt: t.dueAt, leadId: t.leadId, opportunityId: t.opportunityId ?? null, assigneeId: userId, createdById: userId },
       select: { id: true },

@@ -28,7 +28,7 @@ import { TaskList } from "@/components/portal/tasks/TaskList";
 import { getLeadTasks, toTaskItem } from "@/lib/tasks";
 import { LeadSearchProfiles } from "@/components/realty/LeadSearchProfiles";
 import { getLeadSearchViews, getLeadSuggestionViews } from "@/lib/realty/lead-profile";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateInTz } from "@/lib/utils";
 import type { UserRole } from "@prisma/client";
 
 export default async function LeadDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; tab?: string }> }) {
@@ -162,7 +162,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
       </Link>
 
       <LeadHeaderCard
-        lead={{ id: lead.id, name: lead.name, status: lead.status, email: lead.email, phone: lead.phone, doNotContact: lead.doNotContact, source: lead.source, since: formatDate(lead.createdAt, lang) }}
+        lead={{ id: lead.id, name: lead.name, status: lead.status, email: lead.email, phone: lead.phone, doNotContact: lead.doNotContact, source: lead.source, since: formatDateInTz(lead.createdAt, tz, lang) }}
         canUpdateStatus={can(session.user.role as UserRole, "leads:update_status")}
         canDelete={can(session.user.role as UserRole, "leads:delete")}
       />
@@ -173,7 +173,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
         <Stat label={L.statOpen} value={String(openOpps.length)} />
         <Stat label={L.statValue} value={currencies.length === 1 ? formatCurrency(openValue, currencies[0]) : "—"} />
         <Stat label={L.statNotes} value={String(notes.length)} />
-        <Stat label={L.statLast} value={lastActivity ? formatDate(lastActivity, lang) : L.none} />
+        <Stat label={L.statLast} value={lastActivity ? formatDateInTz(lastActivity, tz, lang) : L.none} />
       </div>
 
       <LeadTabs
@@ -189,13 +189,21 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
                 {workshopRequests.map((request) => <li key={request.id} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="font-semibold text-slate-900">{request.marca} {request.modelo} {request.anio} · {request.placas ?? (es ? "Placas pendientes" : "Plates pending")}</p>
-                    <span className="text-xs text-slate-500">{formatDate(request.createdAt, lang)}</span>
+                    <span className="text-xs text-slate-500">{formatDateInTz(request.createdAt, tz, lang)}</span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">{request.kilometraje == null ? (es ? "Kilometraje pendiente" : "Mileage pending") : `${request.kilometraje.toLocaleString(es ? "es-MX" : "en-US")} km`} · {request.servicioFalla}</p>
                   <Link href={request.vehicleId ? `/portal/workshop/vehicles/${request.vehicleId}` : "/portal/workshop?tab=vehicles"} className="mt-1 inline-block text-xs font-semibold text-blue-700 underline">{request.vehicleId ? (es ? "Ver vehículo" : "View vehicle") : (es ? "Preparar en Workshop" : "Prepare in Workshop")}</Link>
                 </li>)}
               </ul>
             </Section>}
+            {lead.source === "reventa" && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700" data-testid="resale-crm-help">
+                <p className="font-semibold text-blue-900">{es ? "Este contacto viene de Reventa" : "This contact comes from Resale"}</p>
+                <p className="mt-1">{es
+                  ? "«Oportunidades» = cada producto por el que preguntó. «Valor en juego» = el precio publicado de esos productos. La etapa dice en qué va: Contactado = preguntó · Calificado = ofreció · Propuesta = apartó · Ganado = compró · Perdido = no compró."
+                  : "“Opportunities” = each product they asked about. “Value at stake” = the listed price of those products. The stage shows progress: Contacted = asked · Qualified = made an offer · Proposal = on hold · Won = bought · Lost = didn't buy."}</p>
+              </div>
+            )}
             <Section
               icon={ListTodo}
               title={es ? "Tareas" : "Tasks"}
@@ -265,7 +273,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
               </Section>
 
               <Section icon={ArrowRightLeft} title={L.timelineTitle} hint={L.timelineHint}>
-                <LeadTimeline events={timeline.events} hasMore={timeline.hasMore} moreHref={`/portal/leads/${lead.id}?tab=activity&t=${timelineLimit + TIMELINE_PAGE}`} lang={lang === "en" ? "en" : "es"} />
+                <LeadTimeline events={timeline.events} hasMore={timeline.hasMore} moreHref={`/portal/leads/${lead.id}?tab=activity&t=${timelineLimit + TIMELINE_PAGE}`} lang={lang === "en" ? "en" : "es"} timeZone={tz} />
               </Section>
             </>
           ),
@@ -276,7 +284,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
           <Row label={L.email}>{lead.email ?? "—"}</Row>
           <Row label={L.phone}>{lead.phone ?? "—"}</Row>
           <Row label={L.source}>{lead.source ?? "manual"}</Row>
-          <Row label={L.created}>{formatDate(lead.createdAt, lang)}</Row>
+          <Row label={L.created}>{formatDateInTz(lead.createdAt, tz, lang)}</Row>
         </dl>
         {lead.notes && <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">{lead.notes}</p>}
         <div className="mt-3 border-t border-slate-100 pt-3">

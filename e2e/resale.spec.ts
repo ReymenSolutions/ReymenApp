@@ -125,15 +125,21 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Ya le contesté" }).click();
     await expect(page.getByRole("button", { name: "Ya le contesté" })).toHaveCount(0);
 
-    // Venta: «Ya se vendió» → precio y mercado físico + efectivo ya puestos → «Guardar venta».
+    // Venta: «Ya se vendió» → precio y mercado físico + efectivo ya puestos → «¿Ya tienes el dinero?» → «Guardar venta».
     await page.getByRole("button", { name: "Ya se vendió" }).click();
+    await expect(page.getByText("tianguis, bazar o en persona")).toBeVisible();
+    // «Guardar venta» espera a que ella diga si ya tiene el dinero (no viene marcado).
+    await expect(page.getByRole("button", { name: "Guardar venta" })).toBeDisabled();
+    await page.getByRole("button", { name: "Sí, ya lo tengo" }).click();
     await page.getByRole("button", { name: "Guardar venta" }).click();
     await expect(page.getByText("Venta guardada")).toBeVisible();
     await expect(page.getByText("Ganaste $1,349")).toBeVisible();
     // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
     await page.reload();
-    await expect(page.getByText("Sin piezas")).toBeVisible();
-    await page.getByText("Corregir datos").click();
+    await expect(page.getByText("Sin piezas").filter({ visible: true }).first()).toBeVisible();
+    await page.getByText("Corregir datos", { exact: true }).click();
+    await expect(page.getByText(/Producto vendido: este precio queda como historial/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Agregar interesado" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Borrar producto" })).toHaveCount(0);
     // Barra inferior también en la ficha.
     await expect(page.getByRole("link", { name: "Interesados" })).toBeVisible();
@@ -145,12 +151,39 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Bolsa Nolita 19").first()).toBeVisible();
 
     await page.goto("/portal/reventa");
-    await expect(page.getByText("Ganancia de hoy: $1,349")).toBeVisible();
+    await expect(page.getByText("Ganancia de hoy: $1,349").filter({ visible: true }).first()).toBeVisible();
     await page.screenshot({ path: "test-results/resale-home.png", fullPage: true });
 
     // Pestaña «Cómo usar».
     await page.getByRole("link", { name: "Cómo usar" }).click();
     await expect(page.getByRole("heading", { name: "Cómo usar Reventa" })).toBeVisible();
     await expect(page.getByText("4. Publicar en Marketplace")).toBeVisible();
+  });
+
+  test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {
+    const jpg = await sharp({ create: { width: 900, height: 700, channels: 3, background: "#b08060" } }).jpeg().toBuffer();
+    let failNext = true;
+    await page.route("**/api/resale/products/*/photos", (route) => {
+      if (failNext) { failNext = false; return route.fulfill({ status: 500, body: "" }); }
+      return route.continue();
+    });
+    await page.goto("/portal/reventa?v=agregar");
+    await page.waitForLoadState("networkidle"); // la página ya hidratada recibe el archivo
+    await page.locator('input[type="file"]').setInputFiles({ name: "foto-prueba-bolsa.jpg", mimeType: "image/jpeg", buffer: jpg });
+    // Vista previa inmediata en el paso siguiente.
+    await expect(page.locator('img[src^="blob:"]')).toBeVisible({ timeout: 15_000 });
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa prueba foto");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    await page.getByPlaceholder("$0").fill("500");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Omitir" }).click();
+    await expect(page.getByText("La foto no se guardó")).toBeVisible();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toHaveCount(0);
+    await page.getByRole("button", { name: "Reintentar subir foto" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
+    expect(await prisma.resaleProductPhoto.count({ where: { organizationId: orgId, product: { title: "Bolsa prueba foto" } } })).toBe(1);
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title: "Bolsa prueba foto" } })).toBe(1);
   });
 });

@@ -198,3 +198,81 @@ describe("P1 — CRM avanza con Reventa y los estados se limpian", () => {
     expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).deletedAt).not.toBeNull();
   });
 });
+
+describe("Ronda 2 — estados, CRM y evidencia", () => {
+  it("la plantilla de descripción funciona aunque el nombre traiga números (año, modelo)", async () => {
+    const { generateListingDescription } = await import("./description");
+    const p = await createProduct(a(), { title: "PRUEBA 2026-12-11 Bolsa foto Coach Nolita 19", brand: "Coach", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "2750", identificationConfirmed: true });
+    await researchPrice(a(), p.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Coach", observedPrice: "3200", condition: "NUEVO_CON_ETIQUETA" }]);
+    await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899", confirmedManual: true });
+    const started = Date.now();
+    const r = await generateListingDescription(a(), p.id);
+    expect(Date.now() - started).toBeLessThan(9_000);
+    expect(r.text).toContain("$2,999");
+    expect(r.text).not.toMatch(/2,750|2,899|ella|tuya/);
+  });
+
+  it("apartar → liberar → apartar: nota nueva, una sola tarea y contacto alineado con la oportunidad", async () => {
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Ronda dos", contactPhone: "81 5555 0404" });
+    const leadId = inq.leadId!;
+    const first = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, contactName: "Ronda dos", idempotencyKey: key() });
+    await releaseReservation(a(), first.reservation.id, "No vino");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe("CONTACTED");
+    const second = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, contactName: "Ronda dos", idempotencyKey: key() });
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe("PROPOSAL");
+    const holdTasks = await prisma.task.findMany({ where: { leadId, title: { startsWith: "Reventa: cobrar y entregar" } } });
+    expect(holdTasks).toHaveLength(1);
+    expect(holdTasks[0].status).toBe("OPEN");
+    expect(second.reservation.taskId).toBe(holdTasks[0].id);
+    const holdNotes = await prisma.note.count({ where: { leadId, content: { contains: "apartó" } } });
+    expect(holdNotes).toBe(2);
+  });
+
+  it("deshacer una venta ya marcada vendida en Marketplace pide reactivarla y «Ya la reactivé» la cierra", async () => {
+    const { registerMarketplaceListing, markListingUpdated } = await import("./marketplace");
+    const p = await priced(1);
+    const listing = await registerMarketplaceListing(a(), p.id, "https://www.facebook.com/marketplace/item/223456789012345/");
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    await markListingUpdated(a(), listing.id, "VENDIDA");
+    await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
+    const l = await prisma.resaleChannelListing.findUniqueOrThrow({ where: { id: listing.id } });
+    expect(l.status).toBe("VENDIDA");
+    expect(l.needsManualUpdate).toBe(true);
+    expect(await prisma.task.count({ where: { organizationId: orgId, status: "OPEN", title: { startsWith: "Reactiva en Marketplace" } } })).toBe(1);
+    await markListingUpdated(a(), listing.id, "ACTIVA");
+    expect((await prisma.resaleChannelListing.findUniqueOrThrow({ where: { id: listing.id } })).status).toBe("ACTIVA");
+    expect(await prisma.task.count({ where: { organizationId: orgId, status: "OPEN", title: { startsWith: "Reactiva en Marketplace" } } })).toBe(0);
+  });
+
+  it("Inicio cuenta solo ofertas de interesados activos (igual que la pestaña Interesados)", async () => {
+    const { resaleSummary } = await import("./summary");
+    const range = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000) };
+    const before = (await resaleSummary(orgId, range)).escalatedOffers;
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Cuenta" });
+    await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "1000" });
+    expect((await resaleSummary(orgId, range)).escalatedOffers).toBe(before + 1);
+    // Un dato viejo inconsistente (interesado cerrado con oferta todavía «escalada») ya no se cuenta.
+    await prisma.resaleInquiry.update({ where: { id: inq.id }, data: { status: "NO_COMPRO" } });
+    expect((await resaleSummary(orgId, range)).escalatedOffers).toBe(before);
+  });
+
+  it("producto agotado: no acepta interesados, precio, enlace ni descripción nuevos", async () => {
+    const { registerMarketplaceListing } = await import("./marketplace");
+    const { generateListingDescription } = await import("./description");
+    const p = await priced(1);
+    await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    await expect(createInquiry(a(), { productId: p.id, contactName: "Tarde" })).rejects.toThrow(/ya no tiene piezas/);
+    await expect(approvePrice(a(), p.id, { listPrice: "2700", floorPrice: "1700" })).rejects.toThrow(/ya no tiene piezas/);
+    await expect(registerMarketplaceListing(a(), p.id, "https://www.facebook.com/marketplace/item/323456789012345/")).rejects.toThrow(/ya no tiene piezas/);
+    await expect(generateListingDescription(a(), p.id)).rejects.toThrow(/ya no tiene piezas/);
+  });
+
+  it("más caro que nuevo rechaza evidencia basura repetida", async () => {
+    const p = await product(1, "250", "349");
+    const junk = { reason: "AGOTADO_EN_TIENDA" as const, source: "asdasdasdasd", checkedOn: today(), explanation: "aaaaaaaaaaaaaaaaaaaaaaaaa" };
+    await expect(approvePrice(a(), p.id, { listPrice: "399", floorPrice: "399", confirmedManual: true, scarcity: junk })).rejects.toThrow(/dónde lo comprobaste/);
+    await expect(approvePrice(a(), p.id, { listPrice: "399", floorPrice: "399", confirmedManual: true, scarcity: { ...junk, source: "Sephora en línea", explanation: "agotado agotado agotado agotado agotado" } })).rejects.toThrow(/Explica/);
+  });
+});

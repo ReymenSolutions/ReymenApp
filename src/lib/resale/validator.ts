@@ -23,7 +23,22 @@ export type ValidationContext = {
   customerOffer?: Prisma.Decimal.Value | null;
   /** El mensaje confirma un apartado ya creado (con vencimiento); permite hablar de «apartado». */
   allowReservationTalk?: boolean;
+  /**
+   * Nombre, marca y color del producto tal como los capturó la usuaria. Los números que vienen en ese texto
+   * (un modelo «Nolita 19», un año «2026») no son precios: se quitan antes de buscar montos.
+   */
+  productText?: (string | null | undefined)[];
 };
+
+function withoutProductText(body: string, parts: (string | null | undefined)[] | undefined) {
+  let out = body;
+  for (const p of parts ?? []) {
+    const v = (p ?? "").trim();
+    if (v.length < 2) continue;
+    out = out.split(v).join(" ");
+  }
+  return out;
+}
 
 
 export type ValidationResult = { ok: boolean; reasons: BlockReason[]; amounts: number[]; disallowed: number[] };
@@ -94,7 +109,7 @@ export function validateCustomerMessage(body: string, ctx: ValidationContext): V
   }
   for (const [re, reason] of PROMISES) if (re.test(text)) reasons.add(reason);
 
-  const amounts = extractAmounts(body ?? "");
+  const amounts = extractAmounts(withoutProductText(body ?? "", ctx.productText));
   const allowed: Prisma.Decimal[] = [];
   let floor: Prisma.Decimal | null = null;
   if (ctx.approved) {

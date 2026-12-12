@@ -66,8 +66,9 @@ async function loadContext(orgId: string, productId: string) {
 
 export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: ResaleChannel; note?: string | null }) {
   const inquiry = await prisma.$transaction(async (tx) => {
-    const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true } });
+    const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true, quantityOnHand: true } });
     if (!p) throw new UserError("Producto no encontrado");
+    if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
     const created = await tx.resaleInquiry.create({
       data: { organizationId: a.orgId, productId: p.id, contactName: input.contactName?.trim().slice(0, 120) || null, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: input.note?.trim().slice(0, 1000) || null, createdById: a.userId },
     });
@@ -146,6 +147,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         unitCost: p.unitCost,
         customerOffer: d.kind === "ACEPTAR" ? offer : null,
         allowReservationTalk: input.intent === "APARTAR",
+        productText: [p.title, p.brand, p.variant],
       });
       const row = await tx.resaleSuggestedReply.create({
         data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, body: d.body, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },

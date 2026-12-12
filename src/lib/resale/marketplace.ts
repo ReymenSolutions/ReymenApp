@@ -62,6 +62,7 @@ export async function registerMarketplaceListing(a: Actor, productId: string, ra
   return prisma.$transaction(async (tx) => {
     const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
     if (!p) throw new UserError("Producto no encontrado");
+    if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
     const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
     const dup = await tx.resaleChannelListing.findFirst({ where: { organizationId: a.orgId, channel: "FACEBOOK_MARKETPLACE", externalId: parsed.externalId } });
     if (dup && dup.productId !== productId) throw new UserError("Ese enlace ya está ligado a otro producto");
@@ -82,10 +83,9 @@ export async function markListingUpdated(a: Actor, listingId: string, status: "A
     if (!l) throw new UserError("Publicación no encontrada");
     const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId: l.productId, supersededAt: null } });
     await tx.resaleChannelListing.update({ where: { id: l.id }, data: { status, needsManualUpdate: false, lastCheckedAt: new Date(), publishedPrice: status === "ACTIVA" ? price?.listPrice ?? l.publishedPrice : l.publishedPrice } });
-    if (status !== "ACTIVA") {
-      const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
-      await tx.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: `Marca vendida en Marketplace: ${p.title}`.slice(0, 200) }, data: { status: "DONE", completedAt: new Date(), completedById: a.userId } });
-    }
+    const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
+    const doneTitle = status === "ACTIVA" ? `Reactiva en Marketplace: ${p.title}` : `Marca vendida en Marketplace: ${p.title}`;
+    await tx.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: doneTitle.slice(0, 200) }, data: { status: "DONE", completedAt: new Date(), completedById: a.userId } });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.update", resource: "ResaleChannelListing", resourceId: l.id, metadata: { status } } });
   });
 }

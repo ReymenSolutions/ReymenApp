@@ -71,6 +71,7 @@ export async function agentValidate(orgId: string, input: { productId?: string |
     unitCost: p.unitCost,
     customerOffer: input.customerOffer ?? null,
     allowReservationTalk: Boolean(input.reservationConfirmed),
+    productText: [p.title, p.brand, p.variant],
   });
   return prisma.$transaction(async (tx) => {
     let taskId: string | null = null;

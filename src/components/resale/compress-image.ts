@@ -62,6 +62,7 @@ export function photoErrorMessage(err: unknown, lang: "es" | "en"): string {
   const es = lang === "es";
   if (code === "photo_too_large") return es ? "La foto es muy pesada. Intenta con otra." : "The photo is too large. Try another one.";
   if (code === "photo_limit") return es ? "Máximo 8 fotos por producto." : "Maximum 8 photos per product.";
+  if (code === "photo_forbidden") return es ? "El servidor no aceptó la foto (sesión o permiso). Recarga la página y reintenta." : "The server didn't accept the photo (session or permission). Reload the page and retry.";
   if (code === "photo_unsupported") return es ? "Ese formato de foto no se pudo leer. Intenta con otra." : "That photo format couldn't be read. Try another one.";
   return es ? "No se pudo subir la foto. Intenta de nuevo." : "Couldn't upload the photo. Try again.";
 }
