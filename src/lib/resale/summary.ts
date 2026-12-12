@@ -40,8 +40,9 @@ export async function resaleSummary(orgId: string, opts: { from: Date; to: Date 
     prisma.resaleProduct.count({ where: { organizationId: orgId, deletedAt: null, status: { in: ["BORRADOR", "PRECIO_PENDIENTE"] } } }),
     prisma.resaleReservation.count({ where: { organizationId: orgId, status: "ACTIVO" } }),
     prisma.resaleReservation.count({ where: { organizationId: orgId, status: "ACTIVO", expiresAt: { lte: new Date(Date.now() + 3 * 3_600_000) } } }),
-    prisma.resaleChannelListing.count({ where: { organizationId: orgId, needsManualUpdate: true } }),
-    prisma.resaleOffer.count({ where: { organizationId: orgId, status: "ESCALADA" } }),
+    prisma.resaleChannelListing.count({ where: { organizationId: orgId, needsManualUpdate: true, product: { deletedAt: null } } }),
+    // Misma regla que la pestaña Interesados: solo ofertas de interesados activos de productos que siguen existiendo.
+    prisma.resaleOffer.count({ where: { organizationId: orgId, status: "ESCALADA", product: { deletedAt: null }, inquiry: { status: { in: ["INTERESADO", "OFERTO", "APARTADO"] } } } }),
   ]);
   return {
     salesCount: sales.length,

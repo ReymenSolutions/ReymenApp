@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { validCheckedOn, validExplanation, validSource } from "@/lib/resale/evidence";
 import { input } from "./ui";
 
 export type ScarcityValue = { reason: "AGOTADO_EN_TIENDA" | "EDICION_LIMITADA" | "VARIANTE_DIFICIL" | "OTRO" | ""; source: string; checkedOn: string; explanation: string };
@@ -22,7 +23,7 @@ export const emptyScarcity = (): ScarcityValue => ({ reason: "", source: "", che
 
 /** Igual que en el servidor: motivo, fuente (3+ letras), fecha y una frase (15+ letras). */
 export function scarcityComplete(v: ScarcityValue): boolean {
-  return Boolean(v.reason) && v.source.trim().length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(v.checkedOn) && v.explanation.trim().length >= 15;
+  return Boolean(v.reason) && validSource(v.source) && validCheckedOn(v.checkedOn) && validExplanation(v.explanation);
 }
 
 export function toScarcityPayload(v: ScarcityValue) {
@@ -51,7 +52,14 @@ export function ScarcityForm({ lang, newPrice, value, onChange }: { lang: Lang; 
       <label className="mt-2 block text-sm font-bold">{t("Explícalo en una frase", "Explain in one sentence")}
         <textarea className={`${input} mt-1 text-base`} rows={2} placeholder={t("Ej. Ya no está en la tienda oficial en este color y en Liverpool aparece agotada.", "e.g. No longer in the official store in this color.")} value={value.explanation} onChange={(e) => set({ explanation: e.target.value })} maxLength={500} />
       </label>
-      {!scarcityComplete(value) && <p className="mt-1 text-xs font-bold text-red-700">{t("Completa los 4 datos para poder guardar.", "Fill in all 4 to save.")}</p>}
+      {!scarcityComplete(value) && (
+        <ul className="mt-1 space-y-0.5 text-xs font-bold text-red-700">
+          {!value.reason && <li>{t("• Elige por qué vale más que nuevo.", "• Choose why it's worth more than new.")}</li>}
+          {!validSource(value.source) && <li>{t("• Escribe la tienda o pega el enlace donde lo comprobaste.", "• Type the store or paste the link where you checked.")}</li>}
+          {!validCheckedOn(value.checkedOn) && <li>{t("• La fecha debe ser de los últimos 30 días.", "• The date must be within the last 30 days.")}</li>}
+          {!validExplanation(value.explanation) && <li>{t("• Explica con tus palabras (al menos 3 palabras distintas, sin repetir).", "• Explain in your own words (at least 3 different words, no repeats).")}</li>}
+        </ul>
+      )}
     </div>
   );
 }

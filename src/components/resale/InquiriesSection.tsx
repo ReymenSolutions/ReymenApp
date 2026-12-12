@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<string, { es: string; en: string }> = {
  * textos con precios aprobados. Son plantillas (no IA). Solo los textos que pasan el validador se pueden copiar.
  * Nada se envía solo. Los que ya compraron o no compraron quedan en un historial plegado.
  */
-export function InquiriesSection({ lang, productId, inquiries, crmEnabled }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean }) {
+export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const [name, setName] = useState("");
@@ -47,6 +47,10 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled }: { l
   return (
     <div className={card}>
       <p className="text-xl font-black">{t("Interesados", "Leads")}</p>
+      {soldOut ? (
+        <p className="text-sm text-slate-500">{t("Ya no tienes piezas de este producto. Los interesados quedan como historial; si alguien más pregunta, dile que ya se vendió.", "No items left. Leads stay as history; if someone else asks, tell them it sold.")}</p>
+      ) : (
+      <>
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó por este producto? Anota quién fue y Reymen te prepara la respuesta para copiar.", "Someone asked about this item? Log who it was and Reymen prepares a reply to copy.")}</p>
       <label className="mt-3 block text-sm font-bold" htmlFor="inq-name">{t("Nombre de quien preguntó", "Who asked")}</label>
       <input id="inq-name" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
@@ -57,7 +61,10 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled }: { l
         {crmEnabled ? ` ${t("También se guarda en tu CRM como contacto (sin costos ni pisos).", "It's also saved in your CRM as a contact (no costs or floors).")}` : ""}
       </p>
       <button className={`${btnSecondary} mt-2 w-full`} disabled={busy} onClick={add}><UserPlus className="h-5 w-5" aria-hidden />{t("Agregar interesado", "Add lead")}</button>
-      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} />)}</div>
+      </>
+      )}
+      {/* La llave cambia con el estado: al liberar, vender o deshacer, se borran las respuestas viejas en pantalla. */}
+      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} />)}</div>
       {closed.length > 0 && (
         <details className="mt-3 rounded-2xl bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-black">{t(`Historial (${closed.length})`, `History (${closed.length})`)}</summary>
@@ -82,7 +89,7 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled }: { l
   );
 }
 
-function InquiryCard({ lang, productId, q, crmEnabled }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean }) {
+function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const [offer, setOffer] = useState("");
@@ -139,6 +146,7 @@ function InquiryCard({ lang, productId, q, crmEnabled }: { lang: Lang; productId
           <button className="mt-1 inline-flex items-center gap-1 font-black text-amber-900 underline" disabled={busy} onClick={() => attended(pendingOffer.id)}><CheckCircle2 className="h-4 w-4" aria-hidden />{t("Ya le contesté", "I already replied")}</button>
         </div>
       )}
+      {!soldOut && <>
       <p className="mt-2 text-sm font-bold">{t("¿Qué preguntó?", "What did they ask?")}</p>
       <div className="mt-1 grid grid-cols-2 gap-2">
         <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => ask("DISPONIBLE")}>{t("¿Sigue disponible?", "Still available?")}</button>
@@ -148,6 +156,7 @@ function InquiryCard({ lang, productId, q, crmEnabled }: { lang: Lang; productId
         <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} value={offer} onChange={(e) => setOffer(e.target.value)} />
         <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
       </div>
+      </>}
       {replies && (
         <div className="mt-3 space-y-2">
           <p className="text-xs text-slate-500">{t("Respuesta de plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "Template reply with your approved price. Copy it and paste it in the chat yourself.")}</p>
@@ -166,7 +175,7 @@ function InquiryCard({ lang, productId, q, crmEnabled }: { lang: Lang; productId
         </div>
       )}
       <div className="mt-2 grid grid-cols-2 gap-2">
-        {q.status !== "APARTADO" && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={hold}>{t("Apartar para esta persona", "Hold for them")}</button>}
+        {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={hold}>{t("Apartar para esta persona", "Hold for them")}</button>}
         {!confirmLost
           ? <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => setConfirmLost(true)}>{t("No compró", "Didn't buy")}</button>
           : <button className="min-h-[44px] rounded-2xl bg-red-50 px-3 text-sm font-black text-red-700" disabled={busy} onClick={lost}>{t("Sí, no compró", "Yes, didn't buy")}</button>}

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getResaleContext } from "@/lib/resale/context";
 import { expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { dayRange, resaleSummary } from "@/lib/resale/summary";
-import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtDate, fmtDateTime, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtDate, fmtDateTime, fmtMoney, profitText, tr, type Lang } from "@/lib/resale/labels";
 import { ResaleNav } from "@/components/resale/ResaleNav";
 import { AddProductWizard } from "@/components/resale/AddProductWizard";
 import { ResaleSettingsForm } from "@/components/resale/ResaleSettingsForm";
@@ -72,7 +72,7 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t("Hoy vendiste", "Sold today")}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(s.revenue, lang)}</p>
-        <p className="mt-1 font-bold text-emerald-700">{t("Ganancia de hoy", "Today's profit")}: {fmtMoney(s.profit, lang)}</p>
+        <p className={`mt-1 font-bold ${Number(s.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{Number(s.profit) < 0 ? t("Pérdida de hoy", "Today's loss") : t("Ganancia de hoy", "Today's profit")}: {fmtMoney(Math.abs(Number(s.profit)), lang)}</p>
         {s.salesCount === 0 && <p className="mt-1 text-sm text-slate-500">{t("Todavía no hay ventas registradas hoy.", "No sales recorded today yet.")}</p>}
         {Number(s.pendingPayments) > 0 && <p className="mt-1 text-sm font-bold text-amber-700">{t("Por cobrar", "To collect")}: {fmtMoney(s.pendingPayments, lang)}</p>}
       </div>
@@ -215,7 +215,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t("Últimos 7 días", "Last 7 days")}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(s.revenue, lang)}</p>
-        <p className="font-bold text-emerald-700">{t("Ganancia", "Profit")}: {fmtMoney(s.profit, lang)}</p>
+        <p className={`font-bold ${Number(s.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{profitText(s.profit, lang, false).text}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           {s.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p></div>)}
         </div>
@@ -232,7 +232,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
             </div>
             <div className="text-right">
               <p className="text-lg font-black">{fmtMoney(sale.total.toString(), lang)}</p>
-              <p className={`text-sm font-bold ${sale.grossProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{t("Ganaste", "Profit")} {fmtMoney(sale.grossProfit.toString(), lang)}</p>
+              <p className={`text-sm font-bold ${sale.grossProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{profitText(sale.grossProfit.toString(), lang, sale.status !== "CANCELADA").text}</p>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -264,10 +264,10 @@ async function Reports({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t(`Últimos ${r.days} días`, `Last ${r.days} days`)}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(r.revenue, lang)}</p>
-        <p className="font-bold text-emerald-700">{t("Ganancia", "Profit")}: {fmtMoney(r.profit, lang)}</p>
+        <p className={`font-bold ${Number(r.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{profitText(r.profit, lang, false).text}</p>
         <p className="mt-1 text-sm text-slate-600">{r.avgDaysToSell === null ? t("Todavía no hay ventas para medir cuánto tardan.", "No sales yet to measure selling time.") : t(`En promedio una pieza tarda ${r.avgDaysToSell} días en venderse.`, `On average an item takes ${r.avgDaysToSell} days to sell.`)}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-          {r.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]} · {c.count}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p><p className="text-emerald-700">{t("ganancia", "profit")} {fmtMoney(c.profit, lang)}</p></div>)}
+          {r.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]} · {c.count}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p><p className={Number(c.profit) < 0 ? "text-red-700" : "text-emerald-700"}>{profitText(c.profit, lang, false).text}</p></div>)}
         </div>
       </div>
 
@@ -281,7 +281,7 @@ async function Reports({ orgId, lang }: { orgId: string; lang: Lang }) {
 
       <div className={card}>
         <strong className="block">{t("Lo que más ganancia dejó", "Top profit")}</strong>
-        {r.top.length === 0 ? <p className="text-sm text-slate-500">{t("Sin ventas en este periodo.", "No sales in this period.")}</p> : r.top.map((p) => <Item key={p.id} href={`/portal/reventa/producto/${p.id}`} left={p.title} right={fmtMoney(p.profit, lang)} />)}
+        {r.top.length === 0 ? <p className="text-sm text-slate-500">{t("Sin ventas en este periodo.", "No sales in this period.")}</p> : r.top.map((p) => <Item key={p.id} href={`/portal/reventa/producto/${p.id}`} left={p.title} right={profitText(p.profit, lang, false).text} />)}
       </div>
 
       <div className={card}>

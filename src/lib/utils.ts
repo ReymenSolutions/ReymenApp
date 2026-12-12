@@ -27,6 +27,11 @@ export function formatDateTime(date: Date | string, lang?: UiLang) {
   }).format(new Date(date));
 }
 
+/** Día de un instante (createdAt, actividad) en la zona de la organización. No usar con fechas «solo día» guardadas a medianoche UTC. */
+export function formatDateInTz(date: Date | string, timezone: string, lang?: UiLang) {
+  return new Intl.DateTimeFormat(localeOf(lang), { day: "2-digit", month: "short", year: "numeric", timeZone: timezone }).format(new Date(date));
+}
+
 /** Same as formatDateTime, but rendered in a specific IANA timezone (e.g. the organization's Agenda timezone) rather than the server's local time. */
 export function formatDateTimeInTz(date: Date | string, timezone: string, lang?: UiLang) {
   return new Intl.DateTimeFormat(localeOf(lang), {

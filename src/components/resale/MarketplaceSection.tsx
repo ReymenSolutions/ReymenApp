@@ -16,7 +16,7 @@ async function copy(text: string, ok: string) {
 }
 
 /** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
-export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean }) {
+export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const [url, setUrl] = useState("");
@@ -39,7 +39,9 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
   return (
     <div className={card}>
       <p className="text-xl font-black">Marketplace</p>
-      {!hasPrice ? (
+      {soldOut ? (
+        <p className="text-sm text-slate-500">{t("Ya no tienes piezas de este producto: no hay nada que publicar. Abajo quedan sus publicaciones como historial.", "No items left: nothing to list. Its listings stay below as history.")}</p>
+      ) : !hasPrice ? (
         <p className="text-sm text-slate-500">{t("Aprueba el precio para preparar la publicación.", "Approve the price to prepare the listing.")}</p>
       ) : (
         <>
@@ -72,20 +74,22 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
       {listings.map((l) => (
         <div key={l.id} className={`mt-3 rounded-2xl p-3 ${l.needsManualUpdate ? "border-l-[6px] border-l-amber-400 bg-amber-50" : "bg-slate-50"}`}>
           <p className="font-black">{l.channel} · {l.status === "ACTIVA" ? t("Publicada", "Live") : l.status === "VENDIDA" ? t("Marcada vendida", "Marked sold") : l.status}{l.publishedPrice ? ` · ${fmtMoney(l.publishedPrice, lang)}` : ""}</p>
-          {l.needsManualUpdate && <p className="text-sm font-bold text-amber-800">{t("Hay que actualizarla a mano (se vendió, se apartó o cambió el precio).", "Needs a manual update (sold, held, or price changed).")}</p>}
+          {l.needsManualUpdate && l.status === "VENDIDA" && <p className="text-sm font-bold text-amber-800">{t("Se deshizo la venta y tienes la pieza otra vez: en Facebook vuelve a ponerla disponible.", "The sale was undone and you have the item again: make it available again on Facebook.")}</p>}
+          {l.needsManualUpdate && l.status !== "VENDIDA" && <p className="text-sm font-bold text-amber-800">{soldOut ? t("Ya no tienes piezas: márcala vendida en Facebook.", "No items left: mark it sold on Facebook.") : t("Hay que actualizarla a mano (se apartó o cambió el precio).", "Needs a manual update (held or price changed).")}</p>}
           <div className="mt-2 grid grid-cols-2 gap-2">
             {l.url && <a href={l.url} target="_blank" rel="noopener noreferrer" className={btnSoft}>{t("Abrir", "Open")}</a>}
-            {l.needsManualUpdate && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "VENDIDA"), t("Listo", "Done"))}>{t("Ya la marqué vendida", "Marked sold")}</button>}
-            {l.needsManualUpdate && <button className={btnSecondary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo", "Done"))}>{t("Ya actualicé el precio", "Price updated")}</button>}
+            {l.needsManualUpdate && l.status === "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo: publicada otra vez", "Done: live again"))}>{t("Ya la reactivé", "Reactivated")}</button>}
+            {l.needsManualUpdate && l.status !== "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "VENDIDA"), t("Listo", "Done"))}>{t("Ya la marqué vendida", "Marked sold")}</button>}
+            {l.needsManualUpdate && l.status !== "VENDIDA" && !soldOut && <button className={btnSecondary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo", "Done"))}>{t("Ya la actualicé", "Updated")}</button>}
           </div>
         </div>
       ))}
 
-      <div className="mt-3">
-        <p className="text-sm font-bold">{t("¿Ya la publicaste? Pega el enlace:", "Already listed? Paste the link:")}</p>
+      {!soldOut && <div className="mt-3">
+        <p className="text-sm font-bold">{t("¿Ya lo publicaste? Pega el enlace:", "Already listed? Paste the link:")}</p>
         <input className={`${input} mt-1 text-base`} placeholder="https://www.facebook.com/marketplace/item/…" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className={`${btnSecondary} mt-2`} disabled={busy || !url.trim()} onClick={() => run(async () => { await linkResaleMarketplace(productId, url); setUrl(""); }, t("Publicación ligada", "Listing linked"))}>{t("Guardar enlace", "Save link")}</button>
-      </div>
+      </div>}
     </div>
   );
 }

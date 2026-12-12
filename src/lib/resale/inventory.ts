@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { UserError } from "@/lib/user-error";
 import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
 import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
+import { validCheckedOn, validExplanation, validSource } from "./evidence";
 import { fmtDateTime } from "./labels";
 
 /**
@@ -348,11 +349,10 @@ function scarcityNote(s: Scarcity | null | undefined, now: Date): string | null 
   if (!s) return null;
   if (!(s.reason in SCARCITY_REASONS)) throw new UserError("Elige por qué vale más que nuevo");
   const source = clean(s.source, 200);
-  if (!source || source.length < 3) throw new UserError("Escribe dónde lo comprobaste (tienda o enlace)");
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(s.checkedOn) ? new Date(`${s.checkedOn}T12:00:00Z`) : null;
-  if (!day || Number.isNaN(day.getTime()) || day.getTime() > now.getTime() + 36 * 3_600_000 || now.getTime() - day.getTime() > 31 * 86_400_000) throw new UserError("La fecha en que lo revisaste debe ser de los últimos 30 días");
+  if (!source || !validSource(source)) throw new UserError("Escribe dónde lo comprobaste (tienda o enlace)");
+  if (!validCheckedOn(s.checkedOn, now)) throw new UserError("La fecha en que lo revisaste debe ser de los últimos 30 días");
   const explanation = clean(s.explanation, 500);
-  if (!explanation || explanation.length < 15) throw new UserError("Explica en una frase por qué alguien pagaría más que nuevo");
+  if (!explanation || !validExplanation(explanation)) throw new UserError("Explica en una frase por qué alguien pagaría más que nuevo");
   return `${SCARCITY_REASONS[s.reason]} · Fuente: ${source} · Revisado: ${s.checkedOn} · ${explanation}`;
 }
 
@@ -364,6 +364,8 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   let steps = (input.steps ?? []).map((s) => money(s, "escalón")).filter((s): s is Prisma.Decimal => Boolean(s));
   // Sin escalones capturados se agrega uno intermedio: así una contraoferta nunca salta directo al precio completo.
   if (!steps.length && floorPrice.lte(listPrice)) steps = ladderBetween(listPrice, floorPrice);
+  const stock = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null }, select: { quantityOnHand: true } });
+  if (stock && stock.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
   const { research, calc } = await currentCalculation(a.orgId, productId, now);
   const scarcity = scarcityNote(input.scarcity, now);
   const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual }, calc);
@@ -726,9 +728,21 @@ export async function cancelSale(a: Actor, saleId: string, reason: string, now =
   for (const it of sale.items) {
     if (it.product.quantityOnHand - it.product.quantityReserved <= 0) continue;
     const flagged = await prisma.resaleChannelListing.findMany({ where: { organizationId: a.orgId, productId: it.product.id, needsManualUpdate: true, status: { in: ["ACTIVA", "DESCONOCIDA"] } }, select: { id: true } });
-    if (!flagged.length) continue;
-    await prisma.resaleChannelListing.updateMany({ where: { id: { in: flagged.map((l) => l.id) } }, data: { needsManualUpdate: false } });
-    await prisma.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: `Marca vendida en Marketplace: ${it.product.title}`.slice(0, 200) }, data: { status: "CANCELLED" } });
+    if (flagged.length) {
+      await prisma.resaleChannelListing.updateMany({ where: { id: { in: flagged.map((l) => l.id) } }, data: { needsManualUpdate: false } });
+      await prisma.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: `Marca vendida en Marketplace: ${it.product.title}`.slice(0, 200) }, data: { status: "CANCELLED" } });
+    }
+    // Si ya la había marcado vendida en Facebook, ahora hay que reactivarla allá: aviso y tarea.
+    const soldListings = await prisma.resaleChannelListing.findMany({ where: { organizationId: a.orgId, productId: it.product.id, status: "VENDIDA" }, select: { id: true, channel: true, externalUrl: true } });
+    if (soldListings.length) {
+      await prisma.resaleChannelListing.updateMany({ where: { id: { in: soldListings.map((l) => l.id) } }, data: { needsManualUpdate: true } });
+      const title = `Reactiva en Marketplace: ${it.product.title}`.slice(0, 200);
+      const open = await prisma.task.findFirst({ where: { organizationId: a.orgId, title, status: "OPEN" }, select: { id: true } });
+      if (!open && soldListings.some((l) => l.channel === "FACEBOOK_MARKETPLACE")) {
+        const urls = soldListings.map((l) => l.externalUrl).filter(Boolean).join("\n");
+        await prisma.task.create({ data: { organizationId: a.orgId, title, description: `Se deshizo la venta ${sale.folio} y la pieza volvió a tu inventario. En Facebook vuelve a ponerla como disponible.${urls ? `\n\n${urls}` : ""}`, type: "OTHER", priority: "HIGH", dueAt: new Date(now.getTime() + 2 * 3_600_000), assigneeId: a.userId, createdById: a.userId } });
+      }
+    }
   }
 }
 

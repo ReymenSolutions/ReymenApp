@@ -3,8 +3,8 @@
 export type TaskLang = "es" | "en";
 
 export const TASK_TYPE_LABEL: Record<TaskLang, Record<"CALL" | "WHATSAPP" | "EMAIL" | "MEETING" | "VISIT" | "OTHER", string>> = {
-  es: { CALL: "Llamada", WHATSAPP: "WhatsApp", EMAIL: "Correo", MEETING: "Reunión", VISIT: "Visita", OTHER: "Pendiente" },
-  en: { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "Email", MEETING: "Meeting", VISIT: "Visit", OTHER: "To-do" },
+  es: { CALL: "Llamada", WHATSAPP: "WhatsApp", EMAIL: "Correo", MEETING: "Reunión", VISIT: "Visita", OTHER: "Tarea" },
+  en: { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "Email", MEETING: "Meeting", VISIT: "Visit", OTHER: "Task" },
 };
 
 export const TASK_PRIORITY_LABEL: Record<TaskLang, Record<"LOW" | "NORMAL" | "HIGH", string>> = {

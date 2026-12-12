@@ -53,3 +53,14 @@
 **D26. Confirmaciones en pantalla, no ventanas del navegador.** `window.confirm`/`prompt` no aparecen en algunos navegadores dentro de apps (por eso «Borrar producto» parecía no hacer nada). Todas las acciones peligrosas confirman dentro de la página y muestran el resultado. Pausar, merma y borrar se ocultan en productos sin piezas.
 
 **D27. Fechas en America/Monterrey.** Todas las fechas de Reventa usan `fmtDateTime`/`fmtDate` de `labels.ts` con zona fija; las notas del contacto usan la zona de la organización.
+
+**D28. Subida de fotos detrás del proxy (ronda 2).** La ruta comparaba el Origin del navegador (`https://apptest.reymen.mx`) contra `request.url`, que detrás del proxy trae el host interno: todo respondía 403 («No se pudo subir la foto»). Ahora `isSameOriginRequest` (src/lib/same-origin.ts) acepta el host público (`X-Forwarded-Host`/`Host`), el interno y `AUTH_URL`/`NEXTAUTH_URL`; otro sitio o sin Origin sigue en 403. Las rutas de fotos de Taller (`src/app/api/workshop/...`) usan la misma comparación vieja y no se tocaron en esta ronda.
+
+**D29. Vista previa con `blob:` en la CSP.** `img-src` no permitía `blob:`, así que el navegador bloqueaba la vista previa local (el «recuadro vacío») y la reducción de fotos de respaldo con `<img>`. Se agregó solo a `img-src`.
+
+**D30. La descripción nunca se cuelga ni falla.** La IA tiene tope de 8 s; después se usa la plantilla local. El validador ignora los números del propio nombre del producto (año, modelo), que antes bloqueaban la plantilla («PRUEBA 2026-12-11 … Nolita 19»). Si ninguna redacción pasa, queda «nombre + precio». La plantilla ya no usa género.
+
+**D31. Evidencia de sobreprecio con reglas compartidas.** `src/lib/resale/evidence.ts` (puro) valida fuente identificable (enlace con dominio real o nombre de tienda), explicación no repetitiva (≥ 3 palabras distintas) y fecha real de los últimos 30 días, igual en pantalla y en servidor.
+
+**D32. Estados alineados.** El contacto del CRM toma el estado de su oportunidad más avanzada (también al regresar: liberar → Contactado). Las tareas de Reventa se reabren en vez de duplicarse. La nota se omite solo si repite la última nota del contacto. Deshacer una venta ya marcada vendida en Marketplace pide «Reactiva en Marketplace». Inicio cuenta solo ofertas de interesados activos. Un producto sin piezas no acepta interesados, precio, enlace ni descripción nuevos (pantalla y servidor). En el CRM, el tipo de tarea genérico se llama «Tarea» (antes «Pendiente», que confundía con tareas completadas) y las completadas dicen «Completada». Fechas del contacto en la zona de la organización.
+

@@ -179,8 +179,8 @@ export async function getTaskBellItems(organizationId: string, userId: string, n
 }
 
 const TYPE_LABEL: Record<"es" | "en", Record<TaskType, string>> = {
-  es: { CALL: "Llamada", WHATSAPP: "WhatsApp", EMAIL: "Correo", MEETING: "Reunión", VISIT: "Visita", OTHER: "Pendiente" },
-  en: { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "Email", MEETING: "Meeting", VISIT: "Visit", OTHER: "To-do" },
+  es: { CALL: "Llamada", WHATSAPP: "WhatsApp", EMAIL: "Correo", MEETING: "Reunión", VISIT: "Visita", OTHER: "Tarea" },
+  en: { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "Email", MEETING: "Meeting", VISIT: "Visit", OTHER: "Task" },
 };
 
 export type TaskReminderHook = (task: { id: string; organizationId: string; assigneeId: string; title: string; leadId: string | null; dueAt: Date | null }) => Promise<void>;

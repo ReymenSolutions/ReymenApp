@@ -57,9 +57,21 @@ export const FLAG_LABEL: Record<string, L> = {
   ESTADO_REQUIERE_REVISION: { es: "Con este estado el precio lo decides tú.", en: "With this condition, you set the price." },
   MARGEN_INSUFICIENTE: { es: "Para ganar lo mínimo que pediste hay que publicarlo un poco más caro de lo que suele venderse usado. Puede tardar más en venderse.", en: "To make your minimum you need to list a bit above the usual resale price. It may take longer to sell." },
   SIN_MARGEN_POSIBLE: { es: "Con lo que te costó, para ganar lo mínimo que pediste tendrías que venderlo más caro que nuevo. Pon tu precio o baja tu ganancia mínima.", en: "Given your cost, making your minimum would mean selling above the new price. Set your price or lower your minimum." },
-  PRECIO_SOSPECHOSO: { es: "El precio de nueva es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
-  MARGEN_DELGADO: { es: "Margen delgado: la compraste cerca del precio de nueva.", en: "Thin margin: you bought it close to the new price." },
+  PRECIO_SOSPECHOSO: { es: "El precio de nuevo es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
+  MARGEN_DELGADO: { es: "Margen delgado: lo compraste cerca del precio de nuevo.", en: "Thin margin: you bought it close to the new price." },
 };
+
+/**
+ * Ganancia o pérdida en palabras: nunca «Ganaste $-750». `done` = venta hecha («Ganaste/Perdiste»);
+ * si no, se usa el sustantivo («Ganancia/Pérdida»), p. ej. en ventas canceladas o totales del día.
+ */
+export function profitText(v: string | number, lang: Lang = "es", done = true): { text: string; negative: boolean } {
+  const n = typeof v === "number" ? v : Number(v);
+  const negative = Number.isFinite(n) && n < 0;
+  const amount = fmtMoney(Math.abs(n), lang);
+  if (lang === "es") return { negative, text: `${done ? (negative ? "Perdiste" : "Ganaste") : negative ? "Pérdida" : "Ganancia"} ${amount}` };
+  return { negative, text: `${done ? (negative ? "You lost" : "You made") : negative ? "Loss" : "Profit"} ${amount}` };
+}
 
 export function fmtMoney(v: string | number | null | undefined, lang: Lang = "es") {
   if (v === null || v === undefined || v === "") return "—";

@@ -33,7 +33,8 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   const [qty, setQty] = useState(1);
   const [channel, setChannel] = useState<(typeof CHANNELS)[number]>(defaultChannel);
   const [payment, setPayment] = useState<(typeof PAYMENTS)[number] | null>(props.hasMarketplace ? null : "EFECTIVO");
-  const [paid, setPaid] = useState(!props.hasMarketplace);
+  // Nada marcado: ella confirma si ya tiene el dinero (nunca se da por pagada sola).
+  const [paid, setPaid] = useState<boolean | null>(null);
   const [confirmLow, setConfirmLow] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,6 +59,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     setPrice(r?.agreedPrice ?? props.listPrice ?? "");
     setQty(1);
     setConfirmLow(false);
+    setPaid(null);
     setKey(newIdempotencyKey("sale"));
     setMode("sell");
   }
@@ -159,6 +161,12 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
 
       {mode === "sell" && (
         <div className="space-y-3">
+          {fromReservation && (
+            <p className="rounded-xl bg-blue-50 p-2 text-center text-base font-black text-blue-800">
+              {t(`Venta del apartado de ${fromReservation.contactName ?? "alguien sin nombre"} · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "pieza" : "piezas"}`, `Sale from ${fromReservation.contactName ?? "someone"}'s hold · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "item" : "items"}`)}
+            </p>
+          )}
+          {!fromReservation && props.available === 1 && <p className="text-center text-sm font-bold text-slate-600">{t("1 pieza", "1 item")}</p>}
           {!fromReservation && props.available > 1 && (
             <div>
               <p className="font-black">{t("¿Cuántas vendiste?", "How many did you sell?")}</p>
@@ -186,12 +194,17 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
           )}
           <p className="font-black">{t("¿Dónde se vendió?", "Where did it sell?")}</p>
           <Chips value={channel} options={CHANNELS} label={(c) => CHANNEL_LABEL[c][lang]} onChange={setChannel} />
+          <p className="-mt-1 text-xs text-slate-500">{t("«Mercado físico» = tianguis, bazar o en persona.", "“In person” = flea market, bazaar or face to face.")}</p>
           <p className="font-black">{t("¿Cómo pagó?", "Payment?")}</p>
-          <Chips value={payment} options={PAYMENTS} label={(c) => PAYMENT_LABEL[c][lang]} onChange={(v) => { setPayment(v); setPaid(v === "EFECTIVO"); }} />
-          <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" className="h-5 w-5" checked={paid} onChange={(e) => setPaid(e.target.checked)} />{t("Ya tengo el dinero", "I have the money")}</label>
-          {!paid && <p className="text-xs text-slate-500">{t("Quedará «por cobrar». Una captura de transferencia no cuenta como pago hasta que tú lo confirmes.", "It will stay 'to collect'. A transfer screenshot isn't payment until you confirm it.")}</p>}
-          <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || !(unit > 0) || !payment || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
-          {!payment && <p className="text-center text-xs font-bold text-slate-500">{t("Toca cómo te pagó.", "Tap how they paid.")}</p>}
+          <Chips value={payment} options={PAYMENTS} label={(c) => PAYMENT_LABEL[c][lang]} onChange={setPayment} />
+          <p className="font-black">{t("¿Ya tienes el dinero?", "Do you have the money?")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setPaid(true)} className={cn("min-h-[44px] rounded-2xl border-2 px-3 font-bold", paid === true ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white")}>{t("Sí, ya lo tengo", "Yes, I have it")}</button>
+            <button type="button" onClick={() => setPaid(false)} className={cn("min-h-[44px] rounded-2xl border-2 px-3 font-bold", paid === false ? "border-amber-500 bg-amber-50 text-amber-800" : "border-slate-200 bg-white")}>{t("Todavía no", "Not yet")}</button>
+          </div>
+          {paid === false && <p className="text-xs text-slate-500">{t("Quedará «por cobrar». Una captura de transferencia no cuenta como pago hasta que tú lo confirmes.", "It will stay 'to collect'. A transfer screenshot isn't payment until you confirm it.")}</p>}
+          <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || !(unit > 0) || !payment || paid === null || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
+          {(!payment || paid === null) && <p className="text-center text-xs font-bold text-slate-500">{!payment ? t("Toca cómo te pagó.", "Tap how they paid.") : t("Dinos si ya tienes el dinero.", "Tell us if you have the money.")}</p>}
           <button className={btnSoft} onClick={() => setMode("idle")}>{t("Cancelar", "Cancel")}</button>
         </div>
       )}

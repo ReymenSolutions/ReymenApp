@@ -28,7 +28,7 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: { lang: Lang; productId: string; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string; floor: string; at: string; reason: string | null }[] }) {
+export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string; floor: string; at: string; reason: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
@@ -48,10 +48,14 @@ export function PriceSection(props: { lang: Lang; productId: string; condition: 
           <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})` : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>
           {approved.steps.length > 0 && <p className="text-sm text-slate-600">{t("Si te regatean, puedes ofrecer", "If they haggle, you can offer")}: {approved.steps.map((s) => fmtMoney(s, lang)).join(", ")}</p>}
           {approved.overrideReason && <p className="mt-1 text-xs text-slate-500">{t("Motivo", "Reason")}: {approved.overrideReason}</p>}
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button className={btnSecondary} onClick={() => setMode("approve")}>{t("Cambiar precio", "Change price")}</button>
-            <button className={btnSoft} onClick={() => setMode("evidence")}>{t("Revisar precio", "Re-check price")}</button>
-          </div>
+          {props.soldOut ? (
+            <p className="mt-3 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{t("Producto vendido: este precio queda como historial. Si te llegan más piezas, súmalas en «Corregir datos» y podrás cambiarlo.", "Sold product: this price stays as history. If you get more items, add them in “Edit details” to change it.")}</p>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button className={btnSecondary} onClick={() => setMode("approve")}>{t("Cambiar precio", "Change price")}</button>
+              <button className={btnSoft} onClick={() => setMode("evidence")}>{t("Revisar precio", "Re-check price")}</button>
+            </div>
+          )}
           {props.history.length > 0 && (
             <details className="mt-3 text-sm"><summary className="cursor-pointer font-bold text-slate-600">{t("Precios anteriores", "Previous prices")}</summary>
               <ul className="mt-1 space-y-1 text-slate-600">{props.history.map((h) => <li key={h.id}>{fmtDate(h.at, lang)} · {fmtMoney(h.list, lang)} / {fmtMoney(h.floor, lang)}{h.reason ? ` · ${h.reason}` : ""}</li>)}</ul>

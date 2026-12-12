@@ -65,6 +65,14 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 - P2: piso explicado en línea; textos sin género («Si se vende en eso…», «es para ti»); «Cómo vas usando Reymen» en vez de «Métricas del piloto»; «Registrar una venta» → «Toca el producto que vendiste»; Mercado físico + Efectivo solo si no está en Marketplace; selector de cantidad; «Ya vino y pagó»; interesado con nombre primero y botón «Agregar interesado»; apartado con teléfono, hora exacta de liberación y «Sin anticipo»; búsqueda de productos; filtros sin barra cortada; barra inferior en la ficha; motivos guardados en español; fechas en America/Monterrey (también notas del contacto en CRM).
 - Pruebas: `src/lib/resale/review-dec11.integration.test.ts` (11) + `pricing.test.ts` (22, con prueba de propiedades) + ajustes en `inventory.integration.test.ts`; e2e actualizado.
 
+**Ronda 2 del 11-dic (probado con pruebas automáticas):**
+- Fotos: causa real encontrada y reproducida (403 por comparar el origen detrás del proxy) y corregida; vista previa permitida en la CSP; el alta no avanza si la foto falla («Reintentar subir foto» / «Seguir sin foto»); en la ficha cada foto muestra vista previa mientras sube y «Reintentar» si falla. e2e con fallo simulado.
+- Descripción: tope de 8 s para la IA, plantilla que ya no se bloquea con números del nombre, texto mínimo de respaldo y, en el alta, opción de escribirla a mano. Nunca «Generando…» eterno.
+- Estados: Inicio = Interesados; respuestas viejas se borran al cambiar el estado; deshacer venta con Marketplace vendido pide reactivarla; producto agotado sin «Apartar», sin interesados nuevos, sin cambiar precio, sin descripción ni enlace nuevos.
+- CRM: «Tarea»/«Completada» en vez de «Pendiente»; una sola tarea de cobro por apartado; nota en cada apartado; contacto y oportunidad con la misma etapa; fechas del encabezado e historial en la zona de la organización; recuadro que explica Oportunidades, etapas y «Valor en juego» en contactos de Reventa.
+- Sobreprecio: evidencia basura rechazada en pantalla y servidor. Ventas: «Perdiste/Pérdida $X» en rojo también en registros viejos y totales.
+- Venta: «¿Ya tienes el dinero?» sin marcar; «1 pieza» visible; «Mercado físico = tianguis, bazar o en persona».
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

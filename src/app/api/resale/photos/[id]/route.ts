@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { isSameOriginRequest } from "@/lib/same-origin";
 import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
@@ -24,8 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const session = await auth();
   const orgId = session?.user.organizationId;
   if (!orgId) return new Response(null, { status: 401 });

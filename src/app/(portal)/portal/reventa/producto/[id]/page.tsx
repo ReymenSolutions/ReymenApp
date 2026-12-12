@@ -49,6 +49,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const price = p.prices.find((x) => !x.supersededAt) ?? null;
   const costTotal = p.unitCost ? p.unitCost.plus(p.extraCosts) : null;
   const available = p.quantityOnHand - p.quantityReserved;
+  const soldOut = p.quantityOnHand <= 0;
   const s = (d: { toString(): string } | null | undefined) => (d ? d.toString() : null);
   const listing = buildListingText(p, price ? price.listPrice.toString() : null);
 
@@ -70,6 +71,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
 
       <section id="precio">
         <PriceSection
+          soldOut={soldOut}
           lang={lang}
           productId={p.id}
           condition={p.condition}
@@ -99,11 +101,11 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="marketplace">
-        <MarketplaceSection lang={lang} productId={p.id} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
+        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: q.lead?.phone ?? null, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
+        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} soldOut={soldOut} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: q.lead?.phone ?? null, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
       </section>
 
       <ProductEditor
