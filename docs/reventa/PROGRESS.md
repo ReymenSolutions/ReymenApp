@@ -59,6 +59,12 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Pruebas:** `npx vitest run src/lib/resale` da 67/67 (72 con las de traducción). `e2e/resale.spec.ts` da 1/1 en un iPhone 13 emulado. Typecheck y lint de los archivos nuevos están limpios.
 
+**Revisión funcional del 11-dic (probado con pruebas automáticas):**
+- P0: venta bloqueada sin precio aprobado; pérdida con confirmación propia y «Perdiste $X» en rojo; motor de precio con sugerencia válida de un toque (Coach 2,999/2,899–2,900, sérum 349/349); más caro que nuevo con motivo, fuente, fecha y explicación auditados.
+- P1: «Ver contacto» abre `/portal/leads/{id}` (solo con CRM). Oportunidad por interesado que avanza de etapa, tareas ligadas al contacto que se cierran solas, notas sin duplicar con folio de venta. Alertas que se limpian: oferta escalada al vender, al decir «No compró», con una oferta nueva o con «Ya le contesté»; deshacer venta restaura al interesado y quita el aviso de Marketplace (antes no corría: `cancelSale` hacía `return` antes de esa parte). Historial de interesados plegado. «Borrar producto», merma y deshacer venta con confirmación en pantalla; ocultos en productos sin piezas. Descripción rotulada «con IA» o «(plantilla)»; «Leer» siempre visible con resultado en pantalla; aviso de que la foto no se reconoce.
+- P2: piso explicado en línea; textos sin género («Si se vende en eso…», «es para ti»); «Cómo vas usando Reymen» en vez de «Métricas del piloto»; «Registrar una venta» → «Toca el producto que vendiste»; Mercado físico + Efectivo solo si no está en Marketplace; selector de cantidad; «Ya vino y pagó»; interesado con nombre primero y botón «Agregar interesado»; apartado con teléfono, hora exacta de liberación y «Sin anticipo»; búsqueda de productos; filtros sin barra cortada; barra inferior en la ficha; motivos guardados en español; fechas en America/Monterrey (también notas del contacto en CRM).
+- Pruebas: `src/lib/resale/review-dec11.integration.test.ts` (11) + `pricing.test.ts` (22, con prueba de propiedades) + ajustes en `inventory.integration.test.ts`; e2e actualizado.
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

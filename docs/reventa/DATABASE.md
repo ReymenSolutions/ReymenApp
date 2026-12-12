@@ -1,6 +1,6 @@
 # Base de datos
 
-Las migraciones son `20261217090000_resale_pilot` (todo el módulo) y `20261218090000_resale_product_min_profit` (una columna nueva). Es **aditiva**: crea 15 tablas y 20 enums, y agrega `RESALE` a `PlatformModule`. No toca datos existentes. Las relaciones inversas en `Organization` y `Lead` son solo de Prisma y no agregan columnas.
+Las migraciones son `20261217090000_resale_pilot` (todo el módulo), `20261218090000_resale_product_min_profit` (una columna nueva) y `20261219090000_resale_crm_links` (tres columnas de texto opcionales: `ResaleInquiry.opportunityId`, `ResaleReservation.taskId` y `ResaleOffer.taskId`, para ligar oportunidades y tareas del CRM). Es **aditiva**: crea 15 tablas y 20 enums, y agrega `RESALE` a `PlatformModule`. No toca datos existentes. Las relaciones inversas en `Organization` y `Lead` son solo de Prisma y no agregan columnas.
 
 ## Tablas
 

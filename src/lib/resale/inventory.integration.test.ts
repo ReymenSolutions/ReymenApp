@@ -47,8 +47,10 @@ describe("Reventa — inventario", () => {
   it("Coach Nolita: rechaza $3,899 y acepta $2,999/$2,899 con motivo, con historial", async () => {
     const p = await createProduct(a(), { title: "Coach Nolita 19", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "2750", identificationConfirmed: true });
     const { calc } = await researchPrice(a(), p.id, [{ sourceType: "USUARIO", sourceName: "Reynol", observedPrice: "3200", condition: "NUEVO_CON_ETIQUETA" }]);
-    expect(calc.suggestedListPrice?.toNumber()).toBe(2849);
-    await expect(approvePrice(a(), p.id, { listPrice: "3899", floorPrice: "3800", overrideReason: "x" })).rejects.toThrow(/más alto que nueva/);
+    // Costo 2,750 + ganancia mínima 149 = piso 2,899: la sugerencia de un toque cumple publicado ≥ piso ≥ costo+ganancia.
+    expect(calc.suggestedListPrice?.toNumber()).toBe(2999);
+    expect(calc.suggestedFloorPrice?.toNumber()).toBe(2899);
+    await expect(approvePrice(a(), p.id, { listPrice: "3899", floorPrice: "3800", overrideReason: "x" })).rejects.toThrow(/más caro que nuevo/);
     await expect(approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899" })).rejects.toThrow(/Confirma/);
     const first = await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2899", steps: ["2949"], overrideReason: "Precio nuevo confirmado", confirmedManual: true });
     expect(first.product.status).toBe("DISPONIBLE");
@@ -98,11 +100,18 @@ describe("Reventa — inventario", () => {
     expect(listing.needsManualUpdate).toBe(true);
   });
 
-  it("debajo del piso exige confirmación", async () => {
-    const p = await pricedProduct(1);
-    await expect(recordSale(a(), { productId: p.id, unitPrice: "1000", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() })).rejects.toThrow(/debajo de tu piso/);
-    const ok = await recordSale(a(), { productId: p.id, unitPrice: "1000", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", belowFloorConfirmed: true, idempotencyKey: key() });
+  it("debajo del piso exige confirmación y la pérdida exige confirmarla aparte", async () => {
+    const p = await pricedProduct(2);
+    // 1,600: debajo del piso (1,649) pero con ganancia.
+    await expect(recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() })).rejects.toThrow(/debajo de tu piso/);
+    const low = await recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", belowFloorConfirmed: true, idempotencyKey: key() });
+    expect(low.sale.grossProfit.toNumber()).toBe(100);
+    // 1,000: pérdida de 500. Confirmar «debajo del piso» no basta; nunca se guarda una pérdida en silencio.
+    await expect(recordSale(a(), { productId: p.id, unitPrice: "1000", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", belowFloorConfirmed: true, idempotencyKey: key() })).rejects.toThrow(/pierdes \$500/);
+    const ok = await recordSale(a(), { productId: p.id, unitPrice: "1000", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", belowFloorConfirmed: true, lossConfirmed: true, idempotencyKey: key() });
     expect(ok.sale.grossProfit.toNumber()).toBe(-500);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { organizationId: orgId, action: "resale.sale.create", resourceId: ok.sale.id } });
+    expect(JSON.stringify(log.metadata)).toMatch(/loss/i);
   });
 
   it("apartado: bloquea la pieza, vence, libera y deja auditoría", async () => {

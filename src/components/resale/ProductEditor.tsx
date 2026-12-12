@@ -8,7 +8,7 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, tr, type Lang } from "@/lib/resale/labels";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
 
-type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean };
+type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean; soldOut: boolean };
 
 /** Corregir datos sin castigo: cambiar estado o variante invalida la revisión de precio vigente. */
 export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
@@ -16,6 +16,9 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
   const router = useRouter();
   const [f, setF] = useState({ ...product, brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand) });
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<null | "delete" | "shrink">(null);
+  const [shrinkWhy, setShrinkWhy] = useState("");
+  const [deleted, setDeleted] = useState(false);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   async function run(fn: () => Promise<void>, ok: string, then?: () => void) {
     setBusy(true);
@@ -45,11 +48,35 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
         <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleProduct(product.id, {
           title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, quantity: Number(f.quantity), identificationConfirmed: true,
         }), t("Guardado", "Saved"))}>{t("Guardar cambios", "Save changes")}</button>
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          <button className={btnSoft} disabled={busy} onClick={() => run(() => pauseResaleProduct(product.id, !product.paused), product.paused ? t("Reanudado", "Resumed") : t("Pausado", "Paused"))}>{product.paused ? t("Reanudar", "Resume") : t("Pausar", "Pause")}</button>
-          <button className={btnSoft} disabled={busy} onClick={() => { const r = window.prompt(t("¿Qué pasó? (dañado, perdido…)", "What happened? (damaged, lost…)")); if (r?.trim()) void run(() => shrinkResaleProduct(product.id, 1, r), t("Merma registrada", "Shrinkage recorded")); }}>{t("Se dañó / perdió 1", "1 damaged / lost")}</button>
-        </div>
-        <button className={btnDanger} disabled={busy} onClick={() => { if (window.confirm(t("¿Borrar este producto? Se conserva su historial.", "Delete this product? History is kept."))) void run(() => deleteResaleProduct(product.id), t("Borrado", "Deleted"), () => router.push("/portal/reventa?v=productos")); }}>{t("Borrar producto", "Delete product")}</button>
+        {/* Pausar / merma / borrar solo tienen sentido si quedan piezas: un producto agotado se queda como historial. */}
+        {!product.soldOut && (
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <button className={btnSoft} disabled={busy} onClick={() => run(() => pauseResaleProduct(product.id, !product.paused), product.paused ? t("Reanudado", "Resumed") : t("Pausado: no se ofrece a clientes", "Paused: not offered to customers"))}>{product.paused ? t("Reanudar", "Resume") : t("Pausar", "Pause")}</button>
+            <button className={btnSoft} disabled={busy} onClick={() => setAsk(ask === "shrink" ? null : "shrink")}>{t("Se dañó / perdió 1", "1 damaged / lost")}</button>
+          </div>
+        )}
+        {ask === "shrink" && (
+          <div className="space-y-2 rounded-2xl bg-amber-50 p-3">
+            <label className="block text-sm font-bold text-amber-900" htmlFor="shrink-why">{t("¿Qué pasó con la pieza?", "What happened to the item?")}</label>
+            <input id="shrink-why" className={input} placeholder={t("Ej. se rompió el cierre", "e.g. the zipper broke")} value={shrinkWhy} onChange={(e) => setShrinkWhy(e.target.value)} maxLength={200} />
+            <div className="grid grid-cols-2 gap-2">
+              <button className={btnSoft} disabled={busy} onClick={() => { setAsk(null); setShrinkWhy(""); }}>{t("Cancelar", "Cancel")}</button>
+              <button className={btnDanger} disabled={busy || shrinkWhy.trim().length < 3} onClick={() => run(() => shrinkResaleProduct(product.id, 1, shrinkWhy.trim()), t("Listo: se descontó 1 pieza", "Done: 1 item removed"), () => { setAsk(null); setShrinkWhy(""); router.refresh(); })}>{t("Descontar 1 pieza", "Remove 1 item")}</button>
+            </div>
+          </div>
+        )}
+        {!product.soldOut && ask !== "delete" && <button className={btnDanger} disabled={busy} onClick={() => setAsk("delete")}>{t("Borrar producto", "Delete product")}</button>}
+        {ask === "delete" && !deleted && (
+          <div className="space-y-2 rounded-2xl bg-red-50 p-3">
+            <p className="text-sm font-black text-red-800">{t("¿Seguro que quieres borrar este producto?", "Delete this product for sure?")}</p>
+            <p className="text-xs text-red-800">{product.quantityReserved > 0 ? t("Tiene un apartado activo: primero libéralo (arriba).", "It has an active hold: release it first (above).") : t("Deja de aparecer en tu lista y en el catálogo. Sus ventas y su historial se conservan.", "It stops showing in your list and catalog. Its sales and history are kept.")}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button className={btnSoft} disabled={busy} onClick={() => setAsk(null)}>{t("No, dejarlo", "No, keep it")}</button>
+              <button className={btnDanger} disabled={busy || product.quantityReserved > 0} onClick={() => run(() => deleteResaleProduct(product.id), t("Producto borrado", "Product deleted"), () => { setDeleted(true); router.push("/portal/reventa?v=productos"); })}>{busy ? t("Borrando…", "Deleting…") : t("Sí, borrar", "Yes, delete")}</button>
+            </div>
+          </div>
+        )}
+        {deleted && <p className="rounded-2xl bg-emerald-50 p-3 text-sm font-black text-emerald-800">{t("Producto borrado. Regresando a tu lista…", "Product deleted. Going back to your list…")}</p>}
       </div>
     </details>
   );

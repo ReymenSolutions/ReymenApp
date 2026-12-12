@@ -11,7 +11,7 @@ import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-fee
 import { generateListingDescription } from "@/lib/resale/description";
 import { readPriceFromLink } from "@/lib/resale/link-price";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { createInquiry, setInquiryStatus, suggestReplies, type ReplyIntent } from "@/lib/resale/replies";
+import { createInquiry, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent } from "@/lib/resale/replies";
 
 /**
  * Acciones de Reymen Reventa. Toda acción valida sesión, rol y módulo RESALE, y opera solo sobre la
@@ -136,7 +136,7 @@ const approvalInput = z.object({
   floorPrice: z.string().max(20),
   steps: z.array(z.string().max(20)).max(5).optional(),
   overrideReason: opt(500),
-  scarcityNote: opt(500),
+  scarcity: z.object({ reason: z.enum(["AGOTADO_EN_TIENDA", "EDICION_LIMITADA", "VARIANTE_DIFICIL", "OTRO"]), source: z.string().max(200), checkedOn: z.string().max(10), explanation: z.string().max(500) }).nullish(),
   confirmedManual: z.boolean().optional(),
 });
 
@@ -179,6 +179,7 @@ const saleInput = z.object({
   reservationId: id.nullish(),
   inquiryId: id.nullish(),
   belowFloorConfirmed: z.boolean().optional(),
+  lossConfirmed: z.boolean().optional(),
   idempotencyKey: z.string().max(80),
 });
 
@@ -224,6 +225,13 @@ export async function createResaleInquiry(input: { productId: string; contactNam
 export async function setResaleInquiryStatus(inquiryId: string, productId: string, status: "INTERESADO" | "NO_COMPRO") {
   const a = await actor();
   await setInquiryStatus(a, parse(id, inquiryId), parse(z.enum(["INTERESADO", "NO_COMPRO"]), status));
+  refresh(productId);
+}
+
+/** La usuaria ya contestó una oferta escalada: se quita la alerta y se completa su tarea. */
+export async function markResaleOfferAttended(offerId: string, productId: string) {
+  const a = await actor();
+  await markOfferAttended(a, parse(id, offerId));
   refresh(productId);
 }
 

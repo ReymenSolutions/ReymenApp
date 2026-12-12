@@ -4,8 +4,9 @@ import { hasModule } from "@/lib/modules";
 import { getResaleContext } from "@/lib/resale/context";
 import { currentCalculation, expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { buildListingText } from "@/lib/resale/marketplace";
+import { aiDescriptionsAvailable } from "@/lib/resale/description";
 import { profitAt } from "@/lib/resale/pricing";
-import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtMoney, tr } from "@/lib/resale/labels";
+import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr } from "@/lib/resale/labels";
 import { BackLink, Pill, StatusPill, card } from "@/components/resale/ui";
 import { PriceSection } from "@/components/resale/PriceSection";
 import { SellAndReserve } from "@/components/resale/SellAndReserve";
@@ -13,6 +14,7 @@ import { MarketplaceSection } from "@/components/resale/MarketplaceSection";
 import { InquiriesSection } from "@/components/resale/InquiriesSection";
 import { ProductEditor } from "@/components/resale/ProductEditor";
 import { PhotoStrip } from "@/components/resale/PhotoStrip";
+import { ResaleNav } from "@/components/resale/ResaleNav";
 
 const MOVE_LABEL: Record<string, { es: string; en: string }> = {
   ALTA: { es: "Alta", en: "Added" }, AJUSTE: { es: "Ajuste", en: "Adjustment" }, APARTADO: { es: "Apartado", en: "Reserved" }, LIBERACION: { es: "Liberado", en: "Released" },
@@ -29,8 +31,9 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       photos: { select: { id: true, isCover: true }, orderBy: { sortOrder: "asc" } },
       prices: { orderBy: { approvedAt: "desc" }, take: 6 },
       listings: { orderBy: { createdAt: "desc" } },
-      reservations: { where: { status: "ACTIVO" }, orderBy: { expiresAt: "asc" } },
-      inquiries: { where: { status: { in: ["INTERESADO", "OFERTO", "APARTADO"] } }, orderBy: { lastActivityAt: "desc" }, include: { offers: { orderBy: { createdAt: "desc" }, take: 1 } } },
+      reservations: { where: { status: "ACTIVO" }, orderBy: { expiresAt: "asc" }, include: { lead: { select: { phone: true } } } },
+      // Todos los interesados (también los que ya compraron o no compraron): el historial se conserva.
+      inquiries: { orderBy: { lastActivityAt: "desc" }, take: 50, include: { offers: { orderBy: { createdAt: "desc" }, take: 1 }, lead: { select: { phone: true } } } },
       movements: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
@@ -50,7 +53,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const listing = buildListingText(p, price ? price.listPrice.toString() : null);
 
   return (
-    <div className="mx-auto max-w-md space-y-3.5 pb-16 text-slate-900">
+    <div className="mx-auto max-w-md space-y-3.5 pb-28 text-slate-900">
       <BackLink href="/portal/reventa?v=productos">{t("Productos", "Products")}</BackLink>
       <div className={card}>
         <PhotoStrip productId={p.id} photos={p.photos} lang={lang} />
@@ -59,7 +62,9 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         <div className="mt-2 flex flex-wrap gap-1.5">
           <StatusPill status={p.status} lang={lang} />
           <Pill>{CONDITION_LABEL[p.condition][lang]}</Pill>
-          <Pill tone="blue">{t(`${available} libre(s) de ${p.quantityOnHand}`, `${available} free of ${p.quantityOnHand}`)}</Pill>
+          {p.quantityOnHand <= 0
+            ? <Pill>{t("Sin piezas", "No items left")}</Pill>
+            : <Pill tone="blue">{p.quantityOnHand === 1 ? (available === 1 ? t("1 pieza disponible", "1 item available") : t("1 pieza (apartada)", "1 item (held)")) : t(`${available} de ${p.quantityOnHand} piezas disponibles`, `${available} of ${p.quantityOnHand} items available`)}</Pill>}
         </div>
       </div>
 
@@ -77,6 +82,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         />
       </section>
 
+      <section id="vender" className="scroll-mt-4">
       <SellAndReserve
         lang={lang}
         productId={p.id}
@@ -87,21 +93,22 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         floorPrice={price?.floorPrice.toString() ?? null}
         costTotal={s(costTotal)}
         reservationHours={settings.reservationHours}
-        reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice) }))}
+        reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, contactPhone: r.lead?.phone ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice) }))}
         hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")}
       />
+      </section>
 
       <section id="marketplace">
-        <MarketplaceSection lang={lang} productId={p.id} text={listing} hasPrice={Boolean(price)} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
+        <MarketplaceSection lang={lang} productId={p.id} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
+        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: q.lead?.phone ?? null, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
       </section>
 
       <ProductEditor
         lang={lang}
-        product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO" }}
+        product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO", soldOut: p.quantityOnHand <= 0 }}
       />
 
       <details className={card}>
@@ -110,12 +117,13 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
           {p.movements.map((m) => (
             <li key={m.id} className="flex justify-between gap-2 py-2">
               <span>{MOVE_LABEL[m.type][lang]}{m.note ? ` · ${m.note}` : ""}</span>
-              <span className="text-slate-500">{m.onHandDelta ? `${m.onHandDelta > 0 ? "+" : ""}${m.onHandDelta}` : ""}{m.reservedDelta ? ` (${t("apartado", "held")} ${m.reservedDelta > 0 ? "+" : ""}${m.reservedDelta})` : ""} · {m.createdAt.toLocaleDateString(lang === "es" ? "es-MX" : "en-US", { day: "numeric", month: "short", timeZone: "America/Monterrey" })}</span>
+              <span className="text-slate-500">{m.onHandDelta ? `${m.onHandDelta > 0 ? "+" : ""}${m.onHandDelta}` : ""}{m.reservedDelta ? ` (${t("apartado", "held")} ${m.reservedDelta > 0 ? "+" : ""}${m.reservedDelta})` : ""} · {fmtDateTime(m.createdAt, lang)}</span>
             </li>
           ))}
         </ul>
         {costTotal && <p className="mt-2 text-xs text-slate-500">{t("Costo total por pieza", "Total cost per item")}: {fmtMoney(costTotal.toString(), lang)}</p>}
       </details>
+      <ResaleNav current="productos" lang={lang} />
     </div>
   );
 }

@@ -4616,6 +4616,8 @@ model ResaleInquiry {
   status         ResaleInquiryStatus @default(INTERESADO)
   note           String?             @db.Text
   conversationId String?
+  /// Oportunidad del CRM que sigue a este interesado (etapa: interesado → ofertó → apartado → ganado/perdido).
+  opportunityId  String?
   lastActivityAt DateTime            @default(now())
   createdById    String?
   createdAt      DateTime            @default(now())
@@ -4641,6 +4643,8 @@ model ResaleOffer {
   status         ResaleOfferStatus @default(RECIBIDA)
   belowFloor     Boolean           @default(false)
   source         String            @default("MANUAL")
+  /// Tarea «responder oferta debajo del piso»; se completa al atenderla o al vender.
+  taskId         String?
   createdById    String?
   createdAt      DateTime          @default(now())
 
@@ -4665,6 +4669,8 @@ model ResaleReservation {
   releasedAt     DateTime?
   releaseReason  String?
   idempotencyKey String
+  /// Tarea del CRM «cobrar/entregar apartado»; se completa al vender, liberar o vencer.
+  taskId         String?
   createdByType  String                  @default("USUARIO")
   createdById    String?
   createdAt      DateTime                @default(now())

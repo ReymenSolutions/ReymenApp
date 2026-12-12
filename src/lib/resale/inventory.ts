@@ -1,8 +1,9 @@
 import { Prisma, type ResaleChannel, type ResalePaymentMethod, type ResalePaymentStatus, type ResaleProductStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { UserError } from "@/lib/user-error";
-import { checkApproval, dec, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
-import { addResaleNote } from "./crm";
+import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
+import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
+import { fmtDateTime } from "./labels";
 
 /**
  * Inventario, apartados y ventas de Reymen Reventa (spec §7). Reglas:
@@ -324,30 +325,55 @@ export async function currentCalculation(orgId: string, productId: string, now =
   return { research: research ? { id: research.id } : null, calc };
 }
 
+export const SCARCITY_REASONS = {
+  AGOTADO_EN_TIENDA: "Agotado en tienda",
+  EDICION_LIMITADA: "Edición limitada o descontinuado",
+  VARIANTE_DIFICIL: "Color o talla difícil de conseguir",
+  OTRO: "Otro motivo",
+} as const;
+export type Scarcity = { reason: keyof typeof SCARCITY_REASONS; source: string; checkedOn: string; explanation: string };
+
 export type ApprovalInput = {
   listPrice: string;
   floorPrice: string;
   steps?: string[];
   overrideReason?: string | null;
-  scarcityNote?: string | null;
+  /** Obligatorio para publicar arriba del precio de nueva: motivo, fuente, fecha y explicación (se audita). */
+  scarcity?: Scarcity | null;
   confirmedManual?: boolean;
 };
+
+/** Valida la evidencia de escasez; texto libre suelto no basta (revisión 11-dic). */
+function scarcityNote(s: Scarcity | null | undefined, now: Date): string | null {
+  if (!s) return null;
+  if (!(s.reason in SCARCITY_REASONS)) throw new UserError("Elige por qué vale más que nuevo");
+  const source = clean(s.source, 200);
+  if (!source || source.length < 3) throw new UserError("Escribe dónde lo comprobaste (tienda o enlace)");
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(s.checkedOn) ? new Date(`${s.checkedOn}T12:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime()) || day.getTime() > now.getTime() + 36 * 3_600_000 || now.getTime() - day.getTime() > 31 * 86_400_000) throw new UserError("La fecha en que lo revisaste debe ser de los últimos 30 días");
+  const explanation = clean(s.explanation, 500);
+  if (!explanation || explanation.length < 15) throw new UserError("Explica en una frase por qué alguien pagaría más que nuevo");
+  return `${SCARCITY_REASONS[s.reason]} · Fuente: ${source} · Revisado: ${s.checkedOn} · ${explanation}`;
+}
 
 /** Aprobación humana. Conserva historial: el precio anterior queda con supersededAt y el motivo en auditoría. */
 export async function approvePrice(a: Actor, productId: string, input: ApprovalInput, now = new Date()) {
   const listPrice = money(input.listPrice, "precio publicado");
   const floorPrice = money(input.floorPrice, "precio piso");
   if (!listPrice || !floorPrice) throw new UserError("Escribe precio publicado y piso");
-  const steps = (input.steps ?? []).map((s) => money(s, "escalón")).filter((s): s is Prisma.Decimal => Boolean(s));
+  let steps = (input.steps ?? []).map((s) => money(s, "escalón")).filter((s): s is Prisma.Decimal => Boolean(s));
+  // Sin escalones capturados se agrega uno intermedio: así una contraoferta nunca salta directo al precio completo.
+  if (!steps.length && floorPrice.lte(listPrice)) steps = ladderBetween(listPrice, floorPrice);
   const { research, calc } = await currentCalculation(a.orgId, productId, now);
-  const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: input.scarcityNote, confirmedManual: input.confirmedManual }, calc);
-  if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Ese precio es más alto que nueva. Solo se permite si está agotado o es difícil de conseguir: escribe dónde lo comprobaste.");
+  const scarcity = scarcityNote(input.scarcity, now);
+  const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual }, calc);
+  if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.");
   if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
   if (check.blocking.includes("ESCALERA_INVALIDA")) throw new UserError("Los escalones deben ir de mayor a menor, entre el publicado y el piso");
   if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
   // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
   const brokeRule = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA");
-  const reason = [clean(input.overrideReason, 500), clean(input.scarcityNote, 500) && `Escasez: ${clean(input.scarcityNote, 500)}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
+  const reason = [clean(input.overrideReason, 500), scarcity && `Más caro que nuevo — ${scarcity}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
     const prev = await currentPrice(tx, a.orgId, productId);
@@ -376,6 +402,7 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
       manual: check.manual,
       brokenRules: check.overridable,
       reason,
+      scarcity: input.scarcity && scarcity ? { reason: input.scarcity.reason, source: clean(input.scarcity.source, 200), checkedOn: input.scarcity.checkedOn, newPriceReference: calc.newPriceReference?.toString() ?? null } : null,
     });
     // Precio publicado en Marketplace distinto → tarea para corregirlo a mano.
     const listings = await tx.resaleChannelListing.findMany({ where: { organizationId: a.orgId, productId, status: "ACTIVA", publishedPrice: { not: null } } });
@@ -454,9 +481,17 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
       const product = await refreshStatus(tx, a.orgId, input.productId);
       return { reservation, duplicate: false, productTitle: product.title };
     });
-    // CRM: nota en el historial del cliente (si el interesado está ligado a un Lead).
-    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}» hasta ${r.reservation.expiresAt.toLocaleString("es-MX", { timeZone: "America/Monterrey", dateStyle: "short", timeStyle: "short" })}.`);
-    return { reservation: r.reservation, duplicate: false };
+    // CRM: nota, tarea «cobrar y entregar» en la ficha del contacto y etapa «Propuesta» (si está ligado a un contacto).
+    const until = fmtDateTime(r.reservation.expiresAt, "es");
+    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}» hasta el ${until}.`);
+    let reservation = r.reservation;
+    if (r.reservation.leadId) {
+      const inq = r.reservation.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: r.reservation.inquiryId }, select: { opportunityId: true } }) : null;
+      const taskId = await createLeadTask(a.orgId, a.userId, { leadId: r.reservation.leadId, opportunityId: inq?.opportunityId ?? null, title: `Reventa: cobrar y entregar «${r.productTitle}» a ${r.reservation.contactName ?? "cliente"}`, description: `Apartado sin anticipo. Se libera solo el ${until}.`, dueAt: r.reservation.expiresAt });
+      if (taskId) reservation = await prisma.resaleReservation.update({ where: { id: r.reservation.id }, data: { taskId } });
+    }
+    if (r.reservation.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.reservation.inquiryId, "APARTADO");
+    return { reservation, duplicate: false };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const again = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
@@ -474,13 +509,22 @@ async function releaseInTx(tx: Tx, a: Actor, reservationId: string, status: "LIB
   await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: r.productId, type: "LIBERACION", reservedDelta: -r.quantity, refType: "ResaleReservation", refId: r.id, actorId: a.userId, note: reason } });
   if (r.inquiryId) await tx.resaleInquiry.updateMany({ where: { id: r.inquiryId, organizationId: a.orgId, status: "APARTADO" }, data: { status: "INTERESADO", lastActivityAt: now } });
   await audit(tx, a, status === "VENCIDO" ? "resale.reservation.expire" : "resale.reservation.release", "ResaleReservation", r.id, { productId: r.productId, quantity: r.quantity, reason });
-  await refreshStatus(tx, a.orgId, r.productId);
-  return true;
+  const product = await refreshStatus(tx, a.orgId, r.productId);
+  return { ...r, productTitle: product.title };
+}
+
+/** Después de liberar o vencer: tarea cerrada, nota en el contacto y oportunidad de regreso a «interesado». */
+async function afterRelease(a: Actor, r: { leadId: string | null; inquiryId: string | null; taskId: string | null; productTitle: string }, why: string) {
+  await completeTasks(a.orgId, [r.taskId], a.userId);
+  await addResaleNote(a.orgId, r.leadId, a.userId, `Reventa: se liberó el apartado de «${r.productTitle}» (${why}).`);
+  if (r.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.inquiryId, "INTERESADO");
 }
 
 export async function releaseReservation(a: Actor, reservationId: string, reason: string, now = new Date()) {
-  const ok = await prisma.$transaction((tx) => releaseInTx(tx, a, reservationId, "LIBERADO", clean(reason, 200) ?? "Liberado por la usuaria", now));
-  if (!ok) throw new UserError("Ese apartado ya no está activo");
+  const why = clean(reason, 200) ?? "Liberado por la usuaria";
+  const r = await prisma.$transaction((tx) => releaseInTx(tx, a, reservationId, "LIBERADO", why, now));
+  if (!r) throw new UserError("Ese apartado ya no está activo");
+  await afterRelease(a, r, why.toLowerCase());
 }
 
 /** Libera apartados vencidos (cron del reloj y, de forma perezosa, al abrir la pantalla). */
@@ -492,8 +536,12 @@ export async function expireReservations(now = new Date(), opts: { organizationI
   });
   let expired = 0;
   for (const r of due) {
-    const ok = await prisma.$transaction((tx) => releaseInTx(tx, { orgId: r.organizationId, userId: null }, r.id, "VENCIDO", "Venció el tiempo de apartado", now));
-    if (ok) expired++;
+    const actor = { orgId: r.organizationId, userId: null };
+    const done = await prisma.$transaction((tx) => releaseInTx(tx, actor, r.id, "VENCIDO", "Venció el tiempo de apartado", now));
+    if (done) {
+      expired++;
+      await afterRelease(actor, done, "venció el tiempo sin que viniera");
+    }
   }
   return { expired };
 }
@@ -512,6 +560,8 @@ export type SaleInput = {
   inquiryId?: string | null;
   leadId?: string | null;
   belowFloorConfirmed?: boolean;
+  /** Vender por debajo de lo que costó exige confirmar la pérdida explícitamente (revisión 11-dic). */
+  lossConfirmed?: boolean;
   idempotencyKey: string;
 };
 
@@ -529,7 +579,11 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       if (!p) throw new UserError("Producto no encontrado");
       if (p.unitCost === null) throw new UserError("Captura el costo antes de vender para calcular la ganancia");
       const price = await currentPrice(tx, a.orgId, p.id);
-      if (price && unitPrice.lt(price.floorPrice) && !input.belowFloorConfirmed) throw new UserError("Ese precio está debajo de tu piso. Confírmalo si de verdad la vendiste así.");
+      // Sin precio aprobado no se vende (igual que no se aparta): primero se decide el precio.
+      if (!price) throw new UserError("Primero aprueba el precio de este producto");
+      const unitTotalCost = p.unitCost.plus(p.extraCosts);
+      if (unitPrice.lt(unitTotalCost) && !input.lossConfirmed) throw new UserError(`Con ese precio pierdes $${unitTotalCost.minus(unitPrice).toNumber().toLocaleString("es-MX")} por pieza. Confírmalo si de verdad lo vendiste así.`);
+      if (unitPrice.lt(price.floorPrice) && !input.belowFloorConfirmed) throw new UserError("Ese precio está debajo de tu piso. Confírmalo si de verdad lo vendiste así.");
 
       let reservation: { id: string; quantity: number; inquiryId: string | null; leadId: string | null } | null = null;
       if (input.reservationId) {
@@ -585,14 +639,21 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       });
       if (inquiryId) await tx.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId }, data: { status: "VENDIDO", lastActivityAt: now } });
       await audit(tx, a, "resale.sale.create", "ResaleSale", sale.id, {
-        folio, productId: p.id, quantity: qty, channel: input.channel, paymentStatus: sale.paymentStatus, belowFloor: Boolean(price && unitPrice.lt(price.floorPrice)), fromReservation: reservation?.id ?? null,
+        folio, productId: p.id, quantity: qty, channel: input.channel, paymentStatus: sale.paymentStatus, belowFloor: unitPrice.lt(price.floorPrice), loss: unitPrice.lt(unitTotalCost), fromReservation: reservation?.id ?? null,
       });
       const product = await refreshStatus(tx, a.orgId, p.id);
       const marketplaceTaskId = await flagChannelsAfterStockChange(tx, a, product, now);
       return { sale, duplicate: false, marketplaceTaskId, productTitle: product.title };
     });
-    // CRM: la compra queda en el historial del cliente (precio de venta, nunca costo ni ganancia).
-    await addResaleNote(a.orgId, r.sale.leadId, a.userId, `Reventa: compró «${r.productTitle}» en $${r.sale.total.toNumber().toLocaleString("es-MX")} (${r.sale.folio}).`);
+    // CRM: la compra queda en el historial del cliente (precio de venta, nunca costo ni ganancia), la oportunidad
+    // pasa a «Ganado», se cierra la tarea del apartado y las ofertas pendientes del producto quedan atendidas.
+    await addResaleNote(a.orgId, r.sale.leadId, a.userId, `Reventa: compró «${r.productTitle}» en $${r.sale.total.toNumber().toLocaleString("es-MX")} (venta ${r.sale.folio}).`);
+    if (r.sale.reservationId) {
+      const res = await prisma.resaleReservation.findFirst({ where: { id: r.sale.reservationId }, select: { taskId: true } });
+      await completeTasks(a.orgId, [res?.taskId], a.userId);
+    }
+    await resolveEscalatedOffers(a.orgId, a.userId, { productId: input.productId }, "EXPIRADA");
+    if (r.sale.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.sale.inquiryId, "VENDIDO", { amount: r.sale.total.toNumber() });
     return { sale: r.sale, duplicate: false, marketplaceTaskId: r.marketplaceTaskId };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -646,7 +707,7 @@ export async function markSalePaid(a: Actor, saleId: string) {
 export async function cancelSale(a: Actor, saleId: string, reason: string, now = new Date()) {
   const why = clean(reason, 300);
   if (!why) throw new UserError("Escribe por qué se cancela la venta");
-  return prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const n = await tx.resaleSale.updateMany({ where: { id: saleId, organizationId: a.orgId, status: "CONFIRMADA" }, data: { status: "CANCELADA", cancelledAt: now, cancelReason: why } });
     if (n.count !== 1) throw new UserError("Esa venta ya estaba cancelada");
     const items = await tx.resaleSaleItem.findMany({ where: { saleId, organizationId: a.orgId } });
@@ -657,6 +718,25 @@ export async function cancelSale(a: Actor, saleId: string, reason: string, now =
     }
     await audit(tx, a, "resale.sale.cancel", "ResaleSale", saleId, { reason: why });
   });
+  // Deshacer restaura lo de antes: interesado activo, oportunidad abierta, nota en el contacto y sin aviso de
+  // Marketplace pendiente si la pieza vuelve a estar disponible.
+  const sale = await prisma.resaleSale.findFirstOrThrow({ where: { id: saleId }, include: { items: { include: { product: { select: { id: true, title: true, quantityOnHand: true, quantityReserved: true } } } } } });
+  if (sale.inquiryId) await reopenInquiry(a, sale.inquiryId, sale.total.toNumber(), now);
+  await addResaleNote(a.orgId, sale.leadId, a.userId, `Reventa: se deshizo la venta ${sale.folio} (${why}).`);
+  for (const it of sale.items) {
+    if (it.product.quantityOnHand - it.product.quantityReserved <= 0) continue;
+    const flagged = await prisma.resaleChannelListing.findMany({ where: { organizationId: a.orgId, productId: it.product.id, needsManualUpdate: true, status: { in: ["ACTIVA", "DESCONOCIDA"] } }, select: { id: true } });
+    if (!flagged.length) continue;
+    await prisma.resaleChannelListing.updateMany({ where: { id: { in: flagged.map((l) => l.id) } }, data: { needsManualUpdate: false } });
+    await prisma.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: `Marca vendida en Marketplace: ${it.product.title}`.slice(0, 200) }, data: { status: "CANCELLED" } });
+  }
+}
+
+/** Al deshacer una venta, el interesado vuelve a estar activo y su oportunidad se reabre. */
+async function reopenInquiry(a: Actor, inquiryId: string, amount: number, now: Date) {
+  const hadOffer = await prisma.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId } });
+  await prisma.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId, status: "VENDIDO" }, data: { status: hadOffer ? "OFERTO" : "INTERESADO", lastActivityAt: now } });
+  await syncInquiryToCrm(a.orgId, a.userId, inquiryId, "REABIERTO", { amount });
 }
 
 /** Producto dañado o perdido: baja de existencia con motivo. */

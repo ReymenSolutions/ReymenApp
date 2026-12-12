@@ -26,7 +26,7 @@ export const CHANNEL_LABEL: Record<string, L> = {
   FACEBOOK_PAGE: { es: "Página de Facebook", en: "Facebook Page" },
   INSTAGRAM: { es: "Instagram", en: "Instagram" },
   WHATSAPP: { es: "WhatsApp", en: "WhatsApp" },
-  MERCADO_FISICO: { es: "Mercado", en: "Market" },
+  MERCADO_FISICO: { es: "Mercado físico", en: "In-person market" },
   WEB: { es: "Web", en: "Web" },
 };
 
@@ -55,7 +55,8 @@ export const FLAG_LABEL: Record<string, L> = {
   EVIDENCIA_NO_EQUIVALENTE: { es: "Alguna fuente no es el mismo producto o estado; no se usó.", en: "Some sources aren't equivalent and were ignored." },
   FUENTES_DISPARES: { es: "Las fuentes dan precios muy distintos.", en: "Sources disagree a lot." },
   ESTADO_REQUIERE_REVISION: { es: "Con este estado el precio lo decides tú.", en: "With this condition, you set the price." },
-  MARGEN_INSUFICIENTE: { es: "Al precio que el mercado acepta no alcanzas tu ganancia mínima.", en: "At market price you don't reach your minimum profit." },
+  MARGEN_INSUFICIENTE: { es: "Para ganar lo mínimo que pediste hay que publicarlo un poco más caro de lo que suele venderse usado. Puede tardar más en venderse.", en: "To make your minimum you need to list a bit above the usual resale price. It may take longer to sell." },
+  SIN_MARGEN_POSIBLE: { es: "Con lo que te costó, para ganar lo mínimo que pediste tendrías que venderlo más caro que nuevo. Pon tu precio o baja tu ganancia mínima.", en: "Given your cost, making your minimum would mean selling above the new price. Set your price or lower your minimum." },
   PRECIO_SOSPECHOSO: { es: "El precio de nueva es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
   MARGEN_DELGADO: { es: "Margen delgado: la compraste cerca del precio de nueva.", en: "Thin margin: you bought it close to the new price." },
 };
@@ -65,6 +66,15 @@ export function fmtMoney(v: string | number | null | undefined, lang: Lang = "es
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) return "—";
   return `$${n.toLocaleString(lang === "es" ? "es-MX" : "en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+/** Toda fecha que ve la usuaria va en hora de Monterrey, con día, mes y hora completos. */
+export const RESALE_TZ = "America/Monterrey";
+export function fmtDateTime(v: string | Date, lang: Lang = "es") {
+  return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: RESALE_TZ }).format(new Date(v));
+}
+export function fmtDate(v: string | Date, lang: Lang = "es") {
+  return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", { day: "numeric", month: "short", year: "numeric", timeZone: RESALE_TZ }).format(new Date(v));
 }
 
 export const tr = (lang: Lang) => (es: string, en: string) => (lang === "es" ? es : en);

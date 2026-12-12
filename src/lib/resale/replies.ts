@@ -4,7 +4,7 @@ import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
 import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
-import { addResaleNote, ensureLeadForInquiry } from "./crm";
+import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 
 /**
  * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
@@ -35,18 +35,18 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
     case "APARTAR": {
       if (!ctx.reservationUntil) return { drafts: [], escalate: true };
       const until = ctx.reservationUntil.toLocaleString("es-MX", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" });
-      return { drafts: [{ kind: "RESPUESTA", body: `Listo, queda apartada a tu nombre hasta el ${until}. Después de esa hora se libera.` }], escalate: false };
+      return { drafts: [{ kind: "RESPUESTA", body: `Listo, queda apartado a tu nombre hasta el ${until}. Después de esa hora se libera.` }], escalate: false };
     }
     case "OFERTA": {
       const offer = ctx.offer;
       if (!offer) return { drafts: [], escalate: true };
       const ladder = [...approved.steps].sort((x, y) => x.cmp(y)); // menor → mayor
-      if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Va, en ${fmt(list)} es tuya. ¿Cuándo pasas por ella?` }], escalate: false };
+      if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Va, en ${fmt(list)} es para ti. ¿Cuándo te queda bien pasar?` }], escalate: false };
       if (offer.gte(approved.floorPrice)) {
         const counter = ladder.find((s) => s.gt(offer));
         const drafts: Draft[] = [];
         if (counter) drafts.push({ kind: "CONTRAOFERTA", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(counter)}.` });
-        drafts.push({ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es tuya. ¿Cuándo pasas por ella?` });
+        drafts.push({ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es para ti. ¿Cuándo te queda bien pasar?` });
         return { drafts, escalate: false };
       }
       // Debajo del piso: nunca se acepta ni se menciona el piso. Contraoferta con el menor escalón y escala a humano.
@@ -79,13 +79,26 @@ export async function createInquiry(a: Actor, input: { productId: string; contac
   if (!link) return inquiry;
   const product = await prisma.resaleProduct.findFirst({ where: { id: inquiry.productId }, select: { title: true } });
   const updated = await prisma.resaleInquiry.update({ where: { id: inquiry.id }, data: { leadId: link.leadId } });
-  await addResaleNote(a.orgId, link.leadId, a.userId, `Reventa: preguntó por «${product?.title ?? "un producto"}» (${input.channel === "MERCADO_FISICO" ? "mercado" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
-  return updated;
+  await addResaleNote(a.orgId, link.leadId, a.userId, `Reventa: preguntó por «${product?.title ?? "un producto"}» (${input.channel === "MERCADO_FISICO" ? "mercado físico" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
+  await syncInquiryToCrm(a.orgId, a.userId, updated.id, "INTERESADO");
+  return prisma.resaleInquiry.findFirstOrThrow({ where: { id: updated.id } });
+}
+
+/** «Ya la atendí»: la usuaria respondió la oferta debajo del piso. */
+export async function markOfferAttended(a: Actor, offerId: string) {
+  const n = await resolveEscalatedOffers(a.orgId, a.userId, { offerId });
+  if (!n) throw new UserError("Esa oferta ya estaba atendida");
 }
 
 export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INTERESADO" | "NO_COMPRO") {
   const n = await prisma.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId }, data: { status, lastActivityAt: new Date() } });
   if (!n.count) throw new UserError("Interesado no encontrado");
+  if (status === "NO_COMPRO") {
+    await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId });
+    const inq = await prisma.resaleInquiry.findFirstOrThrow({ where: { id: inquiryId }, include: { product: { select: { title: true } } } });
+    await addResaleNote(a.orgId, inq.leadId, a.userId, `Reventa: no compró «${inq.product.title}».`);
+  }
+  await syncInquiryToCrm(a.orgId, a.userId, inquiryId, status === "NO_COMPRO" ? "NO_COMPRO" : "INTERESADO");
 }
 
 /**
@@ -108,18 +121,20 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
   const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
   const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, reservationUntil });
 
-  return prisma.$transaction(async (tx) => {
-    if (input.inquiryId && !(await tx.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: p.id }, select: { id: true } }))) throw new UserError("Interesado no encontrado");
-    let taskId: string | null = null;
+  const inquiry = input.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: p.id } }) : null;
+  if (input.inquiryId && !inquiry) throw new UserError("Interesado no encontrado");
+  // Una oferta nueva del mismo interesado deja atendidas las anteriores (no se acumulan avisos viejos).
+  if (offer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id });
+  let taskId: string | null = null;
+  if (escalate) {
+    const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(offer!)} (debajo de tu piso)` : "necesita que respondas tú";
+    taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: new Date(Date.now() + 3_600_000), priority: "HIGH" });
+  }
+  const result = await prisma.$transaction(async (tx) => {
     if (offer && approved) {
       const belowFloor = offer.lt(approved.floorPrice);
-      await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: offer, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", createdById: a.userId } });
+      await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: offer, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", taskId: belowFloor ? taskId : null, createdById: a.userId } });
       if (input.inquiryId) await tx.resaleInquiry.update({ where: { id: input.inquiryId }, data: { status: "OFERTO", lastActivityAt: new Date() } });
-    }
-    if (escalate) {
-      const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `recibió una oferta de ${fmt(offer!)} debajo de tu piso` : "necesita que respondas tú";
-      const task = await tx.task.create({ data: { organizationId: a.orgId, title: `Reventa: ${p.title} ${why}`.slice(0, 200), type: "OTHER", priority: "HIGH", assigneeId: a.userId, createdById: a.userId, dueAt: new Date(Date.now() + 3_600_000) } });
-      taskId = task.id;
     }
     const replies = [] as { id: string; body: string; kind: Draft["kind"]; ok: boolean; reasons: BlockReason[] }[];
     for (const d of drafts) {
@@ -139,4 +154,9 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
     }
     return { replies, escalated: escalate, taskId };
   });
+  if (offer && inquiry) {
+    await addResaleNote(a.orgId, inquiry.leadId, a.userId, `Reventa: ofreció ${fmt(offer)} por «${p.title}».`);
+    await syncInquiryToCrm(a.orgId, a.userId, inquiry.id, "OFERTO");
+  }
+  return result;
 }

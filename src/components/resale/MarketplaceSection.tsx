@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, ExternalLink, RefreshCw, Sparkles } from "lucide-react";
+import { Copy, ExternalLink, FileText, RefreshCw, Sparkles } from "lucide-react";
 import { generateResaleDescription, linkResaleMarketplace, updateResaleListing } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
@@ -16,7 +16,7 @@ async function copy(text: string, ok: string) {
 }
 
 /** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
-export function MarketplaceSection({ lang, productId, text, hasPrice, listings }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[] }) {
+export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const [url, setUrl] = useState("");
@@ -54,9 +54,10 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings }
           </div>
 
           <button className={`${btnPrimary} mt-2`} disabled={busy} onClick={generate}>
-            {generated ? <RefreshCw className="h-5 w-5" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />}
-            {busy ? t("Generando…", "Generating…") : generated ? t("Generar otra descripción", "Generate another") : t("Generar descripción del producto", "Generate product description")}
+            {generated ? <RefreshCw className="h-5 w-5" aria-hidden /> : aiDescriptions ? <Sparkles className="h-5 w-5" aria-hidden /> : <FileText className="h-5 w-5" aria-hidden />}
+            {busy ? t("Generando…", "Generating…") : generated ? t("Generar otra descripción", "Generate another") : aiDescriptions ? t("Generar descripción con IA", "Generate description with AI") : t("Generar descripción (plantilla)", "Generate description (template)")}
           </button>
+          {!generated && <p className="mt-1 text-xs text-slate-500">{aiDescriptions ? t("La IA redacta solo con tus datos; Reymen la revisa antes de mostrarla.", "AI writes only from your data; Reymen checks it before showing it.") : t("Sin IA: se arma con una plantilla a partir de tus datos.", "No AI: it's built from a template with your data.")}</p>}
           {generated && (
             <div className="mt-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm">
               <p className="text-[15px] leading-relaxed text-slate-800">{generated.text}</p>

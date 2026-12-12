@@ -252,6 +252,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
             <>
               <Section icon={StickyNote} title={L.notesTitle} hint={L.notesHint}>
                 <LeadNotesPanel
+                  timeZone={tz}
                   leadId={lead.id}
                   initialNotes={notes.map((n) => ({
                     id: n.id,

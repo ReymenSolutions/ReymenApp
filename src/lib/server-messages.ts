@@ -7,6 +7,14 @@
 
 const EN: Record<string, string> = {
   // ── Reymen Reventa ──
+  "Elige por qué vale más que nuevo": "Choose why it's worth more than new",
+  "Escribe dónde lo comprobaste (tienda o enlace)": "Write where you checked it (store or link)",
+  "La fecha en que lo revisaste debe ser de los últimos 30 días": "The date you checked it must be within the last 30 days",
+  "Explica en una frase por qué alguien pagaría más que nuevo": "Explain in one sentence why someone would pay more than new",
+  "Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.": "You're selling above the new price. Only allowed if it's sold out or hard to find: give the reason, where and when you checked.",
+  "Primero aprueba el precio de este producto": "Approve this product's price first",
+  "Ese precio está debajo de tu piso. Confírmalo si de verdad lo vendiste así.": "That price is below your floor. Confirm it if you really sold it at that price.",
+  "Esa oferta ya estaba atendida": "That offer was already handled",
   "Espera un momento antes de leer otro enlace": "Wait a moment before reading another link",
   "Ese precio es más alto que nueva. Solo se permite si está agotado o es difícil de conseguir: escribe dónde lo comprobaste.": "That price is higher than new. It's only allowed if the item is sold out or hard to find: write where you checked.",
   "No se pudo generar una descripción segura; escríbela tú": "Couldn't generate a safe description; please write it yourself",
@@ -634,6 +642,7 @@ const EN_PATTERNS: [RegExp, (...groups: string[]) => string][] = [
   [/^La versión (.+) ya existe$/, (version) => `Version ${version} already exists`],
   [/^No hay un precio de Stripe configurado para el plan (.+)$/, (plan) => `There's no Stripe price configured for the ${plan} plan`],
   [/^Tu organización no tiene el módulo "(.+)" habilitado\.$/, (module) => `Your organization doesn't have the "${module}" module enabled.`],
+  [/^Con ese precio pierdes \$([\d.,]+) por pieza\. Confírmalo si de verdad lo vendiste así\.$/, (n) => `At that price you lose $${n} per item. Confirm it if you really sold it that way.`],
   [/^La cantidad no puede ser menor a lo apartado \((\d+)\)$/, (n) => `The quantity can't be lower than what's on hold (${n})`],
   [/^Datos inválidos: ([\s\S]+)$/, (detail) => `Invalid data: ${EN[detail] ?? detail}`],
 ];

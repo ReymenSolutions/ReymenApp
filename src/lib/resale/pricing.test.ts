@@ -29,18 +29,54 @@ describe("charmDown", () => {
 describe("suggestPrice — Coach Nolita 19", () => {
   const r = suggestPrice(coach);
 
-  it("sugiere un publicado no mayor al techo calculado", () => {
+  it("sugerencia válida en un toque: publicado $2,999 y piso $2,899 (publicado >= piso >= costo + mínimo)", () => {
     expect(r.newPriceReference?.toNumber()).toBe(3200);
     expect(r.marketCeiling?.toNumber()).toBe(2880);
-    expect(r.suggestedListPrice?.toNumber()).toBe(2849);
-    expect(r.suggestedListPrice!.lte(r.marketCeiling!)).toBe(true);
+    expect(r.profitableFloor?.toNumber()).toBe(2899);
+    expect(r.suggestedListPrice?.toNumber()).toBe(2999);
+    expect(r.suggestedFloorPrice?.toNumber()).toBe(2899);
+    expect(r.suggestedListPrice!.gte(r.suggestedFloorPrice!)).toBe(true);
+    expect(r.suggestedListPrice!.lte(r.newPriceReference!)).toBe(true);
+    expect(r.negotiationSteps.map((d) => d.toNumber())).toEqual([2949]);
   });
 
-  it("no infla el precio para forzar ganancia: marca margen insuficiente y delgado", () => {
-    expect(r.profitableFloor?.toNumber()).toBe(2899);
-    expect(r.suggestedFloorPrice).toBeNull();
+  it("explica que para ganar el mínimo publica arriba del típico de reventa", () => {
     expect(r.flags).toContain("MARGEN_INSUFICIENTE");
     expect(r.flags).toContain("MARGEN_DELGADO");
+  });
+
+  it("revisión 11-dic: ganancia mínima $150 → $2,999 / $2,900, nunca piso mayor que publicado", () => {
+    const x = suggestPrice({ ...coach, settings: { ...settings, minProfitMxn: 150 } });
+    expect(x.suggestedListPrice?.toNumber()).toBe(2999);
+    expect(x.suggestedFloorPrice?.toNumber()).toBe(2900);
+  });
+
+  it("revisión 11-dic: sérum costo $199, nueva $349, mínimo $150 → $349 / $349 (no $309 / $349)", () => {
+    const x = suggestPrice({ ...coach, unitCost: 199, categoryKind: "ESTABLE", settings: { ...settings, minProfitMxn: 150 }, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: 349 }] });
+    expect(x.suggestedListPrice?.toNumber()).toBe(349);
+    expect(x.suggestedFloorPrice?.toNumber()).toBe(349);
+    expect(x.suggestedListPrice!.gte(x.suggestedFloorPrice!)).toBe(true);
+  });
+
+  it("si ni a precio de nueva alcanza el mínimo, no sugiere y lo explica", () => {
+    const x = suggestPrice({ ...coach, unitCost: 3150, settings: { ...settings, minProfitMxn: 150 } });
+    expect(x.suggestedListPrice).toBeNull();
+    expect(x.flags).toContain("SIN_MARGEN_POSIBLE");
+  });
+
+  it("propiedad: en cualquier combinación, si hay sugerencia cumple publicado >= piso >= costo + mínimo y <= nueva", () => {
+    for (const cost of [50, 75, 199, 900, 1500, 2750, 3000]) {
+      for (const min of [0, 40, 150, 500]) {
+        for (const nueva of [130, 349, 1200, 3200, 3450]) {
+          const x = suggestPrice({ ...coach, unitCost: cost, settings: { ...settings, minProfitMxn: min }, evidence: [{ ...coach.evidence[0], sourceType: "TIENDA_OFICIAL", observedPrice: nueva }] });
+          if (!x.suggestedListPrice) continue;
+          expect(x.suggestedFloorPrice, `${cost}/${min}/${nueva}`).not.toBeNull();
+          expect(x.suggestedListPrice.gte(x.suggestedFloorPrice!), `${cost}/${min}/${nueva}`).toBe(true);
+          expect(x.suggestedFloorPrice!.gte(cost + min), `${cost}/${min}/${nueva}`).toBe(true);
+          expect(x.suggestedListPrice.lte(nueva), `${cost}/${min}/${nueva}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("con solo el precio informado por la usuaria la confianza es MEDIA (por confirmar)", () => {
