@@ -5,7 +5,7 @@ import { getResaleContext } from "@/lib/resale/context";
 import { currentCalculation, expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { buildListingText } from "@/lib/resale/marketplace";
 import { aiDescriptionsAvailable, savedDescriptionState } from "@/lib/resale/description";
-import { healInquiryLeads } from "@/lib/resale/crm";
+import { healInquiryLeads, mergeDuplicateInquiries, reconcileInquiryCrm } from "@/lib/resale/crm";
 import { profitAt } from "@/lib/resale/pricing";
 import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr } from "@/lib/resale/labels";
 import { BackLink, Pill, StatusPill, card } from "@/components/resale/ui";
@@ -26,6 +26,9 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const ctx = await getResaleContext();
   const { id } = await params;
   await expireReservations(new Date(), { organizationId: ctx.organizationId });
+  // Datos de antes de la ronda 4: misma persona en dos filas y etapas del CRM que no coinciden. Se corrigen al abrir.
+  await mergeDuplicateInquiries(ctx.organizationId, ctx.userId, id);
+  await reconcileInquiryCrm(ctx.organizationId, ctx.userId, { productId: id });
   const p = await prisma.resaleProduct.findFirst({
     where: { id, organizationId: ctx.organizationId, deletedAt: null },
     include: {
@@ -112,6 +115,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         reservationHours={settings.reservationHours}
         reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, contactPhone: r.lead?.phone ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice) }))}
         hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")}
+        people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, name: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString() } : null }))}
       />
       </section>
 
@@ -120,7 +124,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} soldOut={soldOut} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
+        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
       </section>
 
       <ProductEditor

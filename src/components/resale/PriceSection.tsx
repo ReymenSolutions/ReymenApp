@@ -75,7 +75,7 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
               <p className="text-5xl font-black tracking-tight">{fmtMoney(calc.suggestedListPrice, lang)}</p>
               <div className={cn("mt-3 rounded-2xl border p-3 text-left", verified ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50")}>
                 <p className="flex items-center gap-1.5 font-black">{verified ? <><CircleCheck className="h-5 w-5 text-emerald-600" aria-hidden />{t("Precio revisado", "Price checked")}</> : <><CircleAlert className="h-5 w-5 text-amber-600" aria-hidden />{t("Precio por confirmar", "Price to confirm")}</>}</p>
-                {calc.newPriceReference && <p>{t("Nuevo cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
+                {calc.newPriceReference && <p>{t("En tienda (nuevo) cuesta aprox.", "In stores (new) it costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
                 {Number.isFinite(cost) && <p>{t("Si se vende en", "If sold at")} {fmtMoney(calc.suggestedListPrice, lang)}, {t("ganas", "you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - cost, lang)}</b>.</p>}
                 {calc.suggestedFloorPrice && <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>}
                 {!verified && <p className="mt-1 text-sm">{t("Las fuentes no alcanzan para darlo por seguro. Confírmalo tú.", "Sources aren't enough to be sure. Please confirm.")}</p>}
@@ -85,7 +85,7 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
             <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3">
               <p className="font-black">{t("No encontré un precio seguro.", "I couldn't find a safe price.")}</p>
               <p className="text-sm">{t("¿En cuánto la quieres vender? Puedes poner tu precio o agregar precios de referencia.", "What price do you want? Set your own or add reference prices.")}</p>
-              {calc.newPriceReference && <p className="mt-1 text-sm">{t("Nuevo cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
+              {calc.newPriceReference && <p className="mt-1 text-sm">{t("En tienda (nuevo) cuesta aprox.", "In stores (new) it costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
             </div>
           )}
           {calc.flags.filter((f) => f !== "SIN_COSTO").map((f) => <p key={f} className="mt-2 text-sm text-amber-800">• {FLAG_LABEL[f]?.[lang] ?? f}</p>)}
@@ -222,7 +222,12 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
           <label className="block text-sm font-bold">{t("Precio para publicar", "Listing price")}<input className={input} inputMode="decimal" value={list} onChange={(e) => setList(e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Lo menos que aceptas (piso, solo tú lo ves)", "Lowest you'll accept (floor, private)")}<input className={input} inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" value={step} onChange={(e) => setStep(e.target.value)} /></label>
-          {Number.isFinite(L) && Number.isFinite(num(calc.costTotal)) && <p className="text-sm">{t("Ganas", "Profit")}: <b>{fmtMoney(L - num(calc.costTotal), lang)}</b> · {t("en el piso", "at floor")} <b>{fmtMoney(F - num(calc.costTotal), lang)}</b></p>}
+          {Number.isFinite(L) && Number.isFinite(num(calc.costTotal)) && (
+            <p className="text-sm">
+              <span className={L - num(calc.costTotal) < 0 ? "font-bold text-red-700" : ""}>{L - num(calc.costTotal) < 0 ? t("Si se vende en ese precio, perderías", "At that price you'd lose") : t("Si se vende en ese precio, ganarías", "At that price you'd make")} <b>{fmtMoney(Math.abs(L - num(calc.costTotal)), lang)}</b></span>
+              {Number.isFinite(F) && <> · <span className={F - num(calc.costTotal) < 0 ? "font-bold text-red-700" : ""}>{F - num(calc.costTotal) < 0 ? t("en lo menos que aceptas perderías", "at your lowest you'd lose") : t("en lo menos que aceptas ganarías", "at your lowest you'd make")} <b>{fmtMoney(Math.abs(F - num(calc.costTotal)), lang)}</b></span></>}
+            </p>
+          )}
           {aboveNew && calc.newPriceReference && <ScarcityForm lang={lang} newPrice={calc.newPriceReference} value={scarcity} onChange={setScarcity} />}
           {needsReason && (
             <div>
@@ -233,6 +238,16 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
             </div>
           )}
           <button className={btnPrimary} onClick={submit} disabled={busy || !list || !floor || (needsConfirm && !confirmed) || Boolean(aboveNew && !scarcityComplete(scarcity))}>{busy ? t("Guardando…", "Saving…") : t("Aprobar precio", "Approve price")}</button>
+          {(() => {
+            // Por qué el botón está apagado, en palabras simples.
+            const why = !(L > 0) ? t("Escribe el precio para publicar (solo números, ej. 2999).", "Enter the listing price (numbers only, e.g. 2999).")
+              : !(F > 0) ? t("Escribe lo menos que aceptas (solo números).", "Enter the lowest you accept (numbers only).")
+              : F > L ? t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you accept can't be above the listing price.")
+              : aboveNew && !scarcityComplete(scarcity) ? t("Completa arriba por qué vale más que en tienda.", "Complete above why it's worth more than in stores.")
+              : needsConfirm && !confirmed ? t("Marca la casilla de abajo para confirmar.", "Tick the box below to confirm.")
+              : null;
+            return why ? <p className="text-sm font-bold text-slate-600">{why}</p> : null;
+          })()}
         </div>
       )}
       {needsConfirm && <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{manual ? t("Entiendo que este precio no está verificado y lo decido yo.", "I understand this price isn't verified and I decide it.") : t("Revisé la sugerencia y la confirmo.", "I reviewed and confirm the suggestion.")}</label>}

@@ -329,7 +329,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       {step === "nueva" && (
         <div className={card}>
           <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-emerald-700"><CircleCheck className="h-4 w-4" aria-hidden />{t("Producto guardado", "Product saved")}</p>
-          <Question hint={t("Pega el enlace de la tienda (Coach, Liverpool, Amazon…) y Reymen lee el precio. O escríbelo si ya lo sabes.", "Paste the store link (Coach, Liverpool, Amazon…) and Reymen reads the price. Or type it if you know it.")}>{t("¿Cuánto cuesta nuevo?", "How much does it cost new?")}</Question>
+          <Question hint={t("Pega el enlace de la tienda (Coach, Liverpool, Amazon…) y Reymen lee el precio. O escríbelo si ya lo sabes.", "Paste the store link (Coach, Liverpool, Amazon…) and Reymen reads the price. Or type it if you know it.")}>{t("¿Cuánto cuesta nuevo en tienda?", "How much does it cost new?")}</Question>
           <div className="flex gap-2">
             <input className={`${input} text-base`} inputMode="url" placeholder="https://…" value={link} onChange={(e) => { setLink(e.target.value); setFound(null); setLinkError(null); }} />
             <button type="button" className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 ring-1 ring-blue-200 disabled:opacity-50" disabled={busy || !link.trim()} onClick={readLink}><Link2 className="mx-auto h-4 w-4" aria-hidden />{t("Leer", "Read")}</button>
@@ -352,7 +352,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
               <p className="text-slate-500">{t("Te conviene publicarlo en", "You should list it at")}</p>
               <p className="text-5xl font-black tracking-tight">{fmtMoney(calc.suggestedListPrice, lang)}</p>
               <div className={cn("mt-3 rounded-2xl border p-3 text-left", calc.flags.includes("MARGEN_INSUFICIENTE") ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50")}>
-                {calc.newPriceReference && <p>{t("Nuevo cuesta aprox.", "New costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
+                {calc.newPriceReference && <p>{t("En tienda (nuevo) cuesta aprox.", "In stores (new) it costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
                 <p>{t("Si se vende en eso, ganas", "If sold at that, you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - costNum, lang)}</b>.</p>
                 {calc.suggestedFloorPrice && <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>}
                 {calc.flags.includes("MARGEN_INSUFICIENTE") && <p className="mt-1 text-sm font-bold text-amber-800">{FLAG_LABEL.MARGEN_INSUFICIENTE[lang]}</p>}
@@ -380,7 +380,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={card}>
           <Question hint={t("Es el precio que verá el cliente.", "This is the price buyers will see.")}>{t("¿En cuánto la quieres publicar?", "What price do you want to list it at?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={myList} onChange={(e) => setMyList(e.target.value)} autoFocus />
-          {num(myList) > 0 && costNum > 0 && <p className={cn("mt-2 text-center font-bold", num(myList) - costNum < 0 ? "text-red-700" : "text-emerald-700")}>{t("Ganarías", "You'd make")} {fmtMoney(num(myList) - costNum, lang)}</p>}
+          {num(myList) > 0 && costNum > 0 && <p className={cn("mt-2 text-center font-bold", num(myList) - costNum < 0 ? "text-red-700" : "text-emerald-700")}>{num(myList) - costNum < 0 ? `${t("Perderías", "You'd lose")} ${fmtMoney(Math.abs(num(myList) - costNum), lang)}` : `${t("Ganarías", "You'd make")} ${fmtMoney(num(myList) - costNum, lang)}`}</p>}
           <p className="mt-4 text-sm font-bold">{t("Lo menos que aceptas (solo tú lo ves)", "The lowest you'll accept (private)")}</p>
           <input className={`${input} text-center text-xl font-black`} inputMode="decimal" placeholder={fmtMoney(cost, lang)} value={myFloor} onChange={(e) => setMyFloor(e.target.value)} />
           {aboveNew && calc?.newPriceReference && <ScarcityForm lang={lang} newPrice={calc.newPriceReference} value={scarcity} onChange={setScarcity} />}
@@ -390,6 +390,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           </div>
           <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || (aboveNew && !scarcityComplete(scarcity))} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
           {num(myFloor) > num(myList) && <p className="mt-2 text-sm font-bold text-red-700">{t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you'll accept can't be above the listing price.")}</p>}
+          {!(num(myList) > 0) && <p className="mt-2 text-sm font-bold text-slate-600">{t("Escribe el precio para publicar (solo números, ej. 2999).", "Enter the listing price (numbers only, e.g. 2999).")}</p>}
+          {num(myList) > 0 && !(num(myFloor) > 0) && <p className="mt-2 text-sm font-bold text-slate-600">{t("Escribe lo menos que aceptas (solo números).", "Enter the lowest you accept (numbers only).")}</p>}
+          {aboveNew && !scarcityComplete(scarcity) && <p className="mt-2 text-sm font-bold text-slate-600">{t("Completa arriba por qué vale más que en tienda.", "Complete above why it's worth more than in stores.")}</p>}
         </div>
       )}
 

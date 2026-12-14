@@ -193,6 +193,93 @@ async function alignLeadStatus(organizationId: string, leadId: string) {
   await prisma.lead.updateMany({ where: { id: leadId, organizationId, status: { not: status } }, data: { status } });
 }
 
+type InquiryStatusName = "INTERESADO" | "OFERTO" | "APARTADO" | "VENDIDO" | "NO_COMPRO";
+
+/**
+ * Datos viejos (antes de la ronda 4): la misma persona podía quedar en dos filas del mismo producto, con dos
+ * oportunidades abiertas. Se juntan en una sola fila: ofertas, apartados, ventas y respuestas pasan a la que se
+ * conserva, la oportunidad repetida se borra (sus tareas pasan a la que queda) y el estado es el real.
+ */
+export async function mergeDuplicateInquiries(organizationId: string, userId: string | null, productId: string) {
+  const rows = await prisma.resaleInquiry.findMany({ where: { organizationId, productId, leadId: { not: null } }, orderBy: { lastActivityAt: "desc" } });
+  const byLead = new Map<string, typeof rows>();
+  for (const r of rows) byLead.set(r.leadId!, [...(byLead.get(r.leadId!) ?? []), r]);
+  let merged = 0;
+  for (const group of byLead.values()) {
+    if (group.length < 2) continue;
+    const active = await prisma.resaleReservation.findFirst({ where: { organizationId, productId, status: "ACTIVO", inquiryId: { in: group.map((g) => g.id) } }, select: { inquiryId: true } });
+    const keep = group.find((g) => g.id === active?.inquiryId) ?? group[0];
+    const others = group.filter((g) => g.id !== keep.id);
+    const otherIds = others.map((o) => o.id);
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.resaleOffer.updateMany({ where: { organizationId, inquiryId: { in: otherIds } }, data: { inquiryId: keep.id } });
+        await tx.resaleReservation.updateMany({ where: { organizationId, inquiryId: { in: otherIds } }, data: { inquiryId: keep.id } });
+        await tx.resaleSale.updateMany({ where: { organizationId, inquiryId: { in: otherIds } }, data: { inquiryId: keep.id } });
+        await tx.resaleSuggestedReply.updateMany({ where: { organizationId, inquiryId: { in: otherIds } }, data: { inquiryId: keep.id } });
+        let keepOpp = keep.opportunityId;
+        for (const o of others) {
+          if (!o.opportunityId || o.opportunityId === keepOpp) continue;
+          if (!keepOpp) { keepOpp = o.opportunityId; continue; }
+          await tx.task.updateMany({ where: { organizationId, opportunityId: o.opportunityId }, data: { opportunityId: keepOpp } });
+          await tx.opportunity.deleteMany({ where: { id: o.opportunityId, organizationId, tags: { has: "reventa" } } });
+        }
+        // Estado real: apartado activo > compró (venta vigente) > ofreció > preguntó; «no compró» solo si todas lo eran.
+        const statuses = group.map((g) => g.status as InquiryStatusName);
+        const hasSale = (await tx.resaleSale.count({ where: { organizationId, inquiryId: keep.id, status: "CONFIRMADA" } })) > 0;
+        const hasOffer = (await tx.resaleOffer.count({ where: { organizationId, inquiryId: keep.id } })) > 0;
+        const status: InquiryStatusName = active ? "APARTADO" : hasSale ? "VENDIDO" : statuses.every((x) => x === "NO_COMPRO") ? "NO_COMPRO" : hasOffer ? "OFERTO" : "INTERESADO";
+        await tx.resaleInquiry.update({ where: { id: keep.id }, data: { status, opportunityId: keepOpp, lastActivityAt: group.reduce((d, g) => (g.lastActivityAt > d ? g.lastActivityAt : d), keep.lastActivityAt) } });
+        await tx.resaleInquiry.deleteMany({ where: { id: { in: otherIds }, organizationId } });
+        await tx.auditLog.create({ data: { organizationId, userId, action: "resale.inquiry.merge_duplicates", resource: "ResaleInquiry", resourceId: keep.id, metadata: { merged: otherIds, statuses } } });
+      });
+      merged += others.length;
+    } catch {
+      console.error("[resale] merge duplicate inquiries failed");
+    }
+  }
+  return merged;
+}
+
+/**
+ * Datos viejos: la oportunidad del CRM puede haberse quedado en otra etapa (p. ej. «Propuesta» con el producto ya
+ * disponible y sin apartado). Se compara cada interesado con su oportunidad y se corrige lo que no coincida.
+ * Un «apartado» sin apartado activo regresa a «ofreció» o «interesado».
+ */
+export async function reconcileInquiryCrm(organizationId: string, userId: string | null, where: { productId?: string; inquiryIds?: string[] }) {
+  if (!(await hasModule(organizationId, "CRM"))) return 0;
+  const rows = await prisma.resaleInquiry.findMany({
+    where: { organizationId, leadId: { not: null }, ...(where.productId ? { productId: where.productId } : {}), ...(where.inquiryIds ? { id: { in: where.inquiryIds } } : {}) },
+    select: { id: true, status: true, opportunityId: true },
+    take: 300,
+  });
+  if (!rows.length) return 0;
+  const opps = await prisma.opportunity.findMany({ where: { organizationId, id: { in: rows.map((r) => r.opportunityId).filter((x): x is string => Boolean(x)) } }, select: { id: true, pipelineStageId: true } });
+  const stageOf = new Map(opps.map((o) => [o.id, o.pipelineStageId]));
+  const expected = new Map<LeadStatus, string | null>();
+  const expectedStage = async (st: LeadStatus) => {
+    if (!expected.has(st)) expected.set(st, (await stageForStatus(organizationId, st))?.id ?? null);
+    return expected.get(st)!;
+  };
+  let fixed = 0;
+  for (const r of rows) {
+    let status = r.status as InquiryStatusName;
+    if (status === "APARTADO") {
+      const holding = await prisma.resaleReservation.count({ where: { organizationId, inquiryId: r.id, status: "ACTIVO" } });
+      if (!holding) {
+        status = (await prisma.resaleOffer.count({ where: { organizationId, inquiryId: r.id } })) > 0 ? "OFERTO" : "INTERESADO";
+        await prisma.resaleInquiry.update({ where: { id: r.id }, data: { status } });
+      }
+    }
+    const want = await expectedStage(PHASE_STATUS[status]);
+    if (!want) continue;
+    if (r.opportunityId && stageOf.get(r.opportunityId) === want) continue;
+    await syncInquiryToCrm(organizationId, userId, r.id, status);
+    fixed++;
+  }
+  return fixed;
+}
+
 /** Tarea ligada al contacto (y a su oportunidad) para que aparezca en su ficha del CRM. */
 export async function createLeadTask(organizationId: string, userId: string | null, t: { leadId: string | null; opportunityId?: string | null; title: string; description?: string; dueAt: Date; priority?: "NORMAL" | "HIGH" }) {
   try {

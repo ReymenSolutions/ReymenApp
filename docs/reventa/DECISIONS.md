@@ -78,3 +78,11 @@
 
 **D39. Formularios a la vista.** «Ya se vendió», «Apartar», el resultado de la venta y las confirmaciones de borrar o descontar se desplazan solas a la vista.
 
+**D40. Una persona = un interesado por producto (ronda 4).** `createInquiry` reutiliza la fila existente del mismo producto y el mismo contacto (o el mismo nombre si no hay CRM); si estaba «no compró» o «compró», la reactiva. Un candado por teléfono (o nombre) cubre desde la búsqueda del contacto, así dos toques seguidos no crean dos contactos ni dos filas. Así hay una sola oportunidad por producto y contacto. Los duplicados viejos se juntan al abrir la ficha (`mergeDuplicateInquiries`): ofertas, apartados, ventas y respuestas pasan a una fila, la oportunidad repetida se borra y sus tareas pasan a la que queda.
+
+**D41. Apartar siempre confirma.** «Apartar» y «Apartar para esta persona» abren la misma confirmación (`HoldForm`): para quién (se puede elegir a alguien que ya preguntó y se precargan nombre y teléfono), precio acordado obligatorio (propone su oferta si es aceptable; si no, el publicado, con aviso), horas, hasta cuándo y «sin anticipo» (Reymen todavía no registra anticipos, spec §13). Debajo del piso no deja confirmar y el servidor también lo rechaza.
+
+**D42. CRM viejo reconciliado.** `reconcileInquiryCrm` compara cada interesado con su oportunidad y corrige la etapa (también un «apartado» sin apartado activo). Corre al abrir la ficha del producto y la pestaña Interesados.
+
+**D43. Palabras del menú.** «CRM» y «Dashboard» son nombres del menú de toda la plataforma: no se renombraron para todos; se explican en «Cómo usar». «OWNER» solo aparece cuando un administrador entra «como» la usuaria (barra ámbar); ella no lo ve. Dentro de Reventa se dice «tus contactos», «precio en tienda» y «Perderías $X».
+

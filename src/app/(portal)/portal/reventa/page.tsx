@@ -11,6 +11,7 @@ import { ResaleSettingsForm } from "@/components/resale/ResaleSettingsForm";
 import { SaleRowActions } from "@/components/resale/SaleRowActions";
 import { HowToGuide } from "@/components/resale/HowToGuide";
 import { resaleReport } from "@/lib/resale/reports";
+import { reconcileInquiryCrm } from "@/lib/resale/crm";
 import { Pill, StatusPill, Thumb, btnPrimary, btnSecondary, card, input } from "@/components/resale/ui";
 
 type View = "inicio" | "productos" | "agregar" | "mensajes" | "ventas" | "ajustes" | "reportes" | "ayuda";
@@ -31,7 +32,7 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
       {view === "inicio" && <Home orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "productos" && <Products orgId={ctx.organizationId} lang={ctx.lang} filter={sp.f} q={sp.q} selling={sp.vender === "1"} />}
       {view === "agregar" && <AddProductWizard lang={ctx.lang} defaultMinProfit={(await getResaleSettings(ctx.organizationId)).minProfitMxn?.toString() ?? null} />}
-      {view === "mensajes" && <Messages orgId={ctx.organizationId} lang={ctx.lang} />}
+      {view === "mensajes" && <Messages orgId={ctx.organizationId} lang={ctx.lang} userId={ctx.userId} />}
       {view === "ventas" && <Sales orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "ajustes" && <Settings orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "reportes" && <Reports orgId={ctx.organizationId} lang={ctx.lang} />}
@@ -164,8 +165,11 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
   );
 }
 
-async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
+async function Messages({ orgId, lang, userId }: { orgId: string; lang: Lang; userId: string }) {
   const t = tr(lang);
+  // Interesados activos con su oportunidad del CRM en la etapa correcta (corrige datos viejos).
+  const active = await prisma.resaleInquiry.findMany({ where: { organizationId: orgId, status: { in: ["INTERESADO", "OFERTO", "APARTADO"] }, leadId: { not: null } }, select: { id: true }, take: 200 });
+  if (active.length) await reconcileInquiryCrm(orgId, userId, { inquiryIds: active.map((x) => x.id) });
   const inquiries = await prisma.resaleInquiry.findMany({
     where: { organizationId: orgId, status: { in: ["INTERESADO", "OFERTO", "APARTADO"] } },
     orderBy: { lastActivityAt: "desc" },
@@ -193,7 +197,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
               {offer?.status === "ESCALADA" && <Pill tone="amber">{t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")}</Pill>}
               {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {fmtDateTime(q.reservations[0].expiresAt, lang)}</Pill>}
-              <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en CRM", "in CRM")}` : ""}</p>
+              <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en tus contactos", "in your contacts")}` : ""}</p>
             </div>
           </Link>
         );

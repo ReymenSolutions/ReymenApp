@@ -378,3 +378,78 @@ describe("Ronda 3 — contacto, descripción, oferta, agotado y CRM inverso", ()
     expect(prod.quantityReserved).toBe(0);
   });
 });
+
+describe("Ronda 4 — sin duplicados, apartado confirmado y CRM reconciliado", () => {
+  it("la misma persona (mismo teléfono) en el mismo producto es un solo interesado y una sola oportunidad, aunque aparte, libere y vuelva a apartar", async () => {
+    const p = await product(1, "2750", "3200");
+    await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2900", confirmedManual: true });
+    const first = await createInquiry(a(), { productId: p.id, contactName: "María Prueba R4", contactPhone: "81 5555 1010" });
+    expect(first.contactName).toBe("María Prueba R4");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: first.leadId! } })).name).toBe("María Prueba R4");
+    await suggestReplies(a(), { productId: p.id, inquiryId: first.id, intent: "OFERTA", customerOffer: "2500" });
+    // El apartado lleva precio acordado; debajo del piso se rechaza.
+    await expect(reserveProduct(a(), { productId: p.id, inquiryId: first.id, agreedPrice: "2500", idempotencyKey: key() })).rejects.toThrow(/debajo de tu piso/);
+    const h1 = await reserveProduct(a(), { productId: p.id, inquiryId: first.id, agreedPrice: "2999", idempotencyKey: key() });
+    await releaseReservation(a(), h1.reservation.id, "No vino");
+    // Segundo apartado desde «Apartar» del producto con el mismo teléfono en otro formato: reutiliza la fila.
+    const again = await createInquiry(a(), { productId: p.id, contactName: "María Prueba R4", contactPhone: "815-555-1010" });
+    expect(again.id).toBe(first.id);
+    const h2 = await reserveProduct(a(), { productId: p.id, inquiryId: again.id, agreedPrice: "2999", idempotencyKey: key() });
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2999", channel: "WHATSAPP", paymentMethod: "EFECTIVO", reservationId: h2.reservation.id, idempotencyKey: key() });
+    await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
+    const rows = await prisma.resaleInquiry.findMany({ where: { productId: p.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("OFERTO");
+    const opps = await prisma.opportunity.findMany({ where: { leadId: first.leadId!, title: { contains: p.title } } });
+    expect(opps).toHaveLength(1);
+    expect(opps[0].closedAt).toBeNull();
+  });
+
+  it("dos altas simultáneas de la misma persona no crean dos filas", async () => {
+    const p = await priced(1);
+    const [x, y] = await Promise.all([
+      createInquiry(a(), { productId: p.id, contactName: "Doble Toque", contactPhone: "81 5555 1111" }),
+      createInquiry(a(), { productId: p.id, contactName: "Doble Toque", contactPhone: "81 5555 1111" }),
+    ]);
+    expect(x.id).toBe(y.id);
+    expect(await prisma.resaleInquiry.count({ where: { productId: p.id } })).toBe(1);
+  });
+
+  it("«no compró» y vuelve a preguntar: se reactiva la misma fila", async () => {
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Vuelve", contactPhone: "81 5555 1212" });
+    await setInquiryStatus(a(), inq.id, "NO_COMPRO");
+    const back = await createInquiry(a(), { productId: p.id, contactName: "Vuelve", contactPhone: "8155551212" });
+    expect(back.id).toBe(inq.id);
+    expect(back.status).toBe("INTERESADO");
+    expect(await stageOf(back.opportunityId)).toBe("CONTACTED");
+  });
+
+  it("datos viejos: dos filas de la misma persona se juntan en una y queda una sola oportunidad", async () => {
+    const { mergeDuplicateInquiries } = await import("./crm");
+    const p = await priced(1);
+    const one = await createInquiry(a(), { productId: p.id, contactName: "Legado", contactPhone: "81 5555 1313" });
+    // Fila duplicada como las de antes de la ronda 4 (misma persona, otra oportunidad abierta).
+    const dup = await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Legado", leadId: one.leadId, status: "INTERESADO" } });
+    const { syncInquiryToCrm } = await import("./crm");
+    await syncInquiryToCrm(orgId, userId, dup.id, "APARTADO");
+    const before = await prisma.opportunity.count({ where: { leadId: one.leadId!, closedAt: null } });
+    expect(before).toBe(2);
+    const merged = await mergeDuplicateInquiries(orgId, userId, p.id);
+    expect(merged).toBe(1);
+    expect(await prisma.resaleInquiry.count({ where: { productId: p.id } })).toBe(1);
+    expect(await prisma.opportunity.count({ where: { leadId: one.leadId!, closedAt: null } })).toBe(1);
+  });
+
+  it("datos viejos: la oportunidad que se quedó en «Propuesta» sin apartado se corrige", async () => {
+    const { reconcileInquiryCrm, syncInquiryToCrm } = await import("./crm");
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Ana Vieja", contactPhone: "81 5555 1414" });
+    await syncInquiryToCrm(orgId, userId, inq.id, "APARTADO"); // estado viejo inconsistente
+    expect(await stageOf((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).opportunityId)).toBe("PROPOSAL");
+    const fixed = await reconcileInquiryCrm(orgId, userId, { productId: p.id });
+    expect(fixed).toBeGreaterThanOrEqual(1);
+    expect(await stageOf((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).opportunityId)).toBe("CONTACTED");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).status).toBe("CONTACTED");
+  });
+});

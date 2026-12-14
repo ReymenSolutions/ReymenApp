@@ -56,9 +56,9 @@ export const FLAG_LABEL: Record<string, L> = {
   FUENTES_DISPARES: { es: "Las fuentes dan precios muy distintos.", en: "Sources disagree a lot." },
   ESTADO_REQUIERE_REVISION: { es: "Con este estado el precio lo decides tú.", en: "With this condition, you set the price." },
   MARGEN_INSUFICIENTE: { es: "Para ganar lo mínimo que pediste hay que publicarlo un poco más caro de lo que suele venderse usado. Puede tardar más en venderse.", en: "To make your minimum you need to list a bit above the usual resale price. It may take longer to sell." },
-  SIN_MARGEN_POSIBLE: { es: "Con lo que te costó, para ganar lo mínimo que pediste tendrías que venderlo más caro que nuevo. Pon tu precio o baja tu ganancia mínima.", en: "Given your cost, making your minimum would mean selling above the new price. Set your price or lower your minimum." },
-  PRECIO_SOSPECHOSO: { es: "El precio de nuevo es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
-  MARGEN_DELGADO: { es: "Margen delgado: lo compraste cerca del precio de nuevo.", en: "Thin margin: you bought it close to the new price." },
+  SIN_MARGEN_POSIBLE: { es: "Con lo que te costó, para ganar lo mínimo que pediste tendrías que venderlo más caro que en tienda. Pon tu precio o baja tu ganancia mínima.", en: "Given your cost, making your minimum would mean selling above the new price. Set your price or lower your minimum." },
+  PRECIO_SOSPECHOSO: { es: "El precio en tienda es mucho menor a lo que te costó. ¿Lo escribiste bien? (ej. 3,450 y no 34.50)", en: "The new price is far below your cost. Did you type it right? (e.g. 3,450, not 34.50)" },
+  MARGEN_DELGADO: { es: "Margen delgado: lo compraste cerca del precio en tienda.", en: "Thin margin: you bought it close to the new price." },
 };
 
 /**
