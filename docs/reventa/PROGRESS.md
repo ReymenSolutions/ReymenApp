@@ -79,6 +79,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Ronda 5 del 15-dic (probado con pruebas automáticas):** restricción única en la base por negocio + producto + teléfono normalizado, «Ya estaba registrada», una sola oportunidad abierta por contacto y producto, apartado con anticipo y confirmación explícita debajo del piso, «Copiado ✓», «Precio en tienda (nuevo)», «Perderías», sin «café café», ganancia mínima real en «Cómo usar», explicación cuando la oferta no es número. La prueba de aceptación de 7 pasos está automatizada en `src/lib/resale/review-dec11.integration.test.ts` («prueba de aceptación…») y en el e2e.
 
+**Ronda 6 del 14-dic (probado con pruebas automáticas y con la migración sobre datos sembrados como los de TEST):** migración que junta los duplicados de todos los productos sin abrir fichas (3 filas y 3 oportunidades de la misma persona → 1 y 1, con teléfono, oferta, tarea y auditoría conservados), índice único de oportunidad por interesada, «Reventa: estado actual» en el contacto, precio aprobado estable al deshacer y formulario de cambio que parte de él, sin pasos intermedios viejos que bloqueen, glosario de CRM/Dashboard/etapas y menú «Clientes (CRM)» / «Resumen (Dashboard)» en negocios con Reventa, explicación del costo inválido en el alta, sin «café café», sin «a.m..» y sin «Liberado por la usuaria». Pruebas: 5 nuevas de integración (precio tras deshacer, estado actual, índice de oportunidad, textos, nombre con espacios) y e2e con deshacer venta + cambio de precio + apartado genérico con nombre con espacios. El nombre sin espacios reportado en TEST no se reprodujo (D53).
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

@@ -29,6 +29,8 @@ import { getLeadTasks, toTaskItem } from "@/lib/tasks";
 import { LeadSearchProfiles } from "@/components/realty/LeadSearchProfiles";
 import { getLeadSearchViews, getLeadSuggestionViews } from "@/lib/realty/lead-profile";
 import { formatCurrency, formatDate, formatDateInTz } from "@/lib/utils";
+import { resaleStatusForLead } from "@/lib/resale/lead-status";
+import { ResaleCrmGlossary } from "@/components/resale/CrmGlossary";
 import type { UserRole } from "@prisma/client";
 
 export default async function LeadDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; tab?: string }> }) {
@@ -86,6 +88,8 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
   const nowIso = new Date().toISOString();
   const stageOptions = stages.map((s) => ({ id: s.id, name: s.name }));
   const es = lang === "es";
+  // Reventa (ronda 6): estado vigente por producto arriba; las notas quedan como historial de eventos pasados.
+  const resaleRows = (await hasModule(orgId, "RESALE")) ? await resaleStatusForLead(orgId, lead.id, es ? "es" : "en") : [];
   const L = es
     ? {
         back: t.leadsTitle,
@@ -167,6 +171,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
         canDelete={can(session.user.role as UserRole, "leads:delete")}
       />
 
+      <ResaleCrmGlossary where="lead" />
       <LeadAgentSuggestions actions={aiActions} canManage={canManageOpps} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -184,6 +189,21 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
         panels={{
           summary: (
             <div className="space-y-5">
+            {resaleRows.length > 0 && (
+              <div className="rounded-xl border-2 border-emerald-200 bg-white p-4" data-testid="resale-current-status">
+                <p className="text-base font-bold text-slate-900">{es ? "Reventa: estado actual" : "Resale: current status"}</p>
+                <p className="text-xs text-slate-500">{es ? "Esto es lo que vale hoy. Las notas (pestaña «Actividad») son el historial de lo que pasó en su momento." : "This is what's true today. Notes (Activity tab) are the history of past events."}</p>
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {resaleRows.map((r) => (
+                    <li key={r.inquiryId} className="py-2">
+                      {r.productGone ? <p className="text-sm font-semibold text-slate-900">{r.productTitle}</p> : <Link href={`/portal/reventa/producto/${r.productId}`} className="text-sm font-semibold text-blue-700 underline">{r.productTitle}</Link>}
+                      <p className={r.tone === "green" ? "text-sm font-bold text-emerald-700" : r.tone === "blue" ? "text-sm font-bold text-blue-700" : r.tone === "amber" ? "text-sm font-bold text-amber-800" : "text-sm font-bold text-slate-600"}>{r.headline}</p>
+                      {r.detail && <p className="text-xs text-slate-600">{r.detail}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {workshopRequests.length > 0 && <Section icon={CarFront} title={es ? "Solicitudes del taller" : "Workshop requests"} hint={es ? "Datos enviados desde la web de Taller Wolf; confirma el vehículo con el cliente antes de cotizar." : "Details sent from the Taller Wolf website; confirm the vehicle with the customer before quoting."}>
               <ul className="divide-y divide-slate-100">
                 {workshopRequests.map((request) => <li key={request.id} className="py-3 first:pt-0 last:pb-0">
@@ -258,7 +278,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
           ),
           activity: (
             <>
-              <Section icon={StickyNote} title={L.notesTitle} hint={L.notesHint}>
+              <Section icon={StickyNote} title={L.notesTitle} hint={resaleRows.length > 0 ? (es ? "Historial: cada nota dice lo que pasó en su momento (puede ya no ser cierto). Lo vigente está en «Reventa: estado actual», en Resumen." : "History: each note says what happened at the time (it may no longer be true). What's current is in “Resale: current status”, in Summary.") : L.notesHint}>
                 <LeadNotesPanel
                   timeZone={tz}
                   leadId={lead.id}

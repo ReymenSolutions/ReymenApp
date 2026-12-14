@@ -89,6 +89,12 @@ export function fmtDate(v: string | Date, lang: Lang = "es") {
   return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", { day: "numeric", month: "short", year: "numeric", timeZone: RESALE_TZ }).format(new Date(v));
 }
 
+/** Cierra una oración con punto sin duplicarlo: las horas en español ya terminan en «a.m.» / «p.m.». */
+export const endSentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/** Quita palabras repetidas seguidas («café café» → «café»), sin importar mayúsculas. */
+export const collapseRepeatedWords = (s: string) => s.replace(/(^|\s)([^\s.,;:!?]+)(?:\s+\2)+(?=[\s.,;:!?]|$)/giu, "$1$2");
+
 export const tr = (lang: Lang) => (es: string, en: string) => (lang === "es" ? es : en);
 
 export function newIdempotencyKey(prefix: string) {

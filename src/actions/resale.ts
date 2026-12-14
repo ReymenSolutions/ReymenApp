@@ -167,7 +167,7 @@ export async function reserveResaleProduct(input: z.input<typeof reserveInput>) 
 
 export async function releaseResaleReservation(reservationId: string, productId: string) {
   const a = await actor();
-  await inv.releaseReservation(a, parse(id, reservationId), "Liberado por la usuaria");
+  await inv.releaseReservation(a, parse(id, reservationId), inv.RELEASED_BY_HAND);
   refresh(productId);
 }
 

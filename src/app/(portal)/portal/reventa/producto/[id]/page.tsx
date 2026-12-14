@@ -89,6 +89,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
 
       <section id="precio">
         <PriceSection
+          key={`${price?.id ?? "sin-precio"}-${soldOut ? "agotado" : "con-piezas"}`}
           soldOut={soldOut}
           lang={lang}
           productId={p.id}

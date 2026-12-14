@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getOnboardingStatus } from "@/lib/onboarding";
 import { getEnabledModules } from "@/lib/modules";
 import { getFoodSalesSummary } from "@/lib/food";
+import { ResaleCrmGlossary } from "@/components/resale/CrmGlossary";
 import { getCrmDashboard } from "@/lib/crm-dashboard";
 import { Reveal } from "@/components/motion/Reveal";
 import { AnimatedBar } from "@/components/motion/AnimatedBar";
@@ -107,6 +108,7 @@ export default async function PortalDashboardPage() {
         title={t.dashboard}
         description={`${t.welcomeBack}, ${session.user.name ?? session.user.email}`}
       />
+      <ResaleCrmGlossary where="dashboard" />
 
       {!onboarding.allDone && !onboarding.onboardingCompletedAt && (
         <Link

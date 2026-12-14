@@ -4,7 +4,10 @@ import { UserError } from "@/lib/user-error";
 import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
 import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 import { validCheckedOn, validExplanation, validSource } from "./evidence";
-import { fmtDateTime } from "./labels";
+import { endSentence, fmtDateTime } from "./labels";
+
+/** Motivo cuando ella libera un apartado a mano («No vino: liberar»). */
+export const RELEASED_BY_HAND = "lo liberaste tú porque no vino";
 
 /**
  * Inventario, apartados y ventas de Reymen Reventa (spec §7). Reglas:
@@ -371,7 +374,12 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual }, calc);
   if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.");
   if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
-  if (check.blocking.includes("ESCALERA_INVALIDA")) throw new UserError("Los escalones deben ir de mayor a menor, entre el publicado y el piso");
+  if (check.blocking.includes("ESCALERA_INVALIDA")) {
+    const out = steps.find((s) => s.gte(listPrice) || s.lte(floorPrice));
+    throw new UserError(out
+      ? `El precio intermedio ${moneyText(out)} quedó fuera: debe estar entre lo menos que aceptas (${moneyText(floorPrice)}) y el precio publicado (${moneyText(listPrice)}). Cámbialo o bórralo.`
+      : "Los escalones deben ir de mayor a menor, entre el publicado y el piso");
+  }
   if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
   // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
   const brokeRule = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA");
@@ -497,11 +505,11 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
     // El historial dice en cuánto y con cuánto anticipo (nunca costo, piso ni ganancia).
     const priceText = r.reservation.agreedPrice ? ` en ${moneyText(r.reservation.agreedPrice)}` : "";
     const depositText = r.reservation.depositMxn && r.reservation.depositMxn.gt(0) ? `, anticipo ${moneyText(r.reservation.depositMxn)}` : ", sin anticipo";
-    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}»${priceText}${depositText}, hasta el ${until}.`);
+    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, endSentence(`Reventa: apartó «${r.productTitle}»${priceText}${depositText}, hasta el ${until}`));
     let reservation = r.reservation;
     if (r.reservation.leadId) {
       const inq = r.reservation.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: r.reservation.inquiryId }, select: { opportunityId: true } }) : null;
-      const taskId = await createLeadTask(a.orgId, a.userId, { leadId: r.reservation.leadId, opportunityId: inq?.opportunityId ?? null, title: `Reventa: cobrar y entregar «${r.productTitle}» a ${r.reservation.contactName ?? "cliente"}`, description: `Apartado${priceText}${depositText}. Se libera solo el ${until}.`, dueAt: r.reservation.expiresAt });
+      const taskId = await createLeadTask(a.orgId, a.userId, { leadId: r.reservation.leadId, opportunityId: inq?.opportunityId ?? null, title: `Reventa: cobrar y entregar «${r.productTitle}» a ${r.reservation.contactName ?? "cliente"}`, description: endSentence(`Apartado${priceText}${depositText}. Se libera solo el ${until}`), dueAt: r.reservation.expiresAt });
       if (taskId) reservation = await prisma.resaleReservation.update({ where: { id: r.reservation.id }, data: { taskId } });
     }
     if (r.reservation.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.reservation.inquiryId, "APARTADO");
@@ -540,7 +548,7 @@ async function afterRelease(a: Actor, r: { leadId: string | null; inquiryId: str
 }
 
 export async function releaseReservation(a: Actor, reservationId: string, reason: string, now = new Date()) {
-  const why = clean(reason, 200) ?? "Liberado por la usuaria";
+  const why = clean(reason, 200) ?? RELEASED_BY_HAND;
   const r = await prisma.$transaction((tx) => releaseInTx(tx, a, reservationId, "LIBERADO", why, now));
   if (!r) throw new UserError("Ese apartado ya no está activo");
   await afterRelease(a, r, why.toLowerCase());

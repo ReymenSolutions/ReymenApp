@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { collapseRepeatedWords } from "./labels";
 import { prisma } from "@/lib/prisma";
 import { runAiCall } from "@/lib/ai/gateway";
 import { activeProviderName, getProvider } from "@/lib/ai/providers";
@@ -57,7 +58,7 @@ export function templateDescription(f: DescriptionFacts, variant = 0): string {
     `${name} a ${price}.${state} ${extras} Escríbeme y es para ti.`,
   ];
   const chosen = options[Math.abs(variant) % options.length];
-  return chosen.replace(/\s+/g, " ").replace(/ \./g, ".").trim().slice(0, MAX_LEN);
+  return collapseRepeatedWords(chosen.replace(/\s+/g, " ").replace(/ \./g, ".").trim()).slice(0, MAX_LEN);
 }
 
 function aiPrompt(f: DescriptionFacts) {
@@ -87,7 +88,7 @@ function aiPrompt(f: DescriptionFacts) {
 function cleanAiText(raw: string): string {
   let t = raw.replace(/\s+/g, " ").trim();
   t = t.replace(/^[\s"'«]+/, "").replace(/[\s"'»]+$/, "");
-  return t.slice(0, MAX_LEN);
+  return collapseRepeatedWords(t).slice(0, MAX_LEN);
 }
 
 /** ¿Hay un proveedor de IA real con su llave configurada? Si no, la descripción sale de una plantilla y así se rotula. */
