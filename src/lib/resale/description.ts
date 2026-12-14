@@ -44,7 +44,8 @@ const trimDot = (s: string) => s.trim().replace(/\.+$/, "");
 /** Plantillas llamativas sin datos inventados. `variant` elige otra redacción («Generar otra»). */
 export function templateDescription(f: DescriptionFacts, variant = 0): string {
   const brandFirst = f.brand && !f.title.toLowerCase().includes(f.brand.toLowerCase()) ? f.brand : null;
-  const name = [brandFirst, f.title, f.variant].filter(Boolean).join(" ");
+  const variantExtra = f.variant && !f.title.toLowerCase().includes(f.variant.trim().toLowerCase()) ? f.variant : null;
+  const name = [brandFirst, f.title, variantExtra].filter(Boolean).join(" ");
   const cond = CONDITION[f.condition] ?? "";
   const extras = [f.accessories ? `Incluye ${trimDot(f.accessories)}.` : "", f.defects ? `Detalle: ${trimDot(f.defects)}.` : ""].filter(Boolean).join(" ");
   const price = money(f.listPrice);

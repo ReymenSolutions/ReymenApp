@@ -430,9 +430,11 @@ describe("Ronda 4 — sin duplicados, apartado confirmado y CRM reconciliado", (
     const p = await priced(1);
     const one = await createInquiry(a(), { productId: p.id, contactName: "Legado", contactPhone: "81 5555 1313" });
     // Fila duplicada como las de antes de la ronda 4 (misma persona, otra oportunidad abierta).
-    const dup = await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Legado", leadId: one.leadId, status: "INTERESADO" } });
-    const { syncInquiryToCrm } = await import("./crm");
-    await syncInquiryToCrm(orgId, userId, dup.id, "APARTADO");
+    // (Desde la ronda 5 el flujo normal ya reutiliza la oportunidad abierta, así que la repetida se crea a mano.)
+    const stages = await prisma.pipelineStage.findMany({ where: { organizationId: orgId }, orderBy: { order: "asc" } });
+    const proposal = stages.find((st) => st.leadStatus === "PROPOSAL")!;
+    const extraOpp = await prisma.opportunity.create({ data: { organizationId: orgId, leadId: one.leadId!, pipelineStageId: proposal.id, title: `Reventa: ${p.title}`, tags: ["reventa"] } });
+    await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Legado", leadId: one.leadId, status: "INTERESADO", opportunityId: extraOpp.id } });
     const before = await prisma.opportunity.count({ where: { leadId: one.leadId!, closedAt: null } });
     expect(before).toBe(2);
     const merged = await mergeDuplicateInquiries(orgId, userId, p.id);
@@ -451,5 +453,66 @@ describe("Ronda 4 — sin duplicados, apartado confirmado y CRM reconciliado", (
     expect(fixed).toBeGreaterThanOrEqual(1);
     expect(await stageOf((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).opportunityId)).toBe("CONTACTED");
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).status).toBe("CONTACTED");
+  });
+});
+
+describe("Ronda 5 — identidad única en la base, anticipo y aceptación completa", () => {
+  it("prueba de aceptación: misma persona en todo el flujo = una interesada, un contacto y una oportunidad", async () => {
+    const p = await product(1, "2750", "3200");
+    await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2900", confirmedManual: true });
+    // 1-2. Alta con teléfono y alta repetida: la reutiliza y lo dice.
+    const one = await createInquiry(a(), { productId: p.id, contactName: "PRUEBA R5 María José", contactPhone: "81 9999 0013" });
+    expect(one.reused).toBe(false);
+    const two = await createInquiry(a(), { productId: p.id, contactName: "PRUEBA R5 María José", contactPhone: "8199990013" });
+    expect(two.reused).toBe(true);
+    expect(two.id).toBe(one.id);
+    // 3. Oferta debajo del piso: contraoferta visible, sin decir «apartado».
+    const r = await suggestReplies(a(), { productId: p.id, inquiryId: one.id, intent: "OFERTA", customerOffer: "2500" });
+    expect(r.replies.some((x) => x.ok && /2,949/.test(x.body))).toBe(true);
+    expect(r.replies.map((x) => x.body).join(" ")).not.toMatch(/apartad/i);
+    // 4. Apartar: precio acordado, anticipo y vencimiento; debajo del piso pide confirmación explícita.
+    await expect(reserveProduct(a(), { productId: p.id, inquiryId: one.id, agreedPrice: "2500", idempotencyKey: key() })).rejects.toThrow(/debajo de tu piso/);
+    await expect(reserveProduct(a(), { productId: p.id, inquiryId: one.id, agreedPrice: "2999", deposit: "4000", idempotencyKey: key() })).rejects.toThrow(/anticipo/);
+    const h1 = await reserveProduct(a(), { productId: p.id, inquiryId: one.id, agreedPrice: "2999", deposit: "500", hours: 24, idempotencyKey: key() });
+    expect(h1.reservation.agreedPrice?.toNumber()).toBe(2999);
+    expect(h1.reservation.depositMxn?.toNumber()).toBe(500);
+    // 5. Liberar y apartar desde el formulario genérico con el mismo teléfono (otro formato).
+    await releaseReservation(a(), h1.reservation.id, "No vino");
+    const generic = await createInquiry(a(), { productId: p.id, contactName: "PRUEBA R5 María José", contactPhone: "+52 81 9999 0013", channel: "MERCADO_FISICO" });
+    expect(generic.id).toBe(one.id);
+    const h2 = await reserveProduct(a(), { productId: p.id, inquiryId: generic.id, agreedPrice: "2850", belowFloorConfirmed: true, idempotencyKey: key() });
+    // 6. Vender y deshacer.
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2850", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", reservationId: h2.reservation.id, belowFloorConfirmed: true, idempotencyKey: key() });
+    await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
+    // 7. Una interesada, un contacto, una oportunidad abierta; historial consistente.
+    const rows = await prisma.resaleInquiry.findMany({ where: { productId: p.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("OFERTO");
+    expect(rows[0].contactPhoneKey).toBe("8199990013");
+    const leads = await prisma.lead.findMany({ where: { organizationId: orgId, phoneKey: "8199990013", deletedAt: null } });
+    expect(leads).toHaveLength(1);
+    const opps = await prisma.opportunity.findMany({ where: { leadId: leads[0].id, tags: { has: "reventa" }, title: { contains: p.title } } });
+    expect(opps).toHaveLength(1);
+    expect(opps[0].closedAt).toBeNull();
+    expect(rows[0].opportunityId).toBe(opps[0].id);
+    const notes = (await prisma.note.findMany({ where: { leadId: leads[0].id }, orderBy: { createdAt: "asc" } })).map((n) => n.content).join(" | ");
+    expect(notes).toMatch(/apartó .* en \$2,999, anticipo \$500/);
+    expect(notes).not.toMatch(/2,900|2,750|piso|costo|ganancia/i);
+    console.log(`IDS producto=${p.id} interesada=${rows[0].id} lead=${leads[0].id} oportunidad=${opps[0].id}`);
+  });
+
+  it("la base no permite dos filas de la misma persona (mismo teléfono) en el mismo producto", async () => {
+    const p = await priced(1);
+    const one = await createInquiry(a(), { productId: p.id, contactName: "Única", contactPhone: "81 9999 0101" });
+    await expect(prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Única", contactPhoneKey: one.contactPhoneKey } })).rejects.toThrow();
+  });
+
+  it("la descripción no repite el color si ya viene en el nombre («café café»)", async () => {
+    const { templateDescription } = await import("./description");
+    const { buildListingText } = await import("./marketplace");
+    const text = templateDescription({ title: "Bolsa café", brand: "Coach", variant: "café", condition: "USADO_BUENO", description: null, accessories: null, defects: null, authenticityVerified: false, listPrice: "999" }, 0);
+    expect(text.match(/café/gi)).toHaveLength(1);
+    const listing = buildListingText({ title: "Bolsa café", brand: "Coach", variant: "café", condition: "USADO_BUENO", description: null, accessories: null, defects: null } as never, "999");
+    expect(listing.title.match(/café/gi)).toHaveLength(1);
   });
 });

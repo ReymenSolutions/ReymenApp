@@ -3,17 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, ExternalLink, FileText, Pencil, RefreshCw, Sparkles } from "lucide-react";
+import { Check, ExternalLink, FileText, Pencil, RefreshCw, Sparkles } from "lucide-react";
 import { generateResaleDescription, linkResaleMarketplace, saveResaleListingDescription, updateResaleListing } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { CopyButton } from "./CopyButton";
 
 type Listing = { id: string; channel: string; url: string | null; status: string; needsManualUpdate: boolean; publishedPrice: string | null };
 
-async function copy(text: string, ok: string) {
-  try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("No se pudo copiar"); }
-}
 
 /** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
 export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut, saved }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean; saved: { text: string; stale: boolean } | null }) {
@@ -73,8 +71,8 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
           </div>
           {!editing && (
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <button className={btnSecondary} onClick={() => copy(text.title, t("Título copiado", "Title copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar título", "Copy title")}</button>
-              <button className={btnSecondary} onClick={() => copy(saved && !saved.stale ? saved.text : text.description, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar texto", "Copy text")}</button>
+              <CopyButton className={btnSecondary} lang={lang} text={text.title} label={t("Copiar título", "Copy title")} />
+              <CopyButton className={btnSecondary} lang={lang} text={saved && !saved.stale ? saved.text : text.description} label={t("Copiar texto", "Copy text")} />
               <button className={`${btnSoft} col-span-2`} onClick={() => { setDraft(saved && !saved.stale ? saved.text : text.description); setEditing(true); }}><Pencil className="h-4 w-4" aria-hidden />{t("Editar texto", "Edit text")}</button>
             </div>
           )}
@@ -90,7 +88,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
               <p className="mt-1 text-xs text-slate-500">{generated.source === "IA" ? t("Redactada con IA solo con los datos que capturaste y revisada por Reymen (sin costo ni piso).", "Written by AI only from your data and checked by Reymen (no cost or floor).") : t("Hecha con una plantilla a partir de tus datos (la IA no está disponible). Revisada por Reymen.", "Made from a template with your data (AI unavailable). Checked by Reymen.")}</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={btnPrimary} disabled={busy} onClick={() => save(generated.text, saved ? t("Listo: reemplazaste tu descripción", "Done: description replaced") : t("Descripción guardada", "Description saved"))}><Check className="h-4 w-4" aria-hidden />{saved ? t("Usar esta (reemplaza)", "Use this (replace)") : t("Usar esta", "Use this")}</button>
-                <button className={btnSecondary} onClick={() => copy(generated.text, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar", "Copy")}</button>
+                <CopyButton className={btnSecondary} lang={lang} text={generated.text} label={t("Copiar", "Copy")} />
               </div>
               {saved && <p className="mt-1 text-xs text-slate-500">{t("Tu descripción guardada no cambia hasta que toques «Usar esta».", "Your saved description doesn't change until you tap “Use this”.")}</p>}
             </div>

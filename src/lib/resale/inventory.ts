@@ -429,10 +429,16 @@ export type ReserveInput = {
   inquiryId?: string | null;
   leadId?: string | null;
   agreedPrice?: string | null;
+  /** Anticipo que dejó (opcional). */
+  deposit?: string | null;
+  /** Apartar debajo del piso solo con confirmación explícita (ronda 5). */
+  belowFloorConfirmed?: boolean;
   hours?: number;
   idempotencyKey: string;
   createdByType?: "USUARIO" | "AGENTE";
 };
+
+const moneyText = (d: Prisma.Decimal) => "$" + d.toNumber().toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
 export async function reserveProduct(a: Actor, input: ReserveInput, now = new Date()) {
   if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new UserError("Solicitud inválida");
@@ -442,13 +448,15 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
   const hours = input.hours ?? settings.reservationHours;
   if (hours < 1 || hours > 168) throw new UserError("El apartado debe durar entre 1 y 168 horas");
   const agreedPrice = money(input.agreedPrice, "precio acordado");
+  const deposit = money(input.deposit, "anticipo");
+  if (deposit && agreedPrice && deposit.gt(agreedPrice.mul(qty))) throw new UserError("El anticipo no puede ser mayor que el precio acordado");
   const existing = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
   if (existing) return { reservation: existing, duplicate: true };
   try {
     const r = await prisma.$transaction(async (tx) => {
       const price = await currentPrice(tx, a.orgId, input.productId);
       if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
-      if (agreedPrice && agreedPrice.lt(price.floorPrice)) throw new UserError("El precio acordado está debajo de tu piso");
+      if (agreedPrice && agreedPrice.lt(price.floorPrice) && !input.belowFloorConfirmed) throw new UserError("El precio acordado está debajo de tu piso. Confírmalo si de verdad lo apartas así.");
       const updated = await tx.$executeRaw`
         UPDATE "ResaleProduct" SET "quantityReserved" = "quantityReserved" + ${qty}, "updatedAt" = NOW()
         WHERE id = ${input.productId} AND "organizationId" = ${a.orgId} AND "deletedAt" IS NULL
@@ -472,6 +480,7 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
           contactName: clean(input.contactName, 120),
           quantity: qty,
           agreedPrice,
+          depositMxn: deposit,
           expiresAt: new Date(now.getTime() + hours * 3_600_000),
           idempotencyKey: input.idempotencyKey,
           createdByType: input.createdByType ?? "USUARIO",
@@ -479,17 +488,20 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
         },
       });
       await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: input.productId, type: "APARTADO", reservedDelta: qty, refType: "ResaleReservation", refId: reservation.id, actorId: a.userId } });
-      await audit(tx, a, "resale.reservation.create", "ResaleReservation", reservation.id, { productId: input.productId, quantity: qty, expiresAt: reservation.expiresAt.toISOString() });
+      await audit(tx, a, "resale.reservation.create", "ResaleReservation", reservation.id, { productId: input.productId, quantity: qty, expiresAt: reservation.expiresAt.toISOString(), agreedPrice: agreedPrice?.toString() ?? null, deposit: deposit?.toString() ?? null, belowFloor: Boolean(agreedPrice && agreedPrice.lt(price.floorPrice)) });
       const product = await refreshStatus(tx, a.orgId, input.productId);
       return { reservation, duplicate: false, productTitle: product.title };
     });
     // CRM: nota, tarea «cobrar y entregar» en la ficha del contacto y etapa «Propuesta» (si está ligado a un contacto).
     const until = fmtDateTime(r.reservation.expiresAt, "es");
-    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}» hasta el ${until}.`);
+    // El historial dice en cuánto y con cuánto anticipo (nunca costo, piso ni ganancia).
+    const priceText = r.reservation.agreedPrice ? ` en ${moneyText(r.reservation.agreedPrice)}` : "";
+    const depositText = r.reservation.depositMxn && r.reservation.depositMxn.gt(0) ? `, anticipo ${moneyText(r.reservation.depositMxn)}` : ", sin anticipo";
+    await addResaleNote(a.orgId, r.reservation.leadId, a.userId, `Reventa: apartó «${r.productTitle}»${priceText}${depositText}, hasta el ${until}.`);
     let reservation = r.reservation;
     if (r.reservation.leadId) {
       const inq = r.reservation.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: r.reservation.inquiryId }, select: { opportunityId: true } }) : null;
-      const taskId = await createLeadTask(a.orgId, a.userId, { leadId: r.reservation.leadId, opportunityId: inq?.opportunityId ?? null, title: `Reventa: cobrar y entregar «${r.productTitle}» a ${r.reservation.contactName ?? "cliente"}`, description: `Apartado sin anticipo. Se libera solo el ${until}.`, dueAt: r.reservation.expiresAt });
+      const taskId = await createLeadTask(a.orgId, a.userId, { leadId: r.reservation.leadId, opportunityId: inq?.opportunityId ?? null, title: `Reventa: cobrar y entregar «${r.productTitle}» a ${r.reservation.contactName ?? "cliente"}`, description: `Apartado${priceText}${depositText}. Se libera solo el ${until}.`, dueAt: r.reservation.expiresAt });
       if (taskId) reservation = await prisma.resaleReservation.update({ where: { id: r.reservation.id }, data: { taskId } });
     }
     if (r.reservation.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.reservation.inquiryId, "APARTADO");
