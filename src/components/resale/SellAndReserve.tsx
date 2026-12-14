@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { toast } from "sonner";
-import { cancelResaleSale, createResaleInquiry, recordResaleSale, releaseResaleReservation, reserveResaleProduct } from "@/actions/resale";
+import { cancelResaleSale, recordResaleSale, releaseResaleReservation } from "@/actions/resale";
+import { HoldForm, type HoldPerson } from "./HoldForm";
 import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, PAYMENT_LABEL, fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ type Reservation = { id: string; contactName: string | null; contactPhone: strin
  * - Debajo del piso o con pérdida exige confirmación explícita; la pérdida se dice en rojo: «Perdiste $750».
  * - Si el producto está publicado en Marketplace, no se preselecciona «Mercado físico + Efectivo».
  */
-export function SellAndReserve(props: { lang: Lang; productId: string; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean }) {
+export function SellAndReserve(props: { lang: Lang; productId: string; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean; people: HoldPerson[] }) {
   const { lang } = props;
   const t = tr(lang);
   const router = useRouter();
@@ -45,10 +46,6 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   // Nada marcado: ella confirma si ya tiene el dinero (nunca se da por pagada sola).
   const [paid, setPaid] = useState<boolean | null>(null);
   const [confirmLow, setConfirmLow] = useState(false);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [holdFrom, setHoldFrom] = useState(0);
-  const [hours, setHours] = useState(String(props.reservationHours));
   const [busy, setBusy] = useState(false);
   const [undoAsk, setUndoAsk] = useState(false);
   const [key, setKey] = useState(() => newIdempotencyKey("sale"));
@@ -85,23 +82,6 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     finally { setBusy(false); }
   }
 
-  async function reserve() {
-    setBusy(true);
-    try {
-      // Con nombre o teléfono se anota como interesado: así el teléfono queda guardado y el contacto llega al CRM.
-      const contactName = name.trim() || null;
-      const contactPhone = phone.trim() || null;
-      const inquiry = contactName || contactPhone ? await createResaleInquiry({ productId: props.productId, contactName, contactPhone, channel: props.hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO" }) : null;
-      await reserveResaleProduct({ productId: props.productId, contactName, inquiryId: inquiry?.id ?? null, hours: Number(hours), idempotencyKey: newIdempotencyKey("res") });
-      toast.success(t("Apartado guardado", "Hold saved"));
-      setMode("idle");
-      setName("");
-      setPhone("");
-      router.refresh();
-    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo apartar", "Could not hold"))); }
-    finally { setBusy(false); }
-  }
-
   async function undo() {
     if (!result) return;
     setBusy(true);
@@ -120,7 +100,18 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
         {lost
           ? <p className="text-xl font-black text-red-700">{t("Perdiste", "You lost")} {fmtMoney(Math.abs(Number(result.profit)), lang)}</p>
           : <p className="text-xl font-black text-emerald-700">{t("Ganaste", "You made")} {fmtMoney(result.profit, lang)}</p>}
-        {result.marketplaceTaskId && <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm font-bold text-amber-800">{t("Recuerda marcarlo vendido en Marketplace para que no te sigan preguntando. Te dejé una tarea.", "Remember to mark it sold on Marketplace so people stop asking. A task was created.")}</p>}
+        {(result.marketplaceTaskId || props.available - units <= 0) && (
+          <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-900">
+            <p className="font-black">{props.hasMarketplace || result.marketplaceTaskId ? t("Ahora márcalo vendido en Facebook Marketplace", "Now mark it sold on Facebook Marketplace") : t("Si lo publicaste en Facebook Marketplace, márcalo vendido allá", "If you listed it on Facebook Marketplace, mark it sold there")}</p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+              <li>{t("Abre Facebook y entra a Marketplace.", "Open Facebook and go to Marketplace.")}</li>
+              <li>{t("Toca «Tu cuenta» (o «Vender») → «Tus publicaciones».", "Tap “Your account” (or “Sell”) → “Your listings”.")}</li>
+              <li>{t("Busca este artículo y toca «Marcar como vendido».", "Find this item and tap “Mark as sold”.")}</li>
+              <li>{t("Regresa aquí: en la sección Marketplace toca «Ya la marqué vendida».", "Come back: in the Marketplace section tap “Marked sold”.")}</li>
+            </ol>
+            {result.marketplaceTaskId && <p className="mt-1 text-xs">{t("Te dejé una tarea para que no se te olvide.", "A task was created so you don't forget.")}</p>}
+          </div>
+        )}
         <div className="mt-3 space-y-2">
           {result.marketplaceTaskId && <a href="#marketplace" className={btnSecondary}>{t("Ver publicación", "See listing")}</a>}
           <Link href="/portal/reventa" className={btnPrimary}>{t("Volver al inicio", "Back home")}</Link>
@@ -162,7 +153,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
       {mode === "idle" && (
         <div className="grid grid-cols-2 gap-2">
           <button className={btnSuccess} disabled={!canSell} onClick={() => openSell(null)}>{t("Ya se vendió", "It sold")}</button>
-          <button className={btnSecondary} disabled={!canSell || props.status !== "DISPONIBLE"} onClick={() => { setHoldFrom(Date.now()); setMode("reserve"); }}>{t("Apartar", "Hold")}</button>
+          <button className={btnSecondary} disabled={!canSell || props.status !== "DISPONIBLE"} onClick={() => setMode("reserve")}>{t("Apartar", "Hold")}</button>
           {!props.listPrice && <p className="col-span-2 text-sm font-bold text-amber-800">{t("Primero aprueba el precio (arriba) para poder venderlo o apartarlo.", "Approve the price (above) before selling or holding it.")}</p>}
           {props.listPrice && props.available <= 0 && <p className="col-span-2 text-sm text-slate-500">{t("No quedan piezas libres.", "No free items left.")}</p>}
         </div>
@@ -213,21 +204,30 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
           </div>
           {paid === false && <p className="text-xs text-slate-500">{t("Quedará «por cobrar». Una captura de transferencia no cuenta como pago hasta que tú lo confirmes.", "It will stay 'to collect'. A transfer screenshot isn't payment until you confirm it.")}</p>}
           <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || !(unit > 0) || !payment || paid === null || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
-          {(!payment || paid === null) && <p className="text-center text-xs font-bold text-slate-500">{!payment ? t("Toca cómo te pagó.", "Tap how they paid.") : t("Dinos si ya tienes el dinero.", "Tell us if you have the money.")}</p>}
+          {(() => {
+            const why = !(unit > 0) ? t("Escribe en cuánto se vendió (solo números, ej. 2999).", "Enter the sale price (numbers only, e.g. 2999).")
+              : needsConfirm && !confirmLow ? t("Marca la casilla roja para confirmar el precio.", "Tick the red box to confirm the price.")
+              : !payment ? t("Toca cómo te pagó.", "Tap how they paid.")
+              : paid === null ? t("Dinos si ya tienes el dinero.", "Tell us if you have the money.")
+              : null;
+            return why ? <p className="text-center text-sm font-bold text-slate-600">{why}</p> : null;
+          })()}
           <button className={btnSoft} onClick={() => setMode("idle")}>{t("Cancelar", "Cancel")}</button>
         </div>
       )}
 
-      {mode === "reserve" && (
-        <div className="space-y-3">
-          <p className="text-xl font-black" tabIndex={-1} data-autofocus>{t("¿A nombre de quién lo apartas?", "Who are you holding it for?")}</p>
-          <input className={input} autoComplete="off" placeholder={t("Nombre", "Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-          <input className={input} inputMode="tel" autoComplete="off" placeholder={t("Teléfono (opcional)", "Phone (optional)")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
-          <label className="block text-sm font-bold">{t("¿Cuántas horas se lo guardas?", "How many hours do you hold it?")}<input className={input} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
-          {Number(hours) >= 1 && Number(hours) <= 168 && <p className="text-sm">{t("Se libera solo el", "It's released automatically on")} <b>{fmtDateTime(new Date(holdFrom + Number(hours) * 3_600_000).toISOString(), lang)}</b>. {t("Sin anticipo.", "No deposit.")}</p>}
-          <button className={btnPrimary} disabled={busy} onClick={reserve}>{busy ? t("Guardando…", "Saving…") : t("Apartar", "Hold")}</button>
-          <button className={btnSoft} onClick={() => setMode("idle")}>{t("Cancelar", "Cancel")}</button>
-        </div>
+      {mode === "reserve" && props.listPrice && (
+        <HoldForm
+          lang={lang}
+          productId={props.productId}
+          listPrice={props.listPrice}
+          floorPrice={props.floorPrice}
+          reservationHours={props.reservationHours}
+          hasMarketplace={props.hasMarketplace}
+          people={props.people}
+          onDone={() => { setMode("idle"); router.refresh(); }}
+          onCancel={() => setMode("idle")}
+        />
       )}
     </div>
   );

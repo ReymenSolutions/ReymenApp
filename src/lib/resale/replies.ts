@@ -1,5 +1,6 @@
 import { Prisma, type ResaleChannel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { phoneKey } from "@/lib/phone";
 import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
 import { parseMoney, type Actor } from "./inventory";
@@ -73,24 +74,49 @@ async function loadContext(orgId: string, productId: string) {
 }
 
 export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: ResaleChannel; note?: string | null }) {
-  const inquiry = await prisma.$transaction(async (tx) => {
-    const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true, quantityOnHand: true } });
-    if (!p) throw new UserError("Producto no encontrado");
-    if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
+  const p = await prisma.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true, title: true, quantityOnHand: true } });
+  if (!p) throw new UserError("Producto no encontrado");
+  if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
+  const name = input.contactName?.trim().replace(/\s+/g, " ").slice(0, 120) || null;
+  // Misma persona y mismo producto = el mismo interesado (ronda 4): no se crea otra fila ni otra oportunidad.
+  // El candado va por teléfono (o nombre) desde antes de buscar el contacto: dos toques seguidos no crean dos
+  // contactos ni dos filas. Con contacto se busca por contacto; sin contacto (sin CRM), por nombre.
+  const pk = phoneKey(input.contactPhone);
+  const lockKey = pk || name ? `resale-inquiry:${a.orgId}:${p.id}:${pk ?? `name:${name!.toLowerCase()}`}` : null;
+  const { row, isNew, leadId } = await prisma.$transaction(async (tx) => {
+    if (lockKey) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    // CRM (si la organización lo tiene): el interesado queda como Lead, reutilizando el que ya exista.
+    const link = await ensureLeadForInquiry(a.orgId, a.userId, { name, phone: input.contactPhone });
+    const lead = link?.leadId ?? null;
+    const found = lead || name
+      ? await tx.resaleInquiry.findFirst({
+          where: lead ? { organizationId: a.orgId, productId: p.id, leadId: lead } : { organizationId: a.orgId, productId: p.id, leadId: null, contactName: { equals: name!, mode: "insensitive" } },
+          orderBy: { lastActivityAt: "desc" },
+        })
+      : null;
+    if (found) return { row: found, isNew: false, leadId: lead };
     const created = await tx.resaleInquiry.create({
-      data: { organizationId: a.orgId, productId: p.id, contactName: input.contactName?.trim().slice(0, 120) || null, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: input.note?.trim().slice(0, 1000) || null, createdById: a.userId },
+      data: { organizationId: a.orgId, productId: p.id, contactName: name, leadId: lead, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: input.note?.trim().slice(0, 1000) || null, createdById: a.userId },
     });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.create", resource: "ResaleInquiry", resourceId: created.id, metadata: { productId: p.id } } });
-    return created;
-  });
-  // CRM (si la organización lo tiene): el interesado queda como Lead, reutilizando el que ya exista.
-  const link = await ensureLeadForInquiry(a.orgId, a.userId, { name: input.contactName, phone: input.contactPhone });
-  if (!link) return inquiry;
-  const product = await prisma.resaleProduct.findFirst({ where: { id: inquiry.productId }, select: { title: true } });
-  const updated = await prisma.resaleInquiry.update({ where: { id: inquiry.id }, data: { leadId: link.leadId } });
-  await addResaleNote(a.orgId, link.leadId, a.userId, `Reventa: preguntó por «${product?.title ?? "un producto"}» (${input.channel === "MERCADO_FISICO" ? "mercado físico" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
-  await syncInquiryToCrm(a.orgId, a.userId, updated.id, "INTERESADO");
-  return prisma.resaleInquiry.findFirstOrThrow({ where: { id: updated.id } });
+    return { row: created, isNew: true, leadId: lead };
+  }, { timeout: 20_000 });
+  if (!isNew) {
+    // Si había quedado «no compró» (o compró y vuelve por otra pieza), se reactiva; si sigue activo, se deja igual.
+    if (row.status === "NO_COMPRO" || row.status === "VENDIDO") {
+      const hadOffer = (await prisma.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId: row.id } })) > 0;
+      const phase = hadOffer ? "OFERTO" : "INTERESADO";
+      await prisma.resaleInquiry.update({ where: { id: row.id }, data: { status: phase, lastActivityAt: new Date(), ...(name && !row.contactName ? { contactName: name } : {}) } });
+      await addResaleNote(a.orgId, leadId, a.userId, `Reventa: volvió a preguntar por «${p.title}».`);
+      await syncInquiryToCrm(a.orgId, a.userId, row.id, phase);
+    }
+    return prisma.resaleInquiry.findFirstOrThrow({ where: { id: row.id } });
+  }
+  const created = row;
+  if (!leadId) return created;
+  await addResaleNote(a.orgId, leadId, a.userId, `Reventa: preguntó por «${p.title}» (${input.channel === "MERCADO_FISICO" ? "mercado físico" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
+  await syncInquiryToCrm(a.orgId, a.userId, created.id, "INTERESADO");
+  return prisma.resaleInquiry.findFirstOrThrow({ where: { id: created.id } });
 }
 
 /** «Ya la atendí»: la usuaria respondió la oferta debajo del piso. */

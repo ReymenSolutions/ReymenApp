@@ -36,7 +36,7 @@ export function ScarcityForm({ lang, newPrice, value, onChange }: { lang: Lang; 
   const set = (patch: Partial<ScarcityValue>) => onChange({ ...value, ...patch });
   return (
     <div className="mt-2 rounded-2xl border-2 border-red-200 bg-red-50 p-3">
-      <p className="flex gap-1.5 font-black text-red-700"><CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />{t(`Estás vendiendo MÁS CARO que nuevo (${fmtMoney(newPrice, lang)}).`, `You're selling ABOVE the new price (${fmtMoney(newPrice, lang)}).`)}</p>
+      <p className="flex gap-1.5 font-black text-red-700"><CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />{t(`Estás vendiendo MÁS CARO que en tienda (${fmtMoney(newPrice, lang)}).`, `You're selling ABOVE the new price (${fmtMoney(newPrice, lang)}).`)}</p>
       <p className="mt-1 text-sm text-slate-700">{t("Casi nadie paga más que en tienda. Solo hazlo si de verdad ya no se consigue nuevo. Dinos por qué:", "Almost nobody pays more than in stores. Only do it if it truly can't be found new. Tell us why:")}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {REASONS.map((r) => (
@@ -54,7 +54,7 @@ export function ScarcityForm({ lang, newPrice, value, onChange }: { lang: Lang; 
       </label>
       {!scarcityComplete(value) && (
         <ul className="mt-1 space-y-0.5 text-xs font-bold text-red-700">
-          {!value.reason && <li>{t("• Elige por qué vale más que nuevo.", "• Choose why it's worth more than new.")}</li>}
+          {!value.reason && <li>{t("• Elige por qué vale más que en tienda.", "• Choose why it's worth more than new.")}</li>}
           {!validSource(value.source) && <li>{t("• Escribe la tienda o pega el enlace donde lo comprobaste.", "• Type the store or paste the link where you checked.")}</li>}
           {!validCheckedOn(value.checkedOn) && <li>{t("• La fecha debe ser de los últimos 30 días.", "• The date must be within the last 30 days.")}</li>}
           {!validExplanation(value.explanation) && <li>{t("• Explica con tus palabras (al menos 3 palabras distintas, sin repetir).", "• Explain in your own words (at least 3 different words, no repeats).")}</li>}
