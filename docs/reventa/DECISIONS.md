@@ -86,3 +86,9 @@
 
 **D43. Palabras del menú.** «CRM» y «Dashboard» son nombres del menú de toda la plataforma: no se renombraron para todos; se explican en «Cómo usar». «OWNER» solo aparece cuando un administrador entra «como» la usuaria (barra ámbar); ella no lo ve. Dentro de Reventa se dice «tus contactos», «precio en tienda» y «Perderías $X».
 
+**D44. Identidad en la base (ronda 5).** `ResaleInquiry.contactPhoneKey` guarda el teléfono normalizado y un índice único parcial (`organizationId`, `productId`, `contactPhoneKey`) impide dos filas de la misma persona en el mismo producto, aunque fallara la lógica de la app. `createInquiry` busca por teléfono, luego por contacto y luego por nombre; si la base rechaza un duplicado (carrera), devuelve la fila existente. La respuesta trae `reused` y la pantalla dice «Ya estaba registrada». Antes de crear una oportunidad se reutiliza la abierta de Reventa del mismo contacto y producto. La migración `20261221090000_resale_inquiry_identity` llena la llave en una fila por persona y producto; las repetidas viejas se juntan al abrir la ficha.
+
+**D45. Anticipo y apartado debajo del piso con confirmación.** `ResaleReservation.depositMxn` guarda el anticipo (no puede pasar del precio acordado). Apartar debajo del piso ya no se bloquea: pide una confirmación explícita (casilla roja) y queda en la auditoría (`belowFloor`). La nota del contacto y la tarea dicen precio acordado y anticipo; al vender desde el apartado se recuerda cuánto ya dejó.
+
+**D46. «Copiado ✓».** Los botones de copiar cambian unos segundos a «Copiado ✓» además del aviso.
+

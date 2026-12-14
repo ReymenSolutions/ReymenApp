@@ -44,7 +44,9 @@ export type ListingSource = {
  * piso, ganancia ni escalones (spec §5 reglas). No inventa autenticidad ni envío.
  */
 export function buildListingText(p: ListingSource, listPrice: string | null) {
-  const title = [p.brand && !p.title.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, p.title, p.variant].filter(Boolean).join(" ").slice(0, 99);
+  // Marca y color/talla solo si no vienen ya en el nombre (evita «Bolsa café café»).
+  const has = (x: string | null) => Boolean(x && p.title.toLowerCase().includes(x.trim().toLowerCase()));
+  const title = [p.brand && !has(p.brand) ? p.brand : null, p.title, p.variant && !has(p.variant) ? p.variant : null].filter(Boolean).join(" ").slice(0, 99);
   const lines: string[] = [];
   const cond = CONDITION_TEXT[p.condition]?.es;
   if (cond) lines.push(cond + ".");

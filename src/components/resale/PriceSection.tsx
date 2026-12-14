@@ -44,8 +44,10 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
         <>
           <p className="text-slate-500">{t("Precio aprobado", "Approved price")}{approved.isManual ? ` · ${t("manual", "manual")}` : ""}</p>
           <p className="text-5xl font-black tracking-tight">{fmtMoney(approved.listPrice, lang)}</p>
-          {approved.profitAtList && <p className="mt-1">{t("Si se vende en eso, ganas", "If sold at that, you make")} <b className="text-emerald-700">{fmtMoney(approved.profitAtList, lang)}</b>.</p>}
-          <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})` : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>
+          {approved.profitAtList && (Number(approved.profitAtList) < 0
+            ? <p className="mt-1 font-bold text-red-700">{t("Si se vende en eso, perderías", "If sold at that, you'd lose")} {fmtMoney(Math.abs(Number(approved.profitAtList)), lang)}.</p>
+            : <p className="mt-1">{t("Si se vende en eso, ganas", "If sold at that, you make")} <b className="text-emerald-700">{fmtMoney(approved.profitAtList, lang)}</b>.</p>)}
+          <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? (Number(approved.profitAtFloor) < 0 ? ` (${t("perderías", "you'd lose")} ${fmtMoney(Math.abs(Number(approved.profitAtFloor)), lang)})` : ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})`) : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>
           {approved.steps.length > 0 && <p className="text-sm text-slate-600">{t("Si te regatean, puedes ofrecer", "If they haggle, you can offer")}: {approved.steps.map((s) => fmtMoney(s, lang)).join(", ")}</p>}
           {approved.overrideReason && <p className="mt-1 text-xs text-slate-500">{t("Motivo", "Reason")}: {approved.overrideReason}</p>}
           {props.soldOut ? (

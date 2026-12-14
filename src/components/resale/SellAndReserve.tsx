@@ -15,7 +15,7 @@ import { btnPrimary, btnSecondary, btnSoft, btnSuccess, card, input } from "./ui
 const CHANNELS = ["MERCADO_FISICO", "FACEBOOK_MARKETPLACE", "WHATSAPP", "INSTAGRAM", "FACEBOOK_PAGE"] as const;
 const PAYMENTS = ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"] as const;
 
-type Reservation = { id: string; contactName: string | null; contactPhone: string | null; quantity: number; expiresAt: string; agreedPrice: string | null };
+type Reservation = { id: string; contactName: string | null; contactPhone: string | null; quantity: number; expiresAt: string; agreedPrice: string | null; deposit?: string | null };
 
 /**
  * «Ya se vendió» en pocos toques. Reglas (revisión 11-dic):
@@ -140,7 +140,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               <p className="font-black">{t("Apartado para", "Held for")} {r.contactName ?? t("alguien sin nombre", "someone")}{r.quantity > 1 ? ` · ${r.quantity} ${t("piezas", "items")}` : ""}</p>
               <p className="text-sm">{t("Se libera el", "Released on")} <b>{fmtDateTime(r.expiresAt, lang)}</b></p>
               {r.contactPhone && <p className="text-sm">{t("Teléfono", "Phone")}: <a className="font-bold underline" href={`tel:${r.contactPhone}`}>{r.contactPhone}</a></p>}
-              <p className="text-sm">{r.agreedPrice ? `${t("Precio acordado", "Agreed price")}: ${fmtMoney(r.agreedPrice, lang)} · ` : ""}{t("Sin anticipo", "No deposit")}</p>
+              <p className="text-sm">{r.agreedPrice ? `${t("Precio acordado", "Agreed price")}: ${fmtMoney(r.agreedPrice, lang)} · ` : ""}{r.deposit && Number(r.deposit) > 0 ? `${t("Anticipo", "Deposit")}: ${fmtMoney(r.deposit, lang)}` : t("Sin anticipo", "No deposit")}</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={cn(btnSuccess, "min-h-[44px] text-sm")} onClick={() => openSell(r)}>{t("Ya vino y pagó", "Came and paid")}</button>
                 <button className={cn(btnSoft, "min-h-[44px] text-sm")} disabled={busy} onClick={async () => { setBusy(true); try { await releaseResaleReservation(r.id, props.productId); toast.success(t("Apartado liberado: vuelve a estar disponible", "Hold released: available again")); router.refresh(); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("No vino: liberar", "Didn't come: release")}</button>
@@ -165,6 +165,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
             <p className="rounded-xl bg-blue-50 p-2 text-center text-base font-black text-blue-800">
               {t(`Venta del apartado de ${fromReservation.contactName ?? "alguien sin nombre"} · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "pieza" : "piezas"}`, `Sale from ${fromReservation.contactName ?? "someone"}'s hold · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "item" : "items"}`)}
             </p>
+          )}
+          {fromReservation?.deposit && Number(fromReservation.deposit) > 0 && (
+            <p className="text-center text-sm text-slate-600">{t(`Ya te dejó ${fmtMoney(fromReservation.deposit, lang)} de anticipo: cóbrale el resto.`, `They already left a ${fmtMoney(fromReservation.deposit, lang)} deposit: collect the rest.`)}</p>
           )}
           {!fromReservation && props.available === 1 && <p className="text-center text-sm font-bold text-slate-600">{t("1 pieza", "1 item")}</p>}
           {!fromReservation && props.available > 1 && (
@@ -220,6 +223,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
         <HoldForm
           lang={lang}
           productId={props.productId}
+          productTitle={props.title}
           listPrice={props.listPrice}
           floorPrice={props.floorPrice}
           reservationHours={props.reservationHours}

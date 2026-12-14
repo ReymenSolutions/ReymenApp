@@ -36,7 +36,7 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
       {view === "ventas" && <Sales orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "ajustes" && <Settings orgId={ctx.organizationId} lang={ctx.lang} />}
       {view === "reportes" && <Reports orgId={ctx.organizationId} lang={ctx.lang} />}
-      {view === "ayuda" && <HowToGuide lang={ctx.lang} />}
+      {view === "ayuda" && <HowToGuide lang={ctx.lang} minProfit={(await getResaleSettings(ctx.organizationId)).minProfitMxn?.toString() ?? null} />}
       <ResaleNav current={view} lang={ctx.lang} />
     </div>
   );

@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, CircleAlert, CircleCheck, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
 import { approveResalePrice, createResaleProduct, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { compressImage, photoErrorMessage } from "./compress-image";
+import { CopyButton } from "./CopyButton";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 
 const CONDITIONS = ["NUEVO_CON_ETIQUETA", "NUEVO_SIN_ETIQUETA", "USADO_EXCELENTE", "USADO_BUENO", "CON_DEFECTO"] as const;
@@ -224,9 +225,6 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     finally { setBusy(false); }
   }
 
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); toast.success(t("Copiado", "Copied")); } catch { toast.error(t("No se pudo copiar", "Could not copy")); }
-  }
 
   const canGoBack = !["foto", "nueva", "publicar"].includes(step);
 
@@ -336,7 +334,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           </div>
           {found && <p className="mt-2 rounded-xl bg-emerald-50 p-2 text-sm"><b>{t(`Encontré ${fmtMoney(found.price, lang)}`, `Found ${fmtMoney(found.price, lang)}`)}</b> {t("en", "on")} {found.host}{found.title ? ` · ${found.title}` : ""}. {t("Revisa que sea el mismo producto.", "Check it's the same product.")}</p>}
           {linkError && <p className="mt-2 flex gap-1.5 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800"><CircleAlert className="h-4 w-4 shrink-0" aria-hidden />{linkError}</p>}
-          <p className="mt-4 text-sm font-bold">{t("Precio de nueva", "New price")}</p>
+          <p className="mt-4 text-sm font-bold">{t("Precio en tienda (nuevo)", "Store price (new)")}</p>
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
           {Number.isFinite(num(newPrice)) && num(newPrice) > 0 && costNum > 0 && num(newPrice) < costNum * 0.5 && <p className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL.PRECIO_SOSPECHOSO[lang]}</p>}
           <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(newPrice) > 0)} onClick={calculate}>{busy ? t("Calculando…", "Calculating…") : t("Ver precio sugerido", "See suggested price")}</button>
@@ -369,7 +367,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
               {calc.flags.filter((f) => ["SIN_MARGEN_POSIBLE", "PRECIO_SOSPECHOSO", "ESTADO_REQUIERE_REVISION", "FUENTES_DISPARES"].includes(f)).map((f) => <p key={f} className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL[f]?.[lang]}</p>)}
               <div className="mt-4 space-y-2">
                 <button className={btnPrimary} onClick={() => go("otroPrecio")}>{t("Poner mi precio", "Set my price")}</button>
-                <button className={btnSoft} onClick={() => go("nueva")}>{t("Corregir el precio de nueva", "Fix the new price")}</button>
+                <button className={btnSoft} onClick={() => go("nueva")}>{t("Corregir el precio en tienda", "Fix the store price")}</button>
               </div>
             </>
           )}
@@ -424,7 +422,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
             )}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button className={btnPrimary} disabled={descState === "generando" || (descState === "error" && !manualDesc.trim())} onClick={() => copy(descState === "error" ? manualDesc : desc?.text ?? "")}><Copy className="h-4 w-4" aria-hidden />{descState === "generando" ? t("Espera…", "Wait…") : t("Copiar", "Copy")}</button>
+            <CopyButton className={btnPrimary} lang={lang} disabled={descState === "generando" || (descState === "error" && !manualDesc.trim())} text={descState === "error" ? manualDesc : desc?.text ?? ""} label={descState === "generando" ? t("Espera…", "Wait…") : t("Copiar", "Copy")} />
             <button className={btnSecondary} disabled={descState === "generando"} onClick={() => generate(variantN)}><RefreshCw className="h-4 w-4" aria-hidden />{t("Otra", "Another")}</button>
           </div>
           <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener noreferrer" className={`${btnSoft} mt-2`}><ExternalLink className="h-4 w-4" aria-hidden />{t("Abrir Marketplace", "Open Marketplace")}</a>

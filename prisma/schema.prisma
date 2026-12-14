@@ -4615,6 +4615,9 @@ model ResaleInquiry {
   productId      String
   leadId         String?
   contactName    String?
+  /// Teléfono normalizado (src/lib/phone.ts). Índice único parcial en SQL: una sola fila por negocio + producto +
+  /// teléfono (migración 20261221090000_resale_inquiry_identity).
+  contactPhoneKey String?
   channel        ResaleChannel       @default(FACEBOOK_MARKETPLACE)
   status         ResaleInquiryStatus @default(INTERESADO)
   note           String?             @db.Text
@@ -4667,6 +4670,8 @@ model ResaleReservation {
   contactName    String?
   quantity       Int                     @default(1)
   agreedPrice    Decimal?                @db.Decimal(12, 2)
+  /// Anticipo que dejó la persona al apartar (null = sin anticipo).
+  depositMxn     Decimal?                @db.Decimal(12, 2)
   expiresAt      DateTime
   status         ResaleReservationStatus @default(ACTIVO)
   releasedAt     DateTime?

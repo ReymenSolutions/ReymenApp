@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, Copy, ExternalLink, Phone, UserPlus } from "lucide-react";
+import { CheckCircle2, ExternalLink, Phone, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createResaleInquiry, markResaleOfferAttended, setResaleInquiryStatus, suggestResaleReplies } from "@/actions/resale";
 import { HoldForm } from "./HoldForm";
+import { CopyButton } from "./CopyButton";
 import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
@@ -26,7 +27,7 @@ const STATUS_LABEL: Record<string, { es: string; en: string }> = {
  * textos con precios aprobados. Son plantillas (no IA). Solo los textos que pasan el validador se pueden copiar.
  * Nada se envía solo. Los que ya compraron o no compraron quedan en un historial plegado.
  */
-export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean }) {
+export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string }) {
   const t = tr(lang);
   const router = useRouter();
   const [name, setName] = useState("");
@@ -38,9 +39,11 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
     if (!name.trim() && !phone.trim()) { toast.error(t("Escribe al menos el nombre de quien preguntó", "Type at least who asked")); return; }
     setBusy(true);
     try {
-      await createResaleInquiry({ productId, contactName: name.trim() || null, contactPhone: phone.trim() || null, channel: "FACEBOOK_MARKETPLACE" });
+      const r = await createResaleInquiry({ productId, contactName: name.trim() || null, contactPhone: phone.trim() || null, channel: "FACEBOOK_MARKETPLACE" });
       setName(""); setPhone("");
-      toast.success(t("Interesado agregado", "Lead added"));
+      // Misma persona (mismo teléfono o contacto) = la misma tarjeta: se avisa y no se crea otra.
+      if (r.reused) toast.message(t("Ya estaba registrada: usamos su misma tarjeta.", "Already registered: we used the same card."));
+      else toast.success(t("Interesado agregado", "Lead added"));
       router.refresh();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
@@ -65,7 +68,7 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
       </>
       )}
       {/* La llave cambia con el estado: al liberar, vender o deshacer, se borran las respuestas viejas en pantalla. */}
-      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace }} />)}</div>
+      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle }} />)}</div>
       {closed.length > 0 && (
         <details className="mt-3 rounded-2xl bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-black">{t(`Historial (${closed.length})`, `History (${closed.length})`)}</summary>
@@ -90,10 +93,12 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
   );
 }
 
-function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean } }) {
+function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string } }) {
   const t = tr(lang);
   const router = useRouter();
   const [offer, setOffer] = useState("");
+  const offerNum = Number(offer.replace(/[$,\s]/g, ""));
+  const offerValid = offer.trim() !== "" && Number.isFinite(offerNum) && offerNum > 0;
   // Arranca con la última respuesta guardada en el servidor: no se pierde al recargar.
   const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: "RESPUESTA" })) : null);
   const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
@@ -157,8 +162,9 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       </div>
       <div className="mt-2 flex gap-2">
         <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} value={offer} onChange={(e) => setOffer(e.target.value)} />
-        <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offer.trim()} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
+        <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offerValid} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
       </div>
+      {offer.trim() && !offerValid && <p className="mt-1 text-sm font-bold text-red-700">{t("Escribe solo el número de lo que ofreció (ej. 2500).", "Type only the number they offered (e.g. 2500).")}</p>}
       </>}
       {replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
@@ -170,7 +176,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
             <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`}>
               <p>{r.body}</p>
               {r.ok ? (
-                <button className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} onClick={async () => { try { await navigator.clipboard.writeText(r.body); toast.success(t("Copiado: pégalo en el chat", "Copied: paste it in the chat")); } catch { toast.error(t("No se pudo copiar", "Could not copy")); } }}><Copy className="h-4 w-4" aria-hidden />{t("Copiar respuesta", "Copy reply")}</button>
+                <CopyButton text={r.body} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
               ) : (
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
               )}
@@ -187,6 +193,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
           <HoldForm
             lang={lang}
             productId={productId}
+            productTitle={hold.productTitle}
             listPrice={hold.listPrice}
             floorPrice={hold.floorPrice}
             reservationHours={hold.reservationHours}

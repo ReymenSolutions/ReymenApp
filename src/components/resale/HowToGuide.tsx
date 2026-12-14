@@ -142,7 +142,7 @@ const RULES: Step[] = [
   { es: "Nunca pidas ni des códigos de verificación por chat.", en: "Never ask for or give verification codes by chat." },
 ];
 
-export function HowToGuide({ lang }: { lang: Lang }) {
+export function HowToGuide({ lang, minProfit }: { lang: Lang; minProfit?: string | null }) {
   const L = (s: Step) => s[lang];
   return (
     <div className="space-y-3">
@@ -151,6 +151,10 @@ export function HowToGuide({ lang }: { lang: Lang }) {
         <div>
           <p className="font-black">{lang === "es" ? "Así se usa Reventa" : "How Resale works"}</p>
           <p className="text-sm text-slate-600">{lang === "es" ? "Foto, costo, precio y venta. Reymen hace las cuentas. Toca cada tema para ver los pasos." : "Photo, cost, price and sale. Reymen does the math. Tap each topic to see the steps."}</p>
+          {/* La ganancia mínima real de la organización (no un ejemplo fijo). */}
+          <p className="mt-1 text-sm font-bold text-slate-700">{minProfit
+            ? (lang === "es" ? `Tu ganancia mínima general hoy: $${Number(minProfit).toLocaleString("es-MX")} por pieza (cámbiala en Ajustes).` : `Your general minimum profit today: $${Number(minProfit).toLocaleString("en-US")} per item (change it in Settings).`)
+            : (lang === "es" ? "Todavía no tienes ganancia mínima general: Reymen solo cuida que no vendas por debajo de tu costo." : "You have no general minimum yet: Reymen only makes sure you don't sell below cost.")}</p>
         </div>
       </div>
 

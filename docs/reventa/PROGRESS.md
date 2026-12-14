@@ -77,6 +77,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Ronda 4 del 14-dic (probado con pruebas automáticas):** sin interesados ni oportunidades duplicados (reutiliza por teléfono/nombre, con candado; junta los viejos), apartado con confirmación (persona, precio acordado, horas, sin anticipo, aviso y bloqueo debajo del piso), respuesta sugerida a la vista con «Copia esta respuesta» y botón grande, CRM viejo reconciliado, «precio en tienda», «Perderías $X», explicación cuando un botón está apagado, pasos para marcar vendido en Facebook después de vender, apartado que precarga a quien ya preguntó. Pruebas: 5 nuevas de integración (incluido el flujo de María: oferta → apartar → liberar → volver a apartar → vender → deshacer con una sola fila y una sola oportunidad, y dos altas simultáneas) y e2e con la confirmación de apartado y la venta desde el apartado.
 
+**Ronda 5 del 15-dic (probado con pruebas automáticas):** restricción única en la base por negocio + producto + teléfono normalizado, «Ya estaba registrada», una sola oportunidad abierta por contacto y producto, apartado con anticipo y confirmación explícita debajo del piso, «Copiado ✓», «Precio en tienda (nuevo)», «Perderías», sin «café café», ganancia mínima real en «Cómo usar», explicación cuando la oferta no es número. La prueba de aceptación de 7 pasos está automatizada en `src/lib/resale/review-dec11.integration.test.ts` («prueba de aceptación…») y en el e2e.
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

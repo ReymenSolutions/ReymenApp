@@ -157,7 +157,19 @@ export async function syncInquiryToCrm(organizationId: string, userId: string | 
     const closing = target === "WON" || target === "LOST";
     const amount = opts.amount ?? (inq.product.prices[0] ? Number(inq.product.prices[0].listPrice) : null);
     let opportunityId = inq.opportunityId;
-    const existing = opportunityId ? await prisma.opportunity.findFirst({ where: { id: opportunityId, organizationId } }) : null;
+    let existing = opportunityId ? await prisma.opportunity.findFirst({ where: { id: opportunityId, organizationId } }) : null;
+    if (!existing) {
+      // Una sola oportunidad abierta por contacto y producto: si ya hay una de Reventa para este producto (de otra fila
+      // de la misma persona), se reutiliza en vez de crear otra.
+      const title = `Reventa: ${inq.product.title}`.slice(0, 200);
+      const candidate = await prisma.opportunity.findFirst({ where: { organizationId, leadId: inq.leadId, title, tags: { has: "reventa" }, closedAt: null }, orderBy: { createdAt: "desc" } });
+      const usedElsewhere = candidate ? await prisma.resaleInquiry.findFirst({ where: { organizationId, opportunityId: candidate.id, productId: { not: inq.productId } }, select: { id: true } }) : null;
+      if (candidate && !usedElsewhere) {
+        existing = candidate;
+        opportunityId = candidate.id;
+        await prisma.resaleInquiry.update({ where: { id: inq.id }, data: { opportunityId } });
+      }
+    }
     if (!existing) {
       const opp = await prisma.opportunity.create({
         data: { organizationId, leadId: inq.leadId, pipelineStageId: stage.id, title: `Reventa: ${inq.product.title}`.slice(0, 200), amount, ownerId: userId, tags: ["reventa"], closedAt: closing ? new Date() : null },
@@ -201,9 +213,13 @@ type InquiryStatusName = "INTERESADO" | "OFERTO" | "APARTADO" | "VENDIDO" | "NO_
  * conserva, la oportunidad repetida se borra (sus tareas pasan a la que queda) y el estado es el real.
  */
 export async function mergeDuplicateInquiries(organizationId: string, userId: string | null, productId: string) {
-  const rows = await prisma.resaleInquiry.findMany({ where: { organizationId, productId, leadId: { not: null } }, orderBy: { lastActivityAt: "desc" } });
+  const rows = await prisma.resaleInquiry.findMany({ where: { organizationId, productId, OR: [{ leadId: { not: null } }, { contactPhoneKey: { not: null } }] }, orderBy: { lastActivityAt: "desc" } });
+  // Misma persona = mismo contacto del CRM o, sin contacto, mismo teléfono normalizado.
   const byLead = new Map<string, typeof rows>();
-  for (const r of rows) byLead.set(r.leadId!, [...(byLead.get(r.leadId!) ?? []), r]);
+  for (const r of rows) {
+    const k = r.leadId ? `lead:${r.leadId}` : `pk:${r.contactPhoneKey}`;
+    byLead.set(k, [...(byLead.get(k) ?? []), r]);
+  }
   let merged = 0;
   for (const group of byLead.values()) {
     if (group.length < 2) continue;
@@ -229,8 +245,10 @@ export async function mergeDuplicateInquiries(organizationId: string, userId: st
         const hasSale = (await tx.resaleSale.count({ where: { organizationId, inquiryId: keep.id, status: "CONFIRMADA" } })) > 0;
         const hasOffer = (await tx.resaleOffer.count({ where: { organizationId, inquiryId: keep.id } })) > 0;
         const status: InquiryStatusName = active ? "APARTADO" : hasSale ? "VENDIDO" : statuses.every((x) => x === "NO_COMPRO") ? "NO_COMPRO" : hasOffer ? "OFERTO" : "INTERESADO";
-        await tx.resaleInquiry.update({ where: { id: keep.id }, data: { status, opportunityId: keepOpp, lastActivityAt: group.reduce((d, g) => (g.lastActivityAt > d ? g.lastActivityAt : d), keep.lastActivityAt) } });
+        // Primero se borran las repetidas (liberan su teléfono en el índice único) y luego se completa la que queda.
         await tx.resaleInquiry.deleteMany({ where: { id: { in: otherIds }, organizationId } });
+        const phone = keep.contactPhoneKey ?? others.find((o) => o.contactPhoneKey)?.contactPhoneKey ?? null;
+        await tx.resaleInquiry.update({ where: { id: keep.id }, data: { status, opportunityId: keepOpp, contactPhoneKey: phone, lastActivityAt: group.reduce((d, g) => (g.lastActivityAt > d ? g.lastActivityAt : d), keep.lastActivityAt) } });
         await tx.auditLog.create({ data: { organizationId, userId, action: "resale.inquiry.merge_duplicates", resource: "ResaleInquiry", resourceId: keep.id, metadata: { merged: otherIds, statuses } } });
       });
       merged += others.length;

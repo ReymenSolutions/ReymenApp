@@ -15,6 +15,8 @@ const EN: Record<string, string> = {
   "Primero aprueba el precio de este producto": "Approve this product's price first",
   "Ese precio está debajo de tu piso. Confírmalo si de verdad lo vendiste así.": "That price is below your floor. Confirm it if you really sold it at that price.",
   "Esa oferta ya estaba atendida": "That offer was already handled",
+  "El anticipo no puede ser mayor que el precio acordado": "The deposit can't be more than the agreed price",
+  "El precio acordado está debajo de tu piso. Confírmalo si de verdad lo apartas así.": "The agreed price is below your floor. Confirm it if you really hold it at that price.",
   "Escribe una descripción un poco más larga": "Write a slightly longer description",
   "Esa descripción trae algo que no debe ver el cliente (costo, piso u otro precio). Corrígela.": "That description includes something the customer must not see (cost, floor or another price). Fix it.",
   "Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».": "This product has no items left. If you got more, add them in “Edit details”.",

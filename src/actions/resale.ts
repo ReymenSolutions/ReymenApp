@@ -152,6 +152,8 @@ const reserveInput = z.object({
   contactName: opt(120),
   inquiryId: id.nullish(),
   agreedPrice: opt(20),
+  deposit: opt(20),
+  belowFloorConfirmed: z.boolean().optional(),
   hours: z.number().int().min(1).max(168).optional(),
   idempotencyKey: z.string().max(80),
 });
@@ -219,7 +221,7 @@ export async function createResaleInquiry(input: { productId: string; contactNam
   const v = parse(z.object({ productId: id, contactName: opt(120), contactPhone: opt(30), channel: z.enum(channels).optional(), note: opt(1000) }), input);
   const inquiry = await createInquiry(a, v);
   refresh(v.productId);
-  return { id: inquiry.id };
+  return { id: inquiry.id, reused: inquiry.reused };
 }
 
 export async function setResaleInquiryStatus(inquiryId: string, productId: string, status: "INTERESADO" | "NO_COMPRO") {

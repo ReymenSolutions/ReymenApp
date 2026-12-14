@@ -122,13 +122,25 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // Interesado: nombre primero, «Agregar interesado»; oferta debajo del piso → alerta → «Ya le contesté».
     await page.locator("#inq-name").fill("Ana Prueba");
+    await page.locator("#inq-phone").fill("81 9999 0013");
     await page.getByRole("button", { name: "Agregar interesado" }).click();
+    await expect(page.getByText("Interesado agregado")).toBeVisible();
+    // Alta repetida con el mismo teléfono (otro formato): reutiliza la misma tarjeta y lo dice.
+    await page.locator("#inq-name").fill("Ana Prueba");
+    await page.locator("#inq-phone").fill("8199990013");
+    await page.getByRole("button", { name: "Agregar interesado" }).click();
+    await expect(page.getByText("Ya estaba registrada: usamos su misma tarjeta.")).toBeVisible();
+    expect(await prisma.resaleInquiry.count({ where: { organizationId: orgId } })).toBe(1);
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText("Ana Prueba", { exact: true })).toBeVisible();
     await page.getByPlaceholder("Me ofreció $…").fill("1000");
     await page.getByRole("button", { name: "¿Qué le digo?" }).click();
     // La respuesta se trae a la vista con «Copia esta respuesta» y un botón visible.
     await expect(page.getByText("Copia esta respuesta").filter({ visible: true }).first()).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Copiar respuesta" }).filter({ visible: true }).first()).toBeVisible();
+    const copyReply = page.getByRole("button", { name: "Copiar respuesta" }).filter({ visible: true }).first();
+    await expect(copyReply).toBeVisible();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await copyReply.click();
+    await expect(page.getByRole("button", { name: "Copiado ✓" }).filter({ visible: true }).first()).toBeVisible();
     // Oferta debajo del piso: trae contraoferta lista para copiar y no se pierde al recargar.
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
     await page.reload();
@@ -146,7 +158,9 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(agreed).toHaveValue("2849");
     await agreed.fill("1000");
     await expect(page.getByRole("button", { name: "Confirmar apartado" }).filter({ visible: true }).first()).toBeDisabled();
+    await expect(page.getByText(/Ese precio está debajo de lo menos que aceptas/).filter({ visible: true }).first()).toBeVisible();
     await agreed.fill("2849");
+    await page.getByLabel("Anticipo (opcional)").filter({ visible: true }).first().fill("500");
     await page.getByRole("button", { name: "Confirmar apartado" }).filter({ visible: true }).first().click();
     await expect(page.getByText(/Apartado para/).filter({ visible: true }).first()).toBeVisible();
     expect(await prisma.resaleInquiry.count({ where: { organizationId: orgId } })).toBe(1);
@@ -154,6 +168,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Venta desde el apartado: «Ya vino y pagó» → precio acordado → «¿Ya tienes el dinero?» → «Guardar venta».
     await page.getByRole("button", { name: "Ya vino y pagó" }).filter({ visible: true }).first().click();
     await expect(page.getByText(/1 pieza/).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/Ya te dejó \$500 de anticipo/).filter({ visible: true }).first()).toBeVisible();
     // El formulario se abre a la vista (antes quedaba abajo, fuera de pantalla).
     await expect(page.getByText("¿En cuánto se vendió?")).toBeInViewport();
     await expect(page.getByText("tianguis, bazar o en persona")).toBeVisible();
@@ -166,7 +181,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
     await page.reload();
     await expect(page.getByText("Sin piezas").filter({ visible: true }).first()).toBeVisible();
-    await page.getByText("Corregir datos", { exact: true }).click();
+    await page.getByText("Corregir datos", { exact: true }).filter({ visible: true }).first().click();
     await expect(page.getByText(/Producto vendido: este precio queda como historial/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Agregar interesado" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Borrar producto" })).toHaveCount(0);
@@ -222,7 +237,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Borrar producto: la confirmación aparece a la vista y el producto sale de la lista.
     const prod = await prisma.resaleProduct.findFirstOrThrow({ where: { organizationId: orgId, title: "Bolsa prueba foto" } });
     await page.goto(`/portal/reventa/producto/${prod.id}`);
-    await page.getByText("Corregir datos", { exact: true }).click();
+    await page.getByText("Corregir datos", { exact: true }).filter({ visible: true }).first().click();
     await page.getByRole("button", { name: "Borrar producto" }).click();
     await expect(page.getByText("¿Seguro que quieres borrar este producto?")).toBeInViewport();
     await page.getByRole("button", { name: "Sí, borrar" }).click();
