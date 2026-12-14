@@ -178,6 +178,38 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Guardar venta" }).click();
     await expect(page.getByText("Venta guardada")).toBeVisible();
     await expect(page.getByText("Ganaste $1,349")).toBeVisible();
+
+    // Ronda 6 — deshacer la venta: el precio aprobado sigue ($2,849) y «Cambiar precio» parte de ese, no de la
+    // sugerencia; un precio intermedio viejo fuera de rango no se arrastra.
+    await page.getByRole("button", { name: "Deshacer venta" }).click();
+    await page.getByRole("button", { name: "Sí, deshacer" }).click();
+    await expect(page.getByText("Venta deshecha: la pieza regresó a tu inventario")).toBeVisible();
+    const priceBox = page.locator("#precio").filter({ visible: true }).first();
+    await expect(priceBox.getByText("Precio aprobado", { exact: true })).toBeVisible();
+    await expect(priceBox.getByText("$2,849").first()).toBeVisible();
+    await priceBox.getByRole("button", { name: "Cambiar precio" }).click();
+    await expect(page.getByTestId("current-approved-price").filter({ visible: true }).first()).toContainText("$2,849");
+    await priceBox.getByRole("button", { name: "Cambiar precio" }).click();
+    await expect(priceBox.getByLabel("Precio para publicar")).toHaveValue("2849");
+    await priceBox.getByLabel("Precio para publicar").fill("1700");
+    await expect(priceBox.getByLabel("Precio intermedio para regateo (opcional)")).toHaveValue("");
+    await priceBox.getByRole("button", { name: "Atrás" }).click();
+    await expect(priceBox.getByText("Precio aprobado", { exact: true })).toBeVisible();
+
+    // Apartado genérico con nombre con espacios y acentos: se guarda tal cual (banner y base).
+    await page.getByRole("button", { name: "Apartar", exact: true }).filter({ visible: true }).first().click();
+    const holdName = page.getByLabel("Nombre", { exact: true }).filter({ visible: true }).first();
+    await holdName.click();
+    await page.keyboard.type("PRUEBA R6 Lucía Fernández");
+    await expect(holdName).toHaveValue("PRUEBA R6 Lucía Fernández");
+    await page.getByRole("button", { name: "Confirmar apartado" }).filter({ visible: true }).first().click();
+    await expect(page.getByText("Apartado para PRUEBA R6 Lucía Fernández").filter({ visible: true }).first()).toBeVisible();
+    expect((await prisma.resaleReservation.findFirstOrThrow({ where: { organizationId: orgId, status: "ACTIVO" } })).contactName).toBe("PRUEBA R6 Lucía Fernández");
+    await page.getByRole("button", { name: "Ya vino y pagó" }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Sí, ya lo tengo" }).click();
+    await page.getByRole("button", { name: "Guardar venta" }).click();
+    await expect(page.getByText("Venta guardada")).toBeVisible();
+    await expect(page.getByText("Ganaste $1,349")).toBeVisible();
     // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
     await page.reload();
     await expect(page.getByText("Sin piezas").filter({ visible: true }).first()).toBeVisible();

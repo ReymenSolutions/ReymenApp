@@ -70,10 +70,15 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
 
       {mode === "approve" && (
         <>
+          {approved && (
+            <p className="mb-3 rounded-xl bg-emerald-50 p-2 text-sm" data-testid="current-approved-price">
+              {t("Tu precio aprobado sigue siendo", "Your approved price is still")} <b>{fmtMoney(approved.listPrice, lang)}</b> ({t("no bajes de", "don't go below")} {fmtMoney(approved.floorPrice, lang)}). {t("No cambia hasta que apruebes otro; si cancelas, se queda igual.", "It won't change until you approve another one; cancel keeps it.")}
+            </p>
+          )}
           {!props.hasCost && <Warn>{FLAG_LABEL.SIN_COSTO[lang]}</Warn>}
           {hasSuggestion ? (
             <div className="text-center">
-              <p className="text-slate-500">{t("Te conviene publicarlo en", "You should list it at")}</p>
+              <p className="text-slate-500">{approved ? t("Sugerencia del sistema", "System suggestion") : t("Te conviene publicarlo en", "You should list it at")}</p>
               <p className="text-5xl font-black tracking-tight">{fmtMoney(calc.suggestedListPrice, lang)}</p>
               <div className={cn("mt-3 rounded-2xl border p-3 text-left", verified ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50")}>
                 <p className="flex items-center gap-1.5 font-black">{verified ? <><CircleCheck className="h-5 w-5 text-emerald-600" aria-hidden />{t("Precio revisado", "Price checked")}</> : <><CircleAlert className="h-5 w-5 text-amber-600" aria-hidden />{t("Precio por confirmar", "Price to confirm")}</>}</p>
@@ -185,10 +190,13 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
 function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: { lang: Lang; productId: string; calc: Calc; approved: Approved | null; onCancel: () => void; onApproved: () => void }) {
   const t = tr(lang);
   const router = useRouter();
-  const [list, setList] = useState(calc.suggestedListPrice ?? approved?.listPrice ?? "");
+  // Con un precio ya aprobado, «Cambiar precio» parte de ese (no de la sugerencia, que puede ser otra).
+  const [list, setList] = useState(approved?.listPrice ?? calc.suggestedListPrice ?? "");
   // Sin piso sugerido, se propone lo mínimo que deja tu ganancia (o tu costo si no pediste ganancia mínima).
-  const [floor, setFloor] = useState(calc.suggestedFloorPrice ?? approved?.floorPrice ?? calc.profitableFloor ?? "");
-  const [step, setStep] = useState(calc.steps[0] ?? approved?.steps[0] ?? "");
+  const [floor, setFloor] = useState(approved?.floorPrice ?? calc.suggestedFloorPrice ?? calc.profitableFloor ?? "");
+  // Ronda 6: el precio intermedio que ella no tocó se recalcula solo; uno viejo fuera de rango ya no bloquea.
+  const [step, setStep] = useState(approved?.steps[0] ?? calc.steps[0] ?? "");
+  const [stepTouched, setStepTouched] = useState(false);
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
   const [confirmed, setConfirmed] = useState(false);
@@ -196,15 +204,21 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
   const [custom, setCustom] = useState(!calc.suggestedListPrice || !calc.suggestedFloorPrice);
   const L = num(list);
   const F = num(floor);
+  const S = num(step);
+  const stepInRange = !step.trim() || (Number.isFinite(S) && S > F && S < L);
+  // Si ella no lo escribió y quedó fuera, se manda vacío: el servidor pone uno entre su precio y su piso.
+  const stepToSend = stepTouched ? step : stepInRange ? step : "";
+  const stepProblem = stepTouched && !stepInRange;
   const aboveNew = calc.newPriceReference && L > num(calc.newPriceReference);
   const needsReason = Boolean((calc.marketCeiling && L > num(calc.marketCeiling)) || (calc.profitableFloor && F < num(calc.profitableFloor)) || aboveNew);
   const manual = calc.confidence === "INSUFICIENTE" || calc.confidence === "BAJA" || !calc.marketCeiling;
   const needsConfirm = manual || calc.flags.includes("EVIDENCIA_VENCIDA") || calc.confidence === "MEDIA";
 
-  async function submit() {
+  async function submit(values?: { list: string; floor: string; step: string }) {
+    const v = values ?? { list, floor, step: stepToSend };
     setBusy(true);
     try {
-      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: step.trim() ? [step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed });
+      await approveResalePrice(productId, { listPrice: v.list, floorPrice: v.floor, steps: v.step.trim() ? [v.step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed });
       toast.success(t("Listo, precio guardado", "Price saved"));
       router.refresh();
       onApproved();
@@ -216,14 +230,15 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
     <div className="mt-3">
       {!custom ? (
         <div className="grid grid-cols-2 gap-2">
-          <button className={btnPrimary} onClick={() => { setCustom(false); void submit(); }} disabled={busy || (needsConfirm && !confirmed)}>{t("Usar este precio", "Use this price")}</button>
+          <button className={btnPrimary} onClick={() => { setCustom(false); void submit({ list: calc.suggestedListPrice ?? "", floor: calc.suggestedFloorPrice ?? "", step: calc.steps[0] ?? "" }); }} disabled={busy || (needsConfirm && !confirmed)}>{t("Usar este precio", "Use this price")}</button>
           <button className={btnSecondary} onClick={() => setCustom(true)}>{t("Cambiar precio", "Change price")}</button>
         </div>
       ) : (
         <div className="space-y-2">
           <label className="block text-sm font-bold">{t("Precio para publicar", "Listing price")}<input className={input} inputMode="decimal" value={list} onChange={(e) => setList(e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Lo menos que aceptas (piso, solo tú lo ves)", "Lowest you'll accept (floor, private)")}<input className={input} inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} /></label>
-          <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" value={step} onChange={(e) => setStep(e.target.value)} /></label>
+          <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" placeholder={t("Se calcula solo", "Calculated for you")} value={stepTouched ? step : stepInRange ? step : ""} onChange={(e) => { setStepTouched(true); setStep(e.target.value); }} /></label>
+          {!stepTouched && <p className="-mt-1 text-xs text-slate-500">{t("Si lo dejas así, Reymen lo pone entre tu precio y lo menos que aceptas.", "If you leave it, Reymen sets it between your price and your lowest.")}</p>}
           {Number.isFinite(L) && Number.isFinite(num(calc.costTotal)) && (
             <p className="text-sm">
               <span className={L - num(calc.costTotal) < 0 ? "font-bold text-red-700" : ""}>{L - num(calc.costTotal) < 0 ? t("Si se vende en ese precio, perderías", "At that price you'd lose") : t("Si se vende en ese precio, ganarías", "At that price you'd make")} <b>{fmtMoney(Math.abs(L - num(calc.costTotal)), lang)}</b></span>
@@ -239,12 +254,13 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
               </div>
             </div>
           )}
-          <button className={btnPrimary} onClick={submit} disabled={busy || !list || !floor || (needsConfirm && !confirmed) || Boolean(aboveNew && !scarcityComplete(scarcity))}>{busy ? t("Guardando…", "Saving…") : t("Aprobar precio", "Approve price")}</button>
+          <button className={btnPrimary} onClick={() => submit()} disabled={busy || !list || !floor || stepProblem || (needsConfirm && !confirmed) || Boolean(aboveNew && !scarcityComplete(scarcity))}>{busy ? t("Guardando…", "Saving…") : t("Aprobar precio", "Approve price")}</button>
           {(() => {
             // Por qué el botón está apagado, en palabras simples.
             const why = !(L > 0) ? t("Escribe el precio para publicar (solo números, ej. 2999).", "Enter the listing price (numbers only, e.g. 2999).")
               : !(F > 0) ? t("Escribe lo menos que aceptas (solo números).", "Enter the lowest you accept (numbers only).")
               : F > L ? t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you accept can't be above the listing price.")
+              : stepProblem ? t(`El precio intermedio debe quedar entre lo menos que aceptas (${fmtMoney(F, lang)}) y el precio publicado (${fmtMoney(L, lang)}). Cámbialo o bórralo.`, `The middle price must be between your lowest (${fmtMoney(F, lang)}) and the listing price (${fmtMoney(L, lang)}). Change or clear it.`)
               : aboveNew && !scarcityComplete(scarcity) ? t("Completa arriba por qué vale más que en tienda.", "Complete above why it's worth more than in stores.")
               : needsConfirm && !confirmed ? t("Marca la casilla de abajo para confirmar.", "Tick the box below to confirm.")
               : null;

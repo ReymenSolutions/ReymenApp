@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { collapseRepeatedWords } from "./labels";
 import { UserError } from "@/lib/user-error";
 import type { Actor } from "./inventory";
 
@@ -46,7 +47,8 @@ export type ListingSource = {
 export function buildListingText(p: ListingSource, listPrice: string | null) {
   // Marca y color/talla solo si no vienen ya en el nombre (evita «Bolsa café café»).
   const has = (x: string | null) => Boolean(x && p.title.toLowerCase().includes(x.trim().toLowerCase()));
-  const title = [p.brand && !has(p.brand) ? p.brand : null, p.title, p.variant && !has(p.variant) ? p.variant : null].filter(Boolean).join(" ").slice(0, 99);
+  const rawTitle = [p.brand && !has(p.brand) ? p.brand : null, p.title, p.variant && !has(p.variant) ? p.variant : null].filter(Boolean).join(" ");
+  const title = collapseRepeatedWords(rawTitle).slice(0, 99);
   const lines: string[] = [];
   const cond = CONDITION_TEXT[p.condition]?.es;
   if (cond) lines.push(cond + ".");

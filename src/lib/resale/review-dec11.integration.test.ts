@@ -516,3 +516,89 @@ describe("Ronda 5 — identidad única en la base, anticipo y aceptación comple
     expect(listing.title.match(/café/gi)).toHaveLength(1);
   });
 });
+
+describe("Ronda 6 — precio estable al deshacer, estado actual, una oportunidad por interesada y textos", () => {
+  it("deshacer una venta conserva el precio aprobado y su escalón; un escalón viejo fuera de rango se explica", async () => {
+    const p = await priced(1);
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    await cancelSale(a(), sale.id, "Me equivoqué");
+    const current = await prisma.resaleApprovedPrice.findMany({ where: { productId: p.id, supersededAt: null } });
+    expect(current).toHaveLength(1);
+    expect(current[0].listPrice.toNumber()).toBe(2849);
+    expect(current[0].negotiationSteps).toEqual(["2249"]);
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("DISPONIBLE");
+    // Reaprobar más bajo arrastrando el escalón viejo: el error dice cuál y entre qué montos.
+    await expect(approvePrice(a(), p.id, { listPrice: "2000", floorPrice: "1649", steps: ["2249"], confirmedManual: true })).rejects.toThrow(/precio intermedio \$2,249 quedó fuera/);
+    // Sin escalón (el formulario ya no manda el viejo), se aprueba y se arma uno nuevo dentro del rango.
+    const ok = await approvePrice(a(), p.id, { listPrice: "2000", floorPrice: "1649", confirmedManual: true, overrideReason: "Quiero venderla rápido" });
+    const steps = (ok.price.negotiationSteps as string[]).map(Number);
+    expect(steps.every((s) => s > 1649 && s < 2000)).toBe(true);
+  });
+
+  it("«Estado actual» del contacto sale de los datos vigentes, no de las notas", async () => {
+    const { resaleStatusForLead } = await import("./lead-status");
+    const p = await priced(1);
+    const maria = await createInquiry(a(), { productId: p.id, contactName: "Estado María", contactPhone: "81 6666 0606" });
+    await suggestReplies(a(), { productId: p.id, inquiryId: maria.id, intent: "OFERTA", customerOffer: "2500" });
+    const hold = await reserveProduct(a(), { productId: p.id, inquiryId: maria.id, agreedPrice: "2700", deposit: "500", idempotencyKey: key() });
+    let rows = await resaleStatusForLead(orgId, maria.leadId!);
+    expect(rows[0].headline).toMatch(/^Apartado para esta persona hasta el/);
+    expect(rows[0].detail).toMatch(/Precio acordado \$2,700 · anticipo \$500/);
+    // Se libera y se lo lleva otra persona: «No compró · se vendió a otra persona».
+    await releaseReservation(a(), hold.reservation.id, "No vino");
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    rows = await resaleStatusForLead(orgId, maria.leadId!);
+    expect(rows[0].headline).toBe("No compró");
+    expect(rows[0].detail).toBe("El producto se vendió a otra persona.");
+    // Se deshace esa venta: vuelve a «Ofreció $2,500» aunque las notas digan que se vendió a otra persona.
+    await cancelSale(a(), sale.id, "Me equivoqué");
+    rows = await resaleStatusForLead(orgId, maria.leadId!);
+    expect(rows[0].headline).toBe("Ofreció $2,500");
+    const notes = (await prisma.note.findMany({ where: { leadId: maria.leadId! } })).map((n) => n.content).join(" | ");
+    expect(notes).toMatch(/se liberó el apartado .*\(no vino\)/);
+    // Le vende a ella: «Compró el … en $2,849».
+    const h2 = await reserveProduct(a(), { productId: p.id, inquiryId: maria.id, agreedPrice: "2849", idempotencyKey: key() });
+    await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", reservationId: h2.reservation.id, idempotencyKey: key() });
+    rows = await resaleStatusForLead(orgId, maria.leadId!);
+    expect(rows[0].headline).toMatch(/^Compró el .* en \$2,849$/);
+    expect(JSON.stringify(rows)).not.toMatch(/1,500|1,649|costo|piso|ganancia/i);
+  });
+
+  it("la base no permite que dos interesadas sigan la misma oportunidad", async () => {
+    const p = await priced(1);
+    const one = await createInquiry(a(), { productId: p.id, contactName: "Opp Única", contactPhone: "81 6666 0707" });
+    const row = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: one.id } });
+    expect(row.opportunityId).toBeTruthy();
+    await expect(prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Otra", opportunityId: row.opportunityId } })).rejects.toThrow();
+  });
+
+  it("textos: el apartado no deja «a.m..»/«p.m..», liberar a mano no dice «Liberado por la usuaria» y no hay «café café»", async () => {
+    const { collapseRepeatedWords, endSentence } = await import("./labels");
+    const { RELEASED_BY_HAND } = await import("./inventory");
+    expect(endSentence("hasta el sáb, 14 dic 2026, 8:00 p.m.")).toBe("hasta el sáb, 14 dic 2026, 8:00 p.m.");
+    expect(endSentence("hasta mañana")).toBe("hasta mañana.");
+    expect(collapseRepeatedWords("Bolsa Coach Nolita 19 café café. Precio")).toBe("Bolsa Coach Nolita 19 café. Precio");
+    expect(collapseRepeatedWords("Café café, nueva")).toBe("Café, nueva");
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Texto Ana", contactPhone: "81 6666 0808" });
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "2849", idempotencyKey: key() });
+    await releaseReservation(a(), h.reservation.id, RELEASED_BY_HAND);
+    const notes = (await prisma.note.findMany({ where: { leadId: inq.leadId! } })).map((n) => n.content);
+    const task = await prisma.task.findFirstOrThrow({ where: { leadId: inq.leadId!, title: { startsWith: "Reventa: cobrar y entregar" } } });
+    expect([...notes, task.description ?? ""].join(" | ")).not.toMatch(/m\.\./);
+    expect(notes.join(" | ")).toMatch(/lo liberaste tú porque no vino/);
+    expect(notes.join(" | ")).not.toMatch(/Liberado por la usuaria/);
+  });
+
+  it("apartado genérico: el nombre se guarda con espacios y acentos en apartado, tarea e interesada", async () => {
+    const p = await priced(1);
+    const name = "PRUEBA R6 Lucía Fernández";
+    const inq = await createInquiry(a(), { productId: p.id, contactName: name, contactPhone: "81 6666 0909", channel: "MERCADO_FISICO" });
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, contactName: name, agreedPrice: "2849", idempotencyKey: key() });
+    expect(h.reservation.contactName).toBe(name);
+    expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).contactName).toBe(name);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).name).toBe(name);
+    const task = await prisma.task.findFirstOrThrow({ where: { leadId: inq.leadId!, title: { startsWith: "Reventa: cobrar y entregar" } } });
+    expect(task.title).toContain(name);
+  });
+});

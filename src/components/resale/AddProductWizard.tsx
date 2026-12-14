@@ -98,6 +98,20 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     if (prev[step]) go(prev[step]!);
   };
   const costNum = num(cost);
+  // Ronda 6: un botón apagado siempre dice por qué (antes un costo negativo lo dejaba apagado sin explicación).
+  const costProblem = !cost.trim()
+    ? t("Escribe cuánto te costó (solo números, ej. 1500).", "Enter what it cost you (numbers only, e.g. 1500).")
+    : !Number.isFinite(costNum)
+      ? t("Escribe solo números, sin letras (ej. 1500).", "Numbers only, no letters (e.g. 1500).")
+      : costNum < 0
+        ? t("El costo no puede ser negativo: escribe cuánto pagaste por la pieza (ej. 1500).", "Cost can't be negative: enter what you paid (e.g. 1500).")
+        : costNum === 0
+          ? t("El costo debe ser mayor a $0: escribe cuánto pagaste por la pieza.", "Cost must be above $0: enter what you paid.")
+          : null;
+  const minProfitNum = num(minProfit);
+  const minProfitProblem = minProfit.trim() && !(Number.isFinite(minProfitNum) && minProfitNum >= 0)
+    ? t("La ganancia mínima debe ser un número de 0 en adelante (ej. 150), sin signo de menos.", "Minimum profit must be 0 or more (e.g. 150), no minus sign.")
+    : null;
   const aboveNew = Boolean(calc?.newPriceReference && num(myList) > num(calc.newPriceReference));
 
   async function pick(list: FileList | null) {
@@ -284,7 +298,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={card}>
           <Question hint={t("Solo tú lo ves. Nunca aparece en publicaciones ni respuestas.", "Only you see it. Never shown in listings or replies.")}>{t("¿Cuánto te costó?", "How much did it cost you?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={cost} onChange={(e) => setCost(e.target.value)} autoFocus />
-          <button className={`${btnPrimary} mt-4`} disabled={!(costNum > 0)} onClick={() => go("cantidad")}>{t("Continuar", "Continue")}</button>
+          <button className={`${btnPrimary} mt-4`} disabled={Boolean(costProblem)} onClick={() => go("cantidad")}>{t("Continuar", "Continue")}</button>
+          {costProblem && <p className={cn("mt-2 text-center text-sm font-bold", cost.trim() ? "text-red-700" : "text-slate-600")}>{costProblem}</p>}
         </div>
       )}
 
@@ -318,7 +333,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={card}>
           <Question hint={t("Es lo menos que quieres ganarle. Con eso Reymen calcula lo menos que debes aceptar. Si no tienes un mínimo, salta este paso: nunca te dejará vender por debajo de lo que te costó.", "The least you want to make on it. Reymen uses it to calculate the lowest you should accept. No minimum? Skip: it will never let you sell below your cost.")}>{t("¿Cuánto quieres ganar como mínimo con esta pieza?", "Minimum profit for this item?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder={defaultMinProfit ? fmtMoney(defaultMinProfit, lang) : "$0"} value={minProfit} onChange={(e) => setMinProfit(e.target.value)} />
-          <button className={`${btnPrimary} mt-4`} disabled={busy || !minProfit.trim()} onClick={() => saveProduct(minProfit)}>{busy ? t("Guardando…", "Saving…") : t("Guardar y seguir", "Save and continue")}</button>
+          <button className={`${btnPrimary} mt-4`} disabled={busy || !minProfit.trim() || Boolean(minProfitProblem)} onClick={() => saveProduct(minProfit)}>{busy ? t("Guardando…", "Saving…") : t("Guardar y seguir", "Save and continue")}</button>
+          {minProfitProblem && <p className="mt-2 text-center text-sm font-bold text-red-700">{minProfitProblem}</p>}
           <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setMinProfit(""); void saveProduct(""); }}>{t("Omitir", "Skip")}</button>
           <p className="mt-1 text-center text-xs text-slate-500">{defaultMinProfit ? t(`Al omitir se usa tu ganancia general (${fmtMoney(defaultMinProfit, lang)}).`, `Skipping uses your general minimum (${fmtMoney(defaultMinProfit, lang)}).`) : t("Al omitir, Reymen solo cuida que no vendas por debajo de tu costo.", "If you skip, Reymen only makes sure you don't sell below cost.")}</p>
         </div>
@@ -338,6 +354,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
           {Number.isFinite(num(newPrice)) && num(newPrice) > 0 && costNum > 0 && num(newPrice) < costNum * 0.5 && <p className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL.PRECIO_SOSPECHOSO[lang]}</p>}
           <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(newPrice) > 0)} onClick={calculate}>{busy ? t("Calculando…", "Calculating…") : t("Ver precio sugerido", "See suggested price")}</button>
+          {newPrice.trim() && !(num(newPrice) > 0) && <p className="mt-2 text-center text-sm font-bold text-red-700">{t("Escribe solo el número del precio en tienda, mayor a $0 (ej. 3200).", "Enter only the store price number, above $0 (e.g. 3200).")}</p>}
           <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setCalc(null); setMyList(""); setMyFloor(cost); go("otroPrecio"); }}>{t("Omitir: pongo mi precio", "Skip: I'll set my price")}</button>
           <p className="mt-1 text-center text-xs text-slate-500">{t("Úsalo si no sabes cuánto cuesta nueva o si la vas a vender al mismo precio de tienda o más.", "Use it if you don't know the new price or will sell at store price or higher.")}</p>
         </div>

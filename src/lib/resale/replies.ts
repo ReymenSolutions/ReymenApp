@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { phoneKey } from "@/lib/phone";
 import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
+import { endSentence } from "./labels";
 import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
 import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
@@ -36,7 +37,7 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
     case "APARTAR": {
       if (!ctx.reservationUntil) return { drafts: [], escalate: true };
       const until = ctx.reservationUntil.toLocaleString("es-MX", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" });
-      return { drafts: [{ kind: "RESPUESTA", body: `Listo, queda apartado a tu nombre hasta el ${until}. Después de esa hora se libera.` }], escalate: false };
+      return { drafts: [{ kind: "RESPUESTA", body: `${endSentence(`Listo, queda apartado a tu nombre hasta el ${until}`)} Después de esa hora se libera.` }], escalate: false };
     }
     case "OFERTA": {
       const offer = ctx.offer;

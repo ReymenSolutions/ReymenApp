@@ -6,6 +6,7 @@ import { useEnabledModules } from "@/context/modules";
 import { usePreferences } from "@/context/preferences";
 import { getCrmTabs, type CrmTabKey } from "@/lib/crm-tabs";
 import { cn } from "@/lib/utils";
+import { ResaleCrmGlossary } from "@/components/resale/CrmGlossary";
 
 const LABEL: Record<"es" | "en", Record<CrmTabKey, string>> = {
   es: { today: "Hoy", tasks: "Tareas", inbox: "Inbox", contacts: "Contactos", pipeline: "Seguimiento", customers: "Clientes" },
@@ -23,6 +24,7 @@ export function CrmTabs() {
   if (!modules.includes("CRM")) return null;
 
   return (
+    <>
     <nav aria-label="CRM" className="mb-5 -mx-1 flex gap-1 overflow-x-auto border-b border-slate-200 px-1">
       {tabs.map((tab) => {
         // Las subpantallas (la ficha de un contacto, ajustes de citas…) mantienen activa su pestaña.
@@ -42,5 +44,7 @@ export function CrmTabs() {
         );
       })}
     </nav>
+    <ResaleCrmGlossary where="crm" />
+    </>
   );
 }

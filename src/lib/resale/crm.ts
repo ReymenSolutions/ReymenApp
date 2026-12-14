@@ -163,7 +163,8 @@ export async function syncInquiryToCrm(organizationId: string, userId: string | 
       // de la misma persona), se reutiliza en vez de crear otra.
       const title = `Reventa: ${inq.product.title}`.slice(0, 200);
       const candidate = await prisma.opportunity.findFirst({ where: { organizationId, leadId: inq.leadId, title, tags: { has: "reventa" }, closedAt: null }, orderBy: { createdAt: "desc" } });
-      const usedElsewhere = candidate ? await prisma.resaleInquiry.findFirst({ where: { organizationId, opportunityId: candidate.id, productId: { not: inq.productId } }, select: { id: true } }) : null;
+      // Una oportunidad sigue a una sola interesada (índice único, ronda 6): solo se reutiliza si nadie más la usa.
+      const usedElsewhere = candidate ? await prisma.resaleInquiry.findFirst({ where: { organizationId, opportunityId: candidate.id, id: { not: inq.id } }, select: { id: true } }) : null;
       if (candidate && !usedElsewhere) {
         existing = candidate;
         opportunityId = candidate.id;

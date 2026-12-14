@@ -119,7 +119,9 @@ export function PortalSidebar({ aiCenterEnabled = false, orgName, orgLogoUrl: in
   const pathname = usePathname();
   const { t, lang } = usePreferences();
   const originalLabels = useNavItems();
-  const labels = { ...originalLabels, ...(aiCenterEnabled ? { whatsapp: lang === "es" ? "Asistentes IA" : "AI Assistants" } : {}) };
+  // Reventa (ronda 6): quien vende por su cuenta no conoce «Dashboard» ni «CRM»; se dicen en palabras simples.
+  const resaleWords = enabledModules.includes("RESALE") && lang === "es" ? { dashboard: "Resumen (Dashboard)", crm: "Clientes (CRM)" } : {};
+  const labels = { ...originalLabels, ...resaleWords, ...(aiCenterEnabled ? { whatsapp: lang === "es" ? "Asistentes IA" : "AI Assistants" } : {}) };
   const visibleNavItems = NAV_ITEMS.filter((item) => (!item.module || enabledModules.includes(item.module)) && (!item.anyModule || item.anyModule.some((m) => enabledModules.includes(m))) && !(item.hiddenWithModule && enabledModules.includes(item.hiddenWithModule)));
 
   // Secciones cerradas por el usuario; se recuerdan en este navegador. Al
