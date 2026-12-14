@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, Copy, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
-import { approveResalePrice, createResaleProduct, generateResaleDescription, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
+import { approveResalePrice, createResaleProduct, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -87,6 +87,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [descState, setDescState] = useState<"generando" | "lista" | "error">("generando");
   const [descError, setDescError] = useState<string | null>(null);
   const [manualDesc, setManualDesc] = useState("");
+  const [descSaved, setDescSaved] = useState(false);
+  const [savedText, setSavedText] = useState<string | null>(null);
 
   const progress = Math.max(0, ORDER.indexOf(step === "otroPrecio" ? "precio" : step));
   const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -199,8 +201,10 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     if (!productId) return;
     setDescState("generando");
     try {
-      const r = await generateResaleDescription(productId, v);
+      // La primera se guarda sola en el producto; con «Otra» se guarda solo si ella toca «Usar esta».
+      const r = await generateResaleDescription(productId, v, true);
       setDesc(r);
+      if (r.saved) { setDescSaved(true); setSavedText(r.text); }
       setManualDesc(r.text);
       setVariantN(v + 1);
       setDescState("lista");
@@ -210,6 +214,14 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       setDescError(getErrorMessage(e, t("No se pudo generar la descripción.", "Couldn't generate the description.")));
       if (!manualDesc) setManualDesc(`${title}. ${t("Precio", "Price")}: ${approved ? fmtMoney(approved.list, lang) : ""}`);
     }
+  }
+
+  async function saveDesc(text: string) {
+    if (!productId) return;
+    setBusy(true);
+    try { const r = await saveResaleListingDescription(productId, text); setSavedText(r.text); setDescSaved(true); toast.success(t("Descripción guardada", "Description saved")); }
+    catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
+    finally { setBusy(false); }
   }
 
   async function copy(text: string) {
@@ -391,6 +403,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
             {descState === "lista" && desc && (
               <>
                 <p className="text-[15px] leading-relaxed">{desc.text}</p>
+                {savedText === desc.text
+                  ? <p className="mt-1 flex items-center gap-1 text-xs font-bold text-emerald-700"><CircleCheck className="h-3.5 w-3.5" aria-hidden />{t("Guardada en el producto", "Saved to the product")}</p>
+                  : <button className="mt-1 text-sm font-black text-blue-700 underline" disabled={busy} onClick={() => saveDesc(desc.text)}>{descSaved ? t("Usar esta (reemplaza la guardada)", "Use this (replaces the saved one)") : t("Guardar esta descripción", "Save this description")}</button>}
                 <p className="mt-1 text-xs text-slate-500">{desc.source === "IA" ? t("Redactada con IA solo con tus datos y revisada por Reymen.", "Written by AI only from your data and checked by Reymen.") : t("Hecha con una plantilla a partir de tus datos. Revisada por Reymen.", "Made from a template with your data. Checked by Reymen.")}</p>
               </>
             )}
@@ -399,6 +414,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
                 <p className="text-sm font-bold text-red-700">{descError} {t("Escríbela tú (puedes editar este texto) o toca «Otra» para reintentar.", "Write it yourself (you can edit this text) or tap “Another” to retry.")}</p>
                 <textarea className={`${input} mt-2 text-base`} rows={3} value={manualDesc} onChange={(e) => setManualDesc(e.target.value)} maxLength={600} aria-label={t("Descripción", "Description")} />
                 <p className="mt-1 text-xs text-slate-500">{t("No pongas tu costo ni lo menos que aceptas.", "Don't include your cost or the lowest you accept.")}</p>
+                {savedText === manualDesc.trim()
+                  ? <p className="mt-1 text-xs font-bold text-emerald-700">{t("Guardada en el producto", "Saved to the product")}</p>
+                  : <button className="mt-1 text-sm font-black text-blue-700 underline" disabled={busy || manualDesc.trim().length < 10} onClick={() => saveDesc(manualDesc)}>{t("Guardar este texto", "Save this text")}</button>}
               </>
             )}
           </div>

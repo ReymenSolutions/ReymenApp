@@ -252,6 +252,12 @@ export async function mergeLeads(primaryLeadId: string, duplicateLeadId: string)
     prisma.conversation.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.followUpLog.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.customer.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    // Tareas y lo de Reventa (interesados, apartados, ventas) también pasan al contacto que se conserva:
+    // si no, «Ver contacto» abría el contacto fusionado (borrado) y daba 404.
+    prisma.task.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleInquiry.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleReservation.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleSale.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.lead.update({
       where: { id: primaryLeadId },
       data: {

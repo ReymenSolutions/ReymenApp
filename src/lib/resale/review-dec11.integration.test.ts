@@ -109,12 +109,13 @@ describe("P1 — CRM avanza con Reventa y los estados se limpian", () => {
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe("WON");
     expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).status).toBe("VENDIDO");
 
-    // Deshacer: el interesado vuelve, la oportunidad se reabre y el contacto deja de estar «Ganado».
+    // Deshacer: el interesado vuelve a donde estaba antes del apartado (había ofrecido → «Calificado»), la
+    // oportunidad se reabre y el contacto deja de estar «Ganado» (ronda 3: ya no se queda en «Propuesta»).
     await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
     const back = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } });
-    expect(["INTERESADO", "OFERTO"]).toContain(back.status);
-    expect(await stageOf(back.opportunityId)).toBe("PROPOSAL");
-    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe("PROPOSAL");
+    expect(back.status).toBe("OFERTO");
+    expect(await stageOf(back.opportunityId)).toBe("QUALIFIED");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe("QUALIFIED");
     expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("DISPONIBLE");
 
     const notes = (await prisma.note.findMany({ where: { leadId }, orderBy: { createdAt: "asc" } })).map((n) => n.content);
@@ -274,5 +275,106 @@ describe("Ronda 2 — estados, CRM y evidencia", () => {
     const junk = { reason: "AGOTADO_EN_TIENDA" as const, source: "asdasdasdasd", checkedOn: today(), explanation: "aaaaaaaaaaaaaaaaaaaaaaaaa" };
     await expect(approvePrice(a(), p.id, { listPrice: "399", floorPrice: "399", confirmedManual: true, scarcity: junk })).rejects.toThrow(/dónde lo comprobaste/);
     await expect(approvePrice(a(), p.id, { listPrice: "399", floorPrice: "399", confirmedManual: true, scarcity: { ...junk, source: "Sephora en línea", explanation: "agotado agotado agotado agotado agotado" } })).rejects.toThrow(/Explica/);
+  });
+});
+
+describe("Ronda 3 — contacto, descripción, oferta, agotado y CRM inverso", () => {
+  it("«Ver contacto» siempre apunta a un contacto vigente: fusionado → el que se conservó; borrado → se vuelve a ligar", async () => {
+    const { healInquiryLeads } = await import("./crm");
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Ana Prueba R3", contactPhone: "81 5555 0505" });
+    expect(inq.contactName).toBe("Ana Prueba R3");
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } });
+    expect(lead.name).toBe("Ana Prueba R3");
+    // Fusión hecha antes de la corrección (sin mover lo de Reventa): el interesado apunta al contacto borrado.
+    const primary = await prisma.lead.create({ data: { organizationId: orgId, name: "Ana (principal)", phone: "8155550505", phoneKey: "8155550505x" } });
+    await prisma.lead.update({ where: { id: lead.id }, data: { deletedAt: new Date() } });
+    await prisma.auditLog.create({ data: { organizationId: orgId, userId, action: "lead.merge", resource: "Lead", resourceId: primary.id, metadata: { mergedFromId: lead.id } } });
+    const healed = await healInquiryLeads(orgId, userId, [{ id: inq.id, leadId: lead.id, contactName: inq.contactName }]);
+    expect(healed.get(inq.id)).toBe(primary.id);
+    expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).leadId).toBe(primary.id);
+    // Contacto borrado (sin fusión): se liga a uno vigente con su nombre y teléfono.
+    await prisma.lead.update({ where: { id: primary.id }, data: { deletedAt: new Date() } });
+    const again = await healInquiryLeads(orgId, userId, [{ id: inq.id, leadId: primary.id, contactName: inq.contactName }]);
+    const fresh = again.get(inq.id)!;
+    expect(fresh).toBeTruthy();
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: fresh } })).deletedAt).toBeNull();
+  });
+
+  it("la descripción del alta se guarda; una nueva no la reemplaza hasta confirmarla; con otro precio queda desactualizada", async () => {
+    const { generateListingDescription, saveListingDescription, savedDescriptionState } = await import("./description");
+    const p = await priced(1);
+    const first = await generateListingDescription(a(), p.id, { saveIfEmpty: true });
+    expect(first.saved).toBe(true);
+    const second = await generateListingDescription(a(), p.id, { variant: 1, saveIfEmpty: true });
+    expect(second.saved).toBe(false);
+    let prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
+    expect(prod.listingDescription).toBe(first.text);
+    await saveListingDescription(a(), p.id, second.text);
+    prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
+    expect(prod.listingDescription).toBe(second.text);
+    await expect(saveListingDescription(a(), p.id, "Bolsa linda, me costó $1,500, la dejo en $2,849")).rejects.toThrow(/no debe ver el cliente/);
+    const price = await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } });
+    expect(savedDescriptionState(prod, price)?.stale).toBe(false);
+    expect(savedDescriptionState(prod, { listPrice: new (await import("@prisma/client")).Prisma.Decimal(2600), floorPrice: price.floorPrice })?.stale).toBe(true);
+  });
+
+  it("oferta debajo del piso: la respuesta sugerida es una contraoferta de la escalera, sin piso ni costo, y queda guardada", async () => {
+    const p = await product(1, "2750", "3200");
+    await approvePrice(a(), p.id, { listPrice: "2999", floorPrice: "2900", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Oferta R3" });
+    const r = await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "2500" });
+    expect(r.escalated).toBe(true);
+    const counter = r.replies.find((x) => x.ok && /2,949/.test(x.body));
+    expect(counter).toBeTruthy();
+    expect(r.replies.map((x) => x.body).join(" ")).not.toMatch(/2,900|2,750/);
+    const stored = await prisma.resaleSuggestedReply.findMany({ where: { inquiryId: inq.id } });
+    expect(stored.some((x) => x.body.includes("2,949") && x.status === "LISTA")).toBe(true);
+  });
+
+  it("al agotarse, los demás interesados se cierran y al deshacer la venta se reabren", async () => {
+    const p = await priced(1);
+    const buyer = await createInquiry(a(), { productId: p.id, contactName: "Compradora R3", contactPhone: "81 5555 0606" });
+    const other = await createInquiry(a(), { productId: p.id, contactName: "Otra R3", contactPhone: "81 5555 0707" });
+    await suggestReplies(a(), { productId: p.id, inquiryId: other.id, intent: "OFERTA", customerOffer: "1000" });
+    const { reservation } = await reserveProduct(a(), { productId: p.id, inquiryId: buyer.id, idempotencyKey: key() });
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "WHATSAPP", paymentMethod: "EFECTIVO", reservationId: reservation.id, idempotencyKey: key() });
+    let o = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: other.id } });
+    expect(o.status).toBe("NO_COMPRO");
+    expect(await stageOf(o.opportunityId)).toBe("LOST");
+    expect(await prisma.resaleOffer.count({ where: { inquiryId: other.id, status: "ESCALADA" } })).toBe(0);
+    await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
+    o = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: other.id } });
+    expect(o.status).toBe("OFERTO");
+    expect(await stageOf(o.opportunityId)).toBe("QUALIFIED");
+  });
+
+  it("flujo completo: oferta → apartado → liberar → apartar → vender → deshacer deja CRM, tareas y producto consistentes", async () => {
+    const p = await priced(1);
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Flujo R3", contactPhone: "81 5555 0808" });
+    const leadId = inq.leadId!;
+    const opp = async () => stageOf((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).opportunityId);
+    const leadStatus = async () => (await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status;
+    await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "2400" });
+    expect(await opp()).toBe("QUALIFIED");
+    const h1 = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, idempotencyKey: key() });
+    expect(await opp()).toBe("PROPOSAL");
+    await releaseReservation(a(), h1.reservation.id, "No vino");
+    // Ya había ofrecido: regresa a «Calificado» (no se queda en «Propuesta»), igual que el contacto.
+    expect(await opp()).toBe("QUALIFIED");
+    expect(await leadStatus()).toBe("QUALIFIED");
+    expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } })).status).toBe("OFERTO");
+    const h2 = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, idempotencyKey: key() });
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "WHATSAPP", paymentMethod: "EFECTIVO", reservationId: h2.reservation.id, idempotencyKey: key() });
+    expect(await opp()).toBe("WON");
+    await cancelSale(a(), sale.id, "Me equivoqué al registrarla");
+    expect(await opp()).toBe("QUALIFIED");
+    expect(await leadStatus()).toBe("QUALIFIED");
+    const holdTask = await prisma.task.findUniqueOrThrow({ where: { id: h2.reservation.taskId! } });
+    expect(holdTask.status).toBe("CANCELLED");
+    expect(holdTask.description).toMatch(/Se deshizo la venta/);
+    const prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
+    expect(prod.status).toBe("DISPONIBLE");
+    expect(prod.quantityReserved).toBe(0);
   });
 });

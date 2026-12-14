@@ -73,6 +73,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 - Sobreprecio: evidencia basura rechazada en pantalla y servidor. Ventas: «Perdiste/Pérdida $X» en rojo también en registros viejos y totales.
 - Venta: «¿Ya tienes el dinero?» sin marcar; «1 pieza» visible; «Mercado físico = tianguis, bazar o en persona».
 
+**Ronda 3 del 12-dic (probado con pruebas automáticas):** «Ver contacto» sin 404 (fusión del CRM ahora mueve lo de Reventa y se reparan vínculos viejos), miniaturas con portada siempre presente (también en Interesados y Ventas), descripción guardada en el producto (no se reemplaza sin confirmar), respuesta sugerida a ofertas bajas que no se pierde al recargar, producto agotado solo como historial, transición inversa del CRM al liberar o deshacer, formularios a la vista, «tus contactos» en vez de «CRM», sin autocompletar teléfonos viejos, vencimiento de la tarea de oferta hoy a las 8 pm de Monterrey. Pruebas: 5 nuevas de integración (incluido el flujo completo oferta → apartado → liberar → apartar → vender → deshacer), fusión en `src/actions/leads.test.ts` y e2e con miniatura, descripción guardada, contraoferta tras recargar, formulario a la vista y borrar producto.
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, ExternalLink, FileText, RefreshCw, Sparkles } from "lucide-react";
-import { generateResaleDescription, linkResaleMarketplace, updateResaleListing } from "@/actions/resale";
+import { Check, Copy, ExternalLink, FileText, Pencil, RefreshCw, Sparkles } from "lucide-react";
+import { generateResaleDescription, linkResaleMarketplace, saveResaleListingDescription, updateResaleListing } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
@@ -16,13 +16,21 @@ async function copy(text: string, ok: string) {
 }
 
 /** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
-export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean }) {
+export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut, saved }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean; saved: { text: string; stale: boolean } | null }) {
   const t = tr(lang);
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [generated, setGenerated] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
   const [variant, setVariant] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(saved?.text ?? "");
+  async function save(textToSave: string, ok: string) {
+    setBusy(true);
+    try { await saveResaleListingDescription(productId, textToSave); toast.success(ok); setGenerated(null); setEditing(false); router.refresh(); }
+    catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
+    finally { setBusy(false); }
+  }
   async function generate() {
     setBusy(true);
     try {
@@ -46,14 +54,30 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
       ) : (
         <>
           <p className="text-sm text-slate-500">{t("Copia y pega en Facebook. Reymen no publica solo ni usa tu contraseña.", "Copy and paste into Facebook. Reymen doesn't post or use your password.")}</p>
+          {saved && saved.stale && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800">{t("Tu descripción guardada ya no coincide con el precio actual. Genera otra o edítala.", "Your saved description no longer matches the current price. Generate another or edit it.")}</p>}
           <div className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm">
             <p className="font-black">{text.title}</p>
-            <p className="whitespace-pre-line text-slate-700">{text.description}</p>
+            {saved && !editing && <p className="mt-0.5 text-xs font-bold text-emerald-700">{t("Tu descripción guardada", "Your saved description")}</p>}
+            {editing ? (
+              <>
+                <textarea className={`${input} mt-1 text-base`} rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label={t("Descripción", "Description")} />
+                <p className="mt-1 text-xs text-slate-500">{t("No pongas tu costo ni lo menos que aceptas.", "Don't include your cost or the lowest you accept.")}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button className={btnSoft} disabled={busy} onClick={() => { setEditing(false); setDraft(saved?.text ?? ""); }}>{t("Cancelar", "Cancel")}</button>
+                  <button className={btnPrimary} disabled={busy || draft.trim().length < 10} onClick={() => save(draft, t("Descripción guardada", "Description saved"))}><Check className="h-4 w-4" aria-hidden />{t("Guardar texto", "Save text")}</button>
+                </div>
+              </>
+            ) : (
+              <p className="whitespace-pre-line text-slate-700">{saved && !saved.stale ? saved.text : text.description}</p>
+            )}
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button className={btnSecondary} onClick={() => copy(text.title, t("Título copiado", "Title copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar título", "Copy title")}</button>
-            <button className={btnSecondary} onClick={() => copy(text.description, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar texto", "Copy text")}</button>
-          </div>
+          {!editing && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button className={btnSecondary} onClick={() => copy(text.title, t("Título copiado", "Title copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar título", "Copy title")}</button>
+              <button className={btnSecondary} onClick={() => copy(saved && !saved.stale ? saved.text : text.description, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar texto", "Copy text")}</button>
+              <button className={`${btnSoft} col-span-2`} onClick={() => { setDraft(saved && !saved.stale ? saved.text : text.description); setEditing(true); }}><Pencil className="h-4 w-4" aria-hidden />{t("Editar texto", "Edit text")}</button>
+            </div>
+          )}
 
           <button className={`${btnPrimary} mt-2`} disabled={busy} onClick={generate}>
             {generated ? <RefreshCw className="h-5 w-5" aria-hidden /> : aiDescriptions ? <Sparkles className="h-5 w-5" aria-hidden /> : <FileText className="h-5 w-5" aria-hidden />}
@@ -64,7 +88,11 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
             <div className="mt-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm">
               <p className="text-[15px] leading-relaxed text-slate-800">{generated.text}</p>
               <p className="mt-1 text-xs text-slate-500">{generated.source === "IA" ? t("Redactada con IA solo con los datos que capturaste y revisada por Reymen (sin costo ni piso).", "Written by AI only from your data and checked by Reymen (no cost or floor).") : t("Hecha con una plantilla a partir de tus datos (la IA no está disponible). Revisada por Reymen.", "Made from a template with your data (AI unavailable). Checked by Reymen.")}</p>
-              <button className={`${btnSecondary} mt-2`} onClick={() => copy(generated.text, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar descripción", "Copy description")}</button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button className={btnPrimary} disabled={busy} onClick={() => save(generated.text, saved ? t("Listo: reemplazaste tu descripción", "Done: description replaced") : t("Descripción guardada", "Description saved"))}><Check className="h-4 w-4" aria-hidden />{saved ? t("Usar esta (reemplaza)", "Use this (replace)") : t("Usar esta", "Use this")}</button>
+                <button className={btnSecondary} onClick={() => copy(generated.text, t("Descripción copiada", "Description copied"))}><Copy className="h-4 w-4" aria-hidden />{t("Copiar", "Copy")}</button>
+              </div>
+              {saved && <p className="mt-1 text-xs text-slate-500">{t("Tu descripción guardada no cambia hasta que toques «Usar esta».", "Your saved description doesn't change until you tap “Use this”.")}</p>}
             </div>
           )}
           <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener noreferrer" className={`${btnSoft} mt-2`}><ExternalLink className="h-4 w-4" aria-hidden />{t("Abrir Marketplace", "Open Marketplace")}</a>

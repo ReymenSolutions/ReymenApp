@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck } from "lucide-react";
@@ -28,6 +28,15 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   const router = useRouter();
   const defaultChannel: (typeof CHANNELS)[number] = props.hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO";
   const [mode, setMode] = useState<"idle" | "sell" | "reserve" | "done">("idle");
+  // Al abrir «Ya se vendió», «Apartar» o el resultado, se lleva la vista al formulario (antes abría abajo, fuera de pantalla).
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode === "idle") return;
+    const el = boxRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+  }, [mode]);
   const [fromReservation, setFromReservation] = useState<Reservation | null>(null);
   const [price, setPrice] = useState(props.listPrice ?? "");
   const [qty, setQty] = useState(1);
@@ -104,7 +113,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   if (mode === "done" && result) {
     const lost = Number(result.profit) < 0;
     return (
-      <div className={`${card} text-center`}>
+      <div ref={boxRef} className={`${card} scroll-mt-4 text-center`}>
         {lost ? <CircleAlert className="mx-auto h-14 w-14 text-red-600" aria-hidden /> : <CircleCheck className="mx-auto h-14 w-14 text-emerald-600" aria-hidden />}
         <p className="mt-1 text-2xl font-black">{t("Venta guardada", "Sale saved")} · {result.folio}</p>
         <p>{t("Vendiste", "You sold")} {props.title} {t("en", "for")} <b>{fmtMoney(result.total, lang)}</b></p>
@@ -132,7 +141,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   }
 
   return (
-    <div className={card}>
+    <div ref={boxRef} className={`${card} scroll-mt-4`}>
       {props.reservations.length > 0 && (
         <div className="mb-3 space-y-2">
           {props.reservations.map((r) => (
@@ -178,7 +187,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               </div>
             </div>
           )}
-          <p className="text-xl font-black">{units > 1 ? t("¿En cuánto cada una?", "How much each?") : t("¿En cuánto se vendió?", "Sold for how much?")}</p>
+          <p className="text-xl font-black" tabIndex={-1} data-autofocus>{units > 1 ? t("¿En cuánto cada una?", "How much each?") : t("¿En cuánto se vendió?", "Sold for how much?")}</p>
           <input className={input + " text-center text-2xl font-black"} inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); setConfirmLow(false); }} />
           {profit !== null && Number.isFinite(profit) && (loss
             ? <p className="text-center text-lg font-black text-red-700">{t("Pierdes", "You lose")} {fmtMoney(Math.abs(profit), lang)}</p>
@@ -211,9 +220,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
 
       {mode === "reserve" && (
         <div className="space-y-3">
-          <p className="text-xl font-black">{t("¿A nombre de quién lo apartas?", "Who are you holding it for?")}</p>
-          <input className={input} placeholder={t("Nombre", "Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-          <input className={input} inputMode="tel" placeholder={t("Teléfono (opcional)", "Phone (optional)")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
+          <p className="text-xl font-black" tabIndex={-1} data-autofocus>{t("¿A nombre de quién lo apartas?", "Who are you holding it for?")}</p>
+          <input className={input} autoComplete="off" placeholder={t("Nombre", "Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+          <input className={input} inputMode="tel" autoComplete="off" placeholder={t("Teléfono (opcional)", "Phone (optional)")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
           <label className="block text-sm font-bold">{t("¿Cuántas horas se lo guardas?", "How many hours do you hold it?")}<input className={input} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
           {Number(hours) >= 1 && Number(hours) <= 168 && <p className="text-sm">{t("Se libera solo el", "It's released automatically on")} <b>{fmtDateTime(new Date(holdFrom + Number(hours) * 3_600_000).toISOString(), lang)}</b>. {t("Sin anticipo.", "No deposit.")}</p>}
           <button className={btnPrimary} disabled={busy} onClick={reserve}>{busy ? t("Guardando…", "Saving…") : t("Apartar", "Hold")}</button>

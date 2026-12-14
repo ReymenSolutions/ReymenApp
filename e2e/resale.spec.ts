@@ -100,33 +100,45 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("2 foto(s) agregada(s)")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(3);
 
+    // La descripción del alta quedó guardada en el producto (sigue ahí al recargar).
+    await page.reload();
+    await expect(page.getByText("Tu descripción guardada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
     // El texto de Marketplace no trae costo ni piso.
-    const listing = await page.locator("#marketplace").innerText();
+    const listing = await page.locator("#marketplace").filter({ visible: true }).first().innerText();
     expect(listing).toContain("$2,849");
     expect(listing).not.toContain("1,649");
     expect(listing).not.toContain("1,500");
 
     // «Generar descripción»: el botón dice «con IA» o «(plantilla)» según haya llave de IA. Breve, con producto y precio.
     await page.getByRole("button", { name: /^Generar descripción (con IA|\(plantilla\))$/ }).click();
-    const desc = page.locator("#marketplace .border-blue-200 p").first();
+    const desc = page.locator("#marketplace .border-blue-200 p").filter({ visible: true }).first();
     await expect(desc).toContainText("$2,849");
     await expect(desc).toContainText("Coach");
     expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
     await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
+    // Una nueva no reemplaza la guardada hasta que ella confirme.
+    await expect(page.getByRole("button", { name: "Usar esta (reemplaza)" })).toBeVisible();
 
     // Interesado: nombre primero, «Agregar interesado»; oferta debajo del piso → alerta → «Ya le contesté».
     await page.locator("#inq-name").fill("Ana Prueba");
     await page.getByRole("button", { name: "Agregar interesado" }).click();
-    await expect(page.locator("#interesados").getByText("Ana Prueba", { exact: true })).toBeVisible();
+    await expect(page.locator("#interesados").filter({ visible: true }).first().getByText("Ana Prueba", { exact: true })).toBeVisible();
     await page.getByPlaceholder("Me ofreció $…").fill("1000");
     await page.getByRole("button", { name: "¿Qué le digo?" }).click();
     await expect(page.getByText(/Respuesta de plantilla/)).toBeVisible();
-    expect(await page.locator("#interesados").innerText()).not.toMatch(/1,649|1,500/);
+    // Oferta debajo del piso: trae contraoferta lista para copiar y no se pierde al recargar.
+    await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
+    await page.reload();
+    await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
+    expect(await page.locator("#interesados").filter({ visible: true }).first().innerText()).not.toMatch(/1,649|1,500/);
     await page.getByRole("button", { name: "Ya le contesté" }).click();
     await expect(page.getByRole("button", { name: "Ya le contesté" })).toHaveCount(0);
 
     // Venta: «Ya se vendió» → precio y mercado físico + efectivo ya puestos → «¿Ya tienes el dinero?» → «Guardar venta».
     await page.getByRole("button", { name: "Ya se vendió" }).click();
+    // El formulario se abre a la vista (antes quedaba abajo, fuera de pantalla).
+    await expect(page.getByText("¿En cuánto se vendió?")).toBeInViewport();
     await expect(page.getByText("tianguis, bazar o en persona")).toBeVisible();
     // «Guardar venta» espera a que ella diga si ya tiene el dinero (no viene marcado).
     await expect(page.getByRole("button", { name: "Guardar venta" })).toBeDisabled();
@@ -149,6 +161,10 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByPlaceholder("Buscar por nombre, marca o clave").fill("nolita");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(page.getByText("Bolsa Nolita 19").first()).toBeVisible();
+    // La miniatura de la lista muestra la foto (no el recuadro vacío).
+    const thumb = page.locator('img[src*="/api/resale/photos/"]').first();
+    await expect(thumb).toBeVisible();
+    expect(await thumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
     await page.goto("/portal/reventa");
     await expect(page.getByText("Ganancia de hoy: $1,349").filter({ visible: true }).first()).toBeVisible();
@@ -185,5 +201,15 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("¿Cuánto cuesta nuevo?")).toBeVisible();
     expect(await prisma.resaleProductPhoto.count({ where: { organizationId: orgId, product: { title: "Bolsa prueba foto" } } })).toBe(1);
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title: "Bolsa prueba foto" } })).toBe(1);
+
+    // Borrar producto: la confirmación aparece a la vista y el producto sale de la lista.
+    const prod = await prisma.resaleProduct.findFirstOrThrow({ where: { organizationId: orgId, title: "Bolsa prueba foto" } });
+    await page.goto(`/portal/reventa/producto/${prod.id}`);
+    await page.getByText("Corregir datos", { exact: true }).click();
+    await page.getByRole("button", { name: "Borrar producto" }).click();
+    await expect(page.getByText("¿Seguro que quieres borrar este producto?")).toBeInViewport();
+    await page.getByRole("button", { name: "Sí, borrar" }).click();
+    await page.waitForURL(/v=productos/);
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: prod.id } })).deletedAt).not.toBeNull();
   });
 });

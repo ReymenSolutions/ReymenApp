@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { runAiCall } from "@/lib/ai/gateway";
 import { activeProviderName, getProvider } from "@/lib/ai/providers";
@@ -95,7 +96,7 @@ export function aiDescriptionsAvailable() {
   return name !== "mock" && Boolean(getProvider(name)?.isConfigured());
 }
 
-export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number } = {}) {
+export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number; saveIfEmpty?: boolean } = {}) {
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");
   if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
@@ -158,6 +159,43 @@ export async function generateListingDescription(a: Actor, productId: string, op
       note = `${note ? `${note}; ` : ""}plantilla mínima`;
     }
   }
-  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.generate", resource: "ResaleProduct", resourceId: productId, metadata: { source, note } } });
-  return { text, source };
+  // La primera descripción (la del alta) se guarda sola; las siguientes esperan a que ella diga «Usar esta».
+  let saved = false;
+  if (opts.saveIfEmpty && !p.listingDescription) {
+    const n = await prisma.resaleProduct.updateMany({ where: { id: p.id, organizationId: a.orgId, listingDescription: null }, data: { listingDescription: text } });
+    saved = n.count === 1;
+  }
+  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.generate", resource: "ResaleProduct", resourceId: productId, metadata: { source, note, saved } } });
+  return { text, source, saved };
+}
+
+function descriptionCheck(text: string, p: { title: string; brand: string | null; variant: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal }) {
+  const v = validateCustomerMessage(text, { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant] });
+  return v;
+}
+
+/** «Usar esta» / «Guardar texto»: guarda la descripción para publicar. Pasa por el validador (sin costo, piso ni otros montos). */
+export async function saveListingDescription(a: Actor, productId: string, raw: string) {
+  const text = raw.replace(/\r\n/g, "\n").trim().slice(0, 1000);
+  if (text.length < 10) throw new UserError("Escribe una descripción un poco más larga");
+  const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
+  if (!p) throw new UserError("Producto no encontrado");
+  const price = await prisma.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
+  if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
+  const v = descriptionCheck(text, p, price);
+  if (!v.ok) throw new UserError("Esa descripción trae algo que no debe ver el cliente (costo, piso u otro precio). Corrígela.");
+  await prisma.resaleProduct.update({ where: { id: p.id }, data: { listingDescription: text } });
+  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.save", resource: "ResaleProduct", resourceId: productId, metadata: { length: text.length } } });
+  return { text };
+}
+
+/**
+ * La descripción guardada, si sigue siendo válida con el precio vigente. Si el precio cambió y el texto trae el
+ * viejo, se marca «desactualizada» para que la usuaria genere otra (nunca se publica un precio viejo).
+ */
+export function savedDescriptionState(p: { listingDescription: string | null; title: string; brand: string | null; variant: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal } | null): { text: string; stale: boolean } | null {
+  if (!p.listingDescription) return null;
+  if (!price) return { text: p.listingDescription, stale: true };
+  const v = descriptionCheck(p.listingDescription, p, price);
+  return { text: p.listingDescription, stale: !v.ok };
 }

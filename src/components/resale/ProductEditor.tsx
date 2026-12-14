@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { deleteResaleProduct, pauseResaleProduct, shrinkResaleProduct, updateResaleProduct } from "@/actions/resale";
@@ -19,6 +19,9 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
   const [ask, setAsk] = useState<null | "delete" | "shrink">(null);
   const [shrinkWhy, setShrinkWhy] = useState("");
   const [deleted, setDeleted] = useState(false);
+  // La confirmación aparece donde ella la ve (antes quedaba abajo, fuera de pantalla).
+  const askRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ask) askRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [ask]);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   async function run(fn: () => Promise<void>, ok: string, then?: () => void) {
     setBusy(true);
@@ -56,7 +59,7 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
           </div>
         )}
         {ask === "shrink" && (
-          <div className="space-y-2 rounded-2xl bg-amber-50 p-3">
+          <div ref={askRef} className="space-y-2 rounded-2xl bg-amber-50 p-3">
             <label className="block text-sm font-bold text-amber-900" htmlFor="shrink-why">{t("¿Qué pasó con la pieza?", "What happened to the item?")}</label>
             <input id="shrink-why" className={input} placeholder={t("Ej. se rompió el cierre", "e.g. the zipper broke")} value={shrinkWhy} onChange={(e) => setShrinkWhy(e.target.value)} maxLength={200} />
             <div className="grid grid-cols-2 gap-2">
@@ -67,7 +70,7 @@ export function ProductEditor({ lang, product }: { lang: Lang; product: P }) {
         )}
         {!product.soldOut && ask !== "delete" && <button className={btnDanger} disabled={busy} onClick={() => setAsk("delete")}>{t("Borrar producto", "Delete product")}</button>}
         {ask === "delete" && !deleted && (
-          <div className="space-y-2 rounded-2xl bg-red-50 p-3">
+          <div ref={askRef} className="space-y-2 rounded-2xl bg-red-50 p-3">
             <p className="text-sm font-black text-red-800">{t("¿Seguro que quieres borrar este producto?", "Delete this product for sure?")}</p>
             <p className="text-xs text-red-800">{product.quantityReserved > 0 ? t("Tiene un apartado activo: primero libéralo (arriba).", "It has an active hold: release it first (above).") : t("Deja de aparecer en tu lista y en el catálogo. Sus ventas y su historial se conservan.", "It stops showing in your list and catalog. Its sales and history are kept.")}</p>
             <div className="grid grid-cols-2 gap-2">

@@ -64,3 +64,17 @@
 
 **D32. Estados alineados.** El contacto del CRM toma el estado de su oportunidad más avanzada (también al regresar: liberar → Contactado). Las tareas de Reventa se reabren en vez de duplicarse. La nota se omite solo si repite la última nota del contacto. Deshacer una venta ya marcada vendida en Marketplace pide «Reactiva en Marketplace». Inicio cuenta solo ofertas de interesados activos. Un producto sin piezas no acepta interesados, precio, enlace ni descripción nuevos (pantalla y servidor). En el CRM, el tipo de tarea genérico se llama «Tarea» (antes «Pendiente», que confundía con tareas completadas) y las completadas dicen «Completada». Fechas del contacto en la zona de la organización.
 
+**D33. «Ver contacto» nunca abre un 404 (ronda 3).** La fusión de contactos del CRM movía notas, oportunidades y conversaciones, pero no tareas ni lo de Reventa (interesados, apartados, ventas): quedaban apuntando al contacto borrado. `mergeLeads` ahora los mueve, y `healInquiryLeads` repara los vínculos viejos al abrir la ficha: fusionado → el contacto que se conservó (por la auditoría `lead.merge`); borrado → se vuelve a ligar o crear con su nombre y teléfono.
+
+**D34. Portada siempre presente.** Al borrar la portada, la siguiente foto toma su lugar; una foto nueva es portada si no hay otra. La migración `20261220090000_resale_round3_data_fix` repara productos sin portada, marca para reactivar publicaciones «vendidas» de productos con piezas libres y cancela tareas de cobro duplicadas. Interesados y Ventas muestran la miniatura del producto.
+
+**D35. Descripción guardada.** Nueva columna `ResaleProduct.listingDescription` (migración `20261220090100_resale_listing_description`). La primera descripción del alta se guarda sola; las siguientes esperan «Usar esta». También se puede editar y guardar a mano. Siempre pasa por el validador y, si el precio cambia y el texto trae el viejo, se marca desactualizada.
+
+**D36. Respuestas sugeridas que no se pierden.** La última respuesta de cada interesado se lee del servidor (ya no se borra al recargar). Se oculta si después cambió el estado (liberar, vender, deshacer). En una oferta debajo del piso es una contraoferta de la escalera aprobada (p. ej. $2,949), sin piso ni costo.
+
+**D37. Transición inversa.** Liberar un apartado o deshacer una venta regresa al interesado a donde estaba antes del apartado: si había ofrecido, «Calificado»; si solo preguntó, «Contactado» (antes deshacer dejaba «Propuesta»). La tarea de cobro de un apartado convertido en venta deshecha se cancela con la explicación. Al agotarse un producto, los demás interesados se cierran («se vendió a otra persona», etapa «Perdido») y se reabren si se deshace esa venta.
+
+**D38. Producto sin piezas = historial.** Sin apartar, sin interesados nuevos, sin cambiar precio, sin descripción ni enlace nuevos, sin agregar ni borrar fotos; los interesados que queden se ven sin botones.
+
+**D39. Formularios a la vista.** «Ya se vendió», «Apartar», el resultado de la venta y las confirmaciones de borrar o descontar se desplazan solas a la vista.
+

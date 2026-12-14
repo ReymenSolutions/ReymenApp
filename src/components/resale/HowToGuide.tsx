@@ -55,7 +55,7 @@ const SECTIONS: Section[] = [
     title: { es: "4. Publicar en Marketplace", en: "4. List it on Marketplace" },
     steps: [
       { es: "En la ficha del producto, baja a «Marketplace».", en: "On the product page, scroll to “Marketplace”." },
-      { es: "Toca «Generar descripción»: te da un texto corto y llamativo con el producto y su precio. El botón dice si lo hace la IA o una plantilla. Si no te gusta, toca «Generar otra».", en: "Tap “Generate description”: you get a short, catchy text with the product and its price. The button says whether AI or a template makes it. Don't like it? Tap “Generate another”." },
+      { es: "Tu descripción del alta queda guardada en el producto. Si quieres otra, toca «Generar otra» y luego «Usar esta»; también puedes tocar «Editar texto». El botón dice si la hace la IA o una plantilla.", en: "Tap “Generate description”: you get a short, catchy text with the product and its price. The button says whether AI or a template makes it. Don't like it? Tap “Generate another”." },
       { es: "Toca «Copiar descripción» (o «Copiar título»), luego «Abrir Marketplace» y pega el texto en tu publicación.", en: "Tap “Copy description” (or “Copy title”), then “Open Marketplace” and paste it into your listing." },
       { es: "Cuando la publiques, copia el enlace de la publicación y pégalo en «¿Ya la publicaste? Pega el enlace». Así Reymen te avisa cuando haya que marcarla vendida.", en: "Once listed, copy the listing link and paste it under “Already listed? Paste the link”. Reymen will remind you to mark it sold." },
     ],
@@ -65,7 +65,7 @@ const SECTIONS: Section[] = [
     id: "interesados", Icon: MessageCircle,
     title: { es: "5. Cuando alguien pregunta", en: "5. When someone asks" },
     steps: [
-      { es: "En la ficha del producto, en «Interesados», escribe el nombre de quien preguntó (y su teléfono si lo tienes) y toca «Agregar interesado». Si tienes el CRM, también queda guardado ahí como contacto, con la nota de lo que preguntó.", en: "On the product page, under “Leads”, type who asked (and their phone if you have it) and tap “Add lead”. If you have the CRM, they're also saved there as a contact, with a note of what they asked." },
+      { es: "En la ficha del producto, en «Interesados», escribe el nombre de quien preguntó (y su teléfono si lo tienes) y toca «Agregar interesado». También queda guardado en tus contactos, con una nota de lo que preguntó; ahí lo ves con «Ver contacto».", en: "On the product page, under “Leads”, type who asked (and their phone if you have it) and tap “Add lead”. If you have the CRM, they're also saved there as a contact, with a note of what they asked." },
       { es: "Toca lo que te preguntaron: «¿Sigue disponible?», «¿Cuánto cuesta?» o escribe cuánto te ofreció y toca «¿Qué le digo?».", en: "Tap what they asked: “Still available?”, “How much?” or type their offer and tap “What do I say?”." },
       { es: "Toca «Copiar» y pega la respuesta en Messenger o WhatsApp. Son respuestas de plantilla con tu precio aprobado, no de IA.", en: "Tap “Copy” and paste the reply into Messenger or WhatsApp. They're template replies with your approved price, not AI." },
       { es: "Cuando ya no compre o ya compró, queda en «Historial» dentro de Interesados.", en: "Once they buy or decide not to, they stay under “History” in Leads." },

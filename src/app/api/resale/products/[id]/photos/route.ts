@@ -73,7 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const count = await tx.resaleProductPhoto.count({ where: { organizationId: orgId, productId: id } });
     if (count >= MAX_PRODUCT_PHOTOS) return null;
     if ((await tx.resaleProductPhoto.count({ where: { organizationId: orgId } })) >= MAX_ORG_PHOTOS) return null;
-    const photo = await tx.resaleProductPhoto.create({ data: { organizationId: orgId, productId: id, contentType: "image/jpeg", bytes: new Uint8Array(normalized), sortOrder: count, isCover: count === 0, uploadedById: session.user.id }, select: { id: true } });
+    const hasCover = (await tx.resaleProductPhoto.count({ where: { organizationId: orgId, productId: id, isCover: true } })) > 0;
+    const last = await tx.resaleProductPhoto.findFirst({ where: { organizationId: orgId, productId: id }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
+    const photo = await tx.resaleProductPhoto.create({ data: { organizationId: orgId, productId: id, contentType: "image/jpeg", bytes: new Uint8Array(normalized), sortOrder: (last?.sortOrder ?? -1) + 1, isCover: !hasCover, uploadedById: session.user.id }, select: { id: true } });
     await tx.auditLog.create({ data: { organizationId: orgId, userId: session.user.id, action: "resale.photo.upload", resource: "ResaleProduct", resourceId: id, metadata: { photoId: photo.id } } });
     return photo;
   });

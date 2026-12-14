@@ -56,6 +56,14 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
   }
 }
 
+/** Vencimiento de la tarea de oferta: hoy a las 8 pm de Monterrey (o en 2 horas si ya es tarde). Antes era «en 1 hora». */
+function offerTaskDue(now: Date) {
+  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Monterrey", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const tonight = new Date(`${ymd}T20:00:00-06:00`);
+  const soon = new Date(now.getTime() + 2 * 3_600_000);
+  return tonight > soon ? tonight : soon;
+}
+
 async function loadContext(orgId: string, productId: string) {
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");
@@ -129,7 +137,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
   let taskId: string | null = null;
   if (escalate) {
     const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(offer!)} (debajo de tu piso)` : "necesita que respondas tú";
-    taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: new Date(Date.now() + 3_600_000), priority: "HIGH" });
+    taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: offerTaskDue(new Date()), priority: "HIGH" });
   }
   const result = await prisma.$transaction(async (tx) => {
     if (offer && approved) {
