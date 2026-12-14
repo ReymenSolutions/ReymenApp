@@ -8,7 +8,7 @@ import { UserError } from "@/lib/user-error";
 import * as inv from "@/lib/resale/inventory";
 import { markListingUpdated, registerMarketplaceListing } from "@/lib/resale/marketplace";
 import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
-import { generateListingDescription } from "@/lib/resale/description";
+import { generateListingDescription, saveListingDescription } from "@/lib/resale/description";
 import { readPriceFromLink } from "@/lib/resale/link-price";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createInquiry, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent } from "@/lib/resale/replies";
@@ -264,7 +264,17 @@ export async function disableResaleCatalogFeed() {
 }
 
 /** «Generar descripción»: texto breve y llamativo con producto y precio publicado (sin costo ni piso). */
-export async function generateResaleDescription(productId: string, variant = 0) {
+export async function generateResaleDescription(productId: string, variant = 0, saveIfEmpty = false) {
   const a = await actor();
-  return generateListingDescription(a, parse(id, productId), { variant: parse(z.number().int().min(0).max(1000), variant) });
+  const r = await generateListingDescription(a, parse(id, productId), { variant: parse(z.number().int().min(0).max(1000), variant), saveIfEmpty: parse(z.boolean(), saveIfEmpty) });
+  if (r.saved) refresh(productId);
+  return r;
+}
+
+/** Guarda la descripción para publicar (la generada que ella eligió o la que escribió). */
+export async function saveResaleListingDescription(productId: string, text: string) {
+  const a = await actor();
+  const r = await saveListingDescription(a, parse(id, productId), parse(z.string().max(2000), text));
+  refresh(productId);
+  return r;
 }

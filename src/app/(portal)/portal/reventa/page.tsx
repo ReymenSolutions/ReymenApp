@@ -125,7 +125,7 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
     orderBy: { updatedAt: "desc" },
     take: 200,
     include: {
-      photos: { where: { isCover: true }, select: { id: true }, take: 1 },
+      photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 },
       prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 },
       listings: { where: { status: "ACTIVA" }, select: { channel: true } },
     },
@@ -171,7 +171,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
     orderBy: { lastActivityAt: "desc" },
     take: 100,
     include: {
-      product: { select: { id: true, title: true } },
+      product: { select: { id: true, title: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } },
       offers: { orderBy: { createdAt: "desc" }, take: 1, select: { amount: true, status: true } },
       reservations: { where: { status: "ACTIVO" }, select: { expiresAt: true }, take: 1 },
     },
@@ -187,7 +187,7 @@ async function Messages({ orgId, lang }: { orgId: string; lang: Lang }) {
         const offer = q.offers[0];
         return (
           <Link key={q.id} href={`/portal/reventa/producto/${q.product.id}#interesados`} className={`${card} flex gap-3`}>
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
+            <Thumb photoId={q.product.photos[0]?.id ?? null} alt={q.product.title} size={56} />
             <div className="min-w-0">
               <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
@@ -208,7 +208,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
   const weekStart = new Date(dayRange(now).start.getTime() - 6 * 86_400_000);
   const [s, sales] = await Promise.all([
     resaleSummary(orgId, { from: weekStart, to: new Date(now.getTime() + 60_000) }),
-    prisma.resaleSale.findMany({ where: { organizationId: orgId }, orderBy: { soldAt: "desc" }, take: 60, include: { items: { include: { product: { select: { id: true, title: true } } } } } }),
+    prisma.resaleSale.findMany({ where: { organizationId: orgId }, orderBy: { soldAt: "desc" }, take: 60, include: { items: { include: { product: { select: { id: true, title: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } } } } } }),
   ]);
   return (
     <div className="space-y-3">
@@ -226,7 +226,8 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
       {sales.map((sale) => (
         <div key={sale.id} className={`${card} ${sale.status === "CANCELADA" ? "opacity-60" : ""}`}>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+            <Thumb photoId={sale.items[0]?.product.photos[0]?.id ?? null} alt={sale.items[0]?.product.title ?? ""} size={48} />
+            <div className="min-w-0 flex-1">
               <p className="truncate font-black">{sale.items.map((i) => i.product.title).join(", ")}</p>
               <p className="text-sm text-slate-500">{sale.folio} · {CHANNEL_LABEL[sale.channel][lang]} · {PAYMENT_LABEL[sale.paymentMethod][lang]} · {fmtDate(sale.soldAt, lang)}</p>
             </div>

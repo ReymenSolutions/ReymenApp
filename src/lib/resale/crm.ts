@@ -57,6 +57,56 @@ export async function ensureLeadForInquiry(organizationId: string, userId: strin
   return { leadId: lead.id, created: true };
 }
 
+/** El contacto vigente: si se fusionó en el CRM, el que se conservó (sigue la cadena); si se borró, null. */
+async function activeLeadId(organizationId: string, leadId: string): Promise<string | null> {
+  let id = leadId;
+  for (let i = 0; i < 5; i++) {
+    const lead = await prisma.lead.findFirst({ where: { id, organizationId }, select: { deletedAt: true } });
+    if (!lead) return null;
+    if (!lead.deletedAt) return id;
+    const merge = await prisma.auditLog.findFirst({ where: { organizationId, action: "lead.merge", metadata: { path: ["mergedFromId"], equals: id } }, orderBy: { createdAt: "desc" }, select: { resourceId: true } });
+    if (!merge?.resourceId) return null;
+    id = merge.resourceId;
+  }
+  return null;
+}
+
+/**
+ * Repara interesados cuyo contacto ya no existe en el CRM (fusionado o borrado antes de la ronda 3). Fusionado:
+ * se liga al contacto que se conservó. Borrado: se vuelve a ligar (o crear) con su nombre y teléfono. Así «Ver
+ * contacto» nunca abre un 404. Devuelve el mapa inquiryId → leadId vigente.
+ */
+export async function healInquiryLeads(organizationId: string, userId: string | null, inquiries: { id: string; leadId: string | null; contactName: string | null }[]) {
+  const result = new Map<string, string | null>();
+  if (!inquiries.some((q) => q.leadId) || !(await hasModule(organizationId, "CRM"))) {
+    for (const q of inquiries) result.set(q.id, q.leadId);
+    return result;
+  }
+  const ids = [...new Set(inquiries.map((q) => q.leadId).filter((x): x is string => Boolean(x)))];
+  const active = new Set((await prisma.lead.findMany({ where: { id: { in: ids }, organizationId, deletedAt: null }, select: { id: true } })).map((l) => l.id));
+  for (const q of inquiries) {
+    if (!q.leadId || active.has(q.leadId)) { result.set(q.id, q.leadId); continue; }
+    let target = await activeLeadId(organizationId, q.leadId);
+    if (!target) {
+      const old = await prisma.lead.findFirst({ where: { id: q.leadId, organizationId }, select: { name: true, phone: true, email: true } });
+      target = (await ensureLeadForInquiry(organizationId, userId, { name: q.contactName ?? old?.name, phone: old?.phone, email: old?.email }))?.leadId ?? null;
+    }
+    if (target && target !== q.leadId) {
+      try {
+        await prisma.$transaction([
+          prisma.resaleInquiry.updateMany({ where: { id: q.id, organizationId }, data: { leadId: target } }),
+          prisma.resaleReservation.updateMany({ where: { organizationId, inquiryId: q.id, leadId: q.leadId }, data: { leadId: target } }),
+          prisma.resaleSale.updateMany({ where: { organizationId, inquiryId: q.id, leadId: q.leadId }, data: { leadId: target } }),
+        ]);
+      } catch {
+        console.error("[resale] heal lead link failed");
+      }
+    }
+    result.set(q.id, target);
+  }
+  return result;
+}
+
 /** Nota en el historial del Lead (qué preguntó, apartó o compró). Nunca incluye costo, piso ni ganancia. */
 export async function addResaleNote(organizationId: string, leadId: string | null | undefined, userId: string | null, content: string) {
   if (!leadId) return;

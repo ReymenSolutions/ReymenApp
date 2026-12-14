@@ -248,6 +248,25 @@ describe("leads actions", () => {
     expect(dupLead.deletedAt).not.toBeNull();
   });
 
+  it("mergeLeads also moves tasks and Reventa inquiries to the primary (no 404 on «Ver contacto»)", async () => {
+    authMock.mockResolvedValue(fakeSession({ id: userA.id, role: "OWNER", organizationId: orgA.id }));
+    const fdPrimary = new FormData();
+    fdPrimary.set("name", "Primary Resale");
+    const primary = await createLead(fdPrimary);
+    const fdDup = new FormData();
+    fdDup.set("name", "Duplicate Resale");
+    const duplicate = await createLead(fdDup);
+    const product = await prisma.resaleProduct.create({ data: { organizationId: orgA.id, sku: `RV-M${Date.now() % 100000}`, title: "Merge product", quantityOnHand: 1 } });
+    const inquiry = await prisma.resaleInquiry.create({ data: { organizationId: orgA.id, productId: product.id, contactName: "Dup", leadId: duplicate.leadId } });
+    const task = await prisma.task.create({ data: { organizationId: orgA.id, title: "Reventa: cobrar", type: "OTHER", leadId: duplicate.leadId } });
+
+    await mergeLeads(primary.leadId, duplicate.leadId);
+
+    expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inquiry.id } })).leadId).toBe(primary.leadId);
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).leadId).toBe(primary.leadId);
+    await prisma.resaleProduct.delete({ where: { id: product.id } });
+  });
+
   it("mergeLeads also moves conversations and follow-up history, backfills the phone key and keeps 'do not contact'", async () => {
     authMock.mockResolvedValue(fakeSession({ id: userA.id, role: "OWNER", organizationId: orgA.id }));
     const fdPrimary = new FormData();

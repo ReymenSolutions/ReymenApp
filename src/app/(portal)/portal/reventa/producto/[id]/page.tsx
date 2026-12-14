@@ -4,7 +4,8 @@ import { hasModule } from "@/lib/modules";
 import { getResaleContext } from "@/lib/resale/context";
 import { currentCalculation, expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { buildListingText } from "@/lib/resale/marketplace";
-import { aiDescriptionsAvailable } from "@/lib/resale/description";
+import { aiDescriptionsAvailable, savedDescriptionState } from "@/lib/resale/description";
+import { healInquiryLeads } from "@/lib/resale/crm";
 import { profitAt } from "@/lib/resale/pricing";
 import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr } from "@/lib/resale/labels";
 import { BackLink, Pill, StatusPill, card } from "@/components/resale/ui";
@@ -46,6 +47,20 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
     prisma.resalePriceResearch.findFirst({ where: { organizationId: ctx.organizationId, productId: p.id }, orderBy: { researchedAt: "desc" }, include: { evidence: { orderBy: { observedAt: "desc" } } } }),
     hasModule(ctx.organizationId, "CRM"),
   ]);
+  // Contactos fusionados o borrados en el CRM: se reparan antes de mostrar «Ver contacto» (nunca un 404).
+  const leadOf = await healInquiryLeads(ctx.organizationId, ctx.userId, p.inquiries);
+  const phoneOf = new Map((await prisma.lead.findMany({ where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: [...leadOf.values()].filter((x): x is string => Boolean(x)) } }, select: { id: true, phone: true } })).map((l) => [l.id, l.phone]));
+  // Última respuesta sugerida de cada interesado activo (sobrevive a recargar). Si después cambió algo
+  // (liberó, vendió, deshizo), lastActivityAt es más nuevo y esa respuesta vieja ya no se muestra.
+  const openInquiries = p.inquiries.filter((q) => ["INTERESADO", "OFERTO", "APARTADO"].includes(q.status));
+  const replyRows = openInquiries.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: openInquiries.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, status: true, reasons: true, createdAt: true } }) : [];
+  const latestReplies = new Map<string, { id: string; body: string; ok: boolean; reasons: string[] }[]>();
+  for (const q of openInquiries) {
+    const rows = replyRows.filter((r) => r.inquiryId === q.id);
+    if (!rows.length || rows[0].createdAt.getTime() < q.lastActivityAt.getTime() - 2_000) continue;
+    const newest = rows[0].createdAt.getTime();
+    latestReplies.set(q.id, rows.filter((r) => newest - r.createdAt.getTime() < 5_000).reverse().map((r) => ({ id: r.id, body: r.body, ok: r.status === "LISTA", reasons: r.reasons })));
+  }
   const price = p.prices.find((x) => !x.supersededAt) ?? null;
   const costTotal = p.unitCost ? p.unitCost.plus(p.extraCosts) : null;
   const available = p.quantityOnHand - p.quantityReserved;
@@ -57,7 +72,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
     <div className="mx-auto max-w-md space-y-3.5 pb-28 text-slate-900">
       <BackLink href="/portal/reventa?v=productos">{t("Productos", "Products")}</BackLink>
       <div className={card}>
-        <PhotoStrip productId={p.id} photos={p.photos} lang={lang} />
+        <PhotoStrip productId={p.id} photos={p.photos} lang={lang} readOnly={soldOut} />
         <p className="mt-3 text-2xl font-black leading-tight">{p.title}</p>
         <p className="text-sm text-slate-500">{p.sku}{p.brand ? ` · ${p.brand}` : ""}{p.variant ? ` · ${p.variant}` : ""}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -101,11 +116,11 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="marketplace">
-        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
+        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} saved={savedDescriptionState(p, price)} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} soldOut={soldOut} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: q.lead?.phone ?? null, channel: q.channel, status: q.status, leadId: q.leadId, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null }))} />
+        <InquiriesSection lang={lang} productId={p.id} crmEnabled={crmEnabled} soldOut={soldOut} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
       </section>
 
       <ProductEditor

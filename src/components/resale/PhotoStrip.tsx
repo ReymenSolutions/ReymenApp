@@ -12,9 +12,9 @@ const MAX = 8;
 
 /**
  * Fotos del producto. Se pueden elegir varias a la vez (el iPhone muestra «Agregar»); cada una se reduce en el
- * celular antes de subirse. Funciona igual si el producto está disponible, apartado o vendido.
+ * celular antes de subirse. En un producto sin piezas quedan solo como historial (no se agregan ni borran).
  */
-export function PhotoStrip({ productId, photos, lang }: { productId: string; photos: { id: string; isCover: boolean }[]; lang: Lang }) {
+export function PhotoStrip({ productId, photos, lang, readOnly = false }: { productId: string; photos: { id: string; isCover: boolean }[]; lang: Lang; readOnly?: boolean }) {
   const t = tr(lang);
   const router = useRouter();
   const ref = useRef<HTMLInputElement>(null);
@@ -22,7 +22,7 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
   const [pick, setPick] = useState<string | null>(null);
   // Vista previa inmediata (blob local) mientras sube; si falla se queda con «Reintentar».
   const [local, setLocal] = useState<{ key: string; url: string; file: File; status: "subiendo" | "error"; error?: string }[]>([]);
-  const free = MAX - photos.length - local.length;
+  const free = readOnly ? 0 : MAX - photos.length - local.length;
 
   async function send(item: { key: string; file: File }) {
     setLocal((l) => l.map((x) => (x.key === item.key ? { ...x, status: "subiendo", error: undefined } : x)));
@@ -73,7 +73,7 @@ export function PhotoStrip({ productId, photos, lang }: { productId: string; pho
     <div>
     <div className="flex gap-2 overflow-x-auto">
       {photos.map((p) => (
-        <button key={p.id} type="button" onClick={() => setPick(pick === p.id ? null : p.id)} className={`h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100 ${pick === p.id ? "ring-4 ring-red-400" : ""}`} aria-pressed={pick === p.id}>
+        <button key={p.id} type="button" disabled={readOnly} onClick={() => setPick(pick === p.id ? null : p.id)} className={`h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100 ${pick === p.id ? "ring-4 ring-red-400" : ""}`} aria-pressed={pick === p.id}>
           {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
           <img src={`/api/resale/photos/${p.id}?size=thumb`} alt="" className="h-full w-full object-cover" />
         </button>

@@ -4461,6 +4461,9 @@ model ResaleProduct {
   extraCosts         Decimal             @default(0) @db.Decimal(12, 2)
   /// Ganancia mínima de ESTA pieza; null = usa la general de ResaleSettings.
   minProfitMxn       Decimal?            @db.Decimal(12, 2)
+  // Descripción para publicar que la usuaria aceptó (generada o escrita). Se reutiliza en Marketplace; una nueva
+  // generación no la reemplaza hasta que ella lo confirme.
+  listingDescription String?             @db.Text
   status             ResaleProductStatus @default(BORRADOR)
   locationLabel      String?
   createdById        String?

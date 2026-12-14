@@ -11,7 +11,7 @@ import { CHANNEL_LABEL, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnSecondary, btnSoft, card, input } from "./ui";
 
-type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null };
+type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null; latestReplies?: { id: string; body: string; ok: boolean; reasons: string[] }[] | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
 
 const OPEN = ["INTERESADO", "OFERTO", "APARTADO"];
@@ -53,12 +53,12 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
       <>
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó por este producto? Anota quién fue y Reymen te prepara la respuesta para copiar.", "Someone asked about this item? Log who it was and Reymen prepares a reply to copy.")}</p>
       <label className="mt-3 block text-sm font-bold" htmlFor="inq-name">{t("Nombre de quien preguntó", "Who asked")}</label>
-      <input id="inq-name" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+      <input id="inq-name" autoComplete="off" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
       <label className="mt-2 block text-sm font-bold" htmlFor="inq-phone">{t("Teléfono (opcional)", "Phone (optional)")}</label>
-      <input id="inq-phone" className={`${input} mt-1 text-base`} inputMode="tel" placeholder="81 1234 5678" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
+      <input id="inq-phone" autoComplete="off" className={`${input} mt-1 text-base`} inputMode="tel" placeholder="81 1234 5678" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
       <p className="mt-1 text-xs text-slate-500">
         {t("Con el teléfono no se repite el contacto si vuelve a preguntar.", "With the phone, the contact isn't duplicated if they ask again.")}
-        {crmEnabled ? ` ${t("También se guarda en tu CRM como contacto (sin costos ni pisos).", "It's also saved in your CRM as a contact (no costs or floors).")}` : ""}
+        {crmEnabled ? ` ${t("También se guarda en tus contactos (sin tus costos ni lo menos que aceptas).", "It's also saved in your contacts (without your costs or lowest price).")}` : ""}
       </p>
       <button className={`${btnSecondary} mt-2 w-full`} disabled={busy} onClick={add}><UserPlus className="h-5 w-5" aria-hidden />{t("Agregar interesado", "Add lead")}</button>
       </>
@@ -93,8 +93,9 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold }: { lan
   const t = tr(lang);
   const router = useRouter();
   const [offer, setOffer] = useState("");
-  const [replies, setReplies] = useState<Reply[] | null>(null);
-  const [escalated, setEscalated] = useState(false);
+  // Arranca con la última respuesta guardada en el servidor: no se pierde al recargar.
+  const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: "RESPUESTA" })) : null);
+  const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState(false);
   const pendingOffer = q.lastOffer?.status === "ESCALADA" ? q.lastOffer : null;
@@ -174,12 +175,16 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold }: { lan
           ))}
         </div>
       )}
+      {soldOut ? (
+        <p className="mt-2 rounded-xl bg-slate-100 p-2 text-sm text-slate-600">{t("Ya se vendió. Si te vuelve a escribir, dile que ya no está disponible.", "It already sold. If they write again, tell them it's no longer available.")}</p>
+      ) : (
       <div className="mt-2 grid grid-cols-2 gap-2">
         {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={hold}>{t("Apartar para esta persona", "Hold for them")}</button>}
         {!confirmLost
           ? <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => setConfirmLost(true)}>{t("No compró", "Didn't buy")}</button>
           : <button className="min-h-[44px] rounded-2xl bg-red-50 px-3 text-sm font-black text-red-700" disabled={busy} onClick={lost}>{t("Sí, no compró", "Yes, didn't buy")}</button>}
       </div>
+      )}
     </div>
   );
 }

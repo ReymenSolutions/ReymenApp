@@ -31,6 +31,16 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   if (!orgId) return new Response(null, { status: 401 });
   if (!ROLES.includes(session.user.role) || !(await hasModule(orgId, "RESALE"))) return new Response(null, { status: 403 });
   const { id } = await params;
-  const n = await prisma.resaleProductPhoto.deleteMany({ where: { id, organizationId: orgId } });
-  return new Response(null, { status: n.count ? 204 : 404 });
+  // Si se borra la portada, la siguiente foto toma su lugar: si no, la lista se queda sin miniatura.
+  const deleted = await prisma.$transaction(async (tx) => {
+    const photo = await tx.resaleProductPhoto.findFirst({ where: { id, organizationId: orgId }, select: { productId: true, isCover: true } });
+    if (!photo) return false;
+    await tx.resaleProductPhoto.delete({ where: { id } });
+    if (photo.isCover) {
+      const next = await tx.resaleProductPhoto.findFirst({ where: { organizationId: orgId, productId: photo.productId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true } });
+      if (next) await tx.resaleProductPhoto.update({ where: { id: next.id }, data: { isCover: true } });
+    }
+    return true;
+  });
+  return new Response(null, { status: deleted ? 204 : 404 });
 }

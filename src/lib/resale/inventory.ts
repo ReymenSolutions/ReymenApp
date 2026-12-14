@@ -509,17 +509,22 @@ async function releaseInTx(tx: Tx, a: Actor, reservationId: string, status: "LIB
   const r = await tx.resaleReservation.findFirstOrThrow({ where: { id: reservationId } });
   await tx.$executeRaw`UPDATE "ResaleProduct" SET "quantityReserved" = "quantityReserved" - ${r.quantity}, "updatedAt" = NOW() WHERE id = ${r.productId} AND "organizationId" = ${a.orgId}`;
   await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: r.productId, type: "LIBERACION", reservedDelta: -r.quantity, refType: "ResaleReservation", refId: r.id, actorId: a.userId, note: reason } });
-  if (r.inquiryId) await tx.resaleInquiry.updateMany({ where: { id: r.inquiryId, organizationId: a.orgId, status: "APARTADO" }, data: { status: "INTERESADO", lastActivityAt: now } });
+  // Liberar regresa al interesado a donde estaba: si ya había ofrecido, «ofreció»; si no, «interesado».
+  let phase: "INTERESADO" | "OFERTO" = "INTERESADO";
+  if (r.inquiryId) {
+    phase = (await tx.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId: r.inquiryId } })) > 0 ? "OFERTO" : "INTERESADO";
+    await tx.resaleInquiry.updateMany({ where: { id: r.inquiryId, organizationId: a.orgId, status: "APARTADO" }, data: { status: phase, lastActivityAt: now } });
+  }
   await audit(tx, a, status === "VENCIDO" ? "resale.reservation.expire" : "resale.reservation.release", "ResaleReservation", r.id, { productId: r.productId, quantity: r.quantity, reason });
   const product = await refreshStatus(tx, a.orgId, r.productId);
-  return { ...r, productTitle: product.title };
+  return { ...r, productTitle: product.title, phase };
 }
 
 /** Después de liberar o vencer: tarea cerrada, nota en el contacto y oportunidad de regreso a «interesado». */
-async function afterRelease(a: Actor, r: { leadId: string | null; inquiryId: string | null; taskId: string | null; productTitle: string }, why: string) {
+async function afterRelease(a: Actor, r: { leadId: string | null; inquiryId: string | null; taskId: string | null; productTitle: string; phase: "INTERESADO" | "OFERTO" }, why: string) {
   await completeTasks(a.orgId, [r.taskId], a.userId);
   await addResaleNote(a.orgId, r.leadId, a.userId, `Reventa: se liberó el apartado de «${r.productTitle}» (${why}).`);
-  if (r.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.inquiryId, "INTERESADO");
+  if (r.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.inquiryId, r.phase);
 }
 
 export async function releaseReservation(a: Actor, reservationId: string, reason: string, now = new Date()) {
@@ -654,8 +659,11 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       const res = await prisma.resaleReservation.findFirst({ where: { id: r.sale.reservationId }, select: { taskId: true } });
       await completeTasks(a.orgId, [res?.taskId], a.userId);
     }
-    await resolveEscalatedOffers(a.orgId, a.userId, { productId: input.productId }, "EXPIRADA");
-    if (r.sale.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.sale.inquiryId, "VENDIDO", { amount: r.sale.total.toNumber() });
+    if (r.sale.inquiryId) {
+      await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: r.sale.inquiryId }, "EXPIRADA");
+      await syncInquiryToCrm(a.orgId, a.userId, r.sale.inquiryId, "VENDIDO", { amount: r.sale.total.toNumber() });
+    }
+    await closeOthersIfSoldOut(a, input.productId, r.sale.id, r.sale.inquiryId, r.productTitle);
     return { sale: r.sale, duplicate: false, marketplaceTaskId: r.marketplaceTaskId };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -724,6 +732,16 @@ export async function cancelSale(a: Actor, saleId: string, reason: string, now =
   // Marketplace pendiente si la pieza vuelve a estar disponible.
   const sale = await prisma.resaleSale.findFirstOrThrow({ where: { id: saleId }, include: { items: { include: { product: { select: { id: true, title: true, quantityOnHand: true, quantityReserved: true } } } } } });
   if (sale.inquiryId) await reopenInquiry(a, sale.inquiryId, sale.total.toNumber(), now);
+  const title = sale.items[0]?.product.title ?? "producto";
+  await reopenOthers(a, sale.id, title, now);
+  // La tarea «cobrar y entregar» del apartado que se convirtió en esta venta queda cerrada con la explicación.
+  if (sale.reservationId) {
+    const res = await prisma.resaleReservation.findFirst({ where: { id: sale.reservationId, organizationId: a.orgId }, select: { taskId: true } });
+    if (res?.taskId) {
+      const task = await prisma.task.findFirst({ where: { id: res.taskId, organizationId: a.orgId }, select: { description: true } });
+      await prisma.task.updateMany({ where: { id: res.taskId, organizationId: a.orgId }, data: { status: "CANCELLED", description: `${task?.description ? `${task.description}\n` : ""}Se deshizo la venta ${sale.folio} (${why}): el apartado ya no está activo.`.slice(0, 2000) } });
+    }
+  }
   await addResaleNote(a.orgId, sale.leadId, a.userId, `Reventa: se deshizo la venta ${sale.folio} (${why}).`);
   for (const it of sale.items) {
     if (it.product.quantityOnHand - it.product.quantityReserved <= 0) continue;
@@ -746,11 +764,48 @@ export async function cancelSale(a: Actor, saleId: string, reason: string, now =
   }
 }
 
+const OPEN_INQUIRY: ("INTERESADO" | "OFERTO")[] = ["INTERESADO", "OFERTO"];
+
+/**
+ * Si la venta dejó el producto sin piezas, los demás interesados se cierran («se vendió a otra persona»): sus
+ * ofertas quedan atendidas y su oportunidad pasa a «Perdido». Se guarda quiénes fueron para reabrirlos si se
+ * deshace la venta.
+ */
+async function closeOthersIfSoldOut(a: Actor, productId: string, saleId: string, buyerInquiryId: string | null, title: string) {
+  const prod = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId }, select: { quantityOnHand: true } });
+  if (!prod || prod.quantityOnHand > 0) return;
+  const others = await prisma.resaleInquiry.findMany({ where: { organizationId: a.orgId, productId, status: { in: OPEN_INQUIRY }, ...(buyerInquiryId ? { id: { not: buyerInquiryId } } : {}) }, select: { id: true, leadId: true } });
+  await resolveEscalatedOffers(a.orgId, a.userId, { productId }, "EXPIRADA");
+  if (!others.length) return;
+  await prisma.resaleInquiry.updateMany({ where: { id: { in: others.map((o) => o.id) } }, data: { status: "NO_COMPRO", lastActivityAt: new Date() } });
+  for (const o of others) {
+    await addResaleNote(a.orgId, o.leadId, a.userId, `Reventa: «${title}» se vendió a otra persona.`);
+    await syncInquiryToCrm(a.orgId, a.userId, o.id, "NO_COMPRO");
+  }
+  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.auto_close", resource: "ResaleSale", resourceId: saleId, metadata: { saleId, inquiryIds: others.map((o) => o.id) } } });
+}
+
+/** Deshacer la venta reabre a los interesados que se cerraron porque se vendió a otra persona. */
+async function reopenOthers(a: Actor, saleId: string, title: string, now: Date) {
+  const log = await prisma.auditLog.findFirst({ where: { organizationId: a.orgId, action: "resale.inquiry.auto_close", resourceId: saleId }, orderBy: { createdAt: "desc" }, select: { metadata: true } });
+  const ids = ((log?.metadata as { inquiryIds?: string[] } | null)?.inquiryIds ?? []).filter((x) => typeof x === "string");
+  for (const id of ids) {
+    const inq = await prisma.resaleInquiry.findFirst({ where: { id, organizationId: a.orgId, status: "NO_COMPRO" }, select: { id: true, leadId: true } });
+    if (!inq) continue;
+    const hadOffer = (await prisma.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId: id } })) > 0;
+    await prisma.resaleInquiry.update({ where: { id }, data: { status: hadOffer ? "OFERTO" : "INTERESADO", lastActivityAt: now } });
+    await addResaleNote(a.orgId, inq.leadId, a.userId, `Reventa: «${title}» volvió a estar disponible.`);
+    await syncInquiryToCrm(a.orgId, a.userId, id, hadOffer ? "OFERTO" : "INTERESADO");
+  }
+}
+
 /** Al deshacer una venta, el interesado vuelve a estar activo y su oportunidad se reabre. */
 async function reopenInquiry(a: Actor, inquiryId: string, amount: number, now: Date) {
   const hadOffer = await prisma.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId } });
   await prisma.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId, status: "VENDIDO" }, data: { status: hadOffer ? "OFERTO" : "INTERESADO", lastActivityAt: now } });
-  await syncInquiryToCrm(a.orgId, a.userId, inquiryId, "REABIERTO", { amount });
+  // Regresa a donde estaba antes del apartado: ofreció → «Calificado»; solo preguntó → «Contactado». El apartado
+  // ya se usó en la venta, así que no vuelve a «Propuesta».
+  await syncInquiryToCrm(a.orgId, a.userId, inquiryId, hadOffer ? "OFERTO" : "INTERESADO", { amount });
 }
 
 /** Producto dañado o perdido: baja de existencia con motivo. */
