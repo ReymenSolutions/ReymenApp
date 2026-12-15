@@ -69,3 +69,11 @@ sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SEL
 ## Simular un apartado vencido en TEST (ronda 13)
 
 Solo cuando el servidor corre con `REYMEN_ENV=test`, la tarjeta de un apartado activo muestra el botón «Solo prueba: simular que se venció ya». El botón pone la hora de vencimiento en el pasado y corre el mismo proceso que el vencimiento automático: el apartado pasa a `VENCIDO`, la pieza se libera, la tarea se cierra y la interesada regresa a «ofreció». Queda en auditoría como `resale.reservation.simulated_expiry`. En producción el botón no aparece y la acción se rechaza («Solo disponible en el ambiente de prueba»).
+
+## Causa de los espacios perdidos (D53/D62, pendiente de confirmar en TEST)
+
+Esta consulta solo lee. En la columna `bytes`, `20` es un espacio normal y `e2808b` es un espacio de ancho cero. Cambia `R11` por la etiqueta de los datos viejos donde se vieron las palabras pegadas:
+
+```
+sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT "contactName", encode(convert_to("contactName", $$UTF8$$), $$hex$$) AS bytes FROM "ResaleInquiry" WHERE "contactName" ILIKE $$%R11%$$ LIMIT 3;'
+```
