@@ -35,6 +35,12 @@ export async function resaleSummary(orgId: string, opts: { from: Date; to: Date 
     const c = byChannel.get(s.channel) ?? { count: 0, revenue: zero };
     byChannel.set(s.channel, { count: c.count + 1, revenue: c.revenue.plus(s.total) });
   }
+  // Cierre: lo que costaron las piezas dañadas o perdidas en el periodo (no es ganancia: se muestra aparte).
+  const shrinks = await prisma.resaleMovement.findMany({
+    where: { organizationId: orgId, type: "MERMA", createdAt: { gte: opts.from, lt: opts.to } },
+    select: { onHandDelta: true, product: { select: { unitCost: true, extraCosts: true } } },
+  });
+  const shrinkLoss = shrinks.reduce((acc, m) => acc.plus((m.product.unitCost ?? zero).plus(m.product.extraCosts).times(Math.abs(m.onHandDelta))), zero);
   const [available, withoutPrice, reserved, expiringSoon, marketplaceTasks, escalatedOffers] = await Promise.all([
     prisma.resaleProduct.count({ where: { organizationId: orgId, deletedAt: null, status: "DISPONIBLE" } }),
     prisma.resaleProduct.count({ where: { organizationId: orgId, deletedAt: null, status: { in: ["BORRADOR", "PRECIO_PENDIENTE"] } } }),
@@ -50,6 +56,8 @@ export async function resaleSummary(orgId: string, opts: { from: Date; to: Date 
     revenue: totals.revenue.toString(),
     profit: totals.profit.toString(),
     pendingPayments: totals.pending.toString(),
+    shrinkLoss: shrinkLoss.toString(),
+    netProfit: totals.profit.minus(shrinkLoss).toString(),
     byChannel: [...byChannel.entries()].map(([channel, v]) => ({ channel, count: v.count, revenue: v.revenue.toString() })),
     available,
     withoutPrice,

@@ -75,6 +75,31 @@ export async function createLead(formData: FormData) {
   return { success: true, leadId: lead.id, duplicates: duplicates.map((d) => ({ id: d.id, name: d.name, email: d.email, phone: d.phone })) };
 }
 
+/**
+ * Cierre Reventa: corregir el nombre de un contacto. Conserva espacios internos y acentos (solo extremos y espacios
+ * raros). Las tarjetas de Reventa ligadas a ese contacto y su apartado activo toman el nombre nuevo.
+ */
+export async function updateLeadName(leadId: string, rawName: string) {
+  const session = await auth();
+  if (!session?.user.organizationId) throw new UserError("No autorizado");
+  if (!can(session.user.role as UserRole, "leads:update_status")) throw new UserError("No autorizado");
+  await assertModuleEnabled(session.user.organizationId, "CRM");
+  const organizationId = session.user.organizationId;
+  const name = normalizeLine(rawName).slice(0, 120);
+  if (name.length < 1) throw new UserError("Escribe el nombre");
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, organizationId, deletedAt: null }, select: { id: true, name: true } });
+  if (!lead) throw new UserError("Contacto no encontrado");
+  if (lead.name === name) return { success: true };
+  await prisma.$transaction([
+    prisma.lead.update({ where: { id: lead.id }, data: { name } }),
+    prisma.resaleInquiry.updateMany({ where: { organizationId, leadId: lead.id }, data: { contactName: name } }),
+    prisma.resaleReservation.updateMany({ where: { organizationId, leadId: lead.id, status: "ACTIVO" }, data: { contactName: name } }),
+  ]);
+  await logAudit({ organizationId, userId: session.user.id, action: "lead.rename", resource: "Lead", resourceId: lead.id, metadata: { from: lead.name, to: name } });
+  revalidatePath("/portal", "layout");
+  return { success: true };
+}
+
 export async function updateLeadStatus(leadId: string, status: LeadStatus) {
   const session = await auth();
   if (!session?.user.organizationId) throw new UserError("No autorizado");

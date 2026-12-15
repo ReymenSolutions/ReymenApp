@@ -56,6 +56,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
           <div className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm">
             <p className="break-words font-black [overflow-wrap:anywhere]">{text.title}</p>
             {saved && !editing && <p className="mt-0.5 text-xs font-bold text-emerald-700">{t("Tu descripción guardada", "Your saved description")}</p>}
+            {!editing && <p className="mt-0.5 text-[11px] text-slate-500">{t("Texto para Marketplace: sale de la descripción del producto. «Editar texto» cambia solo este texto; «Generar» no lo reemplaza hasta que toques «Usar esta».", "Marketplace text: built from the item description. “Edit text” changes only this text; “Generate” won't replace it until you tap “Use this”.")}</p>}
             {editing ? (
               <>
                 <textarea className={`${input} mt-1 text-base`} rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} aria-label={t("Descripción", "Description")} />

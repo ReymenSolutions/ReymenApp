@@ -28,7 +28,10 @@ async function actor(): Promise<inv.Actor> {
   return { orgId, userId: session.user.id };
 }
 
+// Cierre: una acción de Reventa (apartar, vender, deshacer, ofertas…) cambia también el CRM (contacto, etapas,
+// tareas) e Inicio. Se refresca todo el portal para que ninguna pantalla quede con datos viejos.
 const refresh = (productId?: string) => {
+  revalidatePath("/portal", "layout");
   revalidatePath("/portal/reventa");
   if (productId) revalidatePath(`/portal/reventa/producto/${productId}`);
 };
@@ -55,6 +58,7 @@ const productInput = z.object({
   minProfitMxn: opt(20),
   identificationConfirmed: z.boolean().optional(),
   locationLabel: opt(80),
+  expectedQuantity: z.number().int().min(0).max(9999).optional(),
 });
 
 const parse = <T>(schema: z.ZodType<T>, v: unknown): T => {
@@ -78,7 +82,7 @@ export async function createResaleProduct(input: z.input<typeof productInput> & 
   }
   const dupes = await inv.findSameTitleProducts(a.orgId, data.title);
   if (dupes.length && input.confirmDuplicate !== true) {
-    return { id: null, sku: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null })) };
+    return { id: null, sku: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null, floorPrice: d.prices[0]?.floorPrice.toString() ?? null, quantityOnHand: d.quantityOnHand })) };
   }
   const p = await inv.createProduct(a, { ...data, createKey });
   if (dupes.length) await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.product.duplicate_confirmed", resource: "ResaleProduct", resourceId: p.id, metadata: { sameTitleAs: dupes.map((d) => d.id) } } });
@@ -90,7 +94,7 @@ export async function createResaleProduct(input: z.input<typeof productInput> & 
 export async function findSameTitleResaleProducts(title: string) {
   const a = await actor();
   const rows = await inv.findSameTitleProducts(a.orgId, parse(z.string().max(140), title));
-  return rows.map((r) => ({ id: r.id, sku: r.sku, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand, photoId: r.photos[0]?.id ?? null, listPrice: r.prices[0]?.listPrice.toString() ?? null }));
+  return rows.map((r) => ({ id: r.id, sku: r.sku, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand, photoId: r.photos[0]?.id ?? null, listPrice: r.prices[0]?.listPrice.toString() ?? null, floorPrice: r.prices[0]?.floorPrice.toString() ?? null }));
 }
 
 export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {

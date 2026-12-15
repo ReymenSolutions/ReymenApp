@@ -80,6 +80,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         <PhotoStrip productId={p.id} photos={p.photos} lang={lang} readOnly={soldOut} />
         <p className="mt-3 text-2xl font-black leading-tight">{p.title}</p>
         <p className="text-sm text-slate-500">{p.sku}{p.brand ? ` · ${p.brand}` : ""}{p.variant ? ` · ${p.variant}` : ""}</p>
+        {p.description && <p className="mt-2 whitespace-pre-wrap break-words text-[15px] text-slate-700 [overflow-wrap:anywhere]" data-testid="product-description">{p.description}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
           <StatusPill status={p.status} lang={lang} />
           <Pill>{CONDITION_LABEL[p.condition][lang]}</Pill>
@@ -131,6 +132,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <ProductEditor
+        key={`${p.quantityOnHand}-${p.quantityReserved}-${p.updatedAt.getTime()}`}
         lang={lang}
         product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO", soldOut: p.quantityOnHand <= 0 }}
         approved={price ? { listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString() } : null}

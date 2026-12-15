@@ -1,0 +1,310 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { cleanupOrg, createTestOrg, createTestPipelineStages, createTestUser } from "@/test/helpers";
+import {
+  approvePrice, cancelSale, createProduct, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, recordSale, recordShrinkage,
+  releaseReservation, reserveProduct, saveResaleSettings, updateProduct,
+} from "./inventory";
+import { createInquiry, suggestReplies } from "./replies";
+import { resaleSummary } from "./summary";
+import { resaleStatusForLead } from "./lead-status";
+import { generateListingDescription, saveListingDescription, savedDescriptionState } from "./description";
+import { registerMarketplaceListing } from "./marketplace";
+
+/**
+ * Aceptación final de Reventa (prompt maestro de cierre). Datos etiquetados «CIERRE» con números variados. Cada
+ * prueba corresponde a filas de la matriz en docs/reventa/ACEPTACION_FINAL.md.
+ */
+let orgId = "";
+let userId = "";
+let otherOrgId = "";
+let otherUserId = "";
+const a = () => ({ orgId, userId });
+const b = () => ({ orgId: otherOrgId, userId: otherUserId });
+const key = () => `k_${Math.random().toString(36).slice(2, 12)}`;
+const n = (d: { toNumber(): number } | null | undefined) => d?.toNumber() ?? null;
+const product = async (id: string) => prisma.resaleProduct.findUniqueOrThrow({ where: { id } });
+const inquiry = async (id: string) => prisma.resaleInquiry.findUniqueOrThrow({ where: { id } });
+
+beforeAll(async () => {
+  orgId = (await createTestOrg("Reventa cierre")).id;
+  userId = (await createTestUser(orgId, "OWNER", "cierre")).id;
+  await createTestPipelineStages(orgId);
+  await saveResaleSettings(a(), { minProfitMxn: "150", reservationHours: 24 });
+  otherOrgId = (await createTestOrg("Reventa otra tienda")).id;
+  otherUserId = (await createTestUser(otherOrgId, "OWNER", "otra")).id;
+  await createTestPipelineStages(otherOrgId);
+});
+
+afterAll(async () => {
+  for (const o of [orgId, otherOrgId]) {
+    await prisma.resaleProduct.deleteMany({ where: { organizationId: o } });
+    await prisma.resaleSale.deleteMany({ where: { organizationId: o } });
+    await cleanupOrg(o);
+  }
+});
+
+async function coach(opts: { title?: string; qty?: number; cost?: string; extra?: string; minProfit?: string; description?: string } = {}) {
+  const p = await createProduct(a(), { title: opts.title ?? "CIERRE Bolsa Coach", brand: "Coach", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: opts.qty ?? 1, unitCost: opts.cost ?? "950", extraCosts: opts.extra ?? null, minProfitMxn: opts.minProfit ?? "250", description: opts.description ?? null, identificationConfirmed: true });
+  return p;
+}
+
+describe("D1 · alta, dinero y precio", () => {
+  it("costo $950 + ganancia $250 = piso $1,200; editar ganancia a $400 → piso $1,350; gastos extra entran al piso y a la ganancia", async () => {
+    const p = await coach();
+    expect(n((await currentCalculation(orgId, p.id)).calc.profitableFloor)).toBe(1200);
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const r = await updateProduct(a(), p.id, { minProfitMxn: "400" });
+    expect(r.floorChange).toMatchObject({ from: "1200", to: "1350", applied: true });
+    // Envío/comisión como gasto extra: el piso sube y la ganancia de la venta lo descuenta (no se celebra ganancia falsa).
+    const r2 = await updateProduct(a(), p.id, { extraCosts: "80" });
+    expect(r2.floorChange).toMatchObject({ to: "1430", applied: true });
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    expect(n(sale.grossProfit)).toBe(1600 - 950 - 80);
+  });
+
+  it("montos inválidos se rechazan con mensaje simple (negativo, más de 2 decimales, enorme); decimales válidos sí", async () => {
+    await expect(coach({ cost: "-5" })).rejects.toThrow(/Revisa el costo/);
+    await expect(coach({ cost: "950.555" })).rejects.toThrow(/Revisa el costo/);
+    await expect(coach({ cost: "99999999999" })).rejects.toThrow(/Revisa el costo/);
+    const ok = await coach({ cost: "950.50", minProfit: "0" });
+    expect(n((await currentCalculation(orgId, ok.id)).calc.profitableFloor)).toBe(950.5);
+  });
+
+  it("precio igual al piso se aprueba; piso arriba del precio no; arriba del precio nuevo exige evidencia; sin evidencia exige confirmación", async () => {
+    const p = await coach();
+    await expect(approvePrice(a(), p.id, { listPrice: "1200", floorPrice: "1300", confirmedManual: true })).rejects.toThrow(/piso no puede ser mayor/);
+    await expect(approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200" })).rejects.toThrow(/confirma/i);
+    const eq = await approvePrice(a(), p.id, { listPrice: "1200", floorPrice: "1200", confirmedManual: true });
+    expect(n(eq.price.listPrice)).toBe(1200);
+    const { researchPrice } = await import("./inventory");
+    const q = await coach({ title: "CIERRE Bolsa con precio nuevo" });
+    await researchPrice(a(), q.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda oficial", observedPrice: "2000", condition: "NUEVO_CON_ETIQUETA" }]);
+    await expect(approvePrice(a(), q.id, { listPrice: "2100", floorPrice: "1200", confirmedManual: true })).rejects.toThrow(/más caro que nuevo/);
+  });
+
+  it("descripción capturada una vez: ficha, plantilla (dos veces), texto guardado y copia la conservan con espacios", async () => {
+    const desc = "Bolsa café con correa cruzada, nueva con etiqueta. Entrega en punto medio.";
+    const p = await coach({ title: "CIERRE Bolsa descripción", description: desc });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const prev = process.env.RESALE_AI_DESCRIPTIONS;
+    process.env.RESALE_AI_DESCRIPTIONS = "off";
+    try {
+      const g1 = await generateListingDescription(a(), p.id, { variant: 0, saveIfEmpty: true });
+      const g2 = await generateListingDescription(a(), p.id, { variant: 2 });
+      expect(g1.text).toContain(desc.replace(/\.$/, ""));
+      expect(g2.text).toContain(desc.replace(/\.$/, ""));
+      const fresh = await product(p.id);
+      expect(fresh.description).toBe(desc);
+      const price = await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } });
+      const shown = savedDescriptionState(fresh, price);
+      expect(shown?.text).toContain("Entrega en punto medio");
+      expect(shown?.stale).toBe(false);
+      const edited = await saveListingDescription(a(), p.id, `${shown!.text}\n\nPregunta por medidas`);
+      expect(edited.text).toContain("Bolsa café con correa cruzada");
+    } finally {
+      if (prev === undefined) delete process.env.RESALE_AI_DESCRIPTIONS; else process.env.RESALE_AI_DESCRIPTIONS = prev;
+    }
+  });
+});
+
+describe("D2 · duplicado de producto", () => {
+  it("mismo nombre (sin acentos/mayúsculas) se detecta con foto, precio, piso, estado y piezas; la llave del alta evita doble alta", async () => {
+    const p = await coach({ title: "CIERRE Bolsa café dup", qty: 2 });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const found = await findSameTitleProducts(orgId, "cierre BOLSA cafe  dup");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ id: p.id, status: "DISPONIBLE", quantityOnHand: 2 });
+    expect(n(found[0].prices[0].listPrice)).toBe(1600);
+    expect(n(found[0].prices[0].floorPrice)).toBe(1200);
+    const k = "alta_cierre_dup_01";
+    const one = await createProduct(a(), { title: "CIERRE Otra", quantity: 1, unitCost: "100", createKey: k });
+    const two = await createProduct(a(), { title: "CIERRE Otra", quantity: 1, unitCost: "100", createKey: k });
+    expect(two.id).toBe(one.id);
+  });
+});
+
+describe("D3/D4/D5 · interesadas, ofertas, apartado, venta parcial/total, deshacer y vencido", () => {
+  it("varias piezas y dos interesadas: estados y stock nunca se cruzan; deshacer cada venta restaura todo", async () => {
+    const p = await coach({ title: "CIERRE Bolsa 3 piezas", qty: 3 });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const ana = await createInquiry(a(), { productId: p.id, contactName: "Ana María CIERRE", contactPhone: "81 1111 0001" });
+    const bea = await createInquiry(a(), { productId: p.id, contactName: "Beatriz CIERRE", contactPhone: "+52 81 1111 0002" });
+    expect(ana.contactName).toBe("Ana María CIERRE");
+    // Oferta baja y buena: respuestas correctas.
+    const low = await suggestReplies(a(), { productId: p.id, inquiryId: ana.id, intent: "OFERTA", customerOffer: "1000" });
+    expect(low.replies.map((r) => r.kind)).toEqual(["CONTRAOFERTA", "RECHAZAR"]);
+    expect(low.replies.map((r) => r.body).join(" ")).not.toMatch(/1,200|950|apartad/i);
+    const good = await suggestReplies(a(), { productId: p.id, inquiryId: ana.id, intent: "OFERTA", customerOffer: "1450" });
+    expect(good.replies[0].kind).toBe("ACEPTAR");
+    expect(good.replies.map((r) => r.body).join(" ")).not.toMatch(/no me es posible|apartad/i);
+    // Apartado con anticipo para Ana (1 pieza).
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: ana.id, agreedPrice: "1450", deposit: "300", idempotencyKey: key() });
+    let prod = await product(p.id);
+    expect([prod.quantityOnHand, prod.quantityReserved, prod.status]).toEqual([3, 1, "DISPONIBLE"]);
+    // Beatriz compra otra pieza sin apartado: Ana sigue apartada, nada se cierra (quedan piezas).
+    const s1 = await recordSale(a(), { productId: p.id, unitPrice: "1600", inquiryId: bea.id, channel: "FACEBOOK_MARKETPLACE", paymentMethod: "TRANSFERENCIA", paymentStatus: "PENDIENTE", idempotencyKey: key() });
+    prod = await product(p.id);
+    expect([prod.quantityOnHand, prod.quantityReserved]).toEqual([2, 1]);
+    expect((await inquiry(bea.id)).status).toBe("VENDIDO");
+    expect((await inquiry(ana.id)).status).toBe("APARTADO");
+    // Ana paga (venta desde su apartado al precio acordado).
+    const s2 = await recordSale(a(), { productId: p.id, unitPrice: "1450", reservationId: h.reservation.id, channel: "FACEBOOK_MARKETPLACE", paymentMethod: "EFECTIVO", paymentStatus: "PAGADO", idempotencyKey: key() });
+    expect(s2.sale.inquiryId).toBe(ana.id);
+    expect(n(s2.sale.grossProfit)).toBe(500);
+    // Última pieza a alguien sin registrar.
+    const s3 = await recordSale(a(), { productId: p.id, unitPrice: "1500", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", paymentStatus: "PAGADO", idempotencyKey: key() });
+    prod = await product(p.id);
+    expect([prod.quantityOnHand, prod.quantityReserved, prod.status]).toEqual([0, 0, "AGOTADO"]);
+    // Reporte del día cuadra: 1600 + 1450 + 1500; ganancia 650 + 500 + 550; por cobrar 1600.
+    const day = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 60_000) };
+    const before = await prisma.resaleSale.findMany({ where: { organizationId: orgId, status: "CONFIRMADA", soldAt: { gte: day.from } } });
+    const sum = (k: "total" | "grossProfit") => before.reduce((t, x) => t + x[k].toNumber(), 0);
+    let s = await resaleSummary(orgId, day);
+    expect(Number(s.revenue)).toBe(sum("total"));
+    expect(Number(s.profit)).toBe(sum("grossProfit"));
+    // Deshacer cada venta (devolución): stock y dinero regresan sin duplicar.
+    await cancelSale(a(), s3.sale.id, "Devolución");
+    await cancelSale(a(), s1.sale.id, "Devolución");
+    await cancelSale(a(), s2.sale.id, "Me equivoqué");
+    prod = await product(p.id);
+    expect([prod.quantityOnHand, prod.quantityReserved, prod.status]).toEqual([3, 0, "DISPONIBLE"]);
+    expect((await inquiry(bea.id)).status).toBe("INTERESADO");
+    expect((await inquiry(ana.id)).status).toBe("OFERTO");
+    s = await resaleSummary(orgId, day);
+    expect(Number(s.revenue)).toBe(sum("total") - 1600 - 1450 - 1500);
+    // Cancelar dos veces no duplica la devolución.
+    await expect(cancelSale(a(), s1.sale.id, "otra vez")).rejects.toThrow();
+    expect((await product(p.id)).quantityOnHand).toBe(3);
+  });
+
+  it("apartado vencido: libera la pieza, cierra la tarea, regresa a «ofreció» y la respuesta ya no dice apartado", async () => {
+    const p = await coach({ title: "CIERRE Bolsa vence" });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Carla CIERRE", contactPhone: "81 1111 0003" });
+    await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "1300" });
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "1300", hours: 2, idempotencyKey: key() });
+    await expireReservations(new Date(Date.now() + 3 * 3_600_000), { organizationId: orgId });
+    const r = await prisma.resaleReservation.findUniqueOrThrow({ where: { id: h.reservation.id } });
+    expect(r.status).toBe("VENCIDO");
+    const prod = await product(p.id);
+    expect([prod.quantityReserved, prod.status]).toEqual([0, "DISPONIBLE"]);
+    expect((await inquiry(inq.id)).status).toBe("OFERTO");
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: r.taskId! } })).status).toBe("DONE");
+    const reply = await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "APARTAR" });
+    expect(reply.replies.map((x) => x.body).join(" ")).not.toMatch(/queda apartado/);
+  });
+
+  it("el precio cambia después del apartado: lo acordado no cambia en silencio", async () => {
+    const p = await coach({ title: "CIERRE Bolsa cambia precio" });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Diana CIERRE", contactPhone: "81 1111 0004" });
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "1500", idempotencyKey: key() });
+    await approvePrice(a(), p.id, { listPrice: "1800", floorPrice: "1300", confirmedManual: true });
+    expect(n((await prisma.resaleReservation.findUniqueOrThrow({ where: { id: h.reservation.id } })).agreedPrice)).toBe(1500);
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "1500", reservationId: h.reservation.id, channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", belowFloorConfirmed: false, idempotencyKey: key() });
+    expect(n(sale.total)).toBe(1500);
+  });
+
+  it("pieza perdida/dañada: «Perdido / dañado», interesadas cerradas con motivo, Marketplace marcado y la pérdida no cuenta como ganancia", async () => {
+    const p = await coach({ title: "CIERRE Bolsa dañada", cost: "700", minProfit: "200" });
+    await approvePrice(a(), p.id, { listPrice: "1300", floorPrice: "900", confirmedManual: true });
+    await registerMarketplaceListing(a(), p.id, "https://www.facebook.com/marketplace/item/1234567890123/");
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Elena CIERRE", contactPhone: "81 1111 0005" });
+    await recordShrinkage(a(), p.id, 1, "Se rompió el cierre");
+    expect((await product(p.id)).status).toBe("MERMA");
+    expect((await inquiry(inq.id)).status).toBe("NO_COMPRO");
+    const notes = (await prisma.note.findMany({ where: { leadId: inq.leadId! } })).map((x) => x.content).join(" | ");
+    expect(notes).toMatch(/se perdió o dañó/);
+    expect((await prisma.resaleChannelListing.findFirstOrThrow({ where: { productId: p.id } })).needsManualUpdate).toBe(true);
+    const s = await resaleSummary(orgId, { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) });
+    expect(Number(s.shrinkLoss)).toBeGreaterThanOrEqual(700);
+    expect(Number(s.netProfit)).toBe(Number(s.profit) - Number(s.shrinkLoss));
+  });
+});
+
+describe("CRM · identidad, tareas y estado actual", () => {
+  it("mismo teléfono en 3 formatos = un contacto; dos productos = dos oportunidades con estados independientes; nombre parecido con otro teléfono = otra persona", async () => {
+    const p1 = await coach({ title: "CIERRE Producto uno" });
+    const p2 = await coach({ title: "CIERRE Producto dos" });
+    for (const p of [p1, p2]) await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const x1 = await createInquiry(a(), { productId: p1.id, contactName: "Fer CIERRE", contactPhone: "81 2222 0001" });
+    const x1b = await createInquiry(a(), { productId: p1.id, contactName: "Fer CIERRE", contactPhone: "+52 81 2222 0001" });
+    const x2 = await createInquiry(a(), { productId: p2.id, contactName: "Fer CIERRE", contactPhone: "812-222-0001" });
+    expect(x1b.id).toBe(x1.id);
+    expect(x2.leadId).toBe(x1.leadId);
+    expect(x2.opportunityId).not.toBe(x1.opportunityId);
+    await reserveProduct(a(), { productId: p1.id, inquiryId: x1.id, agreedPrice: "1500", idempotencyKey: key() });
+    expect((await inquiry(x1.id)).status).toBe("APARTADO");
+    expect((await inquiry(x2.id)).status).toBe("INTERESADO");
+    const other = await createInquiry(a(), { productId: p1.id, contactName: "Fer CIERRE", contactPhone: "81 2222 0099" });
+    expect(other.leadId).not.toBe(x1.leadId);
+    const rows = await resaleStatusForLead(orgId, x1.leadId!);
+    expect(rows.map((r) => r.headline)).toEqual(expect.arrayContaining([expect.stringMatching(/^Apartado/), "Preguntó"]));
+  });
+
+  it("una tarea por apartado: liberar la cierra y volver a apartar la reabre sin duplicar", async () => {
+    const p = await coach({ title: "CIERRE Bolsa tareas" });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Gaby CIERRE", contactPhone: "81 2222 0002" });
+    const h1 = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "1500", idempotencyKey: key() });
+    await releaseReservation(a(), h1.reservation.id, "No vino");
+    await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "1500", idempotencyKey: key() });
+    const tasks = await prisma.task.findMany({ where: { leadId: inq.leadId!, title: { startsWith: "Reventa: cobrar y entregar" } } });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].status).toBe("OPEN");
+  });
+
+  it("doble toque: mismo apartado y misma venta con la misma llave no se duplican", async () => {
+    const p = await coach({ title: "CIERRE Bolsa doble toque", qty: 2 });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const k1 = key();
+    const [r1, r2] = await Promise.all([
+      reserveProduct(a(), { productId: p.id, agreedPrice: "1500", contactName: "Hilda CIERRE", idempotencyKey: k1 }),
+      reserveProduct(a(), { productId: p.id, agreedPrice: "1500", contactName: "Hilda CIERRE", idempotencyKey: k1 }),
+    ]);
+    expect(r1.reservation.id).toBe(r2.reservation.id);
+    const k2 = key();
+    const [v1, v2] = await Promise.all([
+      recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: k2 }),
+      recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: k2 }),
+    ]);
+    expect(v1.sale.id).toBe(v2.sale.id);
+    const prod = await product(p.id);
+    expect([prod.quantityOnHand, prod.quantityReserved]).toEqual([1, 1]);
+  });
+});
+
+describe("Seguridad · otra tienda no ve ni toca nada", () => {
+  it("con IDs de esta tienda, otra tienda no puede leer ni cambiar producto, interesada, contacto ni ventas", async () => {
+    const p = await coach({ title: "CIERRE Privado" });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Iris CIERRE", contactPhone: "81 3333 0001" });
+    await expect(createInquiry(b(), { productId: p.id, contactName: "Intrusa", contactPhone: "81 3333 0002" })).rejects.toThrow(/no encontrado/i);
+    await expect(reserveProduct(b(), { productId: p.id, agreedPrice: "1500", idempotencyKey: key() })).rejects.toThrow();
+    await expect(recordSale(b(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() })).rejects.toThrow();
+    await expect(approvePrice(b(), p.id, { listPrice: "10", floorPrice: "5", confirmedManual: true })).rejects.toThrow();
+    await expect(updateProduct(b(), p.id, { title: "Hackeado" })).rejects.toThrow(/no encontrado/i);
+    await expect(deleteProduct(b(), p.id)).rejects.toThrow(/no encontrado/i);
+    await expect(generateListingDescription(b(), p.id, {})).rejects.toThrow(/no encontrado/i);
+    expect(await findSameTitleProducts(otherOrgId, "CIERRE Privado")).toHaveLength(0);
+    expect(await resaleStatusForLead(otherOrgId, inq.leadId!)).toEqual([]);
+    const still = await product(p.id);
+    expect(still.title).toBe("CIERRE Privado");
+    expect(still.deletedAt).toBeNull();
+  });
+});
+
+describe("UI nunca vieja · «Corregir datos» no pisa una venta", () => {
+  it("si se vendió una pieza mientras editaba, guardar con la cantidad vieja se rechaza y el stock queda bien", async () => {
+    const p = await coach({ title: "CIERRE Bolsa editor", qty: 2 });
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
+    await recordSale(a(), { productId: p.id, unitPrice: "1600", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    await expect(updateProduct(a(), p.id, { quantity: 3, expectedQuantity: 2 })).rejects.toThrow(/Las piezas cambiaron mientras editabas \(ahora hay 1\)/);
+    expect((await product(p.id)).quantityOnHand).toBe(1);
+    await updateProduct(a(), p.id, { description: "Texto  nuevo con  espacios" });
+    const after = await product(p.id);
+    expect([after.quantityOnHand, after.description]).toEqual([1, "Texto nuevo con espacios"]);
+  });
+});

@@ -29,6 +29,8 @@ export function ResaleCrmGlossary({ where }: { where: "crm" | "dashboard" | "lea
             <li><b>Inbox / Mensajes</b> = conversaciones de WhatsApp u otros canales conectados. Facebook Marketplace no llega aquí: esos chats siguen en Facebook.</li>
             <li><b>Score AI</b> = calificación automática de qué tan probable es que compre. Es solo una pista; puedes ignorarla.</li>
             <li><b>Pipeline / Seguimiento</b> = tablero con una columna por etapa; cada tarjeta es una oportunidad.</li>
+            <li><b>RV-0012</b> (en inglés «SKU») = la clave de cada producto. Tú los reconoces por su foto; la clave solo sirve para buscar.</li>
+            <li><b>OWNER</b> = dueña de la cuenta. Solo aparece si alguien de soporte entra a ayudarte.</li>
             <li><b>Oportunidad</b> = un producto por el que preguntó esa persona (una por producto).</li>
             <li><b>Etapas</b>: Contactado = preguntó · Calificado = ofreció · Propuesta = apartó · Ganado = compró · Perdido = no compró.</li>
             <li>No tienes que mover nada aquí: Reventa lo actualiza cuando registras una oferta, un apartado o una venta.</li>

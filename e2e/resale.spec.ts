@@ -63,6 +63,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa Nolita 19");
     await page.getByRole("button", { name: /Agregar marca o color/ }).click();
     await page.getByPlaceholder("Marca").fill("Coach");
+    // Cierre: la descripción se escribe una vez aquí y aparece en la ficha y en el texto de Marketplace.
+    await page.getByLabel("Descripción para tus clientes (opcional)").fill("Bolsa café con correa cruzada, nueva con etiqueta.");
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
     await page.getByPlaceholder("$0").fill("1500");
@@ -91,6 +93,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("link", { name: "Ver producto" }).click();
     await page.waitForURL(/\/portal\/reventa\/producto\//);
     await expect(page.getByText("Precio aprobado", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("product-description").filter({ visible: true }).first()).toHaveText("Bolsa café con correa cruzada, nueva con etiqueta.");
+    await expect(page.locator("#marketplace").filter({ visible: true }).first()).toContainText("Bolsa café con correa cruzada, nueva con etiqueta");
     await expect(page.locator('img[src^="/api/resale/photos/"]')).toHaveCount(1);
     // Agregar 2 fotos más a la vez desde la ficha (producto ya creado).
     await page.locator('input[type="file"]').setInputFiles([
@@ -289,6 +293,12 @@ test.describe("Reymen Reventa (celular)", () => {
     const sale = await prisma.resaleSale.findFirstOrThrow({ where: { organizationId: orgId, items: { some: { productId: p.id } } } });
     expect(sale.inquiryId).toBe(maria.id);
     expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: maria.id } })).status).toBe("VENDIDO");
+    // Cierre: sin recargar, al navegar con la barra de abajo, Ventas e Inicio ya muestran la venta nueva.
+    await page.locator(`a[href="/portal/reventa?v=ventas"]`).filter({ visible: true }).first().click();
+    await expect(page.getByText("Bolsa Coach R8").filter({ visible: true }).first()).toBeVisible();
+    // (En desarrollo, el indicador de Next.js tapa la esquina; se toca el enlace directo.)
+    await page.locator(`a[href="/portal/reventa?v=inicio"]`).filter({ visible: true }).first().evaluate((el: HTMLElement) => el.click());
+    await expect(page.getByText("Ganancia de hoy: $2,249").filter({ visible: true }).first()).toBeVisible();
   });
 
   test("ronda 11: duplicado al guardar no crea nada y los espacios raros se guardan como espacio", async ({ page }) => {
@@ -300,6 +310,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
     // Mientras ella sigue, el mismo producto se da de alta en otro lado: al guardar el servidor lo detecta.
     const other = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E12", title, quantityOnHand: 1, unitCost: 620, status: "DISPONIBLE" } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: other.id, listPrice: 1050, floorPrice: 800, isManual: true } });
     await page.getByPlaceholder("$0").fill("620");
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("button", { name: "Continuar" }).click();
@@ -308,12 +319,21 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByTestId("save-duplicate")).toContainText("Ya tienes un producto parecido");
     await expect(page.getByTestId("save-duplicate")).toContainText("RV-E2E12");
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
-    await page.getByRole("button", { name: "Cancelar (no guardar)" }).click();
-    await page.waitForURL(/v=productos/);
+    await expect(page.getByTestId("save-duplicate")).toContainText("Precio $1,050 · piso $800");
+    await expect(page.getByTestId("save-duplicate")).toContainText("Disponible · 1 pieza");
+    await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+    // Cancelar no crea ID ni pierde el alta: sigue en el mismo paso con lo capturado.
+    await expect(page.getByTestId("save-duplicate")).toHaveCount(0);
+    await expect(page.getByPlaceholder("$149")).toHaveValue("180");
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
+    // Recargar a mitad del alta no la pierde: ofrece continuar donde iba, con lo capturado.
+    await page.reload();
+    await expect(page.getByTestId("draft-resume")).toContainText(title);
+    await page.getByTestId("draft-resume").getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByPlaceholder("$149")).toHaveValue("180");
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
 
     // Interesada escrita con un espacio de ancho cero (como meten algunos teclados o herramientas): se ve y guarda bien.
-    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: other.id, listPrice: 1050, floorPrice: 800, isManual: true } });
     await page.goto(`/portal/reventa/producto/${other.id}`);
     const nameInput = page.locator("#inq-name").filter({ visible: true }).first();
     await nameInput.click();
