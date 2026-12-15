@@ -35,7 +35,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       photos: { select: { id: true, isCover: true }, orderBy: { sortOrder: "asc" } },
       prices: { orderBy: { approvedAt: "desc" }, take: 6 },
       listings: { orderBy: { createdAt: "desc" } },
-      reservations: { where: { status: "ACTIVO" }, orderBy: { expiresAt: "asc" }, include: { lead: { select: { phone: true } } } },
+      reservations: { where: { status: "ACTIVO" }, orderBy: { expiresAt: "asc" }, include: { lead: { select: { phone: true } }, inquiry: { select: { channel: true } } } },
       // Todos los interesados (también los que ya compraron o no compraron): el historial se conserva.
       inquiries: { orderBy: { lastActivityAt: "desc" }, take: 50, include: { offers: { orderBy: { createdAt: "desc" }, take: 1 }, lead: { select: { phone: true } } } },
       movements: { orderBy: { createdAt: "desc" }, take: 20 },
@@ -116,9 +116,9 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         floorPrice={price?.floorPrice.toString() ?? null}
         costTotal={s(costTotal)}
         reservationHours={settings.reservationHours}
-        reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, contactPhone: r.lead?.phone ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice), deposit: s(r.depositMxn) }))}
+        reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, contactPhone: r.lead?.phone ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice), deposit: s(r.depositMxn), channel: r.inquiry?.channel ?? null }))}
         hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")}
-        people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, name: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString() } : null }))}
+        people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, name: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString() } : null, channel: q.channel }))}
       />
       </section>
 
@@ -127,7 +127,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} productTitle={p.title} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
+        <InquiriesSection lang={lang} productId={p.id} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
       </section>
 
       <ProductEditor

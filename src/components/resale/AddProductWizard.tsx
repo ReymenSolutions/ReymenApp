@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
-import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription } from "@/actions/resale";
+import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -67,6 +67,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [cost, setCost] = useState("");
   const [qty, setQty] = useState(1);
   const [minProfit, setMinProfit] = useState("");
+  // Ganancia mínima con la que se guardó el producto: si la cambia en «Poner mi precio», se actualiza al guardar.
+  const [savedMinProfit, setSavedMinProfit] = useState("");
   const [productId, setProductId] = useState<string | null>(null);
   // Fotos que no se pudieron subir: se quedan aquí para reintentar sin volver a crear el producto.
   const [failedPhotos, setFailedPhotos] = useState<File[]>([]);
@@ -165,6 +167,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
           categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
         }));
+        setSavedMinProfit(profit.trim());
         setProductId(id);
       }
       // Si una foto falla, NO se avanza como si nada: se queda aquí con «Reintentar» o «Seguir sin foto».
@@ -222,6 +225,11 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     if (!productId) return;
     setBusy(true);
     try {
+      // Ronda 10: si cambió la ganancia mínima en «Poner mi precio», primero se guarda en el producto.
+      if (minProfit.trim() !== savedMinProfit) {
+        await updateResaleProduct(productId, { minProfitMxn: minProfit.trim() || null });
+        setSavedMinProfit(minProfit.trim());
+      }
       // Tocar «Usar este precio» o «Guardar precio» es la confirmación explícita de la usuaria.
       await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: true, belowMinProfitConfirmed: lowFloorOk });
       setApproved({ list, floor });
@@ -385,7 +393,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           {Number.isFinite(num(newPrice)) && num(newPrice) > 0 && costNum > 0 && num(newPrice) < costNum * 0.5 && <p className="mt-2 text-sm font-bold text-amber-800">{FLAG_LABEL.PRECIO_SOSPECHOSO[lang]}</p>}
           <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(newPrice) > 0)} onClick={calculate}>{busy ? t("Calculando…", "Calculating…") : t("Ver precio sugerido", "See suggested price")}</button>
           {newPrice.trim() && !(num(newPrice) > 0) && <p className="mt-2 text-center text-sm font-bold text-red-700">{t("Escribe solo el número del precio en tienda, mayor a $0 (ej. 3200).", "Enter only the store price number, above $0 (e.g. 3200).")}</p>}
-          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setCalc(null); setMyList(""); setMyFloor(autoFloorText); setLowFloorOk(false); go("otroPrecio"); }}>{t("Omitir: pongo mi precio", "Skip: I'll set my price")}</button>
+          <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => { setCalc(null); setMyFloor((f) => f || autoFloorText); go("otroPrecio"); }}>{t("Omitir: pongo mi precio", "Skip: I'll set my price")}</button>
           <p className="mt-1 text-center text-xs text-slate-500">{t("Úsalo si no sabes cuánto cuesta nueva o si la vas a vender al mismo precio de tienda o más.", "Use it if you don't know the new price or will sell at store price or higher.")}</p>
         </div>
       )}
@@ -428,6 +436,18 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           {num(myList) > 0 && costNum > 0 && <p className={cn("mt-2 text-center font-bold", num(myList) - costNum < 0 ? "text-red-700" : "text-emerald-700")}>{num(myList) - costNum < 0 ? `${t("Perderías", "You'd lose")} ${fmtMoney(Math.abs(num(myList) - costNum), lang)}` : `${t("Ganarías", "You'd make")} ${fmtMoney(num(myList) - costNum, lang)}`}</p>}
           <p className="mt-4 text-sm font-bold">{t("Lo menos que aceptas (solo tú lo ves)", "The lowest you'll accept (private)")}</p>
           <input className={`${input} text-center text-xl font-black`} inputMode="decimal" placeholder={fmtMoney(autoFloorText, lang)} value={myFloor} onChange={(e) => { setMyFloor(e.target.value); setLowFloorOk(false); }} />
+          <label className="mt-3 block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}
+            <input className={`${input} mt-1 text-center`} inputMode="decimal" placeholder={defaultMinProfit ? fmtMoney(defaultMinProfit, lang) : "$0"} value={minProfit} onChange={(e) => {
+              // Si el piso era el automático, se mueve con la ganancia mínima.
+              const v = e.target.value;
+              const mp = v.trim() ? num(v) : Number.isFinite(num(defaultMinProfit)) ? num(defaultMinProfit) : 0;
+              if (Number.isFinite(autoFloor) && num(myFloor) === autoFloor && Number.isFinite(mp) && mp >= 0) setMyFloor(String(costNum + mp));
+              setMinProfit(v);
+              setLowFloorOk(false);
+            }} />
+          </label>
+          {minProfitProblem && <p className="mt-1 text-center text-sm font-bold text-red-700">{minProfitProblem}</p>}
+          {num(myFloor) > 0 && costNum > 0 && <p className={cn("mt-1 text-center text-sm font-bold", num(myFloor) - costNum < 0 ? "text-red-700" : "text-emerald-700")} data-testid="wizard-floor-profit">{num(myFloor) - costNum < 0 ? t(`En lo menos que aceptas perderías ${fmtMoney(Math.abs(num(myFloor) - costNum), lang)}`, `At your lowest you'd lose ${fmtMoney(Math.abs(num(myFloor) - costNum), lang)}`) : t(`En lo menos que aceptas ganas ${fmtMoney(num(myFloor) - costNum, lang)}`, `At your lowest you make ${fmtMoney(num(myFloor) - costNum, lang)}`)}</p>}
           {Number.isFinite(autoFloor) && (
             <div className="mt-2 rounded-xl bg-blue-50 p-2 text-sm" data-testid="wizard-auto-floor">
               <p>{t("Se calcula solo", "Calculated for you")}: <b>{fmtMoney(autoFloor, lang)}</b> = {t("costo", "cost")} {fmtMoney(costNum, lang)} + {t("ganancia mínima", "min profit")} {fmtMoney(effectiveMinProfit, lang)}</p>
@@ -445,7 +465,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <div className="mt-1 flex flex-wrap gap-2">
             {REASONS.map((r) => <button key={r.es} type="button" onClick={() => setReason(reason === r.es ? "" : r.es)} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", reason === r.es ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{r[lang]}</button>)}
           </div>
-          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || (Number.isFinite(autoFloor) && num(myFloor) > 0 && num(myFloor) < autoFloor && !lowFloorOk) || (aboveNew && !scarcityComplete(scarcity))} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
+          <button className={`${btnPrimary} mt-4`} disabled={busy || !(num(myList) > 0) || !(num(myFloor) > 0) || num(myFloor) > num(myList) || (Number.isFinite(autoFloor) && num(myFloor) > 0 && num(myFloor) < autoFloor && !lowFloorOk) || Boolean(minProfitProblem) || (aboveNew && !scarcityComplete(scarcity))} onClick={() => approve(myList, myFloor)}>{busy ? t("Guardando…", "Saving…") : t("Guardar precio", "Save price")}</button>
           {num(myFloor) > num(myList) && <p className="mt-2 text-sm font-bold text-red-700">{t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you'll accept can't be above the listing price.")}</p>}
           {!(num(myList) > 0) && <p className="mt-2 text-sm font-bold text-slate-600">{t("Escribe el precio para publicar (solo números, ej. 2999).", "Enter the listing price (numbers only, e.g. 2999).")}</p>}
           {num(myList) > 0 && !(num(myFloor) > 0) && <p className="mt-2 text-sm font-bold text-slate-600">{t("Escribe lo menos que aceptas (solo números).", "Enter the lowest you accept (numbers only).")}</p>}

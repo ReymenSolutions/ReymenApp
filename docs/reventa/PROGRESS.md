@@ -85,6 +85,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Cierre ronda 9 del 15-dic (probado con pruebas automáticas):** miniaturas de Productos y Ventas con respaldo y sin carga diferida, compradora obligatoria o preseleccionada antes de ver el precio, canal/pago marcados con relleno y palomita, aviso de producto duplicado, «Perdido / dañado» en vez de «Vendido» para la última pieza perdida, «Atrás» sin paso en blanco. Pruebas: 3 de integración (perdido/dañado, duplicado, espacios en nombre, título y descripción) y e2e con duplicado y «Atrás». Los espacios perdidos no se reproducen en código (iPhone y Android emulados, teclado tecla por tecla): falta comparar en TEST lo guardado en la base contra lo que se ve (D53).
 
+**Ronda 10 del 15-dic (probado con pruebas automáticas):** «Atrás» conserva el precio del alta, ganancia mínima editable en «Poner mi precio» con piso y ganancia en vivo, una sola respuesta principal (Aceptar con «Si aceptas, ganas $X») y las demás en «Otra opción», canal heredado de la interesada, compradora preseleccionada explicada, descripción propia incluida en el texto de Marketplace, miniatura real en Ventas verificada en e2e.
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

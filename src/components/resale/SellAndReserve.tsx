@@ -15,7 +15,7 @@ import { btnPrimary, btnSecondary, btnSoft, btnSuccess, card, input } from "./ui
 const CHANNELS = ["MERCADO_FISICO", "FACEBOOK_MARKETPLACE", "WHATSAPP", "INSTAGRAM", "FACEBOOK_PAGE"] as const;
 const PAYMENTS = ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"] as const;
 
-type Reservation = { id: string; contactName: string | null; contactPhone: string | null; quantity: number; expiresAt: string; agreedPrice: string | null; deposit?: string | null };
+type Reservation = { id: string; contactName: string | null; contactPhone: string | null; quantity: number; expiresAt: string; agreedPrice: string | null; deposit?: string | null; channel?: string | null };
 
 /**
  * «Ya se vendió» en pocos toques. Reglas (revisión 11-dic):
@@ -41,6 +41,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   const [fromReservation, setFromReservation] = useState<Reservation | null>(null);
   // Ronda 8: ¿quién lo compró? Una persona que ya preguntó (se liga la venta y se precarga su oferta) u «otra».
   const [buyer, setBuyer] = useState<HoldPerson | "otra" | null>(null);
+  // Ronda 10: si se eligió sola (única oferta que alcanza tu piso), se dice por qué y se puede cambiar.
+  const [autoPicked, setAutoPicked] = useState(false);
+  const channelOf = (c: string | null | undefined) => (CHANNELS as readonly string[]).includes(c ?? "") ? (c as (typeof CHANNELS)[number]) : null;
   const [price, setPrice] = useState(props.listPrice ?? "");
   const [qty, setQty] = useState(1);
   const [channel, setChannel] = useState<(typeof CHANNELS)[number]>(defaultChannel);
@@ -67,9 +70,12 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
 
   const offerOf = (x: HoldPerson) => (x.lastOffer ? Number(x.lastOffer.amount) : NaN);
   const acceptable = (x: HoldPerson) => Number.isFinite(offerOf(x)) && offerOf(x) > 0 && (!props.floorPrice || offerOf(x) >= Number(props.floorPrice));
-  function pickBuyer(x: HoldPerson | "otra") {
+  function pickBuyer(x: HoldPerson | "otra", auto = false) {
     setBuyer(x);
+    setAutoPicked(auto);
     setConfirmLow(false);
+    // El canal es el de donde llegó esa persona (p. ej. Marketplace), no «Mercado físico» por defecto.
+    setChannel((x !== "otra" && channelOf(x.channel)) || defaultChannel);
     // Precio: la oferta que aceptó (si alcanza tu piso); si no, el publicado para que ella escriba el final.
     setPrice(x !== "otra" && acceptable(x) ? String(offerOf(x)) : props.listPrice ?? "");
   }
@@ -98,7 +104,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     setPaid(null);
     setKey(newIdempotencyKey("sale"));
     setMode("sell");
-    if (withOffer.length === 1) pickBuyer(withOffer[0]);
+    setAutoPicked(false);
+    setChannel(channelOf(r?.channel) ?? defaultChannel);
+    if (withOffer.length === 1) pickBuyer(withOffer[0], true);
   }
 
   async function sell() {
@@ -223,6 +231,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
                 ))}
                 <button type="button" onClick={() => pickBuyer("otra")} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer === "otra" ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white")}>{buyer === "otra" ? "✓ " : ""}{t("Venta sin compradora registrada", "Sale with no buyer on record")}</button>
               </div>
+              {autoPicked && buyer && buyer !== "otra" && <p className="mt-1 rounded-xl bg-emerald-50 p-2 text-sm font-bold text-emerald-800" data-testid="auto-picked">{t(`Elegimos a ${buyer.name ?? "esta persona"} porque es la única con una oferta que alcanza lo menos que aceptas. Si fue otra persona, tócala arriba.`, `We picked ${buyer.name ?? "this person"} because they're the only one with an offer at or above your lowest. If it was someone else, tap them above.`)}</p>}
               {buyer && buyer !== "otra" && buyer.lastOffer && (acceptable(buyer)
                 ? <p className="mt-1 text-sm text-emerald-700">{t(`Pusimos su oferta: ${fmtMoney(buyer.lastOffer.amount, lang)}. Cámbialo si cerraron en otro precio.`, `We used their offer: ${fmtMoney(buyer.lastOffer.amount, lang)}. Change it if you closed at another price.`)}</p>
                 : <p className="mt-1 text-sm text-amber-800">{t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, debajo de lo que aceptas: escribe en cuánto cerraron.`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, below what you accept: enter the final price.`)}</p>)}

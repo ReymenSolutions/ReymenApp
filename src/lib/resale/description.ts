@@ -195,9 +195,12 @@ export async function saveListingDescription(a: Actor, productId: string, raw: s
  * La descripción guardada, si sigue siendo válida con el precio vigente. Si el precio cambió y el texto trae el
  * viejo, se marca «desactualizada» para que la usuaria genere otra (nunca se publica un precio viejo).
  */
-export function savedDescriptionState(p: { listingDescription: string | null; title: string; brand: string | null; variant: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal } | null): { text: string; stale: boolean } | null {
+export function savedDescriptionState(p: { listingDescription: string | null; description?: string | null; title: string; brand: string | null; variant: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal } | null): { text: string; stale: boolean } | null {
   if (!p.listingDescription) return null;
-  if (!price) return { text: p.listingDescription, stale: true };
-  const v = descriptionCheck(p.listingDescription, p, price);
-  return { text: p.listingDescription, stale: !v.ok };
+  // Ronda 10: la descripción que ella escribió en «Corregir datos» también va en el texto (si no está ya).
+  const own = p.description?.trim();
+  const text = own && !p.listingDescription.includes(own) ? `${p.listingDescription}\n\n${own}` : p.listingDescription;
+  if (!price) return { text, stale: true };
+  const v = descriptionCheck(text, p, price);
+  return { text, stale: !v.ok };
 }
