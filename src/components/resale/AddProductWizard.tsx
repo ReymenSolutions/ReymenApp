@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -50,6 +50,43 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Foto → qué es → estado → costo → cantidad → ganancia mínima (opcional) → [se guarda] → precio de nueva
  * (link o escrito) → precio sugerido → publicar (descripción). La identificación por foto con IA aún no existe.
  */
+type DupCandidate = { id: string; sku: string; title: string; status: string; quantityOnHand: number; photoId: string | null; listPrice: string | null; floorPrice: string | null };
+
+function DupCard({ d, lang }: { d: DupCandidate; lang: Lang }) {
+  const t = tr(lang);
+  return (
+    <a href={`/portal/reventa/producto/${d.id}`} className="flex items-center gap-3 rounded-2xl bg-white p-2 ring-1 ring-amber-200">
+      <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-blue-100 to-amber-50">
+        {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
+        {d.photoId ? <img src={`/api/resale/photos/${d.photoId}?size=thumb`} alt="" className="h-full w-full object-cover" /> : null}
+      </span>
+      <span className="min-w-0 text-sm">
+        <b className="block break-words">{d.title}</b>
+        <span className="block">{STATUS_LABEL[d.status]?.[lang] ?? d.status} · {d.quantityOnHand === 1 ? t("1 pieza", "1 item") : t(`${d.quantityOnHand} piezas`, `${d.quantityOnHand} items`)}</span>
+        <span className="block">{d.listPrice ? `${t("Precio", "Price")} ${fmtMoney(d.listPrice, lang)}` : t("Sin precio", "No price")}{d.floorPrice ? ` · ${t("piso", "floor")} ${fmtMoney(d.floorPrice, lang)}` : ""}</span>
+        <span className="block text-xs text-slate-500">{t("Clave", "Code")} {d.sku}</span>
+      </span>
+    </a>
+  );
+}
+
+const DRAFT_KEY = "reventa-alta-borrador";
+type WizardDraft = { at: number; step: string; title: string; brand: string; variant: string; description: string; condition: string | null; cost: string; qty: number; minProfit: string; savedMinProfit: string; productId: string | null; link: string; newPrice: string; myList: string; myFloor: string; createKey: string; dupConfirmed: boolean };
+const draftListeners = new Set<() => void>();
+function subscribeDraft(cb: () => void) { draftListeners.add(cb); return () => { draftListeners.delete(cb); }; }
+function readDraftRaw(): string | null { try { return window.localStorage.getItem(DRAFT_KEY); } catch { return null; } }
+function writeDraft(d: WizardDraft) { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* sin almacenamiento: no pasa nada */ } }
+function clearDraft() { try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* idem */ } draftListeners.forEach((f) => f()); }
+function parseDraft(raw: string | null): WizardDraft | null {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as WizardDraft;
+    // Más de 2 días: se descarta.
+    if (!d || typeof d.at !== "number" || Date.now() - d.at > 2 * 86_400_000 || (!d.title && !d.productId)) return null;
+    return { ...d, description: d.description ?? "", dupConfirmed: Boolean(d.dupConfirmed) };
+  } catch { return null; }
+}
+
 export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defaultMinProfit: string | null }) {
   const t = tr(lang);
   const router = useRouter();
@@ -63,6 +100,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [brand, setBrand] = useState("");
   const [variant, setVariant] = useState("");
   const [showExtra, setShowExtra] = useState(false);
+  // Cierre: la descripción se escribe una vez aquí y la usan el detalle, la plantilla de Marketplace y la copia.
+  const [description, setDescription] = useState("");
   const [condition, setCondition] = useState<(typeof CONDITIONS)[number] | null>(null);
   const [cost, setCost] = useState("");
   const [qty, setQty] = useState(1);
@@ -82,12 +121,15 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [myList, setMyList] = useState("");
   const [myFloor, setMyFloor] = useState("");
   // Ronda 9: aviso de posible duplicado (mismo nombre que otro producto).
-  const [dupes, setDupes] = useState<{ id: string; sku: string; title: string; status: string; quantityOnHand: number }[] | null>(null);
+  const [dupes, setDupes] = useState<DupCandidate[] | null>(null);
   const [checkingTitle, setCheckingTitle] = useState(false);
   // Ronda 11: confirmación explícita de «es otro» (en el nombre o al guardar) y llave del alta contra doble toque.
   const [dupConfirmed, setDupConfirmed] = useState(false);
-  const [saveDupes, setSaveDupes] = useState<{ list: { id: string; sku: string; title: string; status: string; photoId: string | null; listPrice: string | null }[]; profit: string } | null>(null);
-  const [createKey] = useState(() => newIdempotencyKey("alta"));
+  const [saveDupes, setSaveDupes] = useState<{ list: DupCandidate[]; profit: string } | null>(null);
+  const [createKey, setCreateKey] = useState(() => newIdempotencyKey("alta"));
+  // Alta sin terminar (cierre): se guarda en este teléfono para que recargar o perder la señal no la borre.
+  const savedDraft = useSyncExternalStore(subscribeDraft, readDraftRaw, () => null);
+  const [draftHandled, setDraftHandled] = useState(false);
   const [lowFloorOk, setLowFloorOk] = useState(false);
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
@@ -102,6 +144,23 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [savedText, setSavedText] = useState<string | null>(null);
 
   const progress = Math.max(0, ORDER.indexOf(step === "otroPrecio" ? "precio" : step));
+  // Borrador del alta: se escribe en cada cambio y se borra al terminar (precio guardado) o al empezar de nuevo.
+  useEffect(() => {
+    if (step === "foto" && !title && !productId) return;
+    if (approved) { clearDraft(); return; }
+    writeDraft({ at: Date.now(), step, title, brand, variant, description, condition, cost, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed });
+  }, [step, title, brand, variant, description, condition, cost, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed, approved]);
+  const draft = !draftHandled && step === "foto" && !title && !productId ? parseDraft(savedDraft) : null;
+  function resumeDraft(d: WizardDraft) {
+    setTitle(d.title); setBrand(d.brand); setVariant(d.variant); setDescription(d.description); setCondition(d.condition as (typeof CONDITIONS)[number] | null);
+    setCost(d.cost); setQty(d.qty); setMinProfit(d.minProfit); setSavedMinProfit(d.savedMinProfit); setProductId(d.productId); setLink(d.link); setNewPrice(d.newPrice);
+    setMyList(d.myList); setMyFloor(d.myFloor); setCreateKey(d.createKey); setDupConfirmed(d.dupConfirmed); setShowExtra(Boolean(d.brand || d.variant));
+    // Pasos que dependen de un cálculo en memoria regresan al precio en tienda; sin producto guardado, al nombre.
+    const safe: Step = d.productId ? (["nueva", "precio", "otroPrecio"].includes(d.step) ? "nueva" : d.step === "publicar" ? "nueva" : (d.step as Step)) : (["foto", "nombre", "estado", "costo", "cantidad", "ganancia"].includes(d.step) ? (d.step as Step) : "nombre");
+    setDraftHandled(true);
+    setStep(safe === "foto" ? "nombre" : safe);
+  }
+
   const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const back = () => {
     const prev: Partial<Record<Step, Step>> = { nombre: "foto", estado: "nombre", costo: "estado", cantidad: "costo", ganancia: "cantidad", precio: "nueva", otroPrecio: calc ? "precio" : "nueva" };
@@ -171,6 +230,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         const r = await createResaleProduct({
           title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
           categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
+          description: description.trim() || null,
           confirmDuplicate, createKey,
         });
         if (!r.id) { setSaveDupes({ list: r.duplicates, profit }); return; }
@@ -287,6 +347,18 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       {/* Sin «capture»: el celular deja elegir entre tomar foto o escoger de la galería. */}
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
 
+      {step === "foto" && draft && (
+        <div className={`${card} border-2 border-blue-200`} data-testid="draft-resume">
+          <p className="font-black">{t("Tienes un alta sin terminar", "You have an unfinished item")}</p>
+          <p className="text-sm text-slate-600">{draft.title ? `«${draft.title}»` : ""}{draft.productId ? t(" · ya está guardado en tu inventario", " · already saved in your stock") : ""}</p>
+          {!draft.productId && <p className="text-xs text-slate-500">{t("Si habías elegido foto, vuelve a elegirla después en la ficha del producto.", "If you had picked a photo, add it again later on the item page.")}</p>}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button className={btnPrimary} onClick={() => resumeDraft(draft)}>{t("Continuar", "Continue")}</button>
+            <button className={btnSoft} onClick={() => { clearDraft(); setDraftHandled(true); }}>{t("Empezar de nuevo", "Start over")}</button>
+          </div>
+        </div>
+      )}
+
       {step === "foto" && (
         <>
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grid h-64 w-full place-items-center rounded-3xl border-2 border-dashed border-blue-300 bg-gradient-to-br from-blue-100 to-orange-50 p-6 text-center">
@@ -314,14 +386,16 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
               <input className={input} placeholder={t("Color / talla", "Color / size")} value={variant} onChange={(e) => setVariant(e.target.value)} maxLength={120} />
             </div>
           )}
+          <label className="mt-3 block text-sm font-bold">{t("Descripción para tus clientes (opcional)", "Description for buyers (optional)")}
+            <textarea className={`${input} mt-1 text-base`} rows={3} placeholder={t("Ej. Bolsa café con correa cruzada, nueva con etiqueta. Entrega en punto medio.", "e.g. Brown bag with crossbody strap, new with tags.")} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+            <span className="mt-0.5 block text-xs font-normal text-slate-500">{t("La escribes una vez: se usa en la ficha y en el texto para Marketplace. No pongas tu costo ni lo menos que aceptas.", "Write it once: it's used on the item page and in the Marketplace text. Don't include your cost or your lowest price.")}</span>
+          </label>
           {dupes && dupes.length > 0 ? (
             <div className="mt-4 space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3" data-testid="duplicate-warning">
               <p className="font-black text-amber-900">{t("Ya tienes un producto con este nombre", "You already have an item with this name")}</p>
-              {dupes.map((d) => (
-                <a key={d.id} href={`/portal/reventa/producto/${d.id}`} className="block text-sm font-bold text-blue-700 underline">{d.title} · {d.sku} · {STATUS_LABEL[d.status]?.[lang] ?? d.status}</a>
-              ))}
+              {dupes.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}
               <p className="text-sm text-amber-900">{t("Si es la misma pieza, ábrelo y súmala en «Corregir datos» → «Piezas que tienes». Si es otra pieza distinta, sigue.", "If it's the same item, open it and add the piece in “Edit details” → “Items on hand”. If it's a different piece, continue.")}</p>
-              <button className={btnSecondary} onClick={() => { setDupes(null); setDupConfirmed(true); go("estado"); }}>{t("Es otra pieza: seguir", "It's a different piece: continue")}</button>
+              <button className={btnSecondary} onClick={() => { setDupes(null); setDupConfirmed(true); go("estado"); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
             </div>
           ) : (
             <button className={`${btnPrimary} mt-4`} disabled={title.trim().length < 2 || checkingTitle} onClick={continueFromName}>{checkingTitle ? t("Revisando…", "Checking…") : t("Continuar", "Continue")}</button>
@@ -379,21 +453,11 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={`${card} space-y-2 border-2 border-amber-300`} data-testid="save-duplicate">
           <p className="text-lg font-black text-amber-900">{t("Ya tienes un producto parecido", "You already have a similar item")}</p>
           <p className="text-sm text-amber-900">{t("Todavía no guardé nada. ¿Es la misma pieza o es otra?", "Nothing saved yet. Is it the same piece or another one?")}</p>
-          {saveDupes.list.map((d) => (
-            <a key={d.id} href={`/portal/reventa/producto/${d.id}`} className="flex items-center gap-3 rounded-2xl bg-white p-2 ring-1 ring-amber-200">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-blue-100 to-amber-50">
-                {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
-                {d.photoId ? <img src={`/api/resale/photos/${d.photoId}?size=thumb`} alt="" className="h-full w-full object-cover" /> : null}
-              </span>
-              <span className="min-w-0 text-sm">
-                <b className="block break-words">{d.title}</b>
-                {d.sku} · {STATUS_LABEL[d.status]?.[lang] ?? d.status}{d.listPrice ? ` · ${fmtMoney(d.listPrice, lang)}` : ""}
-              </span>
-            </a>
-          ))}
+          {saveDupes.list.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}
           <a href={`/portal/reventa/producto/${saveDupes.list[0]?.id ?? ""}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
-          <button className={btnSecondary} disabled={busy} onClick={() => { const pr = saveDupes.profit; setSaveDupes(null); setDupConfirmed(true); void saveProduct(pr, true); }}>{t("Es otro, crearlo", "It's another, create it")}</button>
-          <button className={btnSoft} disabled={busy} onClick={() => { setSaveDupes(null); router.push("/portal/reventa?v=productos"); }}>{t("Cancelar (no guardar)", "Cancel (don't save)")}</button>
+          <button className={btnSecondary} disabled={busy} onClick={() => { const pr = saveDupes.profit; setSaveDupes(null); setDupConfirmed(true); void saveProduct(pr, true); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
+          {/* Cancelar no crea nada y no borra lo que llevas: puedes cambiar el nombre con «Atrás» o salir. */}
+          <button className={btnSoft} disabled={busy} onClick={() => { setSaveDupes(null); toast.message(t("No se guardó nada. Tus datos siguen aquí: cambia el nombre con «Atrás» si era otra cosa.", "Nothing saved. Your data is still here: change the name with “Back” if it was something else.")); }}>{t("Cancelar", "Cancel")}</button>
         </div>
       )}
 

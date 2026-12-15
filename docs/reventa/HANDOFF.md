@@ -50,3 +50,18 @@ Todas las llamadas usan `?orgId=<id>` y la cabecera `X-Api-Key: <n8nWebhookSecre
 - No agregar IA que «decida» precios. El motor determinístico y el validador son la fuente de verdad.
 - Si cambias plantillas de respuesta, corre `replies.test.ts` y `validator.test.ts`.
 - Si cambias el esquema, regenera el SQL con `prisma migrate diff` y conserva las restricciones manuales (DATABASE.md).
+
+## Evidencia en TEST para la aceptación final (cierre, 15-dic)
+
+Todas solo leen. Se corren en el VPS después de `update.sh`.
+
+```
+sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT indexname FROM pg_indexes WHERE tablename IN ($$ResaleInquiry$$,$$ResaleProduct$$,$$ResaleSale$$,$$ResaleReservation$$) AND indexdef ILIKE $$%UNIQUE%$$ ORDER BY 1;'
+```
+```
+sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT count(*) AS grupos_duplicados FROM (SELECT "productId", "contactPhoneKey" FROM "ResaleInquiry" WHERE "contactPhoneKey" IS NOT NULL GROUP BY 1,2 HAVING count(*)>1) x;' -c 'SELECT count(*) AS oportunidades_compartidas FROM (SELECT "opportunityId" FROM "ResaleInquiry" WHERE "opportunityId" IS NOT NULL GROUP BY 1 HAVING count(*)>1) x;'
+```
+IDs de los datos de la corrida (etiqueta en el nombre del producto, p. ej. «CIERRE»):
+```
+sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT p.sku, p.id AS producto, p.status, p."quantityOnHand", i.id AS interesada, i."contactName", i.status AS estado_interesada, i."leadId" AS contacto, i."opportunityId" AS oportunidad FROM "ResaleProduct" p LEFT JOIN "ResaleInquiry" i ON i."productId" = p.id WHERE p.title ILIKE $$%CIERRE%$$ ORDER BY p.sku;' -c 'SELECT s.folio, s.status, s.total, s."grossProfit", s."inquiryId" FROM "ResaleSale" s JOIN "ResaleSaleItem" it ON it."saleId" = s.id JOIN "ResaleProduct" p ON p.id = it."productId" WHERE p.title ILIKE $$%CIERRE%$$ ORDER BY s."soldAt";'
+```

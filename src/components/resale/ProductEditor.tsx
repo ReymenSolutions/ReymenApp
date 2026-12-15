@@ -47,7 +47,9 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
     setBusy(true);
     try {
       const r = await updateResaleProduct(product.id, {
-        title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, quantity: Number(f.quantity), identificationConfirmed: true,
+        title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, identificationConfirmed: true,
+        // Cierre: la cantidad solo se manda si ella la cambió, y con la que veía (el servidor no pisa una venta).
+        ...(f.quantity !== String(product.quantityOnHand) ? { quantity: Number(f.quantity), expectedQuantity: product.quantityOnHand } : {}),
       });
       const fc = r?.floorChange;
       if (fc?.applied) toast.success(t(`Guardado. Tu piso pasó de ${fmtMoney(fc.from, lang)} a ${fmtMoney(fc.to, lang)}.`, `Saved. Your floor went from ${fmtMoney(fc.from, lang)} to ${fmtMoney(fc.to, lang)}.`));

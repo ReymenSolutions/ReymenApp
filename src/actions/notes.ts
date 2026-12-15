@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { assertModuleEnabled } from "@/lib/modules";
 import { UserError } from "@/lib/user-error";
+import { normalizeMultiline } from "@/lib/text";
 
 const createSchema = z.object({
   leadId: z.string(),
@@ -28,7 +29,7 @@ export async function createNote(data: z.infer<typeof createSchema>) {
       organizationId: orgId,
       leadId: parsed.leadId,
       authorId: session.user.id,
-      content: parsed.content,
+      content: normalizeMultiline(parsed.content),
     },
   });
 

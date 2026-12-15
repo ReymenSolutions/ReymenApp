@@ -88,6 +88,8 @@ async function refreshStatus(tx: Tx, orgId: string, productId: string) {
 
 export type ProductInput = {
   title: string;
+  /** Piezas que ella veía al editar: si cambiaron (se vendió/apartó algo), no se pisa el inventario (cierre). */
+  expectedQuantity?: number;
   /** Llave del alta (idempotencia): el mismo intento devuelve el mismo producto. */
   createKey?: string | null;
   brand?: string | null;
@@ -178,7 +180,7 @@ export async function findSameTitleProducts(orgId: string, title: string) {
     where: { organizationId: orgId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take: 2000,
-    select: { id: true, sku: true, title: true, status: true, quantityOnHand: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 }, prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 } },
+    select: { id: true, sku: true, title: true, status: true, quantityOnHand: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 }, prices: { where: { supersededAt: null }, select: { listPrice: true, floorPrice: true }, take: 1 } },
   });
   return rows.filter((r) => titleKey(r.title) === key).slice(0, 5);
 }
@@ -205,6 +207,9 @@ export async function updateProduct(a: Actor, productId: string, input: Partial<
     if (input.identificationConfirmed !== undefined) data.identificationConfirmed = input.identificationConfirmed;
     let delta = 0;
     if (input.quantity !== undefined) {
+      if (input.expectedQuantity !== undefined && input.expectedQuantity !== p.quantityOnHand) {
+        throw new UserError(`Las piezas cambiaron mientras editabas (ahora hay ${p.quantityOnHand}). Revisa la cantidad y vuelve a guardar.`);
+      }
       const qty = Math.trunc(input.quantity);
       if (!Number.isFinite(qty) || qty < p.quantityReserved || qty > 9999) throw new UserError(`La cantidad no puede ser menor a lo apartado (${p.quantityReserved})`);
       delta = qty - p.quantityOnHand;
@@ -600,7 +605,7 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
     if (r.reservation.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.reservation.inquiryId, "APARTADO");
     return { reservation, duplicate: false };
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError) {
       const again = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
       if (again) return { reservation: again, duplicate: true };
     }
@@ -771,7 +776,9 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
     await closeOthersIfSoldOut(a, input.productId, r.sale.id, r.sale.inquiryId, r.productTitle);
     return { sale: r.sale, duplicate: false, marketplaceTaskId: r.marketplaceTaskId };
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    // Doble toque simultáneo: el segundo intento puede chocar con la llave o con el stock que el primero ya usó.
+    // Si la venta con esta llave existe, es la misma venta (nunca un error ni una segunda venta).
+    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError) {
       const again = await prisma.resaleSale.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } }, include: { items: true } });
       if (again) return { sale: again, duplicate: true, marketplaceTaskId: null };
     }
@@ -876,7 +883,7 @@ const OPEN_INQUIRY: ("INTERESADO" | "OFERTO")[] = ["INTERESADO", "OFERTO"];
  * ofertas quedan atendidas y su oportunidad pasa a «Perdido». Se guarda quiénes fueron para reabrirlos si se
  * deshace la venta.
  */
-async function closeOthersIfSoldOut(a: Actor, productId: string, saleId: string, buyerInquiryId: string | null, title: string) {
+async function closeOthersIfSoldOut(a: Actor, productId: string, saleId: string, buyerInquiryId: string | null, title: string, why = "se vendió a otra persona") {
   const prod = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId }, select: { quantityOnHand: true } });
   if (!prod || prod.quantityOnHand > 0) return;
   const others = await prisma.resaleInquiry.findMany({ where: { organizationId: a.orgId, productId, status: { in: OPEN_INQUIRY }, ...(buyerInquiryId ? { id: { not: buyerInquiryId } } : {}) }, select: { id: true, leadId: true } });
@@ -884,7 +891,7 @@ async function closeOthersIfSoldOut(a: Actor, productId: string, saleId: string,
   if (!others.length) return;
   await prisma.resaleInquiry.updateMany({ where: { id: { in: others.map((o) => o.id) } }, data: { status: "NO_COMPRO", lastActivityAt: new Date() } });
   for (const o of others) {
-    await addResaleNote(a.orgId, o.leadId, a.userId, `Reventa: «${title}» se vendió a otra persona.`);
+    await addResaleNote(a.orgId, o.leadId, a.userId, `Reventa: «${title}» ${why}.`);
     await syncInquiryToCrm(a.orgId, a.userId, o.id, "NO_COMPRO");
   }
   await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.auto_close", resource: "ResaleSale", resourceId: saleId, metadata: { saleId, inquiryIds: others.map((o) => o.id) } } });
@@ -918,7 +925,7 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
   const qty = Math.trunc(quantity);
   const why = clean(reason, 300);
   if (qty < 1 || !why) throw new UserError("Escribe cantidad y motivo");
-  return prisma.$transaction(async (tx) => {
+  const product = await prisma.$transaction(async (tx) => {
     const n = await tx.$executeRaw`UPDATE "ResaleProduct" SET "quantityOnHand" = "quantityOnHand" - ${qty}, "updatedAt" = NOW() WHERE id = ${productId} AND "organizationId" = ${a.orgId} AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
     if (n !== 1) throw new UserError("No hay suficientes piezas libres");
     await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, actorId: a.userId, note: why } });
@@ -929,4 +936,7 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
     await flagChannelsAfterStockChange(tx, a, product, new Date());
     return product;
   });
+  // Cierre: si ya no quedan piezas, las interesadas abiertas pasan a «no compró» con el motivo.
+  await closeOthersIfSoldOut(a, productId, `merma:${productId}:${Date.now()}`, null, product.title, "se perdió o dañó y ya no está disponible");
+  return product;
 }
