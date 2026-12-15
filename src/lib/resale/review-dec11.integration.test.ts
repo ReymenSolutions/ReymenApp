@@ -602,3 +602,96 @@ describe("Ronda 6 — precio estable al deshacer, estado actual, una oportunidad
     expect(task.title).toContain(name);
   });
 });
+
+describe("Ronda 8 — piso automático, respuestas etiquetadas, venta a la compradora y CRM", () => {
+  async function coach(minProfit = "700") {
+    const p = await createProduct(a(), { title: "Bolsa Coach R8", brand: "Coach", condition: "NUEVO_CON_ETIQUETA", categoryKind: "MODA_MARCA", quantity: 1, unitCost: "1800", minProfitMxn: minProfit, identificationConfirmed: true });
+    await researchPrice(a(), p.id, [{ sourceType: "TIENDA_OFICIAL", sourceName: "Tienda oficial", observedPrice: "4000", condition: "NUEVO_CON_ETIQUETA" }]);
+    return p;
+  }
+
+  it("el piso es costo + ganancia mínima; bajarlo exige confirmación y al editar la ganancia se recalcula", async () => {
+    const { updateProduct, currentCalculation } = await import("./inventory");
+    const p = await coach("700");
+    const { calc } = await currentCalculation(orgId, p.id);
+    expect(calc.profitableFloor?.toNumber()).toBe(2500);
+    // Debajo de 1,800 + 700 sin confirmar: no se aprueba; confirmado, sí.
+    await expect(approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "1800", confirmedManual: true })).rejects.toThrow(/debajo de tu costo \+ gastos \+ ganancia mínima \(\$2,500\)/);
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2500", confirmedManual: true });
+    // Editar la ganancia mínima 700 → 900: el piso automático pasa a 2,700 y la escalera se rehace.
+    const r = await updateProduct(a(), p.id, { minProfitMxn: "900" });
+    expect(r.floorChange).toMatchObject({ from: "2500", to: "2700", applied: true });
+    const now = await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } });
+    expect(now.floorPrice.toNumber()).toBe(2700);
+    expect(now.listPrice.toNumber()).toBe(3200);
+    expect((now.negotiationSteps as string[]).map(Number).every((s) => s > 2700 && s < 3200)).toBe(true);
+    // Si el piso nuevo quedaría arriba del publicado, no se cambia y se avisa.
+    const r2 = await updateProduct(a(), p.id, { unitCost: "2600" });
+    expect(r2.floorChange).toMatchObject({ to: "3500", applied: false, listPrice: "3200" });
+    expect((await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } })).floorPrice.toNumber()).toBe(2700);
+    // Confirmado a propósito más abajo: se permite y queda como decisión de la vendedora.
+    const p2 = await coach("700");
+    const ok = await approvePrice(a(), p2.id, { listPrice: "3200", floorPrice: "2300", confirmedManual: true, belowMinProfitConfirmed: true });
+    expect(ok.price.brokenRules).toContain("PISO_SIN_GANANCIA_MINIMA");
+  });
+
+  it("oferta de $2,700 con piso $2,500: Aceptar primero, sin rechazo; debajo del piso: Contraofertar y Rechazar", async () => {
+    const p = await coach("700");
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2500", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "R8 Oferta", contactPhone: "81 7777 0101" });
+    const r = await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "2700" });
+    expect(r.replies.map((x) => x.kind)).toEqual(["ACEPTAR", "CONTRAOFERTA"]);
+    expect(r.replies.every((x) => x.ok)).toBe(true);
+    expect(r.replies.map((x) => x.body).join(" ")).not.toMatch(/no me es posible/);
+    const saved = await prisma.resaleSuggestedReply.findMany({ where: { inquiryId: inq.id }, orderBy: { createdAt: "asc" } });
+    expect(saved.map((x) => x.kind)).toEqual(["ACEPTAR", "CONTRAOFERTA"]);
+    const low = await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "OFERTA", customerOffer: "2000" });
+    expect(low.replies.map((x) => x.kind)).toEqual(["CONTRAOFERTA", "RECHAZAR"]);
+    expect(low.replies.map((x) => x.body).join(" ")).not.toMatch(/2,500|1,800/);
+  });
+
+  it("vender a la compradora sin apartado: queda ligada y ganada; las demás pasan a «no compró»", async () => {
+    const p = await coach("700");
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2500", confirmedManual: true });
+    const maria = await createInquiry(a(), { productId: p.id, contactName: "R8 María", contactPhone: "81 7777 0202" });
+    const ana = await createInquiry(a(), { productId: p.id, contactName: "R8 Ana", contactPhone: "81 7777 0303" });
+    await suggestReplies(a(), { productId: p.id, inquiryId: maria.id, intent: "OFERTA", customerOffer: "2700" });
+    const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2700", inquiryId: maria.id, channel: "FACEBOOK_MARKETPLACE", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    expect(sale.inquiryId).toBe(maria.id);
+    expect(sale.leadId).toBe(maria.leadId);
+    expect(sale.grossProfit.toNumber()).toBe(900);
+    const m = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: maria.id } });
+    expect(m.status).toBe("VENDIDO");
+    const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: m.opportunityId! }, include: { pipelineStage: true } });
+    expect(o.pipelineStage.isWon).toBe(true);
+    expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: ana.id } })).status).toBe("NO_COMPRO");
+  });
+
+  it("liberar un apartado deja el cambio de etapa en el historial del contacto", async () => {
+    const { getLeadTimeline } = await import("@/lib/lead-timeline");
+    const p = await coach("700");
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2500", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "R8 Libera", contactPhone: "81 7777 0404" });
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "3000", idempotencyKey: key() });
+    await releaseReservation(a(), h.reservation.id, "No vino");
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } });
+    const { events } = await getLeadTimeline(lead);
+    const stages = events.filter((e) => e.type === "stage_change").map((e) => (e as { toStageName: string }).toStageName);
+    expect(stages[0]).toBe("Contactado");
+    expect(stages).toContain("Propuesta");
+    expect(events.some((e) => e.type === "status_change" && (e as { to: string }).to === "CONTACTED")).toBe(true);
+  });
+
+  it("borrar un producto cierra sus interesadas abiertas y sus oportunidades (Perdido); el contacto se queda", async () => {
+    const p = await coach("700");
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2500", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "R8 Borrar", contactPhone: "81 7777 0505" });
+    const r = await deleteProduct(a(), p.id);
+    expect(r.closed).toBe(1);
+    const row = await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: inq.id } });
+    expect(row.status).toBe("NO_COMPRO");
+    const o = await prisma.opportunity.findUniqueOrThrow({ where: { id: row.opportunityId! }, include: { pipelineStage: true } });
+    expect(o.pipelineStage.isLost).toBe(true);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).deletedAt).toBeNull();
+  });
+});

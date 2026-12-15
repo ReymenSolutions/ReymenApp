@@ -71,8 +71,10 @@ export async function createResaleProduct(input: z.input<typeof productInput>) {
 
 export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {
   const a = await actor();
-  await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input));
+  const r = await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input));
   refresh(productId);
+  // Piso recalculado (o que no se pudo aplicar porque quedaría arriba del precio): la pantalla lo dice.
+  return { floorChange: r.floorChange };
 }
 
 export async function pauseResaleProduct(productId: string, paused: boolean) {
@@ -138,6 +140,7 @@ const approvalInput = z.object({
   overrideReason: opt(500),
   scarcity: z.object({ reason: z.enum(["AGOTADO_EN_TIENDA", "EDICION_LIMITADA", "VARIANTE_DIFICIL", "OTRO"]), source: z.string().max(200), checkedOn: z.string().max(10), explanation: z.string().max(500) }).nullish(),
   confirmedManual: z.boolean().optional(),
+  belowMinProfitConfirmed: z.boolean().optional(),
 });
 
 export async function approveResalePrice(productId: string, input: z.input<typeof approvalInput>) {

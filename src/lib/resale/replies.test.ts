@@ -14,22 +14,27 @@ describe("draftReplies", () => {
     expect(validateCustomerMessage(r.drafts[0].body, ctx).ok).toBe(true);
   });
 
-  it("oferta entre piso y escalón: contraoferta con escalón o aceptar", () => {
+  it("oferta entre piso y escalón: aceptar primero, contraoferta con escalón y nunca un rechazo (ronda 8)", () => {
     const r = draftReplies("OFERTA", { ...base, offer: dec(2900) });
     expect(r.escalate).toBe(false);
-    expect(r.drafts.map((d) => d.kind)).toEqual(["CONTRAOFERTA", "ACEPTAR"]);
-    expect(r.drafts[0].body).toContain("$2,949");
-    expect(validateCustomerMessage(r.drafts[0].body, ctx).ok).toBe(true);
-    expect(validateCustomerMessage(r.drafts[1].body, { ...ctx, customerOffer: 2900 }).ok).toBe(true);
+    expect(r.drafts.map((d) => d.kind)).toEqual(["ACEPTAR", "CONTRAOFERTA"]);
+    expect(r.drafts[0].body).toContain("$2,900");
+    expect(r.drafts[1].body).toContain("$2,949");
+    expect(r.drafts.map((d) => d.body).join(" ")).not.toMatch(/no me es posible/);
+    expect(validateCustomerMessage(r.drafts[0].body, { ...ctx, customerOffer: 2900 }).ok).toBe(true);
+    expect(validateCustomerMessage(r.drafts[1].body, ctx).ok).toBe(true);
   });
 
   it("oferta debajo del piso: escala y nunca menciona el piso", () => {
     const r = draftReplies("OFERTA", { ...base, offer: dec(2500) });
     expect(r.escalate).toBe(true);
-    expect(r.drafts).toHaveLength(1);
-    expect(r.drafts[0].body).not.toContain("2,899");
-    expect(r.drafts[0].body).not.toMatch(/lo menos/i);
-    expect(validateCustomerMessage(r.drafts[0].body, ctx).ok).toBe(true);
+    // Ronda 8: contraofertar (principal) o rechazar; nunca aceptar.
+    expect(r.drafts.map((d) => d.kind)).toEqual(["CONTRAOFERTA", "RECHAZAR"]);
+    for (const d of r.drafts) {
+      expect(d.body).not.toContain("2,899");
+      expect(d.body).not.toMatch(/lo menos/i);
+      expect(validateCustomerMessage(d.body, ctx).ok).toBe(true);
+    }
   });
 
   it("sin precio aprobado no hay borrador y escala", () => {

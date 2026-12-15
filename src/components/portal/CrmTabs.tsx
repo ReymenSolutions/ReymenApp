@@ -19,7 +19,8 @@ export function CrmTabs() {
   const { lang } = usePreferences();
   const pathname = usePathname();
   const tabs = getCrmTabs(modules);
-  const labels = LABEL[lang === "en" ? "en" : "es"];
+  // Reventa (ronda 8): «Inbox» se explica en español.
+  const labels = lang !== "en" && modules.includes("RESALE") ? { ...LABEL.es, inbox: "Mensajes (Inbox)" } : LABEL[lang === "en" ? "en" : "es"];
   // Sin el módulo CRM las pantallas conservan sus entradas sueltas en el menú: no hay pestañas que mostrar.
   if (!modules.includes("CRM")) return null;
 

@@ -16,6 +16,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createLead } from "@/actions/leads";
 import { usePreferences } from "@/context/preferences";
+import { useEnabledModules } from "@/context/modules";
 import { translateMessage } from "@/lib/user-error";
 
 const schema = z.object({
@@ -53,12 +54,14 @@ export function CreateLeadDialog() {
     }
   }
 
+  const resale = useEnabledModules().includes("RESALE");
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="h-4 w-4" />
-          {lang === "es" ? "Nuevo lead" : "New lead"}
+          {/* Reventa (ronda 8): «lead» se dice «contacto». */}
+          {lang === "es" ? (resale ? "Agregar contacto" : "Nuevo lead") : "New lead"}
         </Button>
       </DialogTrigger>
       <DialogContent>

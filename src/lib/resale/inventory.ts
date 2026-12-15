@@ -183,8 +183,44 @@ export async function updateProduct(a: Actor, productId: string, input: Partial<
     const materialChange = (input.condition && input.condition !== p.condition) || (input.variant !== undefined && clean(input.variant, 120) !== p.variant);
     if (materialChange) await tx.resalePriceResearch.updateMany({ where: { organizationId: a.orgId, productId: p.id, status: "COMPLETA" }, data: { status: "VENCIDA" } });
     await audit(tx, a, "resale.product.update", "ResaleProduct", p.id, { fields: Object.keys(data), quantityDelta: delta, researchInvalidated: Boolean(materialChange) });
-    return refreshStatus(tx, a.orgId, p.id);
+    const floorChange = "unitCost" in data || "extraCosts" in data || "minProfitMxn" in data ? await recalcFloor(tx, a, p) : null;
+    return { ...(await refreshStatus(tx, a.orgId, p.id)), floorChange };
   });
+}
+
+export type FloorChange = { from: string; to: string; applied: boolean; listPrice: string };
+
+/**
+ * Ronda 8: el piso es costo + gastos + ganancia mínima. Al editar alguno de esos datos, el precio aprobado vigente
+ * se ajusta solo: si el piso era el automático anterior, pasa al nuevo; si quedó debajo del nuevo, sube. Un piso que
+ * ella puso más alto a propósito se respeta. Si el nuevo piso quedaría arriba del precio publicado, no se cambia y
+ * se avisa (ella decide el precio).
+ */
+async function recalcFloor(tx: Tx, a: Actor, before: { id: string; unitCost: Prisma.Decimal | null; extraCosts: Prisma.Decimal; minProfitMxn: Prisma.Decimal | null }): Promise<FloorChange | null> {
+  const fresh = await tx.resaleProduct.findFirstOrThrow({ where: { id: before.id } });
+  if (!fresh.unitCost || fresh.quantityOnHand <= 0) return null;
+  const price = await currentPrice(tx, a.orgId, fresh.id);
+  if (!price) return null;
+  const settings = await getResaleSettings(a.orgId);
+  const general = settings.minProfitMxn ? dec(settings.minProfitMxn) : dec(0);
+  const auto = fresh.unitCost.plus(fresh.extraCosts).plus(fresh.minProfitMxn ?? general);
+  const oldAuto = before.unitCost ? before.unitCost.plus(before.extraCosts).plus(before.minProfitMxn ?? general) : null;
+  const wasAuto = oldAuto !== null && price.floorPrice.eq(oldAuto);
+  if (price.floorPrice.eq(auto) || (!wasAuto && price.floorPrice.gt(auto))) return null;
+  const change: FloorChange = { from: price.floorPrice.toString(), to: auto.toString(), applied: false, listPrice: price.listPrice.toString() };
+  if (auto.gt(price.listPrice)) return change;
+  const now = new Date();
+  await tx.resaleApprovedPrice.update({ where: { id: price.id }, data: { supersededAt: now, validUntil: now } });
+  const next = await tx.resaleApprovedPrice.create({
+    data: {
+      organizationId: a.orgId, productId: fresh.id, listPrice: price.listPrice, floorPrice: auto,
+      negotiationSteps: ladderBetween(price.listPrice, auto).map((s) => s.toString()),
+      validFrom: now, approvedById: a.userId, approvedAt: now, researchId: price.researchId, isManual: price.isManual,
+      overrideReason: "Piso recalculado: costo + gastos + ganancia mínima", brokenRules: [],
+    },
+  });
+  await audit(tx, a, "resale.price.floor_recalc", "ResaleProduct", fresh.id, { priceId: next.id, from: change.from, to: change.to });
+  return { ...change, applied: true };
 }
 
 export async function setProductPaused(a: Actor, productId: string, paused: boolean) {
@@ -210,7 +246,17 @@ export async function deleteProduct(a: Actor, productId: string) {
     if (!p) throw new UserError("Producto no encontrado");
     if (p.quantityReserved > 0) throw new UserError("Libera los apartados antes de borrar el producto");
     await tx.resaleProduct.update({ where: { id: p.id }, data: { deletedAt: new Date(), status: "PAUSADO" } });
-    await audit(tx, a, "resale.product.delete", "ResaleProduct", p.id, { sku: p.sku });
+    // Ronda 8: las interesadas abiertas pasan a «no compró»; sus contactos se quedan en el CRM.
+    const open = await tx.resaleInquiry.findMany({ where: { organizationId: a.orgId, productId: p.id, status: { in: ["INTERESADO", "OFERTO"] } }, select: { id: true, leadId: true } });
+    if (open.length) await tx.resaleInquiry.updateMany({ where: { id: { in: open.map((o) => o.id) } }, data: { status: "NO_COMPRO", lastActivityAt: new Date() } });
+    await audit(tx, a, "resale.product.delete", "ResaleProduct", p.id, { sku: p.sku, closedInquiries: open.map((o) => o.id) });
+    return { title: p.title, open };
+  }).then(async (r) => {
+    for (const o of r.open) {
+      await addResaleNote(a.orgId, o.leadId, a.userId, `Reventa: «${r.title}» se borró del inventario.`);
+      await syncInquiryToCrm(a.orgId, a.userId, o.id, "NO_COMPRO");
+    }
+    return { closed: r.open.length };
   });
 }
 
@@ -345,6 +391,8 @@ export type ApprovalInput = {
   /** Obligatorio para publicar arriba del precio de nueva: motivo, fuente, fecha y explicación (se audita). */
   scarcity?: Scarcity | null;
   confirmedManual?: boolean;
+  /** Piso debajo de costo + gastos + ganancia mínima: solo con confirmación explícita (ronda 8). */
+  belowMinProfitConfirmed?: boolean;
 };
 
 /** Valida la evidencia de escasez; texto libre suelto no basta (revisión 11-dic). */
@@ -371,7 +419,7 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   if (stock && stock.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
   const { research, calc } = await currentCalculation(a.orgId, productId, now);
   const scarcity = scarcityNote(input.scarcity, now);
-  const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual }, calc);
+  const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual, belowMinProfitConfirmed: input.belowMinProfitConfirmed }, calc);
   if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.");
   if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
   if (check.blocking.includes("ESCALERA_INVALIDA")) {
@@ -379,6 +427,9 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
     throw new UserError(out
       ? `El precio intermedio ${moneyText(out)} quedó fuera: debe estar entre lo menos que aceptas (${moneyText(floorPrice)}) y el precio publicado (${moneyText(listPrice)}). Cámbialo o bórralo.`
       : "Los escalones deben ir de mayor a menor, entre el publicado y el piso");
+  }
+  if (check.blocking.includes("PISO_SIN_GANANCIA_MINIMA") && calc.profitableFloor) {
+    throw new UserError(`Lo menos que aceptas (${moneyText(floorPrice)}) queda debajo de tu costo + gastos + ganancia mínima (${moneyText(calc.profitableFloor)}). Confírmalo si de verdad lo bajas.`);
   }
   if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
   // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
