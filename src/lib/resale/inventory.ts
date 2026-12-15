@@ -4,7 +4,7 @@ import { UserError } from "@/lib/user-error";
 import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
 import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 import { validCheckedOn, validExplanation, validSource } from "./evidence";
-import { endSentence, fmtDateTime } from "./labels";
+import { endSentence, fmtDateTime, fmtMoney } from "./labels";
 import { normalizeLine, normalizeMultiline } from "@/lib/text";
 
 /** Motivo cuando ella libera un apartado a mano («No vino: liberar»). */
@@ -536,7 +536,7 @@ export type ReserveInput = {
   createdByType?: "USUARIO" | "AGENTE";
 };
 
-const moneyText = (d: Prisma.Decimal) => "$" + d.toNumber().toLocaleString("es-MX", { maximumFractionDigits: 2 });
+const moneyText = (d: Prisma.Decimal) => fmtMoney(d.toNumber());
 
 export async function reserveProduct(a: Actor, input: ReserveInput, now = new Date()) {
   if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new UserError("Solicitud inválida");
@@ -928,15 +928,38 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
   const product = await prisma.$transaction(async (tx) => {
     const n = await tx.$executeRaw`UPDATE "ResaleProduct" SET "quantityOnHand" = "quantityOnHand" - ${qty}, "updatedAt" = NOW() WHERE id = ${productId} AND "organizationId" = ${a.orgId} AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
     if (n !== 1) throw new UserError("No hay suficientes piezas libres");
-    await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, actorId: a.userId, note: why } });
-    await audit(tx, a, "resale.product.shrinkage", "ResaleProduct", productId, { quantity: qty, reason: why });
+    const mv = await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, actorId: a.userId, note: why } });
+    await audit(tx, a, "resale.product.shrinkage", "ResaleProduct", productId, { quantity: qty, reason: why, movementId: mv.id });
     // Ronda 9: si se perdió o dañó la última pieza, el producto dice «Perdido / dañado», no «Vendido».
     await tx.resaleProduct.updateMany({ where: { id: productId, organizationId: a.orgId, quantityOnHand: { lte: 0 } }, data: { status: "MERMA" } });
     const product = await refreshStatus(tx, a.orgId, productId);
     await flagChannelsAfterStockChange(tx, a, product, new Date());
-    return product;
+    return { ...product, movementId: mv.id };
   });
   // Cierre: si ya no quedan piezas, las interesadas abiertas pasan a «no compró» con el motivo.
-  await closeOthersIfSoldOut(a, productId, `merma:${productId}:${Date.now()}`, null, product.title, "se perdió o dañó y ya no está disponible");
+  await closeOthersIfSoldOut(a, productId, product.movementId, null, product.title, "se perdió o dañó y ya no está disponible");
   return product;
+}
+
+/**
+ * Ronda 13: «Se dañó / perdió» registrado por error → se deshace la última merma: la pieza regresa, queda un
+ * movimiento de ajuste ligado y auditoría, y se reabren las interesadas que se cerraron por esa merma.
+ */
+export async function undoShrinkage(a: Actor, productId: string) {
+  const r = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
+    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
+    if (!p) throw new UserError("Producto no encontrado");
+    const undone = await tx.resaleMovement.findMany({ where: { organizationId: a.orgId, productId, refType: "MERMA_DESHECHA" }, select: { refId: true } });
+    const last = await tx.resaleMovement.findFirst({ where: { organizationId: a.orgId, productId, type: "MERMA", id: { notIn: undone.map((u) => u.refId).filter((x): x is string => Boolean(x)) } }, orderBy: { createdAt: "desc" } });
+    if (!last) throw new UserError("No hay piezas dañadas o perdidas que deshacer");
+    const qty = Math.abs(last.onHandDelta);
+    await tx.resaleProduct.update({ where: { id: p.id }, data: { quantityOnHand: { increment: qty } } });
+    await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "AJUSTE", onHandDelta: qty, refType: "MERMA_DESHECHA", refId: last.id, actorId: a.userId, note: "Se deshizo «se dañó / perdió»" } });
+    await audit(tx, a, "resale.product.shrinkage_undo", "ResaleProduct", productId, { movementId: last.id, quantity: qty });
+    const product = await refreshStatus(tx, a.orgId, productId);
+    return { product, movementId: last.id };
+  });
+  await reopenOthers(a, r.movementId, r.product.title, new Date());
+  return r.product;
 }

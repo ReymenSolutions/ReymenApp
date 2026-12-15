@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { approveResalePrice, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
@@ -10,6 +9,7 @@ import { CONDITION_LABEL, FLAG_LABEL, SOURCE_LABEL, fmtDate, fmtMoney, tr, type 
 import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 type Calc = { newPriceReference: string | null; marketCeiling: string | null; profitableFloor: string | null; suggestedListPrice: string | null; suggestedFloorPrice: string | null; steps: string[]; confidence: string; flags: string[]; costTotal: string | null };
 type Approved = { listPrice: string; floorPrice: string; steps: string[]; isManual: boolean; profitAtList: string | null; profitAtFloor: string | null; approvedAt: string; overrideReason: string | null };
@@ -28,7 +28,7 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string; floor: string; at: string; reason: string | null }[] }) {
+export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string; floor: string; at: string; reason: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
@@ -52,7 +52,7 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
           {approved.steps.length > 0 && <p className="text-sm text-slate-600">{t("Si te regatean, puedes ofrecer", "If they haggle, you can offer")}: {approved.steps.map((s) => fmtMoney(s, lang)).join(", ")}</p>}
           {approved.overrideReason && <p className="mt-1 text-xs text-slate-500">{t("Motivo", "Reason")}: {approved.overrideReason}</p>}
           {props.soldOut ? (
-            <p className="mt-3 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{t("Producto vendido: este precio queda como historial. Si te llegan más piezas, súmalas en «Corregir datos» y podrás cambiarlo.", "Sold product: this price stays as history. If you get more items, add them in “Edit details” to change it.")}</p>
+            <p className="mt-3 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{props.lost ? t("Pieza dañada o perdida: este precio queda como historial. Si fue un error, deshazlo arriba.", "Damaged or lost item: this price stays as history. If it was a mistake, undo it above.") : t("Producto vendido: este precio queda como historial. Si te llegan más piezas, súmalas en «Corregir datos» y podrás cambiarlo.", "Sold product: this price stays as history. If you get more items, add them in “Edit details” to change it.")}</p>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button className={btnSecondary} onClick={() => setMode("approve")}>{t("Cambiar precio", "Change price")}</button>
@@ -112,7 +112,7 @@ function Warn({ children }: { children: React.ReactNode }) {
 
 function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }: { lang: Lang; productId: string; condition: string; evidence: Ev[]; onDone: () => void; onCancel?: () => void }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [rows, setRows] = useState([{ sourceType: "TIENDA_OFICIAL" as (typeof SOURCES)[number], sourceName: "", sourceUrl: "", observedPrice: "", isSoldPrice: false, sameCondition: true }]);
   const [busy, setBusy] = useState(false);
   const [readMsg, setReadMsg] = useState<Record<number, { ok: boolean; text: string }>>({});
@@ -149,8 +149,8 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
         isSoldPrice: x.isSoldPrice,
         differences: x.sameCondition ? [] : ["OTRO_ESTADO"],
       })));
+      await refreshNow();
       toast.success(r.confidence === "ALTA" ? t("Precio revisado", "Price checked") : t("Listo. Revisa la sugerencia.", "Done. Review the suggestion."));
-      router.refresh();
       onDone();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
     finally { setBusy(false); }
@@ -190,13 +190,14 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
 
 function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: { lang: Lang; productId: string; calc: Calc; approved: Approved | null; onCancel: () => void; onApproved: () => void }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   // Con un precio ya aprobado, «Cambiar precio» parte de ese (no de la sugerencia, que puede ser otra).
   const [list, setList] = useState(approved?.listPrice ?? calc.suggestedListPrice ?? "");
   // Sin piso sugerido, se propone lo mínimo que deja tu ganancia (o tu costo si no pediste ganancia mínima).
   const [floor, setFloor] = useState(approved?.floorPrice ?? calc.suggestedFloorPrice ?? calc.profitableFloor ?? "");
   // Ronda 6: el precio intermedio que ella no tocó se recalcula solo; uno viejo fuera de rango ya no bloquea.
-  const [step, setStep] = useState(approved?.steps[0] ?? calc.steps[0] ?? "");
+  // Ronda 13: el intermedio que ella no escribió nunca se arrastra: se recalcula del precio y el piso nuevos.
+  const [step, setStep] = useState("");
   const [stepTouched, setStepTouched] = useState(false);
   // Ronda 8: el piso automático es costo + gastos + ganancia mínima; bajarlo exige confirmarlo.
   const [lowFloorOk, setLowFloorOk] = useState(false);
@@ -209,8 +210,9 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
   const F = num(floor);
   const S = num(step);
   const stepInRange = !step.trim() || (Number.isFinite(S) && S > F && S < L);
-  // Si ella no lo escribió y quedó fuera, se manda vacío: el servidor pone uno entre su precio y su piso.
-  const stepToSend = stepTouched ? step : stepInRange ? step : "";
+  // Si ella no lo escribió, se manda vacío: el servidor lo calcula como el punto medio entre su precio y su piso.
+  const stepToSend = stepTouched ? step : "";
+  const autoStep = Number.isFinite(L) && Number.isFinite(F) && L - F >= 20 ? Math.floor((L + F) / 2) : null;
   const stepProblem = stepTouched && !stepInRange;
   const autoFloor = num(calc.profitableFloor);
   const costTotal = num(calc.costTotal);
@@ -225,8 +227,8 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
     setBusy(true);
     try {
       await approveResalePrice(productId, { listPrice: v.list, floorPrice: v.floor, steps: v.step.trim() ? [v.step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed, belowMinProfitConfirmed: lowFloorOk });
+      await refreshNow();
       toast.success(t("Listo, precio guardado", "Price saved"));
-      router.refresh();
       onApproved();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo aprobar", "Could not approve"))); }
     finally { setBusy(false); }
@@ -255,8 +257,8 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
               {t(`Sí, lo bajo de ${fmtMoney(autoFloor, lang)}: si lo vendo en ${fmtMoney(F, lang)} ganaría ${fmtMoney(F - costTotal, lang)}, menos que mi mínimo.`, `Yes, I lower it from ${fmtMoney(autoFloor, lang)}: selling at ${fmtMoney(F, lang)} I'd make ${fmtMoney(F - costTotal, lang)}, below my minimum.`)}
             </label>
           )}
-          <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" placeholder={t("Se calcula solo", "Calculated for you")} value={stepTouched ? step : stepInRange ? step : ""} onChange={(e) => { setStepTouched(true); setStep(e.target.value); }} /></label>
-          {!stepTouched && <p className="-mt-1 text-xs text-slate-500">{t("Si lo dejas así, Reymen lo pone entre tu precio y lo menos que aceptas.", "If you leave it, Reymen sets it between your price and your lowest.")}</p>}
+          <label className="block text-sm font-bold">{t("Precio intermedio para regateo (opcional)", "Middle price for haggling (optional)")}<input className={input} inputMode="decimal" placeholder={autoStep ? t(`Se calcula solo: ${fmtMoney(autoStep, lang)}`, `Calculated: ${fmtMoney(autoStep, lang)}`) : t("Se calcula solo", "Calculated for you")} value={stepTouched ? step : ""} onChange={(e) => { setStepTouched(true); setStep(e.target.value); }} /></label>
+          {!stepTouched && <p className="-mt-1 text-xs text-slate-500" data-testid="auto-step">{autoStep ? t(`Si lo dejas vacío: ${fmtMoney(autoStep, lang)} (la mitad entre tu precio y lo menos que aceptas).`, `If empty: ${fmtMoney(autoStep, lang)} (halfway between your price and your lowest).`) : t("Tu precio y lo menos que aceptas están muy cerca: no hace falta precio intermedio.", "Your price and your lowest are very close: no middle price needed.")}</p>}
           {Number.isFinite(L) && Number.isFinite(num(calc.costTotal)) && (
             <p className="text-sm">
               <span className={L - num(calc.costTotal) < 0 ? "font-bold text-red-700" : ""}>{L - num(calc.costTotal) < 0 ? t("Si se vende en ese precio, perderías", "At that price you'd lose") : t("Si se vende en ese precio, ganarías", "At that price you'd make")} <b>{fmtMoney(Math.abs(L - num(calc.costTotal)), lang)}</b></span>

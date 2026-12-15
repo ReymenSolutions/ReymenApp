@@ -8,6 +8,7 @@ import { getErrorMessage } from "@/lib/user-error";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSoft, input } from "./ui";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 export type HoldPerson = { inquiryId: string; name: string | null; phone: string | null; lastOffer?: { amount: string } | null; channel?: string | null };
 
@@ -34,6 +35,7 @@ export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice,
   onCancel: () => void;
 }) {
   const t = tr(lang);
+  const refreshNow = useFreshRefresh();
   const offer = person?.lastOffer ? num(person.lastOffer.amount) : NaN;
   const floor = floorPrice ? num(floorPrice) : NaN;
   const offerOk = Number.isFinite(offer) && offer > 0 && (!Number.isFinite(floor) || offer >= floor) && offer <= num(listPrice);
@@ -86,6 +88,7 @@ export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice,
         inquiryId = (await createResaleInquiry({ productId, contactName, contactPhone, channel: hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO" })).id;
       }
       await reserveResaleProduct({ productId, inquiryId, contactName, agreedPrice: String(p), deposit: d > 0 ? String(d) : null, belowFloorConfirmed: belowFloor && lowOk, hours: h, idempotencyKey: key });
+      await refreshNow();
       toast.success(t("Apartado guardado", "Hold saved"));
       onDone({ inquiryId });
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo apartar", "Could not hold"))); }

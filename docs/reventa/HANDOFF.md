@@ -65,3 +65,7 @@ IDs de los datos de la corrida (etiqueta en el nombre del producto, p. ej. «CIE
 ```
 sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT p.sku, p.id AS producto, p.status, p."quantityOnHand", i.id AS interesada, i."contactName", i.status AS estado_interesada, i."leadId" AS contacto, i."opportunityId" AS oportunidad FROM "ResaleProduct" p LEFT JOIN "ResaleInquiry" i ON i."productId" = p.id WHERE p.title ILIKE $$%CIERRE%$$ ORDER BY p.sku;' -c 'SELECT s.folio, s.status, s.total, s."grossProfit", s."inquiryId" FROM "ResaleSale" s JOIN "ResaleSaleItem" it ON it."saleId" = s.id JOIN "ResaleProduct" p ON p.id = it."productId" WHERE p.title ILIKE $$%CIERRE%$$ ORDER BY s."soldAt";'
 ```
+
+## Simular un apartado vencido en TEST (ronda 13)
+
+Solo cuando el servidor corre con `REYMEN_ENV=test`, la tarjeta de un apartado activo muestra el botón «Solo prueba: simular que se venció ya». El botón pone la hora de vencimiento en el pasado y corre el mismo proceso que el vencimiento automático: el apartado pasa a `VENCIDO`, la pieza se libera, la tarea se cierra y la interesada regresa a «ofreció». Queda en auditoría como `resale.reservation.simulated_expiry`. En producción el botón no aparece y la acción se rechaza («Solo disponible en el ambiente de prueba»).

@@ -11,6 +11,24 @@ Archivos de prueba:
 - `src/actions/leads-rename.test.ts` (LR).
 - `src/app/api/resale/photos/[id]/route.test.ts` (PH).
 
+## Ronda 13 (15-dic-2026) — bloqueantes de la revisión en TEST
+
+Archivos nuevos de prueba: el bloque «Ronda 13» de AF, `src/actions/resale-test-tools.test.ts` (TT) y el e2e «ronda 13».
+
+| # | Fila | Estado | Evidencia |
+|---|---|---|---|
+| 1 | La pantalla ya está actualizada cuando sale el aviso | PASA (local) | `useFreshRefresh`: cada acción espera a que la pantalla termine de re-renderizar (`router.refresh` dentro de una transición) **antes** de mostrar el aviso. Se aplica en interesadas, Marketplace, fotos, precio, «Corregir datos», ventas, apartado, deshacer y dañada. E2E: al salir «Interesado agregado», la tarjeta ya está (límite de 1.5 s, sin recargar). Al salir «se descontó 1 pieza» y «regresó a tu inventario», el desglose ya cambió (1.5 s). |
+| 2 | Oferta arriba del precio: una sola regla | PASA | Regla: **se acepta al precio publicado** en la respuesta, en «Si aceptas, ganas», en el precio que se precarga al apartar y en la venta. AF «oferta arriba del precio». E2E: oferta de $1,400 sobre $1,250 → «Está en $1,250…», no menciona $1,400, «ganas $550». |
+| 3 | Antes de apartar no promete; después dice vencimiento y anticipo | PASA | Antes: «Te la puedo dejar en $X. Si te interesa, dime cuándo puedes pasar y la separamos.» (sin «es para ti» ni «te la aparto»; el validador sigue bloqueando promesas). Después: «Listo, queda apartada a tu nombre en $X hasta el …. Ya me dejaste $D de anticipo; me pagas $R cuando pases. Después de esa hora se libera.» Al liberar, vender o deshacer se vuelve a calcular con el estado nuevo. AF (texto exacto con regex), R y E2E «ronda 8». |
+| 4 | Marketplace: «Ya la marqué vendida» existe, pide confirmación y se puede deshacer | PASA | El botón aparece cuando la publicación necesita actualizarse. Pide «¿Ya aparece como vendida en Facebook?» (Todavía no / Sí, ya). Después ofrece «Me equivoqué: todavía no la marco», que reabre el pendiente (`reopenListingReminder`, auditado). Si no hay publicación, la venta ya no promete ese paso. AF y E2E «ronda 13» (confirmación y «Todavía no» no cambia nada). |
+| 5 | Duplicado con «Ver el que ya tengo» y «Cancelar» | PASA | En el paso del nombre y en el modal al guardar. E2E «ronda 11» (Cancelar no crea nada). |
+| 6 | Búsqueda natural | PASA (local) | Se busca por palabras en cualquier orden, sin acentos ni mayúsculas, en nombre, marca, variante, clave RV, descripción y nombre/teléfono de quien preguntó (`matchesWords`). E2E: «19 bolsa», «BOLSA   nolita» y «ana prueba» encuentran «Bolsa Nolita 19»; «19 cartera» no. No se midió con cientos de productos (revisa hasta 2,000). |
+| 7 | El formulario de interesada queda vacío | PASA | E2E: después de «Agregar interesado», nombre y teléfono quedan vacíos. El ejemplo del teléfono ahora dice «Ej. 81 1234 5678» para que no parezca un número capturado. |
+| 8 | Piezas claras, dañada ≠ vendida, deshacer con auditoría | PASA | La ficha muestra «1 disponible · 1 apartada · 1 vendida de 3» y «… · 1 dañada o perdida de 3». La última pieza dañada dice «Perdido / dañado», no vendida. «¿Fue un error? Deshacer la última» la regresa (movimiento `MERMA_DESHECHA`, auditoría `resale.product.shrinkage_undo`, reabre interesadas). AF `undoShrinkage`. E2E: 3 → dañada → «2 disponibles · 1 dañada o perdida de 3» → deshacer → «3 disponibles de 3». |
+| 9 | Apartado vencido en TEST y celular real | PASA (local) / NO PROBADO en iPhone real | Solo en TEST (`REYMEN_ENV=test`), la tarjeta del apartado tiene «Solo prueba: simular que se venció ya»: pone la hora de vencimiento en el pasado y corre el mismo proceso que el vencimiento real (auditado). Fuera de TEST la acción se rechaza. TT verifica ambos casos. El iPhone real sigue sin probarse. |
+| 10 | Precio intermedio se recalcula | PASA | Si no lo escribes, se calcula a la mitad entre precio y piso (redondeado), se muestra «Se calcula solo: $X» y se vuelve a calcular al cambiar el precio. AF: pasos ["1270"] y ["1220"]. |
+| P | Pulido: decimales, borrador sin foto, reportes | PASA / PASA (revisión) | Montos con centavos muestran 2 decimales; los enteros, ninguno (AF `fmtMoney`). El borrador retomado avisa «Vuelve a elegir la foto» con botón (revisión). Suite completa (reportes incluidos) en verde. |
+
 ## A. Bloqueantes conocidos
 
 | # | Fila | Estado | Evidencia |
@@ -27,13 +45,13 @@ Archivos de prueba:
 |---|---|---|
 | Varias piezas: apartar 1, vender 1, vender resto, deshacer cada venta | PASA | AF «varias piezas y dos interesadas»: 3 piezas → (3,1) → (2,1) → (0,0, AGOTADO) → deshacer las 3 → (3,0, DISPONIBLE). |
 | Dos interesadas: una aparta o compra, la otra no queda «Compró» ni bloquea stock | PASA | AF: Beatriz VENDIDO y Ana APARTADO al mismo tiempo; nada se cierra mientras queden piezas. |
-| Apartado vencido | PASA | AF «apartado vencido»: VENCIDO, pieza libre, tarea DONE, regresa a «ofreció» y la respuesta ya no dice «queda apartado». |
+| Apartado vencido | PASA | AF «apartado vencido»: VENCIDO, pieza libre, tarea DONE, regresa a «ofreció» y la respuesta ya no dice «queda apartado». En TEST se puede simular con el botón «Solo prueba» (ronda 13). |
 | Dañado/perdido/devuelto | PASA | AF «pieza perdida»: estado «Perdido / dañado», interesadas cerradas con motivo, Marketplace marcado y la pérdida se muestra aparte (`shrinkLoss`, «te queda $X»). La devolución (deshacer) restaura stock y dinero, y cancelar dos veces no duplica. |
 | Gastos (envío/comisión) en piso y ganancia | PASA | AF D1: gasto $80 → piso $1,430 y ganancia $570. La ficha dice qué incluye la ganancia. |
 | Precio cambia después de oferta o apartado | PASA | AF: lo acordado ($1,500) no cambia aunque el precio pase a $1,800. La tarjeta del apartado lo explica. |
 | Fotos: sin foto, grande, varias, error y reintento | PASA | E2E (foto de 2.6 MP reducida a <1 MB, 3 fotos, falla → reintento, sin foto). |
 | Fotos: HEIC real, borrosa, reemplazar | NO PROBADO / FALTA | HEIC depende del iPhone (Safari lo convierte al elegir la foto). No hay detección de foto borrosa. |
-| Búsqueda y filtros con muchos productos | NO PROBADO | Existen búsqueda y filtros (E2E con pocos productos). No se midió con un catálogo realista. |
+| Búsqueda y filtros con muchos productos | PASA (pocos) / NO PROBADO (muchos) | Búsqueda por palabras (ronda 13, E2E). No se midió con un catálogo realista. |
 
 ### Dinero y precios
 | Fila | Estado | Evidencia |

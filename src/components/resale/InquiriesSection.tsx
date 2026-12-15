@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, Phone, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +11,7 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
@@ -27,9 +27,9 @@ const STATUS_LABEL: Record<string, { es: string; en: string }> = {
  * textos con precios aprobados. Son plantillas (no IA). Solo los textos que pasan el validador se pueden copiar.
  * Nada se envía solo. Los que ya compraron o no compraron quedan en un historial plegado.
  */
-export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal = null }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal?: string | null }) {
+export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal = null, lost = false }: { lost?: boolean; lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal?: string | null }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,11 +40,12 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
     setBusy(true);
     try {
       const r = await createResaleInquiry({ productId, contactName: name.trim() || null, contactPhone: phone.trim() || null, channel: "FACEBOOK_MARKETPLACE" });
+      // Ronda 13: el formulario queda limpio (nombre y teléfono) para no ligar a la siguiente persona por error.
       setName(""); setPhone("");
+      await refreshNow();
       // Misma persona (mismo teléfono o contacto) = la misma tarjeta: se avisa y no se crea otra.
       if (r.reused) toast.message(t("Ya estaba registrada: usamos su misma tarjeta.", "Already registered: we used the same card."));
       else toast.success(t("Interesado agregado", "Lead added"));
-      router.refresh();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
@@ -52,14 +53,14 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
     <div className={card}>
       <p className="text-xl font-black">{t("Interesados", "Leads")}</p>
       {soldOut ? (
-        <p className="text-sm text-slate-500">{t("Ya no tienes piezas de este producto. Los interesados quedan como historial; si alguien más pregunta, dile que ya se vendió.", "No items left. Leads stay as history; if someone else asks, tell them it sold.")}</p>
+        <p className="text-sm text-slate-500">{lost ? t("La pieza se dañó o se perdió. Los interesados quedan como historial; si alguien pregunta, dile que ya no está disponible.", "The item was damaged or lost. Leads stay as history; if someone asks, tell them it's no longer available.") : t("Ya no tienes piezas de este producto. Los interesados quedan como historial; si alguien más pregunta, dile que ya se vendió.", "No items left. Leads stay as history; if someone else asks, tell them it sold.")}</p>
       ) : (
       <>
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó por este producto? Anota quién fue y Reymen te prepara la respuesta para copiar.", "Someone asked about this item? Log who it was and Reymen prepares a reply to copy.")}</p>
       <label className="mt-3 block text-sm font-bold" htmlFor="inq-name">{t("Nombre de quien preguntó", "Who asked")}</label>
       <input id="inq-name" autoComplete="off" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
       <label className="mt-2 block text-sm font-bold" htmlFor="inq-phone">{t("Teléfono (opcional)", "Phone (optional)")}</label>
-      <input id="inq-phone" autoComplete="off" className={`${input} mt-1 text-base`} inputMode="tel" placeholder="81 1234 5678" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
+      <input id="inq-phone" autoComplete="off" className={`${input} mt-1 text-base`} inputMode="tel" placeholder={t("Ej. 81 1234 5678", "e.g. 81 1234 5678")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
       <p className="mt-1 text-xs text-slate-500">
         {t("Con el teléfono no se repite el contacto si vuelve a preguntar.", "With the phone, the contact isn't duplicated if they ask again.")}
         {crmEnabled ? ` ${t("También se guarda en tus contactos (sin tus costos ni lo menos que aceptas).", "It's also saved in your contacts (without your costs or lowest price).")}` : ""}
@@ -106,7 +107,7 @@ const sortReplies = (rs: Reply[]) => [...rs].sort((x, y) => KIND_ORDER.indexOf(x
 
 function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal: string | null } }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [offer, setOffer] = useState("");
   const offerNum = Number(offer.replace(/[$,\s]/g, ""));
   const offerValid = offer.trim() !== "" && Number.isFinite(offerNum) && offerNum > 0;
@@ -115,7 +116,9 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
   const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
   const [askedOffer, setAskedOffer] = useState<number | null>(null);
   const offerForProfit = askedOffer ?? (q.lastOffer ? Number(q.lastOffer.amount) : NaN);
-  const acceptProfit = hold.costTotal !== null && Number.isFinite(offerForProfit) ? offerForProfit - Number(hold.costTotal) : null;
+  // Regla única (ronda 13): si ofreció más que el precio publicado, se acepta al publicado.
+  const acceptAt = Number.isFinite(offerForProfit) ? (hold.listPrice ? Math.min(offerForProfit, Number(hold.listPrice)) : offerForProfit) : NaN;
+  const acceptProfit = hold.costTotal !== null && Number.isFinite(acceptAt) ? acceptAt - Number(hold.costTotal) : null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState(false);
   const pendingOffer = q.lastOffer?.status === "ESCALADA" ? q.lastOffer : null;
@@ -135,20 +138,20 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       setEscalated(r.escalated);
       setScrollTick((n) => n + 1);
       if (intent === "OFERTA") setOffer("");
+      await refreshNow();
       if (r.escalated) toast.message(t("Te dejé una tarea: esta respuesta la decides tú.", "A task was created: you decide this reply."));
-      router.refresh();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
   async function attended(offerId: string) {
     setBusy(true);
-    try { await markResaleOfferAttended(offerId, productId); setEscalated(false); toast.success(t("Listo, quitamos la alerta", "Done, alert cleared")); router.refresh(); }
+    try { await markResaleOfferAttended(offerId, productId); setEscalated(false); await refreshNow(); toast.success(t("Listo, quitamos la alerta", "Done, alert cleared")); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
   async function lost() {
     setBusy(true);
-    try { await setResaleInquiryStatus(q.id, productId, "NO_COMPRO"); toast.success(t("Pasó al historial", "Moved to history")); router.refresh(); }
+    try { await setResaleInquiryStatus(q.id, productId, "NO_COMPRO"); await refreshNow(); toast.success(t("Pasó al historial", "Moved to history")); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); setConfirmLost(false); }
   }
@@ -223,7 +226,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
         </div>
       )}
       {soldOut ? (
-        <p className="mt-2 rounded-xl bg-slate-100 p-2 text-sm text-slate-600">{t("Ya se vendió. Si te vuelve a escribir, dile que ya no está disponible.", "It already sold. If they write again, tell them it's no longer available.")}</p>
+        <p className="mt-2 rounded-xl bg-slate-100 p-2 text-sm text-slate-600">{t("Ya no está disponible. Si te vuelve a escribir, díselo.", "No longer available. If they write again, tell them.")}</p>
       ) : (
       <>
       {holding && hold.listPrice && (

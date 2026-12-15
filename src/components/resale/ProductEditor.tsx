@@ -7,6 +7,7 @@ import { deleteResaleProduct, pauseResaleProduct, shrinkResaleProduct, updateRes
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean; soldOut: boolean };
 
@@ -20,6 +21,7 @@ const num = (v: string | null | undefined) => (v && v.trim() ? Number(String(v).
 export function ProductEditor({ lang, product, approved, openInquiries }: { lang: Lang; product: P; approved: { listPrice: string; floorPrice: string } | null; openInquiries: number }) {
   const t = tr(lang);
   const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [f, setF] = useState({ ...product, brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand) });
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<null | "delete" | "shrink">(null);
@@ -31,7 +33,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   async function run(fn: () => Promise<unknown>, ok: string, then?: () => void) {
     setBusy(true);
-    try { await fn(); toast.success(ok); if (then) then(); else router.refresh(); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
+    try { await fn(); if (then) then(); await refreshNow(); toast.success(ok); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
   }
 
   // Piso automático en vivo: costo + gastos + ganancia mínima (la de esta pieza o la general).
@@ -52,10 +54,11 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
         ...(f.quantity !== String(product.quantityOnHand) ? { quantity: Number(f.quantity), expectedQuantity: product.quantityOnHand } : {}),
       });
       const fc = r?.floorChange;
+      // Ronda 13: primero la pantalla con el piso nuevo, después el aviso (nunca el aviso con el piso viejo).
+      await refreshNow();
       if (fc?.applied) toast.success(t(`Guardado. Tu piso pasó de ${fmtMoney(fc.from, lang)} a ${fmtMoney(fc.to, lang)}.`, `Saved. Your floor went from ${fmtMoney(fc.from, lang)} to ${fmtMoney(fc.to, lang)}.`));
       else if (fc && !fc.applied) toast.warning(t(`Guardado, pero tu piso nuevo (${fmtMoney(fc.to, lang)}) quedaría arriba de tu precio (${fmtMoney(fc.listPrice, lang)}). Sube el precio en «Cambiar precio».`, `Saved, but your new floor (${fmtMoney(fc.to, lang)}) would be above your price (${fmtMoney(fc.listPrice, lang)}). Raise the price in “Change price”.`), { duration: 10_000 });
       else toast.success(t("Guardado", "Saved"));
-      router.refresh();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
@@ -110,7 +113,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
               <input id="shrink-why" className={input} placeholder={t("Ej. se rompió el cierre", "e.g. the zipper broke")} value={shrinkWhy} onChange={(e) => setShrinkWhy(e.target.value)} maxLength={200} />
               <div className="grid grid-cols-2 gap-2">
                 <button className={btnSoft} disabled={busy} onClick={() => { setAsk(null); setShrinkWhy(""); }}>{t("Cancelar", "Cancel")}</button>
-                <button className={btnDanger} disabled={busy || shrinkWhy.trim().length < 3} onClick={() => run(() => shrinkResaleProduct(product.id, 1, shrinkWhy.trim()), t("Listo: se descontó 1 pieza", "Done: 1 item removed"), () => { setAsk(null); setShrinkWhy(""); router.refresh(); })}>{t("Descontar 1 pieza", "Remove 1 item")}</button>
+                <button className={btnDanger} disabled={busy || shrinkWhy.trim().length < 3} onClick={() => run(() => shrinkResaleProduct(product.id, 1, shrinkWhy.trim()), t("Listo: se descontó 1 pieza", "Done: 1 item removed"), () => { setAsk(null); setShrinkWhy(""); })}>{t("Descontar 1 pieza", "Remove 1 item")}</button>
               </div>
             </div>
           )}

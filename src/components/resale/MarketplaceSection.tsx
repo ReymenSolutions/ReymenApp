@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ExternalLink, FileText, Pencil, RefreshCw, Sparkles } from "lucide-react";
-import { generateResaleDescription, linkResaleMarketplace, saveResaleListingDescription, updateResaleListing } from "@/actions/resale";
+import { generateResaleDescription, linkResaleMarketplace, saveResaleListingDescription, updateResaleListing, reopenResaleListingReminder } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { CopyButton } from "./CopyButton";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 type Listing = { id: string; channel: string; url: string | null; status: string; needsManualUpdate: boolean; publishedPrice: string | null };
 
@@ -16,16 +16,18 @@ type Listing = { id: string; channel: string; url: string | null; status: string
 /** Marketplace asistido: texto listo para copiar (sin costo ni piso), enlace de la publicación y avisos manuales. */
 export function MarketplaceSection({ lang, productId, text, hasPrice, listings, aiDescriptions, soldOut, saved }: { lang: Lang; productId: string; text: { title: string; description: string }; hasPrice: boolean; listings: Listing[]; aiDescriptions: boolean; soldOut: boolean; saved: { text: string; stale: boolean } | null }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  // Ronda 13: «Ya la marqué vendida» pide confirmación (y se puede deshacer).
+  const [confirmSold, setConfirmSold] = useState<string | null>(null);
   const [generated, setGenerated] = useState<{ text: string; source: "IA" | "PLANTILLA" } | null>(null);
   const [variant, setVariant] = useState(0);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(saved?.text ?? "");
   async function save(textToSave: string, ok: string) {
     setBusy(true);
-    try { await saveResaleListingDescription(productId, textToSave); toast.success(ok); setGenerated(null); setEditing(false); router.refresh(); }
+    try { await saveResaleListingDescription(productId, textToSave); setGenerated(null); setEditing(false); await refreshNow(); toast.success(ok); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
     finally { setBusy(false); }
   }
@@ -40,7 +42,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
   }
   async function run(fn: () => Promise<void>, ok: string) {
     setBusy(true);
-    try { await fn(); toast.success(ok); router.refresh(); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
+    try { await fn(); await refreshNow(); toast.success(ok); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
   }
   return (
     <div className={card}>
@@ -106,7 +108,17 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
           <div className="mt-2 grid grid-cols-2 gap-2">
             {l.url && <a href={l.url} target="_blank" rel="noopener noreferrer" className={btnSoft}>{t("Abrir", "Open")}</a>}
             {l.needsManualUpdate && l.status === "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo: publicada otra vez", "Done: live again"))}>{t("Ya la reactivé", "Reactivated")}</button>}
-            {l.needsManualUpdate && l.status !== "VENDIDA" && <button className={btnPrimary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "VENDIDA"), t("Listo", "Done"))}>{t("Ya la marqué vendida", "Marked sold")}</button>}
+            {l.needsManualUpdate && l.status !== "VENDIDA" && confirmSold !== l.id && <button className={btnPrimary} disabled={busy} onClick={() => setConfirmSold(l.id)}>{t("Ya la marqué vendida", "Marked sold")}</button>}
+            {confirmSold === l.id && (
+              <div className="col-span-2 rounded-xl bg-white p-2 text-sm ring-1 ring-amber-200" data-testid="confirm-marked-sold">
+                <p className="font-bold">{t("¿Ya aparece como vendida en Facebook?", "Does it already show as sold on Facebook?")}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button className={btnSoft} disabled={busy} onClick={() => setConfirmSold(null)}>{t("Todavía no", "Not yet")}</button>
+                  <button className={btnPrimary} disabled={busy} onClick={() => run(async () => { await updateResaleListing(l.id, productId, "VENDIDA"); setConfirmSold(null); }, t("Listo: la quitamos de tus pendientes", "Done: removed from your to-dos"))}>{t("Sí, ya", "Yes")}</button>
+                </div>
+              </div>
+            )}
+            {!l.needsManualUpdate && l.status === "VENDIDA" && soldOut && <button className={`${btnSoft} col-span-2 text-sm`} disabled={busy} onClick={() => run(() => reopenResaleListingReminder(l.id, productId), t("Listo: te lo vuelvo a recordar", "Done: reminder is back"))}>{t("Me equivoqué: todavía no la marco", "My mistake: not marked yet")}</button>}
             {l.needsManualUpdate && l.status !== "VENDIDA" && !soldOut && <button className={btnSecondary} disabled={busy} onClick={() => run(() => updateResaleListing(l.id, productId, "ACTIVA"), t("Listo", "Done"))}>{t("Ya la actualicé", "Updated")}</button>}
           </div>
         </div>

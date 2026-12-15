@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { toast } from "sonner";
-import { cancelResaleSale, recordResaleSale, releaseResaleReservation } from "@/actions/resale";
+import { cancelResaleSale, recordResaleSale, releaseResaleReservation, simulateResaleHoldExpiry } from "@/actions/resale";
 import { HoldForm, type HoldPerson } from "./HoldForm";
 import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, PAYMENT_LABEL, fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { btnPrimary, btnSecondary, btnSoft, btnSuccess, card, input } from "./ui";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 const CHANNELS = ["MERCADO_FISICO", "FACEBOOK_MARKETPLACE", "WHATSAPP", "INSTAGRAM", "FACEBOOK_PAGE"] as const;
 const PAYMENTS = ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"] as const;
@@ -23,10 +23,10 @@ type Reservation = { id: string; contactName: string | null; contactPhone: strin
  * - Debajo del piso o con pérdida exige confirmación explícita; la pérdida se dice en rojo: «Perdiste $750».
  * - Si el producto está publicado en Marketplace, no se preselecciona «Mercado físico + Efectivo».
  */
-export function SellAndReserve(props: { lang: Lang; productId: string; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean; people: HoldPerson[] }) {
+export function SellAndReserve(props: { lang: Lang; productId: string; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean; people: HoldPerson[]; testTools?: boolean }) {
   const { lang } = props;
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const defaultChannel: (typeof CHANNELS)[number] = props.hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO";
   const [mode, setMode] = useState<"idle" | "sell" | "reserve" | "done">("idle");
   // Al abrir «Ya se vendió», «Apartar» o el resultado, se lleva la vista al formulario (antes abría abajo, fuera de pantalla).
@@ -77,7 +77,8 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     // El canal es el de donde llegó esa persona (p. ej. Marketplace), no «Mercado físico» por defecto.
     setChannel((x !== "otra" && channelOf(x.channel)) || defaultChannel);
     // Precio: la oferta que aceptó (si alcanza tu piso); si no, el publicado para que ella escriba el final.
-    setPrice(x !== "otra" && acceptable(x) ? String(offerOf(x)) : props.listPrice ?? "");
+    // Regla única (ronda 13): oferta arriba del precio publicado → se vende al publicado.
+    setPrice(x !== "otra" && acceptable(x) ? String(props.listPrice ? Math.min(offerOf(x), Number(props.listPrice)) : offerOf(x)) : props.listPrice ?? "");
   }
   // «Ya me lo compró» desde la tarjeta de la interesada abre la venta con ella elegida.
   useEffect(() => {
@@ -114,9 +115,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     setBusy(true);
     try {
       const r = await recordResaleSale({ productId: props.productId, quantity: units, unitPrice: price, channel, paymentMethod: payment, paymentStatus: paid ? "PAGADO" : "PENDIENTE", reservationId: fromReservation?.id ?? null, inquiryId: !fromReservation && buyer && buyer !== "otra" ? buyer.inquiryId : null, belowFloorConfirmed: confirmLow, lossConfirmed: confirmLow, idempotencyKey: key });
+      await refreshNow();
       setResult(r);
       setMode("done");
-      router.refresh();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar la venta", "Could not save the sale"))); }
     finally { setBusy(false); }
   }
@@ -124,7 +125,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   async function undo() {
     if (!result) return;
     setBusy(true);
-    try { await cancelResaleSale(result.id, "Deshecha al momento de registrarla"); toast.success(t("Venta deshecha: la pieza regresó a tu inventario", "Sale undone: item back in stock")); setMode("idle"); setResult(null); setUndoAsk(false); router.refresh(); }
+    try { await cancelResaleSale(result.id, "Deshecha al momento de registrarla"); await refreshNow(); setMode("idle"); setResult(null); setUndoAsk(false); toast.success(t("Venta deshecha: la pieza regresó a tu inventario", "Sale undone: item back in stock")); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo deshacer", "Could not undo"))); }
     finally { setBusy(false); }
   }
@@ -146,7 +147,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               <li>{t("Abre Facebook y entra a Marketplace.", "Open Facebook and go to Marketplace.")}</li>
               <li>{t("Toca «Tu cuenta» (o «Vender») → «Tus publicaciones».", "Tap “Your account” (or “Sell”) → “Your listings”.")}</li>
               <li>{t("Busca este artículo y toca «Marcar como vendido».", "Find this item and tap “Mark as sold”.")}</li>
-              <li>{t("Regresa aquí: en la sección Marketplace toca «Ya la marqué vendida».", "Come back: in the Marketplace section tap “Marked sold”.")}</li>
+              {props.hasMarketplace
+                ? <li>{t("Regresa aquí: abajo, en la sección Marketplace, toca «Ya la marqué vendida».", "Come back: below, in the Marketplace section, tap “Marked sold”.")}</li>
+                : <li>{t("Listo. (Si quieres que Reymen te lo recuerde la próxima vez, pega el enlace de tu publicación en la sección Marketplace antes de vender.)", "Done. (To get a reminder next time, paste your listing link in the Marketplace section before selling.)")}</li>}
             </ol>
             {result.marketplaceTaskId && <p className="mt-1 text-xs">{t("Te dejé una tarea para que no se te olvide.", "A task was created so you don't forget.")}</p>}
           </div>
@@ -184,8 +187,9 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               {r.deposit && Number(r.deposit) > 0 && r.agreedPrice && <p className="text-xs font-bold text-slate-700">{t(`Falta cobrar: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`, `Left to collect: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`)}</p>}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={cn(btnSuccess, "min-h-[44px] text-sm")} onClick={() => openSell(r)}>{t("Ya vino y pagó", "Came and paid")}</button>
-                <button className={cn(btnSoft, "min-h-[44px] text-sm")} disabled={busy} onClick={async () => { setBusy(true); try { await releaseResaleReservation(r.id, props.productId); toast.success(t("Apartado liberado: vuelve a estar disponible", "Hold released: available again")); router.refresh(); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("No vino: liberar", "Didn't come: release")}</button>
+                <button className={cn(btnSoft, "min-h-[44px] text-sm")} disabled={busy} onClick={async () => { setBusy(true); try { await releaseResaleReservation(r.id, props.productId); await refreshNow(); toast.success(t("Apartado liberado: vuelve a estar disponible", "Hold released: available again")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("No vino: liberar", "Didn't come: release")}</button>
               </div>
+              {props.testTools && <button className="mt-2 w-full rounded-xl border border-dashed border-slate-300 p-2 text-xs font-bold text-slate-500" disabled={busy} onClick={async () => { setBusy(true); try { await simulateResaleHoldExpiry(r.id, props.productId); await refreshNow(); toast.success(t("Apartado vencido (simulado)", "Hold expired (simulated)")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("Solo prueba: simular que se venció ya", "Test only: simulate expiry now")}</button>}
             </div>
           ))}
         </div>
@@ -235,7 +239,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               </div>
               {autoPicked && buyer && buyer !== "otra" && <p className="mt-1 rounded-xl bg-emerald-50 p-2 text-sm font-bold text-emerald-800" data-testid="auto-picked">{t(`Elegimos a ${buyer.name ?? "esta persona"} porque es la única con una oferta que alcanza lo menos que aceptas. Si fue otra persona, tócala arriba.`, `We picked ${buyer.name ?? "this person"} because they're the only one with an offer at or above your lowest. If it was someone else, tap them above.`)}</p>}
               {buyer && buyer !== "otra" && buyer.lastOffer && (acceptable(buyer)
-                ? <p className="mt-1 text-sm text-emerald-700">{t(`Pusimos su oferta: ${fmtMoney(buyer.lastOffer.amount, lang)}. Cámbialo si cerraron en otro precio.`, `We used their offer: ${fmtMoney(buyer.lastOffer.amount, lang)}. Change it if you closed at another price.`)}</p>
+                ? <p className="mt-1 text-sm text-emerald-700">{props.listPrice && offerOf(buyer) > Number(props.listPrice) ? t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, más que tu precio: se vende en tu precio publicado (${fmtMoney(props.listPrice, lang)}).`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, above your price: it sells at your listing price (${fmtMoney(props.listPrice, lang)}).`) : t(`Pusimos su oferta: ${fmtMoney(buyer.lastOffer.amount, lang)}. Cámbialo si cerraron en otro precio.`, `We used their offer: ${fmtMoney(buyer.lastOffer.amount, lang)}. Change it if you closed at another price.`)}</p>
                 : <p className="mt-1 text-sm text-amber-800">{t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, debajo de lo que aceptas: escribe en cuánto cerraron.`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, below what you accept: enter the final price.`)}</p>)}
             </div>
           )}
@@ -295,7 +299,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
           reservationHours={props.reservationHours}
           hasMarketplace={props.hasMarketplace}
           people={props.people}
-          onDone={() => { setMode("idle"); router.refresh(); }}
+          onDone={() => { setMode("idle"); }}
           onCancel={() => setMode("idle")}
         />
       )}

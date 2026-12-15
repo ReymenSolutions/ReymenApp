@@ -13,6 +13,7 @@ import { HowToGuide } from "@/components/resale/HowToGuide";
 import { resaleReport } from "@/lib/resale/reports";
 import { reconcileInquiryCrm } from "@/lib/resale/crm";
 import { Pill, StatusPill, Thumb, btnPrimary, btnSecondary, card, input } from "@/components/resale/ui";
+import { matchesWords } from "@/lib/text";
 
 type View = "inicio" | "productos" | "agregar" | "mensajes" | "ventas" | "ajustes" | "reportes" | "ayuda";
 const VIEWS: View[] = ["inicio", "productos", "agregar", "mensajes", "ventas", "ajustes", "reportes", "ayuda"];
@@ -117,21 +118,26 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
   const query = (q ?? "").trim().slice(0, 80);
   const f = FILTERS.some((x) => x.id === filter) ? filter! : "TODOS";
   const statusWhere = f === "SIN_PRECIO" ? { in: ["BORRADOR", "PRECIO_PENDIENTE"] as ("BORRADOR" | "PRECIO_PENDIENTE")[] } : f === "TODOS" ? undefined : (f as "DISPONIBLE" | "APARTADO" | "AGOTADO");
-  const products = await prisma.resaleProduct.findMany({
+  // Ronda 13: búsqueda por palabras (en cualquier orden, sin acentos) en nombre, marca, clave RV, descripción y
+  // nombre o teléfono de quien preguntó.
+  const candidates = await prisma.resaleProduct.findMany({
     where: {
       organizationId: orgId,
       deletedAt: null,
       ...(statusWhere ? { status: statusWhere } : {}),
-      ...(query ? { OR: [{ title: { contains: query, mode: "insensitive" as const } }, { brand: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }, { variant: { contains: query, mode: "insensitive" as const } }] } : {}),
     },
     orderBy: { updatedAt: "desc" },
-    take: 200,
+    take: query ? 2000 : 200,
     include: {
       photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 },
       prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 },
       listings: { where: { status: "ACTIVA" }, select: { channel: true } },
+      inquiries: query ? { select: { contactName: true, contactPhoneKey: true }, take: 50 } : false,
     },
   });
+  const products = (query
+    ? candidates.filter((p) => matchesWords(query, [p.title, p.brand, p.variant, p.sku, p.description, ...(p.inquiries ?? []).flatMap((i) => [i.contactName, i.contactPhoneKey])]))
+    : candidates).slice(0, 200);
   return (
     <div className="space-y-3">
       {selling && <p className="rounded-2xl bg-emerald-50 p-3 text-base font-black text-emerald-800">{t("Toca el producto que vendiste.", "Tap the item you sold.")}</p>}
@@ -139,7 +145,7 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
         <input type="hidden" name="v" value="productos" />
         {f !== "TODOS" && <input type="hidden" name="f" value={f} />}
         {selling && <input type="hidden" name="vender" value="1" />}
-        <input name="q" defaultValue={query} className={`${input} text-base`} placeholder={t("Buscar por nombre, marca o clave", "Search by name, brand or code")} maxLength={80} aria-label={t("Buscar producto", "Search product")} />
+        <input name="q" defaultValue={query} className={`${input} text-base`} placeholder={t("Buscar: nombre, marca, clave o quién preguntó", "Search: name, brand, code or who asked")} maxLength={80} aria-label={t("Buscar producto", "Search product")} />
         <button className="shrink-0 rounded-2xl bg-blue-600 px-4 text-white" aria-label={t("Buscar", "Search")}><Search className="h-5 w-5" aria-hidden /></button>
       </form>
       <div className="flex flex-wrap gap-2">

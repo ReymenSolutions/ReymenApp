@@ -16,6 +16,8 @@ import { InquiriesSection } from "@/components/resale/InquiriesSection";
 import { ProductEditor } from "@/components/resale/ProductEditor";
 import { PhotoStrip } from "@/components/resale/PhotoStrip";
 import { ResaleNav } from "@/components/resale/ResaleNav";
+import { UndoShrink } from "@/components/resale/UndoShrink";
+import { isTestEnv } from "@/lib/app-env";
 
 const MOVE_LABEL: Record<string, { es: string; en: string }> = {
   ALTA: { es: "Alta", en: "Added" }, AJUSTE: { es: "Ajuste", en: "Adjustment" }, APARTADO: { es: "Apartado", en: "Reserved" }, LIBERACION: { es: "Liberado", en: "Released" },
@@ -70,6 +72,21 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const costTotal = p.unitCost ? p.unitCost.plus(p.extraCosts) : null;
   const available = p.quantityOnHand - p.quantityReserved;
   const soldOut = p.quantityOnHand <= 0;
+  // Ronda 13: desglose de piezas contra el total original (disponibles · apartadas · vendidas · dañadas de N).
+  const [soldAgg, lostMoves] = await Promise.all([
+    prisma.resaleSaleItem.aggregate({ where: { organizationId: ctx.organizationId, productId: p.id, sale: { status: "CONFIRMADA" } }, _sum: { quantity: true } }),
+    prisma.resaleMovement.findMany({ where: { organizationId: ctx.organizationId, productId: p.id, OR: [{ type: "MERMA" }, { refType: "MERMA_DESHECHA" }] }, select: { onHandDelta: true } }),
+  ]);
+  const soldQty = soldAgg._sum.quantity ?? 0;
+  const lostQty = Math.max(0, -lostMoves.reduce((n, m) => n + m.onHandDelta, 0));
+  const totalQty = p.quantityOnHand + soldQty + lostQty;
+  const lost = p.status === "MERMA";
+  const breakdown = [
+    t(`${available} disponible${available === 1 ? "" : "s"}`, `${available} available`),
+    p.quantityReserved > 0 ? t(`${p.quantityReserved} apartada${p.quantityReserved === 1 ? "" : "s"}`, `${p.quantityReserved} held`) : null,
+    soldQty > 0 ? t(`${soldQty} vendida${soldQty === 1 ? "" : "s"}`, `${soldQty} sold`) : null,
+    lostQty > 0 ? t(`${lostQty} dañada${lostQty === 1 ? "" : "s"} o perdida${lostQty === 1 ? "" : "s"}`, `${lostQty} damaged or lost`) : null,
+  ].filter(Boolean).join(" · ") + t(` de ${totalQty}`, ` of ${totalQty}`);
   const s = (d: { toString(): string } | null | undefined) => (d ? d.toString() : null);
   const listing = buildListingText(p, price ? price.listPrice.toString() : null);
 
@@ -84,16 +101,16 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         <div className="mt-2 flex flex-wrap gap-1.5">
           <StatusPill status={p.status} lang={lang} />
           <Pill>{CONDITION_LABEL[p.condition][lang]}</Pill>
-          {p.quantityOnHand <= 0
-            ? <Pill>{t("Sin piezas", "No items left")}</Pill>
-            : <Pill tone="blue">{p.quantityOnHand === 1 ? (available === 1 ? t("1 pieza disponible", "1 item available") : t("1 pieza (apartada)", "1 item (held)")) : t(`${available} de ${p.quantityOnHand} piezas disponibles`, `${available} of ${p.quantityOnHand} items available`)}</Pill>}
+          <Pill tone={available > 0 ? "blue" : "slate"}><span data-testid="piece-breakdown">{breakdown}</span></Pill>
         </div>
+        {lostQty > 0 && <UndoShrink lang={lang} productId={p.id} lostQty={lostQty} />}
       </div>
 
       <section id="precio">
         <PriceSection
           key={`${price?.id ?? "sin-precio"}-${soldOut ? "agotado" : "con-piezas"}`}
           soldOut={soldOut}
+          lost={lost}
           lang={lang}
           productId={p.id}
           condition={p.condition}
@@ -119,6 +136,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         reservationHours={settings.reservationHours}
         reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.contactName, contactPhone: r.lead?.phone ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice), deposit: s(r.depositMxn), channel: r.inquiry?.channel ?? null }))}
         hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")}
+        testTools={isTestEnv()}
         people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, name: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString() } : null, channel: q.channel }))}
       />
       </section>
@@ -128,7 +146,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="interesados">
-        <InquiriesSection lang={lang} productId={p.id} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
+        <InquiriesSection lost={lost} lang={lang} productId={p.id} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: q.contactName, phone: phoneOf.get(leadOf.get(q.id) ?? "") ?? null, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
       </section>
 
       <ProductEditor

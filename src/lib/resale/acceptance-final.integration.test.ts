@@ -308,3 +308,86 @@ describe("UI nunca vieja · «Corregir datos» no pisa una venta", () => {
     expect([after.quantityOnHand, after.description]).toEqual([1, "Texto nuevo con espacios"]);
   });
 });
+
+describe("Ronda 13", () => {
+  it("oferta arriba del precio publicado: regla única = se acepta al publicado (respuesta, ganancia y apartado)", async () => {
+    const { draftReplies } = await import("./replies");
+    const { Prisma } = await import("@prisma/client");
+    const D = (v: number) => new Prisma.Decimal(v);
+    const r = draftReplies("OFERTA", { title: "Bolsa", available: 1, offer: D(1300), approved: { listPrice: D(1250), floorPrice: D(1040), steps: [D(1145)] } });
+    expect(r.drafts.map((d) => d.kind)).toEqual(["ACEPTAR"]);
+    expect(r.drafts[0].body).toContain("$1,250");
+    expect(r.drafts[0].body).not.toContain("1,300");
+    // Antes de apartar: lenguaje condicional, sin «es para ti».
+    expect(r.drafts[0].body).toMatch(/Si la quieres, dime cuándo puedes pasar/);
+    expect(r.drafts[0].body).not.toMatch(/es para ti|queda apartad/i);
+    const mid = draftReplies("OFERTA", { title: "Bolsa", available: 1, offer: D(1100), approved: { listPrice: D(1250), floorPrice: D(1040), steps: [D(1145)] } });
+    expect(mid.drafts[0].body).toBe("Gracias por la oferta. Te la puedo dejar en $1,100. Si te interesa, dime cuándo puedes pasar y la separamos.");
+  });
+
+  it("después de confirmar el apartado la respuesta dice precio, vencimiento, anticipo y lo que falta", async () => {
+    const p = await coach({ title: "CIERRE R13 apartado" });
+    await approvePrice(a(), p.id, { listPrice: "1250", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Rosa R13", contactPhone: "81 4444 0001" });
+    await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, agreedPrice: "1250", deposit: "250.50", idempotencyKey: key() });
+    const r = await suggestReplies(a(), { productId: p.id, inquiryId: inq.id, intent: "APARTAR" });
+    expect(r.replies[0].body).toMatch(/^Listo, queda apartada a tu nombre en \$1,250 hasta el .+\. Ya me dejaste \$250\.50 de anticipo; me pagas \$999\.50 cuando pases\. Después de esa hora se libera\.$/);
+  });
+
+  it("deshacer «se dañó»: la pieza regresa, el estado se recalcula y se reabren las interesadas, con auditoría", async () => {
+    const { undoShrinkage } = await import("./inventory");
+    const p = await coach({ title: "CIERRE R13 dañada por error" });
+    await approvePrice(a(), p.id, { listPrice: "1250", floorPrice: "1200", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Sara R13", contactPhone: "81 4444 0002" });
+    await recordShrinkage(a(), p.id, 1, "Me equivoqué de pieza");
+    expect((await product(p.id)).status).toBe("MERMA");
+    expect((await inquiry(inq.id)).status).toBe("NO_COMPRO");
+    await undoShrinkage(a(), p.id);
+    const back = await product(p.id);
+    expect([back.quantityOnHand, back.status]).toEqual([1, "DISPONIBLE"]);
+    expect((await inquiry(inq.id)).status).toBe("INTERESADO");
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: "resale.product.shrinkage_undo", resourceId: p.id } })).toBe(1);
+    await expect(undoShrinkage(a(), p.id)).rejects.toThrow(/No hay piezas dañadas/);
+  });
+
+  it("Marketplace: «Ya la marqué vendida» por error se deshace y vuelve el recordatorio con su tarea", async () => {
+    const { markListingUpdated, reopenListingReminder } = await import("./marketplace");
+    const p = await coach({ title: "CIERRE R13 marketplace" });
+    await approvePrice(a(), p.id, { listPrice: "1250", floorPrice: "1200", confirmedManual: true });
+    await registerMarketplaceListing(a(), p.id, "https://www.facebook.com/marketplace/item/9876543210987/");
+    await recordSale(a(), { productId: p.id, unitPrice: "1250", channel: "FACEBOOK_MARKETPLACE", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    const l = await prisma.resaleChannelListing.findFirstOrThrow({ where: { productId: p.id } });
+    expect(l.needsManualUpdate).toBe(true);
+    await markListingUpdated(a(), l.id, "VENDIDA");
+    const title = `Marca vendida en Marketplace: ${p.title}`;
+    expect((await prisma.task.findFirstOrThrow({ where: { organizationId: orgId, title } })).status).toBe("DONE");
+    await reopenListingReminder(a(), l.id);
+    expect((await prisma.resaleChannelListing.findUniqueOrThrow({ where: { id: l.id } })).needsManualUpdate).toBe(true);
+    expect((await prisma.task.findFirstOrThrow({ where: { organizationId: orgId, title } })).status).toBe("OPEN");
+  });
+
+  it("búsqueda por palabras en cualquier orden, sin acentos, en nombre, clave, descripción y quién preguntó", async () => {
+    const { matchesWords } = await import("@/lib/text");
+    const fields = ["Bolsa R13 de dinero café", "Coach", null, "RV-0031", "Correa cruzada", "Ana María", "8144440003"];
+    expect(matchesWords("R13 dinero", fields)).toBe(true);
+    expect(matchesWords("  DINERO   r13 ", fields)).toBe(true);
+    expect(matchesWords("cafe coach", fields)).toBe(true);
+    expect(matchesWords("rv-0031", fields)).toBe(true);
+    expect(matchesWords("maria", fields)).toBe(true);
+    expect(matchesWords("81444", fields)).toBe(true);
+    expect(matchesWords("R13 rojo", fields)).toBe(false);
+  });
+
+  it("montos con centavos siempre con dos decimales; el intermedio se recalcula del precio y piso nuevos", async () => {
+    const { fmtMoney } = await import("./labels");
+    expect(fmtMoney(950.5)).toBe("$950.50");
+    expect(fmtMoney("1040")).toBe("$1,040");
+    expect(fmtMoney(1234.05)).toBe("$1,234.05");
+    const p = await coach({ title: "CIERRE R13 intermedio" });
+    await approvePrice(a(), p.id, { listPrice: "1250", floorPrice: "1040", confirmedManual: true, belowMinProfitConfirmed: true });
+    const changed = await approvePrice(a(), p.id, { listPrice: "1340", floorPrice: "1200", confirmedManual: true });
+    expect(changed.price.negotiationSteps).toEqual(["1270"]);
+    const changed2 = await approvePrice(a(), p.id, { listPrice: "1340", floorPrice: "1100", confirmedManual: true, belowMinProfitConfirmed: true });
+    expect(changed2.price.negotiationSteps).toEqual(["1220"]);
+  });
+});

@@ -81,6 +81,18 @@ export async function registerMarketplaceListing(a: Actor, productId: string, ra
 }
 
 /** La usuaria confirma que ya actualizó la publicación a mano (vendida, pausada o con nuevo precio). */
+/** Ronda 13: «Ya la marqué vendida» por error → vuelve el aviso y la tarea para marcarla en Facebook. */
+export async function reopenListingReminder(a: Actor, listingId: string) {
+  return prisma.$transaction(async (tx) => {
+    const l = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId } });
+    if (!l) throw new UserError("Publicación no encontrada");
+    await tx.resaleChannelListing.update({ where: { id: l.id }, data: { status: "ACTIVA", needsManualUpdate: true } });
+    const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
+    await tx.task.updateMany({ where: { organizationId: a.orgId, status: "DONE", title: `Marca vendida en Marketplace: ${p.title}`.slice(0, 200) }, data: { status: "OPEN", completedAt: null, completedById: null } });
+    await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.reminder_reopen", resource: "ResaleChannelListing", resourceId: l.id } });
+  });
+}
+
 export async function markListingUpdated(a: Actor, listingId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {
   return prisma.$transaction(async (tx) => {
     const l = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId } });

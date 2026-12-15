@@ -129,6 +129,10 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.locator("#inq-phone").fill("81 9999 0013");
     await page.getByRole("button", { name: "Agregar interesado" }).click();
     await expect(page.getByText("Interesado agregado")).toBeVisible();
+    // Ronda 13: al salir el aviso, la tarjeta ya está en pantalla (sin recargar) y el formulario quedó vacío.
+    await expect(page.locator("#interesados").filter({ visible: true }).first().getByText("Ana Prueba", { exact: true })).toBeVisible({ timeout: 1_500 });
+    await expect(page.locator("#inq-name")).toHaveValue("");
+    await expect(page.locator("#inq-phone")).toHaveValue("");
     // Alta repetida con el mismo teléfono (otro formato): reutiliza la misma tarjeta y lo dice.
     await page.locator("#inq-name").fill("Ana Prueba");
     await page.locator("#inq-phone").fill("8199990013");
@@ -221,7 +225,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Ganaste $1,349")).toBeVisible();
     // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
     await page.reload();
-    await expect(page.getByText("Sin piezas").filter({ visible: true }).first()).toBeVisible();
+    // Ronda 13: desglose claro contra el total original.
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("0 disponibles · 1 vendida de 1");
     await page.getByText("Corregir datos", { exact: true }).filter({ visible: true }).first().click();
     await expect(page.getByText(/Producto vendido: este precio queda como historial/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Agregar interesado" })).toHaveCount(0);
@@ -231,13 +236,21 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // Búsqueda de productos.
     await page.goto("/portal/reventa?v=productos");
-    await page.getByPlaceholder("Buscar por nombre, marca o clave").fill("nolita");
+    const search = page.getByPlaceholder("Buscar: nombre, marca, clave o quién preguntó");
+    await search.fill("nolita");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(page.getByText("Bolsa Nolita 19").first()).toBeVisible();
     // La miniatura de la lista muestra la foto (no el recuadro vacío).
     const thumb = page.locator('img[src*="/api/resale/photos/"]').first();
     await expect(thumb).toBeVisible();
     expect(await thumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // Ronda 13: búsqueda natural por palabras en cualquier orden, sin acentos, y por quien preguntó.
+    for (const q of ["19 bolsa", "BOLSA   nolita", "ana prueba"]) {
+      await page.goto(`/portal/reventa?v=productos&q=${encodeURIComponent(q)}`);
+      await expect(page.getByText("Bolsa Nolita 19").filter({ visible: true }).first()).toBeVisible();
+    }
+    await page.goto(`/portal/reventa?v=productos&q=${encodeURIComponent("19 cartera")}`);
+    await expect(page.getByText("Bolsa Nolita 19").filter({ visible: true })).toHaveCount(0);
 
     // Ronda 10: la miniatura de Ventas es la foto real (no el recuadro).
     await page.goto("/portal/reventa?v=ventas");
@@ -269,7 +282,9 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(card.getByTestId("accept-profit")).toContainText("Si aceptas, ganas $900");
     await expect(card.getByTestId("reply-aceptar")).toBeVisible();
     await expect(card.getByTestId("reply-contraoferta")).toBeHidden();
-    await expect(card.getByTestId("reply-aceptar")).toContainText("Va, en $2,700 es para ti");
+    // Ronda 13: antes de apartar, lenguaje condicional (no promete).
+    await expect(card.getByTestId("reply-aceptar")).toContainText("Te la puedo dejar en $2,700. Si te interesa, dime cuándo puedes pasar");
+    await expect(card.getByTestId("reply-aceptar")).not.toContainText("es para ti");
     await expect(card.getByTestId("reply-contraoferta")).toContainText("$2,850");
     await expect(card.getByText(/no me es posible/)).toHaveCount(0);
     // Corregir datos: ganancia mínima 700 → 900, el piso se ve en vivo y se recalcula al guardar.
@@ -299,6 +314,46 @@ test.describe("Reymen Reventa (celular)", () => {
     // (En desarrollo, el indicador de Next.js tapa la esquina; se toca el enlace directo.)
     await page.locator(`a[href="/portal/reventa?v=inicio"]`).filter({ visible: true }).first().evaluate((el: HTMLElement) => el.click());
     await expect(page.getByText("Ganancia de hoy: $2,249").filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("ronda 13: oferta arriba del precio, dañada con deshacer y Marketplace con confirmación", async ({ page }) => {
+    const p = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E13", title: "Bolsa Kate R13", brand: "Kate Spade", condition: "NUEVO_CON_ETIQUETA", quantityOnHand: 3, unitCost: 700, minProfitMxn: 300, status: "DISPONIBLE" } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: p.id, listPrice: 1250, floorPrice: 1000, negotiationSteps: [], isManual: true } });
+    await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Rosa R13", status: "INTERESADO" } });
+    await prisma.resaleChannelListing.create({ data: { organizationId: orgId, productId: p.id, channel: "FACEBOOK_MARKETPLACE", status: "ACTIVA", publishedPrice: 1250, needsManualUpdate: true } });
+    await page.goto(`/portal/reventa/producto/${p.id}`);
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("3 disponibles de 3");
+
+    // Oferta de $1,400 sobre un precio de $1,250: se acepta al precio publicado, sin prometer apartado.
+    const card = page.locator("#interesados").filter({ visible: true }).first().locator("div.rounded-2xl.bg-slate-50").filter({ hasText: "Rosa R13" }).first();
+    await card.getByPlaceholder("Me ofreció $…").fill("1400");
+    await card.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(card.getByTestId("reply-aceptar")).toContainText("Está en $1,250. Si la quieres, dime cuándo puedes pasar");
+    await expect(card.getByTestId("reply-aceptar")).not.toContainText("$1,400");
+    await expect(card.getByTestId("accept-profit")).toContainText("ganas $550");
+
+    // Se dañó 1: el desglose cambia al salir el aviso (sin recargar) y se puede deshacer.
+    await page.getByText("Más acciones", { exact: true }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Se dañó / perdió 1" }).filter({ visible: true }).first().click();
+    await page.locator("#shrink-why").fill("se rompió el cierre");
+    await page.getByRole("button", { name: "Descontar 1 pieza" }).click();
+    await expect(page.getByText("Listo: se descontó 1 pieza")).toBeVisible();
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("2 disponibles · 1 dañada o perdida de 3", { timeout: 1_500 });
+    const undo = page.getByTestId("undo-shrink").filter({ visible: true }).first();
+    await undo.getByRole("button", { name: "¿Fue un error? Deshacer la última" }).click();
+    await undo.getByRole("button", { name: "Sí, deshacer" }).click();
+    await expect(page.getByText("Listo: la pieza regresó a tu inventario")).toBeVisible();
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("3 disponibles de 3", { timeout: 1_500 });
+    await expect(page.getByTestId("undo-shrink")).toHaveCount(0);
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: "resale.product.shrinkage_undo" } })).toBe(1);
+
+    // Marketplace: «Ya la marqué vendida» existe y pide confirmar antes de quitar el pendiente.
+    await page.getByRole("button", { name: "Ya la marqué vendida" }).filter({ visible: true }).first().click();
+    const confirm = page.getByTestId("confirm-marked-sold").filter({ visible: true }).first();
+    await expect(confirm).toContainText("¿Ya aparece como vendida en Facebook?");
+    await confirm.getByRole("button", { name: "Todavía no" }).click();
+    await expect(page.getByTestId("confirm-marked-sold")).toHaveCount(0);
+    expect((await prisma.resaleChannelListing.findFirstOrThrow({ where: { productId: p.id } })).status).toBe("ACTIVA");
   });
 
   test("ronda 11: duplicado al guardar no crea nada y los espacios raros se guardan como espacio", async ({ page }) => {

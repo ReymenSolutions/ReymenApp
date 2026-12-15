@@ -91,6 +91,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Cierre del 15-dic (prompt maestro):** auditoría A/B/D con matriz en `ACEPTACION_FINAL.md`, veredicto **supervisado**. Pruebas nuevas: `acceptance-final.integration.test.ts` (14), `leads-rename.test.ts` (3), `photos/[id]/route.test.ts` (3) y e2e (descripción una vez, duplicado con precio y piso, Cancelar conserva el alta, recargar y continuar, Ventas e Inicio sin recargar). Pendiente: correr D en TEST, iPhone real (teclado, HEIC, sesión), backup/restore y rendimiento antes de producción.
 
+**Ronda 13 del 15-dic (probado con pruebas automáticas):** pantalla actualizada antes del aviso, oferta arriba del precio aceptada al precio publicado, respuesta condicional antes de apartar, «Ya la marqué vendida» con confirmación y deshacer, duplicado con «Ver» y «Cancelar», búsqueda por palabras, formulario de interesada limpio, desglose de piezas y deshacer «dañada», simular vencimiento solo en TEST, precio intermedio recalculado y decimales. Matriz en `ACEPTACION_FINAL.md` (sección «Ronda 13»). Pendiente: iPhone real y la corrida D en TEST.
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).
