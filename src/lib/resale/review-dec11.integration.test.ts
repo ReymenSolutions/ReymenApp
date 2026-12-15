@@ -695,3 +695,35 @@ describe("Ronda 8 — piso automático, respuestas etiquetadas, venta a la compr
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).deletedAt).toBeNull();
   });
 });
+
+describe("Ronda 9 — perdido/dañado, duplicados y nombres con espacios", () => {
+  it("si se pierde la última pieza dice «Perdido / dañado» (no «Vendido»); al sumar piezas se recalcula", async () => {
+    const { recordShrinkage, updateProduct } = await import("./inventory");
+    const { STATUS_LABEL } = await import("./labels");
+    const p = await priced(1);
+    await recordShrinkage(a(), p.id, 1, "Se rompió el cierre");
+    const lost = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
+    expect(lost.status).toBe("MERMA");
+    expect(STATUS_LABEL[lost.status].es).toBe("Perdido / dañado");
+    await updateProduct(a(), p.id, { quantity: 1 });
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).status).toBe("DISPONIBLE");
+  });
+
+  it("avisa productos con el mismo nombre (sin importar mayúsculas ni espacios de más)", async () => {
+    const { findSameTitleProducts } = await import("./inventory");
+    const p = await createProduct(a(), { title: "Cartera Kate Spade R9", quantity: 1, unitCost: "500", identificationConfirmed: true });
+    const same = await findSameTitleProducts(orgId, "  cartera   KATE spade r9 ");
+    expect(same.map((x) => x.id)).toContain(p.id);
+    expect(await findSameTitleProducts(orgId, "Cartera Kate Spade R10")).toHaveLength(0);
+  });
+
+  it("nombre y textos libres conservan espacios y acentos (interesada, contacto, producto, descripción)", async () => {
+    const p = await createProduct(a(), { title: "PRUEBA R9 Bolsa Coach", description: "PRUEBA R9 piel café, con  correa", quantity: 1, unitCost: "1800", identificationConfirmed: true });
+    expect(p.title).toBe("PRUEBA R9 Bolsa Coach");
+    expect(p.description).toBe("PRUEBA R9 piel café, con  correa");
+    await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2000", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "María José Prueba R9", contactPhone: "81 7777 0909" });
+    expect(inq.contactName).toBe("María José Prueba R9");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).name).toBe("María José Prueba R9");
+  });
+});

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThumbImage } from "./ThumbImage";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, type Lang } from "@/lib/resale/labels";
@@ -34,8 +35,7 @@ export function StatusPill({ status, lang }: { status: string; lang: Lang }) {
 export function Thumb({ photoId, alt, size = 72 }: { photoId: string | null; alt: string; size?: number }) {
   return (
     <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-blue-100 to-amber-50 text-3xl" style={{ width: size, height: size }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
-      {photoId ? <img src={`/api/resale/photos/${photoId}?size=thumb`} alt={alt} className="h-full w-full object-cover" loading="lazy" /> : <ShoppingBag className="h-1/2 w-1/2 text-blue-800/60" aria-hidden />}
+      {photoId ? <ThumbImage photoId={photoId} alt={alt} /> : <ShoppingBag className="h-1/2 w-1/2 text-blue-800/60" aria-hidden />}
     </div>
   );
 }

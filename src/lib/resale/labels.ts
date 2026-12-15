@@ -18,7 +18,7 @@ export const STATUS_LABEL: Record<string, L & { tone: "green" | "amber" | "blue"
   APARTADO: { es: "Apartado", en: "Reserved", tone: "blue" },
   AGOTADO: { es: "Vendido", en: "Sold out", tone: "slate" },
   PAUSADO: { es: "Pausado", en: "Paused", tone: "slate" },
-  MERMA: { es: "Merma", en: "Shrinkage", tone: "red" },
+  MERMA: { es: "Perdido / dañado", en: "Lost / damaged", tone: "red" },
 };
 
 export const CHANNEL_LABEL: Record<string, L> = {

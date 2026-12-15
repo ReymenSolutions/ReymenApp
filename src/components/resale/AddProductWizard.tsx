@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
-import { approveResalePrice, createResaleProduct, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription } from "@/actions/resale";
+import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
-import { CONDITION_LABEL, FLAG_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { compressImage, photoErrorMessage } from "./compress-image";
@@ -79,6 +79,9 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [calc, setCalc] = useState<Calc | null>(null);
   const [myList, setMyList] = useState("");
   const [myFloor, setMyFloor] = useState("");
+  // Ronda 9: aviso de posible duplicado (mismo nombre que otro producto).
+  const [dupes, setDupes] = useState<{ id: string; sku: string; title: string; status: string; quantityOnHand: number }[] | null>(null);
+  const [checkingTitle, setCheckingTitle] = useState(false);
   const [lowFloorOk, setLowFloorOk] = useState(false);
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
@@ -95,7 +98,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const progress = Math.max(0, ORDER.indexOf(step === "otroPrecio" ? "precio" : step));
   const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const back = () => {
-    const prev: Partial<Record<Step, Step>> = { nombre: "foto", estado: "nombre", costo: "estado", cantidad: "costo", ganancia: "cantidad", precio: "nueva", otroPrecio: "precio" };
+    const prev: Partial<Record<Step, Step>> = { nombre: "foto", estado: "nombre", costo: "estado", cantidad: "costo", ganancia: "cantidad", precio: "nueva", otroPrecio: calc ? "precio" : "nueva" };
     if (prev[step]) go(prev[step]!);
   };
   const costNum = num(cost);
@@ -141,6 +144,16 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     setFailedPhotos(failed);
     setPhotoError(failed.length ? photoErrorMessage(lastError, lang) : null);
     return failed.length === 0;
+  }
+
+  async function continueFromName() {
+    setCheckingTitle(true);
+    try {
+      const same = await findSameTitleResaleProducts(title);
+      if (same.length) { setDupes(same); return; }
+    } catch { /* el aviso es ayuda: si falla, se sigue */ }
+    finally { setCheckingTitle(false); }
+    go("estado");
   }
 
   async function saveProduct(profit: string) {
@@ -276,7 +289,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           )}
           {photos.length > 1 && <p className="-mt-2 mb-2 text-xs font-bold text-slate-500">{t(`${photos.length} fotos`, `${photos.length} photos`)}</p>}
           <Question hint={t("Escríbelo como lo buscaría un cliente.", "Write it as a buyer would search for it.")}>{t("¿Qué es?", "What is it?")}</Question>
-          <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} autoFocus />
+          <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => { setTitle(e.target.value); setDupes(null); }} maxLength={140} autoFocus />
           {!showExtra ? (
             <button type="button" className="mt-3 text-sm font-bold text-blue-600" onClick={() => setShowExtra(true)}>+ {t("Agregar marca o color (opcional)", "Add brand or color (optional)")}</button>
           ) : (
@@ -285,7 +298,18 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
               <input className={input} placeholder={t("Color / talla", "Color / size")} value={variant} onChange={(e) => setVariant(e.target.value)} maxLength={120} />
             </div>
           )}
-          <button className={`${btnPrimary} mt-4`} disabled={title.trim().length < 2} onClick={() => go("estado")}>{t("Continuar", "Continue")}</button>
+          {dupes && dupes.length > 0 ? (
+            <div className="mt-4 space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3" data-testid="duplicate-warning">
+              <p className="font-black text-amber-900">{t("Ya tienes un producto con este nombre", "You already have an item with this name")}</p>
+              {dupes.map((d) => (
+                <a key={d.id} href={`/portal/reventa/producto/${d.id}`} className="block text-sm font-bold text-blue-700 underline">{d.title} · {d.sku} · {STATUS_LABEL[d.status]?.[lang] ?? d.status}</a>
+              ))}
+              <p className="text-sm text-amber-900">{t("Si es la misma pieza, ábrelo y súmala en «Corregir datos» → «Piezas que tienes». Si es otra pieza distinta, sigue.", "If it's the same item, open it and add the piece in “Edit details” → “Items on hand”. If it's a different piece, continue.")}</p>
+              <button className={btnSecondary} onClick={() => { setDupes(null); go("estado"); }}>{t("Es otra pieza: seguir", "It's a different piece: continue")}</button>
+            </div>
+          ) : (
+            <button className={`${btnPrimary} mt-4`} disabled={title.trim().length < 2 || checkingTitle} onClick={continueFromName}>{checkingTitle ? t("Revisando…", "Checking…") : t("Continuar", "Continue")}</button>
+          )}
         </div>
       )}
 
