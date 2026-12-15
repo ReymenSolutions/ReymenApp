@@ -5,6 +5,7 @@ import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Conditi
 import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 import { validCheckedOn, validExplanation, validSource } from "./evidence";
 import { endSentence, fmtDateTime } from "./labels";
+import { normalizeLine, normalizeMultiline } from "@/lib/text";
 
 /** Motivo cuando ella libera un apartado a mano («No vino: liberar»). */
 export const RELEASED_BY_HAND = "lo liberaste tú porque no vino";
@@ -87,6 +88,8 @@ async function refreshStatus(tx: Tx, orgId: string, productId: string) {
 
 export type ProductInput = {
   title: string;
+  /** Llave del alta (idempotencia): el mismo intento devuelve el mismo producto. */
+  createKey?: string | null;
   brand?: string | null;
   model?: string | null;
   variant?: string | null;
@@ -105,13 +108,21 @@ export type ProductInput = {
   locationLabel?: string | null;
 };
 
+// Ronda 11: todo texto libre pasa por el mismo normalizador (espacios raros → espacio normal; nunca quita los
+// espacios entre palabras; conserva acentos y saltos de línea).
 const clean = (s: string | null | undefined, max: number) => {
-  const v = s?.trim();
+  const v = normalizeMultiline(s);
   return v ? v.slice(0, max) : null;
 };
 
 export async function createProduct(a: Actor, input: ProductInput) {
-  const title = clean(input.title, 140);
+  const title = normalizeLine(input.title).slice(0, 140) || null;
+  const createKey = input.createKey && /^[A-Za-z0-9_-]{8,80}$/.test(input.createKey) ? input.createKey : null;
+  // Doble toque o reintento de la misma alta: se devuelve el producto que ya se creó.
+  if (createKey) {
+    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey } });
+    if (same) return same;
+  }
   if (!title || title.length < 2) throw new UserError("Escribe qué es el producto");
   const qty = Math.trunc(input.quantity ?? 1);
   if (!Number.isFinite(qty) || qty < 0 || qty > 9999) throw new UserError("Revisa la cantidad");
@@ -127,6 +138,7 @@ export async function createProduct(a: Actor, input: ProductInput) {
         organizationId: a.orgId,
         sku,
         title,
+        createKey,
         brand: clean(input.brand, 80),
         model: clean(input.model, 80),
         variant: clean(input.variant, 120),
@@ -152,17 +164,23 @@ export async function createProduct(a: Actor, input: ProductInput) {
   });
 }
 
-/** Ronda 9: productos con el mismo nombre (posible duplicado) para avisar en el alta. No bloquea. */
+/** Nombre para comparar duplicados (no se guarda así): minúsculas, sin acentos y con espacios normalizados. */
+export const titleKey = (s: string) => normalizeLine(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Rondas 9 y 11: productos con el mismo nombre (posible duplicado), sin importar mayúsculas, acentos ni espacios
+ * de más. Se usa al teclear el nombre y, otra vez, al guardar (el servidor no crea sin confirmación).
+ */
 export async function findSameTitleProducts(orgId: string, title: string) {
-  const t = title.trim().replace(/\s+/g, " ");
-  if (t.length < 2) return [];
+  const key = titleKey(title);
+  if (key.length < 2) return [];
   const rows = await prisma.resaleProduct.findMany({
-    where: { organizationId: orgId, deletedAt: null, title: { equals: t, mode: "insensitive" } },
+    where: { organizationId: orgId, deletedAt: null },
     orderBy: { createdAt: "desc" },
-    take: 5,
-    select: { id: true, sku: true, title: true, status: true, quantityOnHand: true },
+    take: 2000,
+    select: { id: true, sku: true, title: true, status: true, quantityOnHand: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 }, prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 } },
   });
-  return rows;
+  return rows.filter((r) => titleKey(r.title) === key).slice(0, 5);
 }
 
 export async function updateProduct(a: Actor, productId: string, input: Partial<ProductInput>) {
@@ -269,7 +287,8 @@ export async function deleteProduct(a: Actor, productId: string) {
   }).then(async (r) => {
     for (const o of r.open) {
       await addResaleNote(a.orgId, o.leadId, a.userId, `Reventa: «${r.title}» se borró del inventario.`);
-      await syncInquiryToCrm(a.orgId, a.userId, o.id, "NO_COMPRO");
+      // El motivo se ve en el CRM: así una oportunidad «Perdido» de un producto borrado (p. ej. duplicado) se entiende.
+      await syncInquiryToCrm(a.orgId, a.userId, o.id, "NO_COMPRO", { lossReason: "Producto borrado del inventario de Reventa" });
     }
     return { closed: r.open.length };
   });

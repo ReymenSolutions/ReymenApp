@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { assertModuleEnabled } from "@/lib/modules";
 import { UserError } from "@/lib/user-error";
 import * as inv from "@/lib/resale/inventory";
+import { prisma } from "@/lib/prisma";
 import { markListingUpdated, registerMarketplaceListing } from "@/lib/resale/marketplace";
 import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
 import { generateListingDescription, saveListingDescription } from "@/lib/resale/description";
@@ -62,18 +63,34 @@ const parse = <T>(schema: z.ZodType<T>, v: unknown): T => {
   return r.data;
 };
 
-export async function createResaleProduct(input: z.input<typeof productInput>) {
+/**
+ * Ronda 11: antes de crear se buscan productos con el mismo nombre. Si hay, NO se crea: se devuelven para que ella
+ * elija «Ver el que ya tengo», «Es otro, crearlo» (confirmDuplicate) o «Cancelar». `createKey` evita dos productos
+ * por doble toque o reintento.
+ */
+export async function createResaleProduct(input: z.input<typeof productInput> & { confirmDuplicate?: boolean; createKey?: string | null }) {
   const a = await actor();
-  const p = await inv.createProduct(a, parse(productInput, input));
+  const data = parse(productInput, input);
+  const createKey = parse(z.string().max(80).nullish(), input.createKey);
+  if (createKey) {
+    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey }, select: { id: true, sku: true } });
+    if (same) return { id: same.id, sku: same.sku, duplicates: [] };
+  }
+  const dupes = await inv.findSameTitleProducts(a.orgId, data.title);
+  if (dupes.length && input.confirmDuplicate !== true) {
+    return { id: null, sku: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null })) };
+  }
+  const p = await inv.createProduct(a, { ...data, createKey });
+  if (dupes.length) await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.product.duplicate_confirmed", resource: "ResaleProduct", resourceId: p.id, metadata: { sameTitleAs: dupes.map((d) => d.id) } } });
   refresh();
-  return { id: p.id, sku: p.sku };
+  return { id: p.id, sku: p.sku, duplicates: [] };
 }
 
 /** Ronda 9: ¿ya hay un producto con este mismo nombre? (aviso de posible duplicado en el alta). */
 export async function findSameTitleResaleProducts(title: string) {
   const a = await actor();
   const rows = await inv.findSameTitleProducts(a.orgId, parse(z.string().max(140), title));
-  return rows.map((r) => ({ id: r.id, sku: r.sku, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand }));
+  return rows.map((r) => ({ id: r.id, sku: r.sku, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand, photoId: r.photos[0]?.id ?? null, listPrice: r.prices[0]?.listPrice.toString() ?? null }));
 }
 
 export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {

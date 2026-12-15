@@ -146,7 +146,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Ronda 8: cada respuesta dice qué hace; debajo del piso: Contraofertar (recomendada) o Rechazar, nunca Aceptar.
     await expect(page.getByTestId("reply-contraoferta").filter({ visible: true }).first()).toContainText("Contraofertar");
     // Ronda 10: solo una principal a la vista; «Rechazar» queda plegado en «Otra opción».
-    await expect(page.getByTestId("other-replies").filter({ visible: true }).first()).toContainText("Otra opción: rechazar");
+    await expect(page.getByTestId("other-replies").filter({ visible: true }).first()).toContainText("Otra opción: decirle que no");
     await expect(page.getByTestId("reply-aceptar")).toHaveCount(0);
     await page.reload();
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
@@ -289,6 +289,39 @@ test.describe("Reymen Reventa (celular)", () => {
     const sale = await prisma.resaleSale.findFirstOrThrow({ where: { organizationId: orgId, items: { some: { productId: p.id } } } });
     expect(sale.inquiryId).toBe(maria.id);
     expect((await prisma.resaleInquiry.findUniqueOrThrow({ where: { id: maria.id } })).status).toBe("VENDIDO");
+  });
+
+  test("ronda 11: duplicado al guardar no crea nada y los espacios raros se guardan como espacio", async ({ page }) => {
+    const title = "Bolsa PRUEBA R12 café";
+    await page.goto("/portal/reventa?v=agregar");
+    await page.getByRole("button", { name: "Sin foto por ahora" }).click();
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill(title);
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    // Mientras ella sigue, el mismo producto se da de alta en otro lado: al guardar el servidor lo detecta.
+    const other = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E12", title, quantityOnHand: 1, unitCost: 620, status: "DISPONIBLE" } });
+    await page.getByPlaceholder("$0").fill("620");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByPlaceholder("$149").fill("180");
+    await page.getByRole("button", { name: "Guardar y seguir" }).click();
+    await expect(page.getByTestId("save-duplicate")).toContainText("Ya tienes un producto parecido");
+    await expect(page.getByTestId("save-duplicate")).toContainText("RV-E2E12");
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
+    await page.getByRole("button", { name: "Cancelar (no guardar)" }).click();
+    await page.waitForURL(/v=productos/);
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
+
+    // Interesada escrita con un espacio de ancho cero (como meten algunos teclados o herramientas): se ve y guarda bien.
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: other.id, listPrice: 1050, floorPrice: 800, isManual: true } });
+    await page.goto(`/portal/reventa/producto/${other.id}`);
+    const nameInput = page.locator("#inq-name").filter({ visible: true }).first();
+    await nameInput.click();
+    await page.keyboard.insertText("Ana\u200BMaría\u00A0PRUEBA R12");
+    await page.getByRole("button", { name: "Agregar interesado" }).filter({ visible: true }).first().click();
+    await expect(page.getByText("Interesado agregado")).toBeVisible();
+    await expect(page.locator("#interesados").filter({ visible: true }).first().getByText("Ana María PRUEBA R12", { exact: true })).toBeVisible();
+    expect((await prisma.resaleInquiry.findFirstOrThrow({ where: { productId: other.id } })).contactName).toBe("Ana María PRUEBA R12");
   });
 
   test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {

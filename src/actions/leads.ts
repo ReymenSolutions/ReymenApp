@@ -14,9 +14,11 @@ import { findPotentialDuplicateLeads } from "@/lib/duplicate-detection";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { LeadStatus, UserRole } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
+import { normalizeLine } from "@/lib/text";
 
 const createLeadSchema = z.object({
-  name: z.string().min(1),
+  // Ronda 11: el nombre conserva sus espacios (los raros se vuelven espacio normal).
+  name: z.string().transform((v) => normalizeLine(v)).pipe(z.string().min(1)),
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   source: z.string().optional(),

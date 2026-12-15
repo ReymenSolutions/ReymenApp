@@ -54,7 +54,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
           <p className="text-sm text-slate-500">{t("Copia y pega en Facebook. Reymen no publica solo ni usa tu contraseña.", "Copy and paste into Facebook. Reymen doesn't post or use your password.")}</p>
           {saved && saved.stale && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800">{t("Tu descripción guardada ya no coincide con el precio actual. Genera otra o edítala.", "Your saved description no longer matches the current price. Generate another or edit it.")}</p>}
           <div className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm">
-            <p className="font-black">{text.title}</p>
+            <p className="break-words font-black [overflow-wrap:anywhere]">{text.title}</p>
             {saved && !editing && <p className="mt-0.5 text-xs font-bold text-emerald-700">{t("Tu descripción guardada", "Your saved description")}</p>}
             {editing ? (
               <>
@@ -66,7 +66,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
                 </div>
               </>
             ) : (
-              <p className="whitespace-pre-line text-slate-700">{saved && !saved.stale ? saved.text : text.description}</p>
+              <p className="whitespace-pre-wrap break-words text-slate-700 [overflow-wrap:anywhere]">{saved && !saved.stale ? saved.text : text.description}</p>
             )}
           </div>
           {!editing && (
@@ -84,7 +84,7 @@ export function MarketplaceSection({ lang, productId, text, hasPrice, listings, 
           {!generated && <p className="mt-1 text-xs text-slate-500">{aiDescriptions ? t("La IA redacta solo con tus datos; Reymen la revisa antes de mostrarla.", "AI writes only from your data; Reymen checks it before showing it.") : t("Sin IA: se arma con una plantilla a partir de tus datos.", "No AI: it's built from a template with your data.")}</p>}
           {generated && (
             <div className="mt-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm">
-              <p className="text-[15px] leading-relaxed text-slate-800">{generated.text}</p>
+              <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{generated.text}</p>
               <p className="mt-1 text-xs text-slate-500">{generated.source === "IA" ? t("Redactada con IA solo con los datos que capturaste y revisada por Reymen (sin costo ni piso).", "Written by AI only from your data and checked by Reymen (no cost or floor).") : t("Hecha con una plantilla a partir de tus datos (la IA no está disponible). Revisada por Reymen.", "Made from a template with your data (AI unavailable). Checked by Reymen.")}</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={btnPrimary} disabled={busy} onClick={() => save(generated.text, saved ? t("Listo: reemplazaste tu descripción", "Done: description replaced") : t("Descripción guardada", "Description saved"))}><Check className="h-4 w-4" aria-hidden />{saved ? t("Usar esta (reemplaza)", "Use this (replace)") : t("Usar esta", "Use this")}</button>

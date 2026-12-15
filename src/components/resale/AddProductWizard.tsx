@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
 import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
-import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { compressImage, photoErrorMessage } from "./compress-image";
@@ -84,6 +84,10 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   // Ronda 9: aviso de posible duplicado (mismo nombre que otro producto).
   const [dupes, setDupes] = useState<{ id: string; sku: string; title: string; status: string; quantityOnHand: number }[] | null>(null);
   const [checkingTitle, setCheckingTitle] = useState(false);
+  // Ronda 11: confirmación explícita de «es otro» (en el nombre o al guardar) y llave del alta contra doble toque.
+  const [dupConfirmed, setDupConfirmed] = useState(false);
+  const [saveDupes, setSaveDupes] = useState<{ list: { id: string; sku: string; title: string; status: string; photoId: string | null; listPrice: string | null }[]; profit: string } | null>(null);
+  const [createKey] = useState(() => newIdempotencyKey("alta"));
   const [lowFloorOk, setLowFloorOk] = useState(false);
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
@@ -158,15 +162,19 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     go("estado");
   }
 
-  async function saveProduct(profit: string) {
+  async function saveProduct(profit: string, confirmDuplicate = dupConfirmed) {
     setBusy(true);
     try {
       let id = productId;
       if (!id) {
-        ({ id } = await createResaleProduct({
+        // Ronda 11: el servidor revisa duplicados al guardar; si hay, no crea nada hasta que ella decida.
+        const r = await createResaleProduct({
           title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
           categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
-        }));
+          confirmDuplicate, createKey,
+        });
+        if (!r.id) { setSaveDupes({ list: r.duplicates, profit }); return; }
+        id = r.id;
         setSavedMinProfit(profit.trim());
         setProductId(id);
       }
@@ -297,7 +305,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           )}
           {photos.length > 1 && <p className="-mt-2 mb-2 text-xs font-bold text-slate-500">{t(`${photos.length} fotos`, `${photos.length} photos`)}</p>}
           <Question hint={t("Escríbelo como lo buscaría un cliente.", "Write it as a buyer would search for it.")}>{t("¿Qué es?", "What is it?")}</Question>
-          <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => { setTitle(e.target.value); setDupes(null); }} maxLength={140} autoFocus />
+          <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => { setTitle(e.target.value); setDupes(null); setDupConfirmed(false); }} maxLength={140} autoFocus />
           {!showExtra ? (
             <button type="button" className="mt-3 text-sm font-bold text-blue-600" onClick={() => setShowExtra(true)}>+ {t("Agregar marca o color (opcional)", "Add brand or color (optional)")}</button>
           ) : (
@@ -313,7 +321,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
                 <a key={d.id} href={`/portal/reventa/producto/${d.id}`} className="block text-sm font-bold text-blue-700 underline">{d.title} · {d.sku} · {STATUS_LABEL[d.status]?.[lang] ?? d.status}</a>
               ))}
               <p className="text-sm text-amber-900">{t("Si es la misma pieza, ábrelo y súmala en «Corregir datos» → «Piezas que tienes». Si es otra pieza distinta, sigue.", "If it's the same item, open it and add the piece in “Edit details” → “Items on hand”. If it's a different piece, continue.")}</p>
-              <button className={btnSecondary} onClick={() => { setDupes(null); go("estado"); }}>{t("Es otra pieza: seguir", "It's a different piece: continue")}</button>
+              <button className={btnSecondary} onClick={() => { setDupes(null); setDupConfirmed(true); go("estado"); }}>{t("Es otra pieza: seguir", "It's a different piece: continue")}</button>
             </div>
           ) : (
             <button className={`${btnPrimary} mt-4`} disabled={title.trim().length < 2 || checkingTitle} onClick={continueFromName}>{checkingTitle ? t("Revisando…", "Checking…") : t("Continuar", "Continue")}</button>
@@ -367,7 +375,29 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         </div>
       )}
 
-      {step === "ganancia" && !(productId && photoError) && (
+      {step === "ganancia" && saveDupes && (
+        <div className={`${card} space-y-2 border-2 border-amber-300`} data-testid="save-duplicate">
+          <p className="text-lg font-black text-amber-900">{t("Ya tienes un producto parecido", "You already have a similar item")}</p>
+          <p className="text-sm text-amber-900">{t("Todavía no guardé nada. ¿Es la misma pieza o es otra?", "Nothing saved yet. Is it the same piece or another one?")}</p>
+          {saveDupes.list.map((d) => (
+            <a key={d.id} href={`/portal/reventa/producto/${d.id}`} className="flex items-center gap-3 rounded-2xl bg-white p-2 ring-1 ring-amber-200">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-blue-100 to-amber-50">
+                {/* eslint-disable-next-line @next/next/no-img-element -- foto privada servida por la API con sesión */}
+                {d.photoId ? <img src={`/api/resale/photos/${d.photoId}?size=thumb`} alt="" className="h-full w-full object-cover" /> : null}
+              </span>
+              <span className="min-w-0 text-sm">
+                <b className="block break-words">{d.title}</b>
+                {d.sku} · {STATUS_LABEL[d.status]?.[lang] ?? d.status}{d.listPrice ? ` · ${fmtMoney(d.listPrice, lang)}` : ""}
+              </span>
+            </a>
+          ))}
+          <a href={`/portal/reventa/producto/${saveDupes.list[0]?.id ?? ""}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
+          <button className={btnSecondary} disabled={busy} onClick={() => { const pr = saveDupes.profit; setSaveDupes(null); setDupConfirmed(true); void saveProduct(pr, true); }}>{t("Es otro, crearlo", "It's another, create it")}</button>
+          <button className={btnSoft} disabled={busy} onClick={() => { setSaveDupes(null); router.push("/portal/reventa?v=productos"); }}>{t("Cancelar (no guardar)", "Cancel (don't save)")}</button>
+        </div>
+      )}
+
+      {step === "ganancia" && !saveDupes && !(productId && photoError) && (
         <div className={card}>
           <Question hint={t("Es lo menos que quieres ganarle. Con eso Reymen calcula lo menos que debes aceptar. Si no tienes un mínimo, salta este paso: nunca te dejará vender por debajo de lo que te costó.", "The least you want to make on it. Reymen uses it to calculate the lowest you should accept. No minimum? Skip: it will never let you sell below your cost.")}>{t("¿Cuánto quieres ganar como mínimo con esta pieza?", "Minimum profit for this item?")}</Question>
           <input className={bigInput} inputMode="decimal" placeholder={defaultMinProfit ? fmtMoney(defaultMinProfit, lang) : "$0"} value={minProfit} onChange={(e) => setMinProfit(e.target.value)} />

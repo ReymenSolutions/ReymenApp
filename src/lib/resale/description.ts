@@ -6,6 +6,7 @@ import { activeProviderName, getProvider } from "@/lib/ai/providers";
 import { UserError } from "@/lib/user-error";
 import type { Actor } from "./inventory";
 import { validateCustomerMessage } from "./validator";
+import { normalizeLine, normalizeMultiline } from "@/lib/text";
 
 /**
  * «Generar descripción»: texto breve y llamativo para publicar (Marketplace, Página, Instagram) con el producto y
@@ -48,7 +49,9 @@ export function templateDescription(f: DescriptionFacts, variant = 0): string {
   const variantExtra = f.variant && !f.title.toLowerCase().includes(f.variant.trim().toLowerCase()) ? f.variant : null;
   const name = [brandFirst, f.title, variantExtra].filter(Boolean).join(" ");
   const cond = CONDITION[f.condition] ?? "";
-  const extras = [f.accessories ? `Incluye ${trimDot(f.accessories)}.` : "", f.defects ? `Detalle: ${trimDot(f.defects)}.` : ""].filter(Boolean).join(" ");
+  // Ronda 11: la descripción que ella guardó es el cuerpo del texto; la plantilla solo completa estado y precio.
+  const own = f.description ? ` ${trimDot(normalizeLine(f.description))}.` : "";
+  const extras = [own.trim(), f.accessories ? `Incluye ${trimDot(f.accessories)}.` : "", f.defects ? `Detalle: ${trimDot(f.defects)}.` : ""].filter(Boolean).join(" ");
   const price = money(f.listPrice);
   const state = cond ? ` Estado: ${cond}.` : "";
   const options = [
@@ -58,7 +61,7 @@ export function templateDescription(f: DescriptionFacts, variant = 0): string {
     `${name} a ${price}.${state} ${extras} Escríbeme y es para ti.`,
   ];
   const chosen = options[Math.abs(variant) % options.length];
-  return collapseRepeatedWords(chosen.replace(/\s+/g, " ").replace(/ \./g, ".").trim()).slice(0, MAX_LEN);
+  return collapseRepeatedWords(normalizeLine(chosen).replace(/ \./g, ".")).slice(0, MAX_LEN);
 }
 
 function aiPrompt(f: DescriptionFacts) {
@@ -86,7 +89,7 @@ function aiPrompt(f: DescriptionFacts) {
 }
 
 function cleanAiText(raw: string): string {
-  let t = raw.replace(/\s+/g, " ").trim();
+  let t = normalizeLine(raw);
   t = t.replace(/^[\s"'«]+/, "").replace(/[\s"'»]+$/, "");
   return collapseRepeatedWords(t).slice(0, MAX_LEN);
 }
@@ -116,7 +119,7 @@ export async function generateListingDescription(a: Actor, productId: string, op
     listPrice: price.listPrice.toString(),
   };
   // Validación: solo el precio publicado (sin escalones) y debe aparecer.
-  const ctx = { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] as string[] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant] };
+  const ctx = { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] as string[] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant, p.description] };
   const passes = (text: string) => {
     const v = validateCustomerMessage(text, ctx);
     return { ok: v.ok && v.amounts.some((n) => price.listPrice.eq(n)), reasons: v.reasons };
@@ -171,14 +174,14 @@ export async function generateListingDescription(a: Actor, productId: string, op
   return { text, source, saved };
 }
 
-function descriptionCheck(text: string, p: { title: string; brand: string | null; variant: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal }) {
-  const v = validateCustomerMessage(text, { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant] });
+function descriptionCheck(text: string, p: { title: string; brand: string | null; variant: string | null; description?: string | null; unitCost: Prisma.Decimal | null }, price: { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal }) {
+  const v = validateCustomerMessage(text, { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: [] }, unitCost: p.unitCost, productText: [p.title, p.brand, p.variant, p.description ?? null] });
   return v;
 }
 
 /** «Usar esta» / «Guardar texto»: guarda la descripción para publicar. Pasa por el validador (sin costo, piso ni otros montos). */
 export async function saveListingDescription(a: Actor, productId: string, raw: string) {
-  const text = raw.replace(/\r\n/g, "\n").trim().slice(0, 1000);
+  const text = normalizeMultiline(raw).slice(0, 1000);
   if (text.length < 10) throw new UserError("Escribe una descripción un poco más larga");
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");

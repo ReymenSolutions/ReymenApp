@@ -87,6 +87,8 @@ Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No es
 
 **Ronda 10 del 15-dic (probado con pruebas automáticas):** «Atrás» conserva el precio del alta, ganancia mínima editable en «Poner mi precio» con piso y ganancia en vivo, una sola respuesta principal (Aceptar con «Si aceptas, ganas $X») y las demás en «Otra opción», canal heredado de la interesada, compradora preseleccionada explicada, descripción propia incluida en el texto de Marketplace, miniatura real en Ventas verificada en e2e.
 
+**Ronda 11 del 15-dic (probado con pruebas automáticas y en build de producción local):** normalizador único de texto libre (espacios raros → espacio normal), descripción del producto como cuerpo de la plantilla de Marketplace, aviso de duplicado en el servidor al guardar sin crear nada hasta confirmar, llave del alta contra doble toque, pulido de contraoferta, «No compró = Perdido», «Sin precio» sin repetir y motivo en oportunidades de productos borrados. Pruebas: 3 de integración (espacios raros en interesada/contacto/apartado/producto, descripción en la plantilla al recargar y regenerar, duplicado sin acentos e idempotencia) y un e2e (duplicado al guardar → Cancelar deja un solo producto; interesada escrita con espacio de ancho cero).
+
 ## Parcial
 
 - **1. Alta en menos de 60 s:** el flujo tiene 3 pasos. Falta medirlo con la usuaria real (Fase 0).

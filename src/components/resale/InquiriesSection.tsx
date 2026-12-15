@@ -100,6 +100,8 @@ const REPLY_KIND: Record<string, { es: string; en: string; tone: string; hint: {
   RECHAZAR: { es: "Rechazar", en: "Decline", tone: "text-slate-600", hint: { es: "Le dices que no, amable, con tu precio publicado.", en: "You politely say no, with your listing price." } },
 };
 const KIND_ORDER = ["ACEPTAR", "CONTRAOFERTA", "RECHAZAR", "RESPUESTA"];
+// El monto que propone la respuesta (p. ej. «$965»), para decirlo en palabras simples.
+const amountIn = (body: string) => body.match(/\$[\d,]+(?:\.\d+)?/g)?.pop() ?? null;
 const sortReplies = (rs: Reply[]) => [...rs].sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
 
 function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal: string | null } }) {
@@ -209,8 +211,11 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
             if (i === 0) return card;
             return (
               <details key={r.id} className="rounded-xl bg-slate-50 p-2 text-sm" data-testid="other-replies">
-                <summary className="cursor-pointer font-bold text-slate-600">{t(`Otra opción: ${REPLY_KIND[r.kind]?.es.toLowerCase() ?? "respuesta"}`, `Other option: ${REPLY_KIND[r.kind]?.en.toLowerCase() ?? "reply"}`)}</summary>
-                <p className="mt-1 text-xs text-slate-500">{r.kind === "CONTRAOFERTA" && sortReplies(replies)[0]?.kind === "ACEPTAR" ? t("Solo si quieres intentar sacarle un poco más. Su oferta ya te deja ganancia; si regateas, puede irse.", "Only if you want to try for a bit more. Their offer already makes you a profit; if you haggle, they may leave.") : t("Úsala si la recomendada no te convence.", "Use it if the recommended one doesn't suit you.")}</p>
+                <summary className="cursor-pointer font-bold text-slate-600">{r.kind === "CONTRAOFERTA" && amountIn(r.body) ? t(`Otra opción: pedir ${amountIn(r.body)}`, `Other option: ask ${amountIn(r.body)}`) : r.kind === "RECHAZAR" ? t("Otra opción: decirle que no", "Other option: say no") : t(`Otra opción: ${REPLY_KIND[r.kind]?.es.toLowerCase() ?? "respuesta"}`, `Other option: ${REPLY_KIND[r.kind]?.en.toLowerCase() ?? "reply"}`)}</summary>
+                <p className="mt-1 text-xs text-slate-500">{r.kind === "CONTRAOFERTA" && sortReplies(replies)[0]?.kind === "ACEPTAR"
+                  ? t(`Si quieres intentar sacarle un poco más, pídele ${amountIn(r.body) ?? "un poco más"} para acercarte a tu precio. Su oferta ya te deja ganancia: si regateas, puede irse.`, `To try for a bit more, ask ${amountIn(r.body) ?? "a bit more"} to get closer to your price. Their offer already makes you a profit: if you haggle, they may leave.`)
+                  : r.kind === "RECHAZAR" ? t("Le dices que no y le recuerdas tu precio publicado. Úsala si no quieres bajarle.", "You say no and remind them of your listing price. Use it if you don't want to go lower.")
+                  : t("Úsala si la recomendada no te convence.", "Use it if the recommended one doesn't suit you.")}</p>
                 <div className="mt-1">{card}</div>
               </details>
             );
@@ -243,7 +248,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
         {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("resale:sell-to", { detail: { inquiryId: q.id } }))}>{t("Ya me lo compró", "They bought it")}</button>}
         {!confirmLost
           ? <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => setConfirmLost(true)}>{t("No compró", "Didn't buy")}</button>
-          : <button className="min-h-[44px] rounded-2xl bg-red-50 px-3 text-sm font-black text-red-700" disabled={busy} onClick={lost}>{t("Sí, no compró", "Yes, didn't buy")}</button>}
+          : <button className="min-h-[44px] rounded-2xl bg-red-50 px-3 text-sm font-black text-red-700" disabled={busy} onClick={lost}>{t("Sí, no compró (Perdido en el CRM)", "Yes, didn't buy (Lost in CRM)")}</button>}
       </div>}
       </>
       )}
