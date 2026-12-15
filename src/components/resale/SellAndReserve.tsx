@@ -90,11 +90,15 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     setFromReservation(r);
     setBuyer(null);
     setPrice(r?.agreedPrice ?? props.listPrice ?? "");
+    // Ronda 9: si solo una persona tiene una oferta que alcanza tu piso, se elige sola (con su oferta). Si no, hay
+    // que tocar quién lo compró antes de ver el precio: nunca se guarda una venta sin ligar por descuido.
+    const withOffer = r ? [] : props.people.filter(acceptable);
     setQty(1);
     setConfirmLow(false);
     setPaid(null);
     setKey(newIdempotencyKey("sale"));
     setMode("sell");
+    if (withOffer.length === 1) pickBuyer(withOffer[0]);
   }
 
   async function sell() {
@@ -213,17 +217,18 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               <p className="font-black">{t("¿Quién lo compró?", "Who bought it?")}</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 {props.people.map((x) => (
-                  <button key={x.inquiryId} type="button" onClick={() => pickBuyer(x)} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer !== "otra" && buyer?.inquiryId === x.inquiryId ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white")}>
-                    {x.name ?? t("Sin nombre", "No name")}{x.lastOffer ? ` · ${fmtMoney(x.lastOffer.amount, lang)}` : ""}
+                  <button key={x.inquiryId} type="button" onClick={() => pickBuyer(x)} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer !== "otra" && buyer?.inquiryId === x.inquiryId ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white")}>
+                    {buyer !== "otra" && buyer?.inquiryId === x.inquiryId ? "✓ " : ""}{x.name ?? t("Sin nombre", "No name")}{x.lastOffer ? ` · ${fmtMoney(x.lastOffer.amount, lang)}` : ""}
                   </button>
                 ))}
-                <button type="button" onClick={() => pickBuyer("otra")} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer === "otra" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white")}>{t("Otra persona", "Someone else")}</button>
+                <button type="button" onClick={() => pickBuyer("otra")} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer === "otra" ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white")}>{buyer === "otra" ? "✓ " : ""}{t("Venta sin compradora registrada", "Sale with no buyer on record")}</button>
               </div>
               {buyer && buyer !== "otra" && buyer.lastOffer && (acceptable(buyer)
                 ? <p className="mt-1 text-sm text-emerald-700">{t(`Pusimos su oferta: ${fmtMoney(buyer.lastOffer.amount, lang)}. Cámbialo si cerraron en otro precio.`, `We used their offer: ${fmtMoney(buyer.lastOffer.amount, lang)}. Change it if you closed at another price.`)}</p>
                 : <p className="mt-1 text-sm text-amber-800">{t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, debajo de lo que aceptas: escribe en cuánto cerraron.`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, below what you accept: enter the final price.`)}</p>)}
             </div>
           )}
+          {needsBuyer ? <p className="rounded-xl bg-slate-50 p-2 text-center text-sm font-bold text-slate-600">{t("Primero toca quién lo compró. Si no sabes, toca «Venta sin compradora registrada».", "First tap who bought it. If you don't know, tap “Sale with no buyer on record”.")}</p> : <>
           <p className="text-xl font-black" tabIndex={-1} data-autofocus>{units > 1 ? t("¿En cuánto cada una?", "How much each?") : t("¿En cuánto se vendió?", "Sold for how much?")}</p>
           <input className={input + " text-center text-2xl font-black"} inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); setConfirmLow(false); }} />
           {profit !== null && Number.isFinite(profit) && (loss
@@ -254,9 +259,10 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
             <button type="button" onClick={() => setPaid(false)} className={cn("min-h-[44px] rounded-2xl border-2 px-3 font-bold", paid === false ? "border-amber-500 bg-amber-50 text-amber-800" : "border-slate-200 bg-white")}>{t("Todavía no", "Not yet")}</button>
           </div>
           {paid === false && <p className="text-xs text-slate-500">{t("Quedará «por cobrar». Una captura de transferencia no cuenta como pago hasta que tú lo confirmes.", "It will stay 'to collect'. A transfer screenshot isn't payment until you confirm it.")}</p>}
+          </>}
           <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || needsBuyer || !(unit > 0) || !payment || paid === null || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
           {(() => {
-            const why = needsBuyer ? t("Toca quién lo compró (o «Otra persona»).", "Tap who bought it (or “Someone else”).")
+            const why = needsBuyer ? t("Toca quién lo compró (o «Venta sin compradora registrada»).", "Tap who bought it (or “Sale with no buyer on record”).")
               : !(unit > 0) ? t("Escribe en cuánto se vendió (solo números, ej. 2999).", "Enter the sale price (numbers only, e.g. 2999).")
               : needsConfirm && !confirmLow ? t("Marca la casilla roja para confirmar el precio.", "Tick the red box to confirm the price.")
               : !payment ? t("Toca cómo te pagó.", "Tap how they paid.")
@@ -291,7 +297,7 @@ const btn2 = "inline-flex min-h-[52px] w-full items-center justify-center gap-2 
 function Chips<T extends string>({ value, options, label, onChange }: { value: T | null; options: readonly T[]; label: (v: T) => string; onChange: (v: T) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {options.map((o) => <button key={o} type="button" onClick={() => onChange(o)} className={cn("rounded-full border px-3 py-2 text-sm font-bold", value === o ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white")}>{label(o)}</button>)}
+      {options.map((o) => <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)} className={cn("rounded-full border-2 px-3 py-2 text-sm font-bold", value === o ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-800")}>{value === o ? "✓ " : ""}{label(o)}</button>)}
     </div>
   );
 }

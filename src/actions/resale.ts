@@ -69,6 +69,13 @@ export async function createResaleProduct(input: z.input<typeof productInput>) {
   return { id: p.id, sku: p.sku };
 }
 
+/** Ronda 9: ¿ya hay un producto con este mismo nombre? (aviso de posible duplicado en el alta). */
+export async function findSameTitleResaleProducts(title: string) {
+  const a = await actor();
+  const rows = await inv.findSameTitleProducts(a.orgId, parse(z.string().max(140), title));
+  return rows.map((r) => ({ id: r.id, sku: r.sku, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand }));
+}
+
 export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {
   const a = await actor();
   const r = await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input));

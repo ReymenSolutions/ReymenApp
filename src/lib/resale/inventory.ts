@@ -62,7 +62,9 @@ export async function saveResaleSettings(a: Actor, input: { minProfitMxn: string
 
 /** Estado derivado del stock y del precio. PAUSADO y MERMA son decisiones humanas y se respetan. */
 export function deriveStatus(p: { status: ResaleProductStatus; quantityOnHand: number; quantityReserved: number; identificationConfirmed: boolean }, hasPrice: boolean): ResaleProductStatus {
-  if (p.status === "PAUSADO" || p.status === "MERMA") return p.status;
+  if (p.status === "PAUSADO") return p.status;
+  // Ronda 9: «perdido / dañado» solo mientras no haya piezas; si vuelven a sumarse, se recalcula.
+  if (p.status === "MERMA" && p.quantityOnHand <= 0) return p.status;
   if (!hasPrice) return p.identificationConfirmed ? "PRECIO_PENDIENTE" : "BORRADOR";
   if (p.quantityOnHand <= 0) return "AGOTADO";
   if (p.quantityOnHand - p.quantityReserved <= 0) return "APARTADO";
@@ -148,6 +150,19 @@ export async function createProduct(a: Actor, input: ProductInput) {
     await audit(tx, a, "resale.product.create", "ResaleProduct", product.id, { sku, quantity: qty });
     return product;
   });
+}
+
+/** Ronda 9: productos con el mismo nombre (posible duplicado) para avisar en el alta. No bloquea. */
+export async function findSameTitleProducts(orgId: string, title: string) {
+  const t = title.trim().replace(/\s+/g, " ");
+  if (t.length < 2) return [];
+  const rows = await prisma.resaleProduct.findMany({
+    where: { organizationId: orgId, deletedAt: null, title: { equals: t, mode: "insensitive" } },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+    select: { id: true, sku: true, title: true, status: true, quantityOnHand: true },
+  });
+  return rows;
 }
 
 export async function updateProduct(a: Actor, productId: string, input: Partial<ProductInput>) {
@@ -889,6 +904,8 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
     if (n !== 1) throw new UserError("No hay suficientes piezas libres");
     await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, actorId: a.userId, note: why } });
     await audit(tx, a, "resale.product.shrinkage", "ResaleProduct", productId, { quantity: qty, reason: why });
+    // Ronda 9: si se perdió o dañó la última pieza, el producto dice «Perdido / dañado», no «Vendido».
+    await tx.resaleProduct.updateMany({ where: { id: productId, organizationId: a.orgId, quantityOnHand: { lte: 0 } }, data: { status: "MERMA" } });
     const product = await refreshStatus(tx, a.orgId, productId);
     await flagChannelsAfterStockChange(tx, a, product, new Date());
     return product;

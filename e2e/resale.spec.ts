@@ -293,7 +293,12 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.locator('input[type="file"]').setInputFiles({ name: "foto-prueba-bolsa.jpg", mimeType: "image/jpeg", buffer: jpg });
     // Vista previa inmediata en el paso siguiente.
     await expect(page.locator('img[src^="blob:"]')).toBeVisible({ timeout: 15_000 });
+    // Ronda 9: un nombre igual a otro producto (con otras mayúsculas y espacios) avisa posible duplicado.
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("bolsa  NOLITA 19");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByTestId("duplicate-warning")).toContainText("Ya tienes un producto con este nombre");
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa prueba foto");
+    await expect(page.getByTestId("duplicate-warning")).toHaveCount(0);
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
     await page.getByPlaceholder("$0").fill("500");
@@ -303,6 +308,12 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("La foto no se guardó")).toBeVisible();
     await expect(page.getByText("¿Cuánto cuesta nuevo en tienda?")).toHaveCount(0);
     await page.getByRole("button", { name: "Reintentar subir foto" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nuevo en tienda?")).toBeVisible();
+    // Ronda 9: «Omitir: pongo mi precio» → Atrás regresa al precio de tienda (antes quedaba un paso en blanco).
+    await page.getByRole("button", { name: "Omitir: pongo mi precio" }).click();
+    await expect(page.getByText("¿En cuánto la quieres publicar?")).toBeVisible();
+    await expect(page.getByTestId("wizard-auto-floor")).toContainText("$649");
+    await page.getByRole("button", { name: "Atrás" }).click();
     await expect(page.getByText("¿Cuánto cuesta nuevo en tienda?")).toBeVisible();
     expect(await prisma.resaleProductPhoto.count({ where: { organizationId: orgId, product: { title: "Bolsa prueba foto" } } })).toBe(1);
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title: "Bolsa prueba foto" } })).toBe(1);
