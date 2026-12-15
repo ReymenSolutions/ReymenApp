@@ -145,7 +145,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
     // Ronda 8: cada respuesta dice qué hace; debajo del piso: Contraofertar (recomendada) o Rechazar, nunca Aceptar.
     await expect(page.getByTestId("reply-contraoferta").filter({ visible: true }).first()).toContainText("Contraofertar");
-    await expect(page.getByTestId("reply-rechazar").filter({ visible: true }).first()).toContainText("Rechazar");
+    // Ronda 10: solo una principal a la vista; «Rechazar» queda plegado en «Otra opción».
+    await expect(page.getByTestId("other-replies").filter({ visible: true }).first()).toContainText("Otra opción: rechazar");
     await expect(page.getByTestId("reply-aceptar")).toHaveCount(0);
     await page.reload();
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
@@ -234,6 +235,12 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(thumb).toBeVisible();
     expect(await thumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
+    // Ronda 10: la miniatura de Ventas es la foto real (no el recuadro).
+    await page.goto("/portal/reventa?v=ventas");
+    const saleThumb = page.locator('img[src*="/api/resale/photos/"]').filter({ visible: true }).first();
+    await expect(saleThumb).toBeVisible();
+    await expect.poll(() => saleThumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
     await page.goto("/portal/reventa");
     await expect(page.getByText("Ganancia de hoy: $1,349").filter({ visible: true }).first()).toBeVisible();
     await page.screenshot({ path: "test-results/resale-home.png", fullPage: true });
@@ -254,7 +261,10 @@ test.describe("Reymen Reventa (celular)", () => {
     const card = page.locator("#interesados").filter({ visible: true }).first().locator("div.rounded-2xl.bg-slate-50").filter({ hasText: "María R8" }).first();
     await card.getByPlaceholder("Me ofreció $…").fill("2700");
     await card.getByRole("button", { name: "¿Qué le digo?" }).click();
-    await expect(card.getByTestId("reply-aceptar")).toContainText("Aceptar · recomendada");
+    await expect(card.getByTestId("reply-aceptar")).toContainText("Aceptar · te conviene");
+    await expect(card.getByTestId("accept-profit")).toContainText("Si aceptas, ganas $900");
+    await expect(card.getByTestId("reply-aceptar")).toBeVisible();
+    await expect(card.getByTestId("reply-contraoferta")).toBeHidden();
     await expect(card.getByTestId("reply-aceptar")).toContainText("Va, en $2,700 es para ti");
     await expect(card.getByTestId("reply-contraoferta")).toContainText("$2,850");
     await expect(card.getByText(/no me es posible/)).toHaveCount(0);
@@ -313,6 +323,17 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Omitir: pongo mi precio" }).click();
     await expect(page.getByText("¿En cuánto la quieres publicar?")).toBeVisible();
     await expect(page.getByTestId("wizard-auto-floor")).toContainText("$649");
+    // Ronda 10: la ganancia mínima se edita aquí y el piso automático se mueve con ella.
+    await page.getByLabel("Ganancia mínima de esta pieza").fill("250");
+    await expect(page.getByTestId("wizard-auto-floor")).toContainText("$750");
+    await expect(page.getByTestId("wizard-floor-profit")).toContainText("En lo menos que aceptas ganas $250");
+    await page.getByPlaceholder("$0").first().fill("1600");
+    await page.getByRole("button", { name: "Atrás" }).click();
+    await expect(page.getByText("¿Cuánto cuesta nuevo en tienda?")).toBeVisible();
+    // Atrás y volver: el precio capturado sigue ahí.
+    await page.getByRole("button", { name: "Omitir: pongo mi precio" }).click();
+    await expect(page.getByPlaceholder("$0").first()).toHaveValue("1600");
+    await expect(page.getByRole("button", { name: "Guardar precio" })).toBeEnabled();
     await page.getByRole("button", { name: "Atrás" }).click();
     await expect(page.getByText("¿Cuánto cuesta nuevo en tienda?")).toBeVisible();
     expect(await prisma.resaleProductPhoto.count({ where: { organizationId: orgId, product: { title: "Bolsa prueba foto" } } })).toBe(1);

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSoft, input } from "./ui";
 
-export type HoldPerson = { inquiryId: string; name: string | null; phone: string | null; lastOffer?: { amount: string } | null };
+export type HoldPerson = { inquiryId: string; name: string | null; phone: string | null; lastOffer?: { amount: string } | null; channel?: string | null };
 
 const num = (v: string) => Number(String(v).replace(/[$,\s]/g, ""));
 

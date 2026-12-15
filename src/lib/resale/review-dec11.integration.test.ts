@@ -727,3 +727,16 @@ describe("Ronda 9 — perdido/dañado, duplicados y nombres con espacios", () =>
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).name).toBe("María José Prueba R9");
   });
 });
+
+describe("Ronda 10 — texto de Marketplace", () => {
+  it("el texto incluye la descripción propia de «Corregir datos» además de la guardada", async () => {
+    const { savedDescriptionState } = await import("./description");
+    const price = { listPrice: new (await import("@prisma/client")).Prisma.Decimal(1600), floorPrice: new (await import("@prisma/client")).Prisma.Decimal(1350) };
+    const base = { listingDescription: "Bolsa Coach R10 en excelente estado. Precio: $1,600.", title: "Bolsa Coach R10", brand: "Coach", variant: null, unitCost: null };
+    const st = savedDescriptionState({ ...base, description: "Con correa larga y llavero" }, price);
+    expect(st?.text).toBe("Bolsa Coach R10 en excelente estado. Precio: $1,600.\n\nCon correa larga y llavero");
+    expect(st?.stale).toBe(false);
+    // Si ya viene dentro, no se repite.
+    expect(savedDescriptionState({ ...base, description: "excelente estado" }, price)?.text).toBe(base.listingDescription);
+  });
+});

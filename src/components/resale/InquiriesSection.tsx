@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<string, { es: string; en: string }> = {
  * textos con precios aprobados. Son plantillas (no IA). Solo los textos que pasan el validador se pueden copiar.
  * Nada se envía solo. Los que ya compraron o no compraron quedan en un historial plegado.
  */
-export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string }) {
+export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal = null }: { lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal?: string | null }) {
   const t = tr(lang);
   const router = useRouter();
   const [name, setName] = useState("");
@@ -68,7 +68,7 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
       </>
       )}
       {/* La llave cambia con el estado: al liberar, vender o deshacer, se borran las respuestas viejas en pantalla. */}
-      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle }} />)}</div>
+      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal }} />)}</div>
       {closed.length > 0 && (
         <details className="mt-3 rounded-2xl bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-black">{t(`Historial (${closed.length})`, `History (${closed.length})`)}</summary>
@@ -102,7 +102,7 @@ const REPLY_KIND: Record<string, { es: string; en: string; tone: string; hint: {
 const KIND_ORDER = ["ACEPTAR", "CONTRAOFERTA", "RECHAZAR", "RESPUESTA"];
 const sortReplies = (rs: Reply[]) => [...rs].sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
 
-function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string } }) {
+function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal: string | null } }) {
   const t = tr(lang);
   const router = useRouter();
   const [offer, setOffer] = useState("");
@@ -111,6 +111,9 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
   // Arranca con la última respuesta guardada en el servidor: no se pierde al recargar.
   const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) : null);
   const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
+  const [askedOffer, setAskedOffer] = useState<number | null>(null);
+  const offerForProfit = askedOffer ?? (q.lastOffer ? Number(q.lastOffer.amount) : NaN);
+  const acceptProfit = hold.costTotal !== null && Number.isFinite(offerForProfit) ? offerForProfit - Number(hold.costTotal) : null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState(false);
   const pendingOffer = q.lastOffer?.status === "ESCALADA" ? q.lastOffer : null;
@@ -125,6 +128,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
     setBusy(true);
     try {
       const r = await suggestResaleReplies({ productId, inquiryId: q.id, intent, customerOffer: intent === "OFERTA" ? offer : null });
+      if (intent === "OFERTA") setAskedOffer(offerNum);
       setReplies(r.replies);
       setEscalated(r.escalated);
       setScrollTick((n) => n + 1);
@@ -177,17 +181,22 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       </>}
       {replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
-          <p className="text-base font-black">{replies.length > 1 ? t("Elige una respuesta y cópiala", "Pick a reply and copy it") : t("Copia esta respuesta", "Copy this reply")}</p>
+          <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
           <p className="text-xs text-slate-500">{t("Es una plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "It's a template with your approved price. Copy it and paste it in the chat yourself.")}</p>
           {escalated && <p className="rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800">{t("La oferta está debajo de lo que aceptas: decide tú. La sugerencia no la acepta.", "The offer is below what you accept: you decide. The suggestion doesn't accept it.")}</p>}
           {replies.length === 0 && <p className="text-sm text-slate-500">{t("Sin respuesta de plantilla para esto. Contesta tú.", "No template reply for this. Answer yourself.")}</p>}
-          {sortReplies(replies).map((r, i) => (
+          {/* Ronda 10: una sola respuesta principal; las demás quedan plegadas en «Otras opciones» con su explicación. */}
+          {sortReplies(replies).map((r, i) => {
+            const card = (
             <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`} data-testid={`reply-${r.kind.toLowerCase()}`}>
               {REPLY_KIND[r.kind] && (
                 <p className={`mb-1 text-xs font-black uppercase tracking-wide ${REPLY_KIND[r.kind].tone}`}>
-                  {REPLY_KIND[r.kind][lang]}{i === 0 && replies.length > 1 ? ` · ${t("recomendada", "recommended")}` : ""}
+                  {REPLY_KIND[r.kind][lang]}{i === 0 && replies.length > 1 ? ` · ${t("te conviene", "recommended")}` : ""}
                   <span className="block text-[11px] font-bold normal-case tracking-normal text-slate-500">{REPLY_KIND[r.kind].hint[lang]}</span>
                 </p>
+              )}
+              {r.kind === "ACEPTAR" && acceptProfit !== null && (
+                <p className={`mb-1 text-sm font-black ${acceptProfit < 0 ? "text-red-700" : "text-emerald-700"}`} data-testid="accept-profit">{acceptProfit < 0 ? t(`Si aceptas, pierdes ${fmtMoney(Math.abs(acceptProfit), lang)}`, `If you accept, you lose ${fmtMoney(Math.abs(acceptProfit), lang)}`) : t(`Si aceptas, ganas ${fmtMoney(acceptProfit, lang)}`, `If you accept, you make ${fmtMoney(acceptProfit, lang)}`)}<span className="block text-[11px] font-bold text-slate-500">{t("Solo tú lo ves; no va en el mensaje.", "Only you see this; it's not in the message.")}</span></p>
               )}
               <p>{r.body}</p>
               {r.ok ? (
@@ -196,7 +205,16 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
               )}
             </div>
-          ))}
+            );
+            if (i === 0) return card;
+            return (
+              <details key={r.id} className="rounded-xl bg-slate-50 p-2 text-sm" data-testid="other-replies">
+                <summary className="cursor-pointer font-bold text-slate-600">{t(`Otra opción: ${REPLY_KIND[r.kind]?.es.toLowerCase() ?? "respuesta"}`, `Other option: ${REPLY_KIND[r.kind]?.en.toLowerCase() ?? "reply"}`)}</summary>
+                <p className="mt-1 text-xs text-slate-500">{r.kind === "CONTRAOFERTA" && sortReplies(replies)[0]?.kind === "ACEPTAR" ? t("Solo si quieres intentar sacarle un poco más. Su oferta ya te deja ganancia; si regateas, puede irse.", "Only if you want to try for a bit more. Their offer already makes you a profit; if you haggle, they may leave.") : t("Úsala si la recomendada no te convence.", "Use it if the recommended one doesn't suit you.")}</p>
+                <div className="mt-1">{card}</div>
+              </details>
+            );
+          })}
         </div>
       )}
       {soldOut ? (
