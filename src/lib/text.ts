@@ -32,3 +32,19 @@ export function normalizeMultiline(s: string | null | undefined): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/** Texto para comparar/buscar (no para guardar): sin acentos, en minúsculas y con espacios normalizados. */
+export function searchKey(s: string | null | undefined): string {
+  return normalizeLine(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+/**
+ * Búsqueda por palabras (ronda 13): «r13 dinero» encuentra «Bolsa R13 de dinero café». Cada palabra de la búsqueda
+ * debe aparecer en alguno de los textos (en cualquier orden), sin importar acentos, mayúsculas ni espacios.
+ */
+export function matchesWords(query: string, texts: (string | null | undefined)[]): boolean {
+  const words = searchKey(query).split(" ").filter(Boolean);
+  if (!words.length) return true;
+  const hay = texts.map((t) => searchKey(t)).join(" \u0001 ");
+  return words.every((w) => hay.includes(w));
+}

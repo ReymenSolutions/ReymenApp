@@ -77,7 +77,9 @@ export function fmtMoney(v: string | number | null | undefined, lang: Lang = "es
   if (v === null || v === undefined || v === "") return "—";
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) return "—";
-  return `$${n.toLocaleString(lang === "es" ? "es-MX" : "en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  // Ronda 13: con centavos siempre dos decimales ($950.50, nunca $950.5); sin centavos, sin decimales.
+  const cents = Math.round(n * 100) % 100 !== 0;
+  return `$${n.toLocaleString(lang === "es" ? "es-MX" : "en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
 /** Toda fecha que ve la usuaria va en hora de Monterrey, con día, mes y hora completos. */

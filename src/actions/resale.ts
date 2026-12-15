@@ -7,7 +7,8 @@ import { assertModuleEnabled } from "@/lib/modules";
 import { UserError } from "@/lib/user-error";
 import * as inv from "@/lib/resale/inventory";
 import { prisma } from "@/lib/prisma";
-import { markListingUpdated, registerMarketplaceListing } from "@/lib/resale/marketplace";
+import { markListingUpdated, registerMarketplaceListing, reopenListingReminder } from "@/lib/resale/marketplace";
+import { isTestEnv } from "@/lib/app-env";
 import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
 import { generateListingDescription, saveListingDescription } from "@/lib/resale/description";
 import { readPriceFromLink } from "@/lib/resale/link-price";
@@ -239,6 +240,30 @@ export async function linkResaleMarketplace(productId: string, url: string) {
   const a = await actor();
   await registerMarketplaceListing(a, parse(id, productId), parse(z.string().max(1000), url));
   refresh(productId);
+}
+
+export async function reopenResaleListingReminder(listingId: string, productId: string) {
+  const a = await actor();
+  await reopenListingReminder(a, parse(id, listingId));
+  refresh(productId);
+}
+
+export async function undoResaleShrink(productId: string) {
+  const a = await actor();
+  await inv.undoShrinkage(a, parse(id, productId));
+  refresh(productId);
+}
+
+/** Solo en el ambiente de prueba (REYMEN_ENV=test): vence un apartado ya, para probar qué pasa al vencer. */
+export async function simulateResaleHoldExpiry(reservationId: string, productId: string) {
+  if (!isTestEnv()) throw new UserError("Solo disponible en el ambiente de prueba");
+  const a = await actor();
+  const r = await prisma.resaleReservation.findFirst({ where: { id: parse(id, reservationId), organizationId: a.orgId, status: "ACTIVO" } });
+  if (!r) throw new UserError("Apartado no encontrado");
+  await prisma.resaleReservation.update({ where: { id: r.id }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+  await inv.expireReservations(new Date(), { organizationId: a.orgId });
+  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.reservation.simulated_expiry", resource: "ResaleReservation", resourceId: r.id } });
+  refresh(parse(id, productId));
 }
 
 export async function updateResaleListing(listingId: string, productId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {

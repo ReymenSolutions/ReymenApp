@@ -130,6 +130,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   // Alta sin terminar (cierre): se guarda en este teléfono para que recargar o perder la señal no la borre.
   const savedDraft = useSyncExternalStore(subscribeDraft, readDraftRaw, () => null);
   const [draftHandled, setDraftHandled] = useState(false);
+  const [resumedNoPhoto, setResumedNoPhoto] = useState(false);
   const [lowFloorOk, setLowFloorOk] = useState(false);
   const [reason, setReason] = useState("");
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
@@ -158,6 +159,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     // Pasos que dependen de un cálculo en memoria regresan al precio en tienda; sin producto guardado, al nombre.
     const safe: Step = d.productId ? (["nueva", "precio", "otroPrecio"].includes(d.step) ? "nueva" : d.step === "publicar" ? "nueva" : (d.step as Step)) : (["foto", "nombre", "estado", "costo", "cantidad", "ganancia"].includes(d.step) ? (d.step as Step) : "nombre");
     setDraftHandled(true);
+    setResumedNoPhoto(!d.productId);
     setStep(safe === "foto" ? "nombre" : safe);
   }
 
@@ -375,6 +377,12 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
             // eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:)
             <img src={preview} alt="" className="mb-3 h-40 w-full rounded-2xl object-cover" onError={() => setPreview(null)} />
           )}
+          {resumedNoPhoto && photos.length === 0 && (
+            <div className="mb-3 rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-900" data-testid="resume-photo">
+              {t("La foto no se guarda en el borrador: elígela otra vez (o sigue sin foto y agrégala después en la ficha).", "Photos aren't kept in the draft: pick it again (or continue and add it later on the item page).")}
+              <button type="button" className="mt-1 block font-black text-blue-700 underline" onClick={() => fileRef.current?.click()}>{t("Elegir foto", "Pick photo")}</button>
+            </div>
+          )}
           {photos.length > 1 && <p className="-mt-2 mb-2 text-xs font-bold text-slate-500">{t(`${photos.length} fotos`, `${photos.length} photos`)}</p>}
           <Question hint={t("Escríbelo como lo buscaría un cliente.", "Write it as a buyer would search for it.")}>{t("¿Qué es?", "What is it?")}</Question>
           <input className={input} placeholder={t("Ej. Bolsa Coach Nolita 19", "e.g. Coach Nolita 19 bag")} value={title} onChange={(e) => { setTitle(e.target.value); setDupes(null); setDupConfirmed(false); }} maxLength={140} autoFocus />
@@ -394,8 +402,10 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
             <div className="mt-4 space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3" data-testid="duplicate-warning">
               <p className="font-black text-amber-900">{t("Ya tienes un producto con este nombre", "You already have an item with this name")}</p>
               {dupes.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}
+              <a href={`/portal/reventa/producto/${dupes[0].id}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
               <p className="text-sm text-amber-900">{t("Si es la misma pieza, ábrelo y súmala en «Corregir datos» → «Piezas que tienes». Si es otra pieza distinta, sigue.", "If it's the same item, open it and add the piece in “Edit details” → “Items on hand”. If it's a different piece, continue.")}</p>
               <button className={btnSecondary} onClick={() => { setDupes(null); setDupConfirmed(true); go("estado"); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
+              <button className={btnSoft} onClick={() => setDupes(null)}>{t("Cancelar", "Cancel")}</button>
             </div>
           ) : (
             <button className={`${btnPrimary} mt-4`} disabled={title.trim().length < 2 || checkingTitle} onClick={continueFromName}>{checkingTitle ? t("Revisando…", "Checking…") : t("Continuar", "Continue")}</button>

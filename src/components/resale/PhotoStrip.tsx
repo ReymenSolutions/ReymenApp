@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Camera, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { tr, type Lang } from "@/lib/resale/labels";
 import { uploadResalePhoto } from "./AddProductWizard";
 import { compressImage, photoErrorMessage } from "./compress-image";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 const MAX = 8;
 
@@ -16,7 +16,7 @@ const MAX = 8;
  */
 export function PhotoStrip({ productId, photos, lang, readOnly = false }: { productId: string; photos: { id: string; isCover: boolean }[]; lang: Lang; readOnly?: boolean }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const ref = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -53,20 +53,20 @@ export function PhotoStrip({ productId, photos, lang, readOnly = false }: { prod
       setProgress({ done: i + 1, total: items.length });
     }
     setProgress(null);
+    await refreshNow();
     if (ok) toast.success(t(`${ok} foto(s) agregada(s)`, `${ok} photo(s) added`));
     if (ok < items.length) toast.error(t("Una foto no se guardó. Toca «Reintentar» sobre ella.", "A photo wasn't saved. Tap “Retry” on it."));
-    router.refresh();
   }
 
   async function retry(key: string) {
     const item = local.find((x) => x.key === key);
-    if (item && (await send(item))) { toast.success(t("Foto guardada", "Photo saved")); router.refresh(); }
+    if (item && (await send(item))) { await refreshNow(); toast.success(t("Foto guardada", "Photo saved")); }
   }
 
   async function remove(id: string) {
     const res = await fetch(`/api/resale/photos/${id}`, { method: "DELETE" });
     setPick(null);
-    if (res.ok) { toast.success(t("Foto borrada", "Photo deleted")); router.refresh(); } else toast.error(t("No se pudo borrar", "Could not delete"));
+    if (res.ok) { await refreshNow(); toast.success(t("Foto borrada", "Photo deleted")); } else toast.error(t("No se pudo borrar", "Could not delete"));
   }
 
   return (

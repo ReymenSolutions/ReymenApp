@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cancelResaleSale, markResaleSalePaid } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { tr, type Lang } from "@/lib/resale/labels";
+import { useFreshRefresh } from "./useFreshRefresh";
 
 // El motivo se guarda siempre en español (es el idioma del historial y del CRM).
 const REASONS = [
@@ -16,13 +16,13 @@ const REASONS = [
 
 export function SaleRowActions({ saleId, paid, lang }: { saleId: string; paid: boolean; lang: Lang }) {
   const t = tr(lang);
-  const router = useRouter();
+  const refreshNow = useFreshRefresh();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   async function run(fn: () => Promise<void>, ok: string) {
     setBusy(true);
-    try { await fn(); toast.success(ok); router.refresh(); }
+    try { await fn(); await refreshNow(); toast.success(ok); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }

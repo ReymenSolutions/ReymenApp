@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { phoneKey } from "@/lib/phone";
 import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
-import { endSentence } from "./labels";
+import { endSentence, fmtMoney } from "./labels";
 import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
 import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
@@ -16,7 +16,7 @@ import { normalizeLine } from "@/lib/text";
  */
 export type ReplyIntent = "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR" | "NO_DISPONIBLE";
 
-const fmt = (d: Prisma.Decimal) => `$${d.toNumber().toLocaleString("es-MX", { maximumFractionDigits: 2 })}`;
+const fmt = (d: Prisma.Decimal) => fmtMoney(d.toNumber());
 
 type Approved = { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal; steps: Prisma.Decimal[] };
 
@@ -24,7 +24,7 @@ type Approved = { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal; steps: 
 export type Draft = { body: string; kind: "RESPUESTA" | "CONTRAOFERTA" | "ACEPTAR" | "RECHAZAR" };
 
 /** Plantillas puras. `offer` es lo que ofreció el cliente. */
-export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved: Approved | null; available: number; offer?: Prisma.Decimal | null; reservationUntil?: Date | null }): { drafts: Draft[]; escalate: boolean } {
+export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved: Approved | null; available: number; offer?: Prisma.Decimal | null; reservationUntil?: Date | null; reservation?: { agreedPrice: Prisma.Decimal | null; deposit: Prisma.Decimal | null; quantity: number } | null }): { drafts: Draft[]; escalate: boolean } {
   const { approved } = ctx;
   if (intent === "NO_DISPONIBLE" || ctx.available <= 0) {
     return { drafts: [{ kind: "RESPUESTA", body: `Hola, gracias por escribir. Por ahora ${ctx.title} no está disponible. Si se libera te aviso.` }], escalate: false };
@@ -39,17 +39,25 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
     case "APARTAR": {
       if (!ctx.reservationUntil) return { drafts: [], escalate: true };
       const until = ctx.reservationUntil.toLocaleString("es-MX", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Monterrey" });
-      return { drafts: [{ kind: "RESPUESTA", body: `${endSentence(`Listo, queda apartado a tu nombre hasta el ${until}`)} Después de esa hora se libera.` }], escalate: false };
+      // Ronda 13: ya confirmado, el mensaje dice en cuánto, hasta cuándo y el anticipo (y cuánto falta).
+      const res = ctx.reservation;
+      const total = res?.agreedPrice ? res.agreedPrice.times(res.quantity) : null;
+      const priceText = total ? ` en ${fmt(total)}` : "";
+      const depositText = res?.deposit && res.deposit.gt(0) && total ? ` Ya me dejaste ${fmt(res.deposit)} de anticipo; me pagas ${fmt(total.minus(res.deposit))} cuando pases.` : "";
+      return { drafts: [{ kind: "RESPUESTA", body: `${endSentence(`Listo, queda apartada a tu nombre${priceText} hasta el ${until}`)}${depositText} Después de esa hora se libera.` }], escalate: false };
     }
     case "OFERTA": {
       const offer = ctx.offer;
       if (!offer) return { drafts: [], escalate: true };
       const ladder = [...approved.steps].sort((x, y) => x.cmp(y)); // menor → mayor
-      if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Va, en ${fmt(list)} es para ti. ¿Cuándo te queda bien pasar?` }], escalate: false };
+      // Ronda 13 — regla única: una oferta arriba del precio publicado se acepta AL PRECIO PUBLICADO (nunca se cobra
+      // más de lo publicado). Oferta, respuesta, apartado y venta usan ese mismo monto. Antes de apartar el lenguaje
+      // es condicional: no se promete nada hasta confirmar el apartado.
+      if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Gracias. Está en ${fmt(list)}. Si la quieres, dime cuándo puedes pasar y la separamos.` }], escalate: false };
       // En o arriba del piso: aceptar es la principal y, si hay un escalón más alto, contraofertar. Nunca un rechazo.
       if (offer.gte(approved.floorPrice)) {
         const counter = ladder.find((s) => s.gt(offer));
-        const drafts: Draft[] = [{ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es para ti. ¿Cuándo te queda bien pasar?` }];
+        const drafts: Draft[] = [{ kind: "ACEPTAR", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(offer)}. Si te interesa, dime cuándo puedes pasar y la separamos.` }];
         if (counter) drafts.push({ kind: "CONTRAOFERTA", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(counter)}.` });
         return { drafts, escalate: false };
       }
@@ -170,15 +178,17 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
   if (input.intent === "OFERTA" && (!offer || offer.lte(0))) throw new UserError("Escribe cuánto ofreció");
   const available = p.status === "DISPONIBLE" ? p.quantityOnHand - p.quantityReserved : 0;
   let reservationUntil: Date | null = null;
+  let reservation: { agreedPrice: Prisma.Decimal | null; deposit: Prisma.Decimal | null; quantity: number } | null = null;
   if (input.intent === "APARTAR") {
     const r = await prisma.resaleReservation.findFirst({ where: { organizationId: a.orgId, productId: p.id, status: "ACTIVO", ...(input.inquiryId ? { inquiryId: input.inquiryId } : {}) }, orderBy: { createdAt: "desc" } });
     reservationUntil = r?.expiresAt ?? null;
+    reservation = r ? { agreedPrice: r.agreedPrice, deposit: r.depositMxn, quantity: r.quantity } : null;
   }
   // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
   const availableForDraft = input.intent === "APARTAR" && reservationUntil ? 1 : available;
   // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
   const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
-  const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, reservationUntil });
+  const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, reservationUntil, reservation });
 
   const inquiry = input.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: p.id } }) : null;
   if (input.inquiryId && !inquiry) throw new UserError("Interesado no encontrado");
@@ -203,7 +213,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         available: intent === "NO_DISPONIBLE" ? 1 : availableForDraft,
         approved: intent === "NO_DISPONIBLE" ? { listPrice: 0, floorPrice: 0, steps: [] } : approved ? { listPrice: approved.listPrice, floorPrice: approved.floorPrice, steps: approved.steps } : null,
         unitCost: p.unitCost,
-        customerOffer: d.kind === "ACEPTAR" ? offer : null,
+        customerOffer: d.kind === "ACEPTAR" && offer && approved && offer.lt(approved.listPrice) ? offer : null,
         allowReservationTalk: input.intent === "APARTAR",
         productText: [p.title, p.brand, p.variant],
       });
