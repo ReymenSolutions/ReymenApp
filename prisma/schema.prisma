@@ -4775,6 +4775,8 @@ model ResaleSuggestedReply {
   status         ResaleReplyStatus
   reasons        String[]          @default([])
   generatedBy    String            @default("PLANTILLA")
+  /// Tipo de respuesta para etiquetarla en pantalla: ACEPTAR, CONTRAOFERTA, RECHAZAR o RESPUESTA (ronda 8).
+  kind           String?
   taskId         String?
   createdById    String?
   createdAt      DateTime          @default(now())

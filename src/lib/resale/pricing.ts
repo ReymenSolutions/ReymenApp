@@ -252,7 +252,7 @@ export type ApprovalCheck = {
  * - Sin evidencia, vencida o confianza MEDIA: confirmación explícita (sin evidencia queda como precio manual).
  */
 export function checkApproval(
-  p: { listPrice: Prisma.Decimal.Value; floorPrice: Prisma.Decimal.Value; steps?: Prisma.Decimal.Value[]; overrideReason?: string | null; scarcityNote?: string | null; confirmedManual?: boolean },
+  p: { listPrice: Prisma.Decimal.Value; floorPrice: Prisma.Decimal.Value; steps?: Prisma.Decimal.Value[]; overrideReason?: string | null; scarcityNote?: string | null; confirmedManual?: boolean; belowMinProfitConfirmed?: boolean },
   calc: Pick<PricingResult, "newPriceReference" | "marketCeiling" | "profitableFloor" | "confidence" | "flags">
 ): ApprovalCheck {
   const list = dec(p.listPrice);
@@ -268,7 +268,11 @@ export function checkApproval(
     else overridable.push("ARRIBA_DEL_PRECIO_NUEVO");
   }
   if (calc.marketCeiling && list.gt(calc.marketCeiling)) overridable.push("ARRIBA_DEL_TECHO");
-  if (calc.profitableFloor && floor.lt(calc.profitableFloor)) overridable.push("PISO_SIN_GANANCIA_MINIMA");
+  // Ronda 8: bajar el piso de costo + gastos + ganancia mínima exige confirmación explícita.
+  if (calc.profitableFloor && floor.lt(calc.profitableFloor)) {
+    if (p.belowMinProfitConfirmed) overridable.push("PISO_SIN_GANANCIA_MINIMA");
+    else blocking.push("PISO_SIN_GANANCIA_MINIMA");
+  }
 
   const manual = calc.confidence === "INSUFICIENTE" || calc.confidence === "BAJA" || !calc.marketCeiling;
   if (manual) overridable.push("SIN_EVIDENCIA");

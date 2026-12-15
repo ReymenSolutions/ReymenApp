@@ -13,7 +13,7 @@ import { CHANNEL_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 
-type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null; latestReplies?: { id: string; body: string; ok: boolean; reasons: string[] }[] | null };
+type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
 
 const OPEN = ["INTERESADO", "OFERTO", "APARTADO"];
@@ -93,6 +93,15 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
   );
 }
 
+// Ronda 8: cada respuesta dice qué hace. Aceptar va primero (si la oferta alcanza); luego contraofertar y rechazar.
+const REPLY_KIND: Record<string, { es: string; en: string; tone: string; hint: { es: string; en: string } }> = {
+  ACEPTAR: { es: "Aceptar", en: "Accept", tone: "text-emerald-700", hint: { es: "Le dices que sí a su oferta.", en: "You say yes to their offer." } },
+  CONTRAOFERTA: { es: "Contraofertar", en: "Counteroffer", tone: "text-blue-700", hint: { es: "Le propones otro precio.", en: "You propose another price." } },
+  RECHAZAR: { es: "Rechazar", en: "Decline", tone: "text-slate-600", hint: { es: "Le dices que no, amable, con tu precio publicado.", en: "You politely say no, with your listing price." } },
+};
+const KIND_ORDER = ["ACEPTAR", "CONTRAOFERTA", "RECHAZAR", "RESPUESTA"];
+const sortReplies = (rs: Reply[]) => [...rs].sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
+
 function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }: { lang: Lang; productId: string; q: Inquiry; crmEnabled: boolean; soldOut: boolean; canHold: boolean; hold: { listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string } }) {
   const t = tr(lang);
   const router = useRouter();
@@ -100,7 +109,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
   const offerNum = Number(offer.replace(/[$,\s]/g, ""));
   const offerValid = offer.trim() !== "" && Number.isFinite(offerNum) && offerNum > 0;
   // Arranca con la última respuesta guardada en el servidor: no se pierde al recargar.
-  const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: "RESPUESTA" })) : null);
+  const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) : null);
   const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState(false);
@@ -168,12 +177,18 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       </>}
       {replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
-          <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
+          <p className="text-base font-black">{replies.length > 1 ? t("Elige una respuesta y cópiala", "Pick a reply and copy it") : t("Copia esta respuesta", "Copy this reply")}</p>
           <p className="text-xs text-slate-500">{t("Es una plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "It's a template with your approved price. Copy it and paste it in the chat yourself.")}</p>
           {escalated && <p className="rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800">{t("La oferta está debajo de lo que aceptas: decide tú. La sugerencia no la acepta.", "The offer is below what you accept: you decide. The suggestion doesn't accept it.")}</p>}
           {replies.length === 0 && <p className="text-sm text-slate-500">{t("Sin respuesta de plantilla para esto. Contesta tú.", "No template reply for this. Answer yourself.")}</p>}
-          {replies.map((r) => (
-            <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`}>
+          {sortReplies(replies).map((r, i) => (
+            <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`} data-testid={`reply-${r.kind.toLowerCase()}`}>
+              {REPLY_KIND[r.kind] && (
+                <p className={`mb-1 text-xs font-black uppercase tracking-wide ${REPLY_KIND[r.kind].tone}`}>
+                  {REPLY_KIND[r.kind][lang]}{i === 0 && replies.length > 1 ? ` · ${t("recomendada", "recommended")}` : ""}
+                  <span className="block text-[11px] font-bold normal-case tracking-normal text-slate-500">{REPLY_KIND[r.kind].hint[lang]}</span>
+                </p>
+              )}
               <p>{r.body}</p>
               {r.ok ? (
                 <CopyButton text={r.body} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
@@ -206,6 +221,8 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       )}
       {!holding && <div className="mt-2 grid grid-cols-2 gap-2">
         {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={() => setHolding(true)}>{t("Apartar para esta persona", "Hold for them")}</button>}
+        {/* Ronda 8: vender ligado a esta persona (abre «Ya se vendió» con ella elegida y su oferta). */}
+        {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("resale:sell-to", { detail: { inquiryId: q.id } }))}>{t("Ya me lo compró", "They bought it")}</button>}
         {!confirmLost
           ? <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => setConfirmLost(true)}>{t("No compró", "Didn't buy")}</button>
           : <button className="min-h-[44px] rounded-2xl bg-red-50 px-3 text-sm font-black text-red-700" disabled={busy} onClick={lost}>{t("Sí, no compró", "Yes, didn't buy")}</button>}

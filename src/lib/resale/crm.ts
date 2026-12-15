@@ -177,8 +177,14 @@ export async function syncInquiryToCrm(organizationId: string, userId: string | 
       });
       opportunityId = opp.id;
       await prisma.resaleInquiry.update({ where: { id: inq.id }, data: { opportunityId } });
+      await logAudit({ organizationId, userId, action: "opportunity.create", resource: "Opportunity", resourceId: opp.id, metadata: { title: opp.title, toStageName: stage.name, via: "reventa" } });
     } else {
       await prisma.opportunity.update({ where: { id: existing.id }, data: { pipelineStageId: stage.id, ...(amount !== null ? { amount } : {}), closedAt: closing ? new Date() : null } });
+      // Ronda 8: el cambio de etapa queda en el historial del contacto (también al regresar, p. ej. al liberar).
+      if (existing.pipelineStageId !== stage.id) {
+        const from = await prisma.pipelineStage.findFirst({ where: { id: existing.pipelineStageId }, select: { name: true } });
+        await logAudit({ organizationId, userId, action: "opportunity.stage_change", resource: "Opportunity", resourceId: existing.id, metadata: { fromStageName: from?.name ?? null, toStageName: stage.name, via: "reventa", phase } });
+      }
     }
     await syncLeadStatusFromOpportunity({ organizationId, opportunityId: opportunityId!, userId });
     await alignLeadStatus(organizationId, inq.leadId);
@@ -203,7 +209,11 @@ async function alignLeadStatus(organizationId: string, leadId: string) {
     status = open.length ? open[0].leadStatus ?? null : "LOST";
   }
   if (!status) return;
-  await prisma.lead.updateMany({ where: { id: leadId, organizationId, status: { not: status } }, data: { status } });
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, organizationId }, select: { status: true } });
+  if (!lead || lead.status === status) return;
+  await prisma.lead.update({ where: { id: leadId }, data: { status } });
+  // Ronda 8: el regreso de etapa (liberar, deshacer) también queda en el historial del contacto.
+  await logAudit({ organizationId, action: "lead.status_change", resource: "Lead", resourceId: leadId, metadata: { from: lead.status, to: status, via: "reventa" } });
 }
 
 type InquiryStatusName = "INTERESADO" | "OFERTO" | "APARTADO" | "VENDIDO" | "NO_COMPRO";

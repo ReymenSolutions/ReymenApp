@@ -19,7 +19,8 @@ const fmt = (d: Prisma.Decimal) => `$${d.toNumber().toLocaleString("es-MX", { ma
 
 type Approved = { listPrice: Prisma.Decimal; floorPrice: Prisma.Decimal; steps: Prisma.Decimal[] };
 
-export type Draft = { body: string; kind: "RESPUESTA" | "CONTRAOFERTA" | "ACEPTAR" };
+/** Ronda 8: cada respuesta lleva su tipo y la pantalla la etiqueta (Aceptar / Contraofertar / Rechazar). */
+export type Draft = { body: string; kind: "RESPUESTA" | "CONTRAOFERTA" | "ACEPTAR" | "RECHAZAR" };
 
 /** Plantillas puras. `offer` es lo que ofreció el cliente. */
 export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved: Approved | null; available: number; offer?: Prisma.Decimal | null; reservationUntil?: Date | null }): { drafts: Draft[]; escalate: boolean } {
@@ -44,16 +45,23 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
       if (!offer) return { drafts: [], escalate: true };
       const ladder = [...approved.steps].sort((x, y) => x.cmp(y)); // menor → mayor
       if (offer.gte(list)) return { drafts: [{ kind: "ACEPTAR", body: `Va, en ${fmt(list)} es para ti. ¿Cuándo te queda bien pasar?` }], escalate: false };
+      // En o arriba del piso: aceptar es la principal y, si hay un escalón más alto, contraofertar. Nunca un rechazo.
       if (offer.gte(approved.floorPrice)) {
         const counter = ladder.find((s) => s.gt(offer));
-        const drafts: Draft[] = [];
+        const drafts: Draft[] = [{ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es para ti. ¿Cuándo te queda bien pasar?` }];
         if (counter) drafts.push({ kind: "CONTRAOFERTA", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(counter)}.` });
-        drafts.push({ kind: "ACEPTAR", body: `Va, en ${fmt(offer)} es para ti. ¿Cuándo te queda bien pasar?` });
         return { drafts, escalate: false };
       }
-      // Debajo del piso: nunca se acepta ni se menciona el piso. Contraoferta con el menor escalón y escala a humano.
+      // Debajo del piso: nunca se acepta ni se menciona el piso. Contraoferta con el menor escalón (principal) o un
+      // rechazo amable con el precio publicado; decide ella (escala a humano).
       const lowest = ladder[0] ?? list;
-      return { drafts: [{ kind: "CONTRAOFERTA", body: `Gracias por la oferta, en ese precio no me es posible. Te la puedo dejar en ${fmt(lowest)}.` }], escalate: true };
+      return {
+        drafts: [
+          { kind: "CONTRAOFERTA", body: `Gracias por la oferta, en ese precio no me es posible. Te la puedo dejar en ${fmt(lowest)}.` },
+          { kind: "RECHAZAR", body: `Gracias por la oferta, pero en ese precio no me es posible. Si te animas, sigue disponible en ${fmt(list)}.` },
+        ],
+        escalate: true,
+      };
     }
   }
 }
@@ -199,7 +207,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         productText: [p.title, p.brand, p.variant],
       });
       const row = await tx.resaleSuggestedReply.create({
-        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, body: d.body, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
+        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, body: d.body, kind: d.kind, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
       });
       replies.push({ id: row.id, body: d.body, kind: d.kind, ok: v.ok, reasons: v.reasons });
     }
