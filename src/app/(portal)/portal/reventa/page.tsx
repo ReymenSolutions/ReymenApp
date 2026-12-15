@@ -155,7 +155,7 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-black">{p.title}</p>
               <p className="text-sm text-slate-500">{p.sku} · {p.quantityOnHand <= 0 ? t("sin piezas", "none left") : p.quantityOnHand === 1 ? (available === 1 ? t("1 pieza", "1 item") : t("1 pieza apartada", "1 item held")) : t(`${available} de ${p.quantityOnHand} piezas disponibles`, `${available} of ${p.quantityOnHand} items available`)}{p.listings.length ? ` · ${p.listings.map((l) => CHANNEL_LABEL[l.channel][lang]).join(", ")}` : ""}</p>
-              <p className="mt-0.5 text-xl font-black">{p.prices[0] ? fmtMoney(p.prices[0].listPrice.toString(), lang) : <span className="text-base text-amber-700">{t("Sin precio", "No price")}</span>}</p>
+              <p className="mt-0.5 text-xl font-black">{p.prices[0] ? fmtMoney(p.prices[0].listPrice.toString(), lang) : <span className="text-base text-slate-400" aria-hidden>$ —</span>}</p>
               <div className="mt-1 flex flex-wrap gap-1.5"><StatusPill status={p.status} lang={lang} />{p.quantityReserved > 0 && p.status !== "APARTADO" && <Pill tone="blue">{t(`${p.quantityReserved} apartado(s)`, `${p.quantityReserved} reserved`)}</Pill>}<Pill>{CONDITION_LABEL[p.condition][lang]}</Pill></div>
             </div>
           </Link>

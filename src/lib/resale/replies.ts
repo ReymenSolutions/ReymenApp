@@ -7,6 +7,7 @@ import { endSentence } from "./labels";
 import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
 import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
+import { normalizeLine } from "@/lib/text";
 
 /**
  * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
@@ -86,7 +87,7 @@ export async function createInquiry(a: Actor, input: { productId: string; contac
   const p = await prisma.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true, title: true, quantityOnHand: true } });
   if (!p) throw new UserError("Producto no encontrado");
   if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
-  const name = input.contactName?.trim().replace(/\s+/g, " ").slice(0, 120) || null;
+  const name = normalizeLine(input.contactName).slice(0, 120) || null;
   // Identidad (rondas 4 y 5): misma persona + mismo producto = la misma interesada. Primero por teléfono normalizado
   // (con restricción única en la base), luego por contacto del CRM y, sin teléfono ni contacto, por nombre. El
   // candado cubre desde la búsqueda del contacto: dos toques seguidos no crean dos contactos ni dos filas.

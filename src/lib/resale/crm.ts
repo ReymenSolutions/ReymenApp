@@ -13,6 +13,7 @@ import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import { getDefaultPipeline } from "@/lib/pipelines";
 import { syncLeadStatusFromOpportunity } from "@/lib/lead-status-sync";
 import type { LeadStatus } from "@prisma/client";
+import { normalizeLine } from "@/lib/text";
 
 export const RESALE_LEAD_SOURCE = "reventa";
 
@@ -26,7 +27,7 @@ export type InquiryContact = { name?: string | null; phone?: string | null; emai
  */
 export async function ensureLeadForInquiry(organizationId: string, userId: string | null, c: InquiryContact): Promise<{ leadId: string; created: boolean } | null> {
   if (!(await hasModule(organizationId, "CRM"))) return null;
-  const name = c.name?.trim();
+  const name = normalizeLine(c.name);
   if (!name) return null;
   const key = phoneKey(c.phone);
   const email = c.email?.trim().toLowerCase() || null;
@@ -146,7 +147,7 @@ async function stageForStatus(organizationId: string, target: LeadStatus) {
 }
 
 /** Mueve (o crea) la oportunidad del interesado a la etapa de la fase. Nunca rompe la operación de Reventa. */
-export async function syncInquiryToCrm(organizationId: string, userId: string | null, inquiryId: string, phase: InquiryPhase, opts: { amount?: number | null } = {}) {
+export async function syncInquiryToCrm(organizationId: string, userId: string | null, inquiryId: string, phase: InquiryPhase, opts: { amount?: number | null; lossReason?: string } = {}) {
   try {
     if (!(await hasModule(organizationId, "CRM"))) return;
     const inq = await prisma.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId }, include: { product: { select: { title: true, prices: { where: { supersededAt: null }, select: { listPrice: true }, take: 1 } } } } });
@@ -179,7 +180,7 @@ export async function syncInquiryToCrm(organizationId: string, userId: string | 
       await prisma.resaleInquiry.update({ where: { id: inq.id }, data: { opportunityId } });
       await logAudit({ organizationId, userId, action: "opportunity.create", resource: "Opportunity", resourceId: opp.id, metadata: { title: opp.title, toStageName: stage.name, via: "reventa" } });
     } else {
-      await prisma.opportunity.update({ where: { id: existing.id }, data: { pipelineStageId: stage.id, ...(amount !== null ? { amount } : {}), closedAt: closing ? new Date() : null } });
+      await prisma.opportunity.update({ where: { id: existing.id }, data: { pipelineStageId: stage.id, ...(amount !== null ? { amount } : {}), closedAt: closing ? new Date() : null, ...(target === "LOST" && opts.lossReason ? { lossReason: opts.lossReason } : {}) } });
       // Ronda 8: el cambio de etapa queda en el historial del contacto (también al regresar, p. ej. al liberar).
       if (existing.pipelineStageId !== stage.id) {
         const from = await prisma.pipelineStage.findFirst({ where: { id: existing.pipelineStageId }, select: { name: true } });

@@ -548,7 +548,7 @@ describe("Ronda 6 — precio estable al deshacer, estado actual, una oportunidad
     await releaseReservation(a(), hold.reservation.id, "No vino");
     const { sale } = await recordSale(a(), { productId: p.id, unitPrice: "2849", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
     rows = await resaleStatusForLead(orgId, maria.leadId!);
-    expect(rows[0].headline).toBe("No compró");
+    expect(rows[0].headline).toBe("No compró (Perdido en el CRM)");
     expect(rows[0].detail).toBe("El producto se vendió a otra persona.");
     // Se deshace esa venta: vuelve a «Ofreció $2,500» aunque las notas digan que se vendió a otra persona.
     await cancelSale(a(), sale.id, "Me equivoqué");
@@ -720,7 +720,7 @@ describe("Ronda 9 — perdido/dañado, duplicados y nombres con espacios", () =>
   it("nombre y textos libres conservan espacios y acentos (interesada, contacto, producto, descripción)", async () => {
     const p = await createProduct(a(), { title: "PRUEBA R9 Bolsa Coach", description: "PRUEBA R9 piel café, con  correa", quantity: 1, unitCost: "1800", identificationConfirmed: true });
     expect(p.title).toBe("PRUEBA R9 Bolsa Coach");
-    expect(p.description).toBe("PRUEBA R9 piel café, con  correa");
+    expect(p.description).toBe("PRUEBA R9 piel café, con correa");
     await approvePrice(a(), p.id, { listPrice: "3200", floorPrice: "2000", confirmedManual: true });
     const inq = await createInquiry(a(), { productId: p.id, contactName: "María José Prueba R9", contactPhone: "81 7777 0909" });
     expect(inq.contactName).toBe("María José Prueba R9");
@@ -738,5 +738,57 @@ describe("Ronda 10 — texto de Marketplace", () => {
     expect(st?.stale).toBe(false);
     // Si ya viene dentro, no se repite.
     expect(savedDescriptionState({ ...base, description: "excelente estado" }, price)?.text).toBe(base.listingDescription);
+  });
+});
+
+describe("Ronda 11 — espacios en todo texto libre, descripción en Marketplace y duplicados", () => {
+  it("espacios raros (ancho cero, sin separación) se guardan como espacio normal en interesada, contacto, apartado y producto", async () => {
+    const { normalizeLine, normalizeMultiline } = await import("@/lib/text");
+    expect(normalizeLine("Ana\u200BMaría\u00A0PRUEBA\u202FR12")).toBe("Ana María PRUEBA R12");
+    expect(normalizeLine("  Ana   María  ")).toBe("Ana María");
+    expect(normalizeMultiline("Bolsa café\u00A0con correa\r\n\r\n\r\nEntrega  en punto medio")).toBe("Bolsa café con correa\n\nEntrega en punto medio");
+    const p = await createProduct(a(), { title: "Bolsa\u200BPRUEBA R12\u00A0café", description: "Bolsa café con correa\u200Bcruzada, nueva con etiqueta", quantity: 1, unitCost: "620", minProfitMxn: "180", identificationConfirmed: true });
+    expect(p.title).toBe("Bolsa PRUEBA R12 café");
+    expect(p.description).toBe("Bolsa café con correa cruzada, nueva con etiqueta");
+    await approvePrice(a(), p.id, { listPrice: "1050", floorPrice: "800", confirmedManual: true });
+    const inq = await createInquiry(a(), { productId: p.id, contactName: "Ana\u200BMaría PRUEBA\u00A0R12", contactPhone: "81 8888 1212" });
+    expect(inq.contactName).toBe("Ana María PRUEBA R12");
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: inq.leadId! } })).name).toBe("Ana María PRUEBA R12");
+    const h = await reserveProduct(a(), { productId: p.id, inquiryId: inq.id, contactName: "Ana\u200BMaría PRUEBA R12", agreedPrice: "950", idempotencyKey: key() });
+    expect(h.reservation.contactName).toBe("Ana María PRUEBA R12");
+  });
+
+  it("la descripción guardada del producto es el cuerpo de la plantilla, igual al recargar y al volver a generar", async () => {
+    const { generateListingDescription, saveListingDescription } = await import("./description");
+    const desc = "Bolsa café con correa cruzada, nueva con etiqueta. Entrega en punto medio.";
+    const p = await createProduct(a(), { title: "Bolsa PRUEBA R12 desc", description: desc, condition: "NUEVO_CON_ETIQUETA", quantity: 1, unitCost: "620", identificationConfirmed: true });
+    await approvePrice(a(), p.id, { listPrice: "1050", floorPrice: "800", confirmedManual: true });
+    const prev = process.env.RESALE_AI_DESCRIPTIONS;
+    process.env.RESALE_AI_DESCRIPTIONS = "off";
+    try {
+      const g1 = await generateListingDescription(a(), p.id, { variant: 0 });
+      const g2 = await generateListingDescription(a(), p.id, { variant: 1 });
+      for (const g of [g1, g2]) {
+        expect(g.text).toContain("Bolsa café con correa cruzada, nueva con etiqueta. Entrega en punto medio");
+        expect(g.text).toContain("$1,050");
+        expect(g.text).not.toMatch(/620|800/);
+      }
+      const saved = await saveListingDescription(a(), p.id, `${g1.text}\n\nPregunta  por  medidas`);
+      expect(saved.text).toContain("Entrega en punto medio");
+      expect(saved.text).toContain("\n\nPregunta por medidas");
+      expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).listingDescription).toBe(saved.text);
+    } finally {
+      if (prev === undefined) delete process.env.RESALE_AI_DESCRIPTIONS; else process.env.RESALE_AI_DESCRIPTIONS = prev;
+    }
+  });
+
+  it("duplicado: compara sin acentos ni mayúsculas; la llave del alta evita dos productos por doble toque", async () => {
+    const { findSameTitleProducts } = await import("./inventory");
+    const first = await createProduct(a(), { title: "Bolsa PRUEBA R12 café dup", quantity: 1, unitCost: "620", identificationConfirmed: true, createKey: "alta_r12_dup_1" });
+    const same = await findSameTitleProducts(orgId, "bolsa  prueba r12 CAFE dup");
+    expect(same.map((x) => x.id)).toEqual([first.id]);
+    const again = await createProduct(a(), { title: "Bolsa PRUEBA R12 café dup", quantity: 1, unitCost: "620", identificationConfirmed: true, createKey: "alta_r12_dup_1" });
+    expect(again.id).toBe(first.id);
+    expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title: "Bolsa PRUEBA R12 café dup" } })).toBe(1);
   });
 });

@@ -55,7 +55,8 @@ export async function resaleStatusForLead(organizationId: string, leadId: string
       return { ...base, tone: "green" as const, headline: es ? `Compró el ${fmtDate(sale.soldAt, lang)} en ${fmtMoney(sale.total.toString(), lang)}` : `Bought on ${fmtDate(sale.soldAt, lang)} for ${fmtMoney(sale.total.toString(), lang)}`, detail: sale.paymentStatus === "PENDIENTE" ? (es ? "Falta cobrar." : "Payment pending.") : null };
     }
     if (i.status === "NO_COMPRO") {
-      return { ...base, tone: "slate" as const, headline: es ? "No compró" : "Didn't buy", detail: soldToOther.has(i.productId) ? (es ? "El producto se vendió a otra persona." : "The item sold to someone else.") : null };
+      // «No compró» en Reventa = «Perdido» en el CRM (ronda 11).
+      return { ...base, tone: "slate" as const, headline: es ? "No compró (Perdido en el CRM)" : "Didn't buy (Lost in CRM)", detail: i.product.deletedAt ? (es ? "El producto se borró del inventario." : "The item was deleted from stock.") : soldToOther.has(i.productId) ? (es ? "El producto se vendió a otra persona." : "The item sold to someone else.") : null };
     }
     if (i.status === "OFERTO" || offer) {
       return { ...base, tone: "amber" as const, headline: offer ? (es ? `Ofreció ${fmtMoney(offer.amount.toString(), lang)}` : `Offered ${fmtMoney(offer.amount.toString(), lang)}`) : es ? "Ofreció" : "Made an offer", detail: es ? "Sin apartado ni venta todavía." : "No hold or sale yet." };

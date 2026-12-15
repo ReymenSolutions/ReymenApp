@@ -4464,6 +4464,8 @@ model ResaleProduct {
   // Descripción para publicar que la usuaria aceptó (generada o escrita). Se reutiliza en Marketplace; una nueva
   // generación no la reemplaza hasta que ella lo confirme.
   listingDescription String?             @db.Text
+  /// Llave del alta (ronda 11): un doble toque o reintento de la misma alta no crea dos productos.
+  createKey          String?
   status             ResaleProductStatus @default(BORRADOR)
   locationLabel      String?
   createdById        String?
@@ -4485,6 +4487,7 @@ model ResaleProduct {
 
   @@unique([organizationId, sku])
   @@unique([organizationId, id])
+  @@unique([organizationId, createKey])
   @@index([organizationId, status])
 }
 
