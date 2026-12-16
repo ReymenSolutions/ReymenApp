@@ -181,7 +181,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Venta desde el apartado: «Ya vino y pagó» → precio acordado → «¿Ya tienes el dinero?» → «Guardar venta».
     await page.getByRole("button", { name: "Ya vino y pagó" }).filter({ visible: true }).first().click();
     await expect(page.getByText(/1 pieza/).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(/Ya te dejó \$500 de anticipo/).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/Anticipo \$500 · Resta por cobrar/).filter({ visible: true }).first()).toBeVisible();
     // El formulario se abre a la vista (antes quedaba abajo, fuera de pantalla).
     await expect(page.getByText("¿En cuánto se vendió?")).toBeInViewport();
     await expect(page.getByText("tianguis, bazar o en persona")).toBeVisible();
@@ -316,7 +316,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Ganancia de hoy: $2,249").filter({ visible: true }).first()).toBeVisible();
   });
 
-  test("ronda 13: oferta arriba del precio, dañada con deshacer y Marketplace con confirmación", async ({ page }) => {
+  test("ronda 14: oferta arriba del precio, dañada con deshacer y Marketplace con confirmación", async ({ page }) => {
     const p = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E13", title: "Bolsa Kate R13", brand: "Kate Spade", condition: "NUEVO_CON_ETIQUETA", quantityOnHand: 3, unitCost: 700, minProfitMxn: 300, status: "DISPONIBLE" } });
     await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: p.id, listPrice: 1250, floorPrice: 1000, negotiationSteps: [], isManual: true } });
     await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: p.id, contactName: "Rosa R13", status: "INTERESADO" } });
@@ -324,13 +324,17 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.goto(`/portal/reventa/producto/${p.id}`);
     await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("3 disponibles de 3");
 
-    // Oferta de $1,400 sobre un precio de $1,250: se acepta al precio publicado, sin prometer apartado.
+    // La oferta supera el publicado; se puede usar cualquiera de los dos importes.
     const card = page.locator("#interesados").filter({ visible: true }).first().locator("div.rounded-2xl.bg-slate-50").filter({ hasText: "Rosa R13" }).first();
     await card.getByPlaceholder("Me ofreció $…").fill("1400");
-    await card.getByRole("button", { name: "¿Qué le digo?" }).click();
-    await expect(card.getByTestId("reply-aceptar")).toContainText("Está en $1,250. Si la quieres, dime cuándo puedes pasar");
-    await expect(card.getByTestId("reply-aceptar")).not.toContainText("$1,400");
+    const choice = card.getByTestId("above-list-offer");
+    await expect(choice).toContainText("Te ofreció más que tu precio");
+    await choice.getByRole("button", { name: "Publicado $1,250" }).click();
     await expect(card.getByTestId("accept-profit")).toContainText("ganas $550");
+    await choice.getByRole("button", { name: "Aceptar $1,400" }).click();
+    await card.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(card.getByTestId("reply-aceptar")).toContainText("Te la puedo dejar en $1,400. Si te interesa");
+    await expect(card.getByTestId("accept-profit")).toContainText("ganas $700");
 
     // Se dañó 1: el desglose cambia al salir el aviso (sin recargar) y se puede deshacer.
     await page.getByText("Más acciones", { exact: true }).filter({ visible: true }).first().click();
@@ -354,6 +358,115 @@ test.describe("Reymen Reventa (celular)", () => {
     await confirm.getByRole("button", { name: "Todavía no" }).click();
     await expect(page.getByTestId("confirm-marked-sold")).toHaveCount(0);
     expect((await prisma.resaleChannelListing.findFirstOrThrow({ where: { productId: p.id } })).status).toBe("ACTIVA");
+  });
+
+  test("ronda 14: precio acordado en apartado y venta, devolución inmediata y contacto elegido", async ({ page }) => {
+    const product = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E14", title: "Bolsa R14", quantityOnHand: 2, identificationConfirmed: true, unitCost: 860, minProfitMxn: 275, status: "DISPONIBLE" } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: product.id, listPrice: 1420, floorPrice: 1135, negotiationSteps: [], isManual: true } });
+    await prisma.organizationModule.create({ data: { organizationId: orgId, module: "CRM", status: "ACTIVE", source: "ADMIN_GRANTED" } });
+    await prisma.lead.create({ data: { organizationId: orgId, name: "Ana R13", phone: "+52 81 2222 3314", phoneKey: "8122223314", source: "reventa" } });
+    await page.goto(`/portal/reventa/producto/${product.id}`);
+    await page.waitForLoadState("networkidle");
+    await page.getByText("Corregir datos", { exact: true }).click();
+    const title = page.getByLabel("Qué es", { exact: true });
+    await expect(title).toBeVisible();
+    await title.fill("");
+    await title.pressSequentially("Bolsa R14 color café");
+    await expect(title).toHaveValue("Bolsa R14 color café");
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Bolsa R14 color café", { exact: true }).first()).toBeVisible();
+
+    const inquiries = page.locator("#interesados");
+    await inquiries.getByLabel("Nombre de quien preguntó").pressSequentially("Ana María R14");
+    await inquiries.getByLabel("Teléfono (opcional)").fill("(81) 2222-3314");
+    await inquiries.getByRole("button", { name: "Agregar interesado" }).click();
+    await expect(inquiries.getByRole("status")).toHaveText("Este teléfono ya es de Ana R13");
+    await inquiries.getByRole("button", { name: "Actualizar nombre a Ana María R14" }).click();
+    await expect(inquiries.getByRole("link", { name: "Ver contacto" })).toBeVisible();
+    await expect(inquiries.getByText("Ana María R14", { exact: true })).toBeVisible();
+    await expect(inquiries.getByRole("link", { name: "81 2222 3314" })).toBeVisible();
+
+    await inquiries.getByRole("link", { name: "Ver contacto" }).click();
+    await expect(page.getByRole("heading", { name: "Ana María R14" })).toBeVisible({ timeout: 25_000 });
+    await page.getByRole("button", { name: "Editar nombre" }).click();
+    const crmName = page.getByLabel("Nombre del contacto");
+    await crmName.fill("");
+    await crmName.pressSequentially("Ana María López R14");
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Ana María López R14" })).toBeVisible();
+    await page.getByRole("tab", { name: /Actividad/ }).click();
+    const note = page.getByPlaceholder("Escribe una nota...");
+    await note.focus();
+    await page.keyboard.insertText("Entrega en  punto medio");
+    await page.getByRole("button", { name: "Agregar nota" }).click();
+    await expect(page.getByText("Entrega en punto medio", { exact: true })).toBeVisible();
+
+    await page.goto(`/portal/reventa/producto/${product.id}`);
+    await expect(inquiries.getByText("Ana María López R14", { exact: true })).toBeVisible();
+    const marketplace = page.locator("#marketplace");
+    await marketplace.getByRole("button", { name: "Editar texto" }).click();
+    const listingDescription = marketplace.getByLabel("Descripción");
+    await listingDescription.fill("");
+    await listingDescription.pressSequentially("Bolsa café con correa larga");
+    await marketplace.getByRole("button", { name: "Guardar texto" }).click();
+    await expect(marketplace.getByText("Bolsa café con correa larga", { exact: true })).toBeVisible();
+
+    await inquiries.getByPlaceholder("Me ofreció $…").fill("1500");
+    await inquiries.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(inquiries.getByTestId("reply-aceptar")).toContainText("$1,500");
+    await expect(inquiries.getByTestId("accept-profit")).toContainText("$640");
+    await inquiries.getByRole("button", { name: "Apartar para esta persona" }).click();
+    const price = inquiries.getByLabel("Precio acordado");
+    await expect(price).toHaveValue("1500");
+    await price.fill("1490");
+    await expect(inquiries.getByText("Ganarías $630", { exact: true })).toBeVisible();
+    await price.fill("1500");
+    await expect(inquiries.getByText(/debajo de lo que aceptas/)).toHaveCount(0);
+    await inquiries.getByRole("button", { name: "Confirmar apartado" }).click();
+    await expect(inquiries.getByText(/Listo, queda apartada a tu nombre en \$1,500/)).toBeVisible();
+
+    const sell = page.locator("#vender");
+    await sell.getByRole("button", { name: "Ya vino y pagó" }).click();
+    await expect(sell.locator('input[inputmode="decimal"]')).toHaveValue("1500");
+    await sell.getByRole("button", { name: "Efectivo" }).click();
+    await sell.getByRole("button", { name: "Sí, ya lo tengo" }).click();
+    await sell.getByRole("button", { name: "Guardar venta" }).click();
+    await expect(page.getByText("Ganaste $640", { exact: true })).toBeVisible();
+    await expect(sell.getByText(/márcalo vendido/i)).toHaveCount(0);
+
+    await page.locator('a[href="/portal/reventa?v=ventas"]').click();
+    const salesTotals = page.getByTestId("sales-totals");
+    await expect(salesTotals).toBeVisible();
+    const before = Number((await salesTotals.innerText()).replace(/[^0-9.]/g, ""));
+    const row = page.getByText("Bolsa R14 color café", { exact: true }).locator("../../..");
+    await expect(row).toContainText("Ana María López R14");
+    await row.getByRole("button", { name: "Deshacer venta" }).click();
+    await row.getByRole("button", { name: "El cliente lo devolvió" }).click();
+    await row.getByRole("button", { name: "Sí, deshacer" }).click();
+    await expect(page.getByText("Venta deshecha; la pieza regresó al inventario", { exact: true })).toBeVisible();
+    expect(Number((await salesTotals.innerText()).replace(/[^0-9.]/g, ""))).toBe(before - 1500);
+
+    await page.goto(`/portal/reventa/producto/${product.id}`);
+    await page.waitForLoadState("networkidle");
+    const prices = page.locator("#precio");
+    await prices.getByRole("button", { name: "Cambiar precio", exact: true }).click();
+    await prices.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("700");
+    await prices.getByRole("checkbox", { name: /Sí, lo bajo/ }).check();
+    await prices.getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    await prices.getByRole("button", { name: "Quiero venderla rápido" }).click();
+    await prices.getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(page.getByText("Listo, precio guardado", { exact: true })).toBeVisible();
+    await page.getByText("Corregir datos", { exact: true }).click();
+    await expect(page.getByTestId("auto-floor-preview")).toContainText("$700");
+    await expect(page.getByTestId("auto-floor-preview")).toContainText("$-160");
+    await prices.getByText("Historial de precio y ganancia", { exact: true }).click();
+    await expect(prices.getByTestId("price-history")).toContainText("Quiero venderla rápido");
+    await expect(prices.getByTestId("price-history")).toContainText("$700");
+
+    await page.locator('a[href="/portal/reventa?v=productos"]').first().click();
+    await page.getByRole("searchbox", { name: "Buscar producto" }).or(page.getByRole("textbox", { name: "Buscar producto" })).fill("café r14");
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.getByRole("link", { name: /Bolsa R14 color café/ })).toContainText("2 disponibles de 2");
   });
 
   test("ronda 11: duplicado al guardar no crea nada y los espacios raros se guardan como espacio", async ({ page }) => {
@@ -458,5 +571,13 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Sí, borrar" }).click();
     await page.waitForURL(/v=productos/);
     expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: prod.id } })).deletedAt).not.toBeNull();
+    await page.goto("/portal/reventa?v=agregar");
+    await expect(page.getByTestId("draft-resume")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();
+    await page.evaluate((id) => localStorage.setItem("reventa-alta-borrador", JSON.stringify({ at: Date.now(), productId: id, title: "Borrador de otra pestaña" })), prod.id);
+    await page.reload();
+    await expect(page.getByText("El producto del borrador ya no está en tu inventario. Se limpió el borrador.")).toBeVisible();
+    await expect(page.getByTestId("draft-resume")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();
   });
 });

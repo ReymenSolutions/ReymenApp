@@ -6,6 +6,8 @@ import { CircleAlert, CircleCheck } from "lucide-react";
 import { toast } from "sonner";
 import { cancelResaleSale, recordResaleSale, releaseResaleReservation, simulateResaleHoldExpiry } from "@/actions/resale";
 import { HoldForm, type HoldPerson } from "./HoldForm";
+import { offeredPrice, OfferPriceChoice, priceNumber } from "./OfferPriceChoice";
+import { formatPhone } from "@/lib/phone";
 import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, PAYMENT_LABEL, fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -44,7 +46,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   // Ronda 10: si se eligió sola (única oferta que alcanza tu piso), se dice por qué y se puede cambiar.
   const [autoPicked, setAutoPicked] = useState(false);
   const channelOf = (c: string | null | undefined) => (CHANNELS as readonly string[]).includes(c ?? "") ? (c as (typeof CHANNELS)[number]) : null;
-  const [price, setPrice] = useState(props.listPrice ?? "");
+  const [agreedPrice, setAgreedPrice] = useState(props.listPrice ?? "");
   const [qty, setQty] = useState(1);
   const [channel, setChannel] = useState<(typeof CHANNELS)[number]>(defaultChannel);
   const [payment, setPayment] = useState<(typeof PAYMENTS)[number] | null>(props.hasMarketplace ? null : "EFECTIVO");
@@ -56,29 +58,32 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   const [key, setKey] = useState(() => newIdempotencyKey("sale"));
   const [result, setResult] = useState<{ id: string; folio: string; total: string; profit: string; marketplaceTaskId: string | null } | null>(null);
 
-  const unit = Number(price);
+  const unit = priceNumber(agreedPrice);
   const cost = props.costTotal ? Number(props.costTotal) : null;
   const units = fromReservation?.quantity ?? qty;
-  const profit = cost !== null && price ? (unit - cost) * units : null;
+  const profit = cost !== null && Number.isFinite(unit) ? (unit - cost) * units : null;
+  const heldDeposit = Number(fromReservation?.deposit ?? 0);
+  const salePriceValid = Number.isFinite(unit) && unit > 0;
   const loss = profit !== null && profit < 0;
-  const below = Boolean(props.floorPrice && unit < Number(props.floorPrice));
+  const below = Boolean(props.floorPrice && unit > 0 && unit < Number(props.floorPrice));
   const needsConfirm = loss || below;
   // Hay que decir quién lo compró si ya hay interesadas (si no, la compradora quedaría como «no compró»).
   const needsBuyer = !fromReservation && props.people.length > 0 && buyer === null;
-  const willClose = units >= props.available ? props.people.filter((x) => !(buyer && buyer !== "otra" && x.inquiryId === buyer.inquiryId)) : [];
+  const onHand = props.available + props.reservations.reduce((total, hold) => total + hold.quantity, 0);
+  const willClose = units >= onHand ? props.people.filter((x) => !(buyer && buyer !== "otra" && x.inquiryId === buyer.inquiryId)) : [];
   const canSell = Boolean(props.listPrice) && props.available > 0;
 
-  const offerOf = (x: HoldPerson) => (x.lastOffer ? Number(x.lastOffer.amount) : NaN);
-  const acceptable = (x: HoldPerson) => Number.isFinite(offerOf(x)) && offerOf(x) > 0 && (!props.floorPrice || offerOf(x) >= Number(props.floorPrice));
+  const acceptable = (person: HoldPerson) => {
+    const offer = priceNumber(person.lastOffer?.agreedPrice ?? person.lastOffer?.amount);
+    return offer > 0 && (!props.floorPrice || offer >= Number(props.floorPrice));
+  };
   function pickBuyer(x: HoldPerson | "otra", auto = false) {
     setBuyer(x);
     setAutoPicked(auto);
     setConfirmLow(false);
     // El canal es el de donde llegó esa persona (p. ej. Marketplace), no «Mercado físico» por defecto.
     setChannel((x !== "otra" && channelOf(x.channel)) || defaultChannel);
-    // Precio: la oferta que aceptó (si alcanza tu piso); si no, el publicado para que ella escriba el final.
-    // Regla única (ronda 13): oferta arriba del precio publicado → se vende al publicado.
-    setPrice(x !== "otra" && acceptable(x) ? String(props.listPrice ? Math.min(offerOf(x), Number(props.listPrice)) : offerOf(x)) : props.listPrice ?? "");
+    setAgreedPrice(offeredPrice(x === "otra" ? null : x.lastOffer, props.listPrice ?? "", props.floorPrice));
   }
   // «Ya me lo compró» desde la tarjeta de la interesada abre la venta con ella elegida.
   useEffect(() => {
@@ -96,7 +101,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   function openSell(r: Reservation | null) {
     setFromReservation(r);
     setBuyer(null);
-    setPrice(r?.agreedPrice ?? props.listPrice ?? "");
+    setAgreedPrice(r?.agreedPrice ?? props.listPrice ?? "");
     // Ronda 9: si solo una persona tiene una oferta que alcanza tu piso, se elige sola (con su oferta). Si no, hay
     // que tocar quién lo compró antes de ver el precio: nunca se guarda una venta sin ligar por descuido.
     const withOffer = r ? [] : props.people.filter(acceptable);
@@ -111,10 +116,10 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   }
 
   async function sell() {
-    if (!payment) return;
+    if (!payment || !salePriceValid) return;
     setBusy(true);
     try {
-      const r = await recordResaleSale({ productId: props.productId, quantity: units, unitPrice: price, channel, paymentMethod: payment, paymentStatus: paid ? "PAGADO" : "PENDIENTE", reservationId: fromReservation?.id ?? null, inquiryId: !fromReservation && buyer && buyer !== "otra" ? buyer.inquiryId : null, belowFloorConfirmed: confirmLow, lossConfirmed: confirmLow, idempotencyKey: key });
+      const r = await recordResaleSale({ productId: props.productId, quantity: units, unitPrice: agreedPrice, channel, paymentMethod: payment, paymentStatus: paid ? "PAGADO" : "PENDIENTE", reservationId: fromReservation?.id ?? null, inquiryId: !fromReservation && buyer && buyer !== "otra" ? buyer.inquiryId : null, belowFloorConfirmed: confirmLow, lossConfirmed: confirmLow, idempotencyKey: key });
       await refreshNow();
       setResult(r);
       setMode("done");
@@ -140,7 +145,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
         {lost
           ? <p className="text-xl font-black text-red-700">{t("Perdiste", "You lost")} {fmtMoney(Math.abs(Number(result.profit)), lang)}</p>
           : <p className="text-xl font-black text-emerald-700">{t("Ganaste", "You made")} {fmtMoney(result.profit, lang)}</p>}
-        {(result.marketplaceTaskId || props.available - units <= 0) && (
+        {(result.marketplaceTaskId || props.available <= 0) && (
           <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-900">
             <p className="font-black">{props.hasMarketplace || result.marketplaceTaskId ? t("Ahora márcalo vendido en Facebook Marketplace", "Now mark it sold on Facebook Marketplace") : t("Si lo publicaste en Facebook Marketplace, márcalo vendido allá", "If you listed it on Facebook Marketplace, mark it sold there")}</p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-5">
@@ -181,7 +186,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
             <div key={r.id} className="rounded-2xl bg-blue-50 p-3">
               <p className="font-black">{t("Apartado para", "Held for")} {r.contactName ?? t("alguien sin nombre", "someone")}{r.quantity > 1 ? ` · ${r.quantity} ${t("piezas", "items")}` : ""}</p>
               <p className="text-sm">{t("Se libera el", "Released on")} <b>{fmtDateTime(r.expiresAt, lang)}</b></p>
-              {r.contactPhone && <p className="text-sm">{t("Teléfono", "Phone")}: <a className="font-bold underline" href={`tel:${r.contactPhone}`}>{r.contactPhone}</a></p>}
+              {r.contactPhone && <p className="text-sm">{t("Teléfono", "Phone")}: <a className="font-bold underline" href={`tel:${r.contactPhone}`}>{formatPhone(r.contactPhone)}</a></p>}
               <p className="text-sm">{r.agreedPrice ? `${t("Precio acordado", "Agreed price")}: ${fmtMoney(r.agreedPrice, lang)} · ` : ""}{r.deposit && Number(r.deposit) > 0 ? `${t("Anticipo", "Deposit")}: ${fmtMoney(r.deposit, lang)}` : t("Sin anticipo", "No deposit")}</p>
               {r.agreedPrice && props.listPrice && Number(r.agreedPrice) !== Number(props.listPrice) && <p className="text-xs text-slate-600" data-testid="agreed-vs-list">{t(`Tu precio publicado ahora es ${fmtMoney(props.listPrice, lang)}; con esta persona se respeta lo acordado (${fmtMoney(r.agreedPrice, lang)}).`, `Your listing price is now ${fmtMoney(props.listPrice, lang)}; with this person the agreed price (${fmtMoney(r.agreedPrice, lang)}) stays.`)}</p>}
               {r.deposit && Number(r.deposit) > 0 && r.agreedPrice && <p className="text-xs font-bold text-slate-700">{t(`Falta cobrar: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`, `Left to collect: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`)}</p>}
@@ -211,9 +216,6 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               {t(`Venta del apartado de ${fromReservation.contactName ?? "alguien sin nombre"} · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "pieza" : "piezas"}`, `Sale from ${fromReservation.contactName ?? "someone"}'s hold · ${fromReservation.quantity} ${fromReservation.quantity === 1 ? "item" : "items"}`)}
             </p>
           )}
-          {fromReservation?.deposit && Number(fromReservation.deposit) > 0 && (
-            <p className="text-center text-sm text-slate-600">{t(`Ya te dejó ${fmtMoney(fromReservation.deposit, lang)} de anticipo: cóbrale el resto.`, `They already left a ${fmtMoney(fromReservation.deposit, lang)} deposit: collect the rest.`)}</p>
-          )}
           {!fromReservation && props.available === 1 && <p className="text-center text-sm font-bold text-slate-600">{t("1 pieza", "1 item")}</p>}
           {!fromReservation && props.available > 1 && (
             <div>
@@ -238,14 +240,13 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
                 <button type="button" onClick={() => pickBuyer("otra")} className={cn("rounded-full border px-3 py-1.5 text-sm font-bold", buyer === "otra" ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white")}>{buyer === "otra" ? "✓ " : ""}{t("Venta sin compradora registrada", "Sale with no buyer on record")}</button>
               </div>
               {autoPicked && buyer && buyer !== "otra" && <p className="mt-1 rounded-xl bg-emerald-50 p-2 text-sm font-bold text-emerald-800" data-testid="auto-picked">{t(`Elegimos a ${buyer.name ?? "esta persona"} porque es la única con una oferta que alcanza lo menos que aceptas. Si fue otra persona, tócala arriba.`, `We picked ${buyer.name ?? "this person"} because they're the only one with an offer at or above your lowest. If it was someone else, tap them above.`)}</p>}
-              {buyer && buyer !== "otra" && buyer.lastOffer && (acceptable(buyer)
-                ? <p className="mt-1 text-sm text-emerald-700">{props.listPrice && offerOf(buyer) > Number(props.listPrice) ? t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, más que tu precio: se vende en tu precio publicado (${fmtMoney(props.listPrice, lang)}).`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, above your price: it sells at your listing price (${fmtMoney(props.listPrice, lang)}).`) : t(`Pusimos su oferta: ${fmtMoney(buyer.lastOffer.amount, lang)}. Cámbialo si cerraron en otro precio.`, `We used their offer: ${fmtMoney(buyer.lastOffer.amount, lang)}. Change it if you closed at another price.`)}</p>
-                : <p className="mt-1 text-sm text-amber-800">{t(`Ofreció ${fmtMoney(buyer.lastOffer.amount, lang)}, debajo de lo que aceptas: escribe en cuánto cerraron.`, `They offered ${fmtMoney(buyer.lastOffer.amount, lang)}, below what you accept: enter the final price.`)}</p>)}
+              {buyer && buyer !== "otra" && <OfferPriceChoice lang={lang} offer={buyer.lastOffer?.amount} listPrice={props.listPrice} agreedPrice={agreedPrice} onChange={(value) => { setAgreedPrice(value); setConfirmLow(false); }} disabled={busy} />}
             </div>
           )}
           {needsBuyer ? <p className="rounded-xl bg-slate-50 p-2 text-center text-sm font-bold text-slate-600">{t("Primero toca quién lo compró. Si no sabes, toca «Venta sin compradora registrada».", "First tap who bought it. If you don't know, tap “Sale with no buyer on record”.")}</p> : <>
           <p className="text-xl font-black" tabIndex={-1} data-autofocus>{units > 1 ? t("¿En cuánto cada una?", "How much each?") : t("¿En cuánto se vendió?", "Sold for how much?")}</p>
-          <input className={input + " text-center text-2xl font-black"} inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); setConfirmLow(false); }} />
+          <input className={input + " text-center text-2xl font-black"} inputMode="decimal" value={agreedPrice} onChange={(e) => { setAgreedPrice(e.target.value); setConfirmLow(false); }} />
+          {heldDeposit > 0 && salePriceValid && <p className="text-center text-sm text-slate-600">{t("Anticipo", "Deposit")} {fmtMoney(heldDeposit, lang)} · {t("Resta por cobrar", "Left to collect")} {fmtMoney(Math.max(0, unit * units - heldDeposit), lang)}</p>}
           {profit !== null && Number.isFinite(profit) && (loss
             ? <p className="text-center text-lg font-black text-red-700">{t("Pierdes", "You lose")} {fmtMoney(Math.abs(profit), lang)}</p>
             : <p className="text-center text-lg font-black text-emerald-700">{t("Ganas", "You make")} {fmtMoney(profit, lang)}</p>)}
@@ -275,10 +276,10 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
           </div>
           {paid === false && <p className="text-xs text-slate-500">{t("Quedará «por cobrar». Una captura de transferencia no cuenta como pago hasta que tú lo confirmes.", "It will stay 'to collect'. A transfer screenshot isn't payment until you confirm it.")}</p>}
           </>}
-          <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || needsBuyer || !(unit > 0) || !payment || paid === null || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
+          <button className={loss ? cn(btn2, "bg-red-600 text-white") : btnSuccess} disabled={busy || needsBuyer || !salePriceValid || !payment || paid === null || (needsConfirm && !confirmLow)} onClick={sell}>{busy ? t("Guardando…", "Saving…") : t("Guardar venta", "Save sale")}</button>
           {(() => {
             const why = needsBuyer ? t("Toca quién lo compró (o «Venta sin compradora registrada»).", "Tap who bought it (or “Sale with no buyer on record”).")
-              : !(unit > 0) ? t("Escribe en cuánto se vendió (solo números, ej. 2999).", "Enter the sale price (numbers only, e.g. 2999).")
+              : !salePriceValid ? t("Escribe en cuánto se vendió (solo números, ej. 2999).", "Enter the sale price (numbers only, e.g. 2999).")
               : needsConfirm && !confirmLow ? t("Marca la casilla roja para confirmar el precio.", "Tick the red box to confirm the price.")
               : !payment ? t("Toca cómo te pagó.", "Tap how they paid.")
               : paid === null ? t("Dinos si ya tienes el dinero.", "Tell us if you have the money.")
@@ -296,6 +297,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
           productTitle={props.title}
           listPrice={props.listPrice}
           floorPrice={props.floorPrice}
+          costTotal={props.costTotal}
           reservationHours={props.reservationHours}
           hasMarketplace={props.hasMarketplace}
           people={props.people}

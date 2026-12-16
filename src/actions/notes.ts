@@ -20,6 +20,8 @@ export async function createNote(data: z.infer<typeof createSchema>) {
 
   const parsed = createSchema.parse(data);
   const orgId = session.user.organizationId;
+  const content = normalizeMultiline(parsed.content);
+  if (!content) throw new UserError("Escribe una nota");
 
   const lead = await prisma.lead.findFirst({ where: { id: parsed.leadId, organizationId: orgId } });
   if (!lead) throw new UserError("Lead no encontrado");
@@ -29,12 +31,12 @@ export async function createNote(data: z.infer<typeof createSchema>) {
       organizationId: orgId,
       leadId: parsed.leadId,
       authorId: session.user.id,
-      content: normalizeMultiline(parsed.content),
+      content,
     },
   });
 
   revalidatePath(`/portal/leads/${parsed.leadId}`);
-  return { success: true, noteId: note.id };
+  return { success: true, noteId: note.id, content: note.content };
 }
 
 export async function deleteNote(noteId: string) {

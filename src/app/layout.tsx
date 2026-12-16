@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/components/shared/AppToaster";
 import { SessionProvider } from "next-auth/react";
 import { cookies } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -32,16 +32,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? (session.user.theme === "dark" ? "dark" : "light")
     : (store.get("reymen-theme")?.value === "dark" ? "dark" : "light");
 
+  const testEnv = isTestEnv();
   return (
     <html lang={initialLang} className={initialTheme === "dark" ? "dark" : ""}>
-      <body className={`${inter.className} antialiased bg-slate-50`}>
+      <body className={`${inter.className} antialiased bg-slate-50 ${testEnv ? "[--test-banner-height:34px] sm:[--test-banner-height:20px]" : ""}`}>
         <SessionProvider>
           <PreferencesProvider initialTheme={initialTheme} initialLang={initialLang}>
             {children}
-            {/* En celular el aviso baja un poco para no tapar el encabezado (revisión Reventa 11-dic). */}
-            <Toaster position="top-right" richColors mobileOffset={{ top: 72 }} />
-            {isTestEnv() && (
-              <div role="status" className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-amber-400 py-0.5 text-center text-xs font-bold uppercase tracking-wide text-amber-950">
+            <AppToaster />
+            {testEnv && (
+              <div role="status" className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex h-[var(--test-banner-height)] items-center justify-center bg-amber-400 px-2 text-center text-xs font-bold uppercase tracking-wide text-amber-950">
                 Ambiente de prueba · los cambios aquí no afectan a producción
               </div>
             )}

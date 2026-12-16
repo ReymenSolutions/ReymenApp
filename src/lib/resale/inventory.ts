@@ -192,7 +192,7 @@ export async function updateProduct(a: Actor, productId: string, input: Partial<
     if (!p) throw new UserError("Producto no encontrado");
     const data: Prisma.ResaleProductUpdateInput = {};
     if (input.title !== undefined) {
-      const t = clean(input.title, 140);
+      const t = normalizeLine(input.title).slice(0, 140);
       if (!t || t.length < 2) throw new UserError("Escribe qué es el producto");
       data.title = t;
     }
@@ -221,8 +221,25 @@ export async function updateProduct(a: Actor, productId: string, input: Partial<
     const materialChange = (input.condition && input.condition !== p.condition) || (input.variant !== undefined && clean(input.variant, 120) !== p.variant);
     if (materialChange) await tx.resalePriceResearch.updateMany({ where: { organizationId: a.orgId, productId: p.id, status: "COMPLETA" }, data: { status: "VENCIDA" } });
     await audit(tx, a, "resale.product.update", "ResaleProduct", p.id, { fields: Object.keys(data), quantityDelta: delta, researchInvalidated: Boolean(materialChange) });
-    const floorChange = "unitCost" in data || "extraCosts" in data || "minProfitMxn" in data ? await recalcFloor(tx, a, p) : null;
-    return { ...(await refreshStatus(tx, a.orgId, p.id)), floorChange };
+    const updated = await refreshStatus(tx, a.orgId, p.id);
+    const costChanged = p.unitCost?.toString() !== updated.unitCost?.toString() || !p.extraCosts.eq(updated.extraCosts);
+    const minChanged = p.minProfitMxn?.toString() !== updated.minProfitMxn?.toString();
+    const floorChange = costChanged || minChanged ? await recalcFloor(tx, a, p) : null;
+    const price = await currentPrice(tx, a.orgId, p.id);
+    if (costChanged || minChanged) {
+      const cost = updated.unitCost?.plus(updated.extraCosts);
+      await audit(tx, a, "resale.price.inputs_changed", "ResaleProduct", p.id, {
+        reason: "Corrección de costo, gastos o ganancia mínima",
+        priceId: floorChange?.applied ? price?.id ?? null : null,
+        previousMinProfit: p.minProfitMxn?.toString() ?? null,
+        minProfit: updated.minProfitMxn?.toString() ?? null,
+        list: price?.listPrice.toString() ?? null,
+        floor: price?.floorPrice.toString() ?? null,
+        profitAtList: price && cost ? price.listPrice.minus(cost).toString() : null,
+        profitAtFloor: price && cost ? price.floorPrice.minus(cost).toString() : null,
+      });
+    }
+    return { ...updated, price, floorChange };
   });
 }
 
@@ -280,6 +297,7 @@ export async function setProductPaused(a: Actor, productId: string, paused: bool
 
 export async function deleteProduct(a: Actor, productId: string) {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
     const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
     if (!p) throw new UserError("Producto no encontrado");
     if (p.quantityReserved > 0) throw new UserError("Libera los apartados antes de borrar el producto");
@@ -476,6 +494,9 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   const reason = [clean(input.overrideReason, 500), scarcity && `Más caro que nuevo — ${scarcity}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
+    const source = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
+    if (!source || source.quantityOnHand <= 0) throw new UserError("Este producto ya no está disponible para cambiar su precio.");
+    const cost = source.unitCost?.plus(source.extraCosts);
     const prev = await currentPrice(tx, a.orgId, productId);
     if (prev) await tx.resaleApprovedPrice.update({ where: { id: prev.id }, data: { supersededAt: now, validUntil: now } });
     const price = await tx.resaleApprovedPrice.create({
@@ -499,9 +520,11 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
       previous: prev ? { list: prev.listPrice.toString(), floor: prev.floorPrice.toString() } : null,
       list: listPrice.toString(),
       floor: floorPrice.toString(),
+      profitAtList: cost ? listPrice.minus(cost).toString() : null,
+      profitAtFloor: cost ? floorPrice.minus(cost).toString() : null,
+      reason: reason ?? (prev ? "Cambio de precio aprobado" : "Precio inicial aprobado"),
       manual: check.manual,
       brokenRules: check.overridable,
-      reason,
       scarcity: input.scarcity && scarcity ? { reason: input.scarcity.reason, source: clean(input.scarcity.source, 200), checkedOn: input.scarcity.checkedOn, newPriceReference: calc.newPriceReference?.toString() ?? null } : null,
     });
     // Precio publicado en Marketplace distinto → tarea para corregirlo a mano.
@@ -538,6 +561,15 @@ export type ReserveInput = {
 
 const moneyText = (d: Prisma.Decimal) => fmtMoney(d.toNumber());
 
+async function saveAgreedOfferPrice(tx: Tx, a: Actor, productId: string, inquiryId: string, agreedPrice: Prisma.Decimal) {
+  const offer = await tx.resaleOffer.findFirst({
+    where: { organizationId: a.orgId, productId, inquiryId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  if (offer) await tx.resaleOffer.update({ where: { id: offer.id }, data: { agreedPrice } });
+}
+
 export async function reserveProduct(a: Actor, input: ReserveInput, now = new Date()) {
   if (!IDEMPOTENCY.test(input.idempotencyKey)) throw new UserError("Solicitud inválida");
   const qty = Math.trunc(input.quantity ?? 1);
@@ -545,26 +577,34 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
   const settings = await getResaleSettings(a.orgId);
   const hours = input.hours ?? settings.reservationHours;
   if (hours < 1 || hours > 168) throw new UserError("El apartado debe durar entre 1 y 168 horas");
-  const agreedPrice = money(input.agreedPrice, "precio acordado");
+  const requestedPrice = money(input.agreedPrice, "precio acordado");
   const deposit = money(input.deposit, "anticipo");
-  if (deposit && agreedPrice && deposit.gt(agreedPrice.mul(qty))) throw new UserError("El anticipo no puede ser mayor que el precio acordado");
   const existing = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
   if (existing) return { reservation: existing, duplicate: true };
   try {
     const r = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${input.productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
+      const retry = await tx.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
+      if (retry) return { reservation: retry, duplicate: true as const };
       const price = await currentPrice(tx, a.orgId, input.productId);
       if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
-      if (agreedPrice && agreedPrice.lt(price.floorPrice) && !input.belowFloorConfirmed) throw new UserError("El precio acordado está debajo de tu piso. Confírmalo si de verdad lo apartas así.");
+      const agreedPrice = requestedPrice ?? price.listPrice;
+      if (agreedPrice.lte(0)) throw new UserError("Escribe el precio acordado");
+      if (deposit?.gt(agreedPrice.mul(qty))) throw new UserError("El anticipo no puede ser mayor que el precio acordado");
+      if (agreedPrice.lt(price.floorPrice) && !input.belowFloorConfirmed) throw new UserError("El precio acordado está debajo de tu piso. Confírmalo si de verdad lo apartas así.");
       const updated = await tx.$executeRaw`
         UPDATE "ResaleProduct" SET "quantityReserved" = "quantityReserved" + ${qty}, "updatedAt" = NOW()
         WHERE id = ${input.productId} AND "organizationId" = ${a.orgId} AND "deletedAt" IS NULL
           AND status = 'DISPONIBLE' AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
       if (updated !== 1) throw new UserError("Ya no hay piezas disponibles para apartar");
       let inquiryLead: string | null = null;
+      let contactName = clean(input.contactName, 120);
       if (input.inquiryId) {
         const inq = await tx.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: input.productId } });
         if (!inq) throw new UserError("Interesado no encontrado");
         inquiryLead = inq.leadId;
+        contactName = inq.contactName ?? contactName;
+        await saveAgreedOfferPrice(tx, a, input.productId, inq.id, agreedPrice);
         await tx.resaleInquiry.update({ where: { id: inq.id }, data: { status: "APARTADO", lastActivityAt: now } });
       }
       const leadId = input.leadId ?? inquiryLead;
@@ -575,7 +615,7 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
           productId: input.productId,
           inquiryId: input.inquiryId ?? null,
           leadId: leadId ?? null,
-          contactName: clean(input.contactName, 120),
+          contactName,
           quantity: qty,
           agreedPrice,
           depositMxn: deposit,
@@ -586,10 +626,11 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
         },
       });
       await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: input.productId, type: "APARTADO", reservedDelta: qty, refType: "ResaleReservation", refId: reservation.id, actorId: a.userId } });
-      await audit(tx, a, "resale.reservation.create", "ResaleReservation", reservation.id, { productId: input.productId, quantity: qty, expiresAt: reservation.expiresAt.toISOString(), agreedPrice: agreedPrice?.toString() ?? null, deposit: deposit?.toString() ?? null, belowFloor: Boolean(agreedPrice && agreedPrice.lt(price.floorPrice)) });
+      await audit(tx, a, "resale.reservation.create", "ResaleReservation", reservation.id, { productId: input.productId, quantity: qty, expiresAt: reservation.expiresAt.toISOString(), agreedPrice: agreedPrice.toString(), deposit: deposit?.toString() ?? null, belowFloor: agreedPrice.lt(price.floorPrice) });
       const product = await refreshStatus(tx, a.orgId, input.productId);
-      return { reservation, duplicate: false, productTitle: product.title };
+      return { reservation, duplicate: false as const, productTitle: product.title };
     });
+    if (r.duplicate) return r;
     // CRM: nota, tarea «cobrar y entregar» en la ficha del contacto y etapa «Propuesta» (si está ligado a un contacto).
     const until = fmtDateTime(r.reservation.expiresAt, "es");
     // El historial dice en cuánto y con cuánto anticipo (nunca costo, piso ni ganancia).
@@ -726,9 +767,11 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       const lineProfit = profitAt(unitPrice, unitCost, p.extraCosts).times(qty);
       const total = unitPrice.times(qty);
       const costTotal = unitCost.plus(p.extraCosts).times(qty);
-      const inquiryId = input.inquiryId ?? reservation?.inquiryId ?? null;
-      const inquiryLead = !input.leadId && !reservation?.leadId && inquiryId ? (await tx.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId: a.orgId }, select: { leadId: true } }))?.leadId ?? null : null;
-      const leadId = input.leadId ?? reservation?.leadId ?? inquiryLead;
+      const inquiryId = reservation ? reservation.inquiryId : input.inquiryId ?? null;
+      const inquiry = inquiryId ? await tx.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId: a.orgId, productId: p.id }, select: { id: true, leadId: true } }) : null;
+      if (inquiryId && !inquiry) throw new UserError("Interesado no encontrado");
+      if (inquiry) await saveAgreedOfferPrice(tx, a, p.id, inquiry.id, unitPrice);
+      const leadId = reservation?.leadId ?? inquiry?.leadId ?? input.leadId ?? null;
       if (leadId && !(await tx.lead.findFirst({ where: { id: leadId, organizationId: a.orgId }, select: { id: true } }))) throw new UserError("Cliente no encontrado");
       const sale = await tx.resaleSale.create({
         data: {
@@ -874,6 +917,7 @@ export async function cancelSale(a: Actor, saleId: string, reason: string, now =
       }
     }
   }
+  return sale;
 }
 
 const OPEN_INQUIRY: ("INTERESADO" | "OFERTO")[] = ["INTERESADO", "OFERTO"];

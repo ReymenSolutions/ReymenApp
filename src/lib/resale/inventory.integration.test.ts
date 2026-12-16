@@ -215,9 +215,16 @@ describe("Reventa — interesados ligados al CRM", () => {
     expect(lead.source).toBe("reventa");
     expect(lead.phoneKey).toBe("8112345678");
     // Mismo teléfono en otro formato → mismo Lead.
-    const q2 = await createInquiry(a(), { productId: p.id, contactName: "Ana", contactPhone: "811-234-5678" });
+    await expect(createInquiry(a(), { productId: p.id, contactName: "Ana", contactPhone: "811-234-5678" }))
+      .rejects.toMatchObject({ contact: { id: q1.leadId, name: "Ana López" } });
+    const q2 = await createInquiry(a(), { productId: p.id, contactName: "Ana", contactPhone: "811-234-5678", contactChoice: { id: q1.leadId!, name: "Ana López", decision: "use" } });
     expect(q2.leadId).toBe(q1.leadId);
-    // Solo nombre (Marketplace): reutiliza el Lead de Reventa con ese nombre y sin teléfono.
+    expect(q2.contactName).toBe("Ana López");
+
+    const renamed = await createInquiry(a(), { productId: p.id, contactName: "  Ana   María  ", contactPhone: "811-234-5678", contactChoice: { id: q1.leadId!, name: "Ana López", decision: "rename" } });
+    expect(renamed.contactName).toBe("Ana María");
+    expect(await prisma.lead.findUnique({ where: { id: q1.leadId! } })).toMatchObject({ name: "Ana María" });
+
     const n1 = await createInquiry(a(), { productId: p.id, contactName: "Pedro Marketplace" });
     const n2 = await createInquiry(a(), { productId: p.id, contactName: "pedro marketplace" });
     expect(n1.leadId).toBeTruthy();

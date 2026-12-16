@@ -15,6 +15,11 @@ export function dayRange(now: Date, timeZone = "America/Monterrey") {
   return { start, end: new Date(start.getTime() + 86_400_000) };
 }
 
+export function recentSalesSummary(orgId: string, now = new Date()) {
+  const from = new Date(dayRange(now).start.getTime() - 6 * 86_400_000);
+  return resaleSummary(orgId, { from, to: new Date(now.getTime() + 60_000) });
+}
+
 export async function resaleSummary(orgId: string, opts: { from: Date; to: Date }) {
   const sales = await prisma.resaleSale.findMany({
     where: { organizationId: orgId, status: "CONFIRMADA", soldAt: { gte: opts.from, lt: opts.to } },

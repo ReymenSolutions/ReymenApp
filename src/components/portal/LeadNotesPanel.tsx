@@ -25,12 +25,11 @@ export function LeadNotesPanel({ leadId, initialNotes, timeZone }: { leadId: str
   const [isPending, startTransition] = useTransition();
 
   function handleAdd() {
-    const value = content.trim();
-    if (!value) return;
+    if (!content.trim()) return;
     startTransition(async () => {
       try {
-        const result = await createNote({ leadId, content: value });
-        setNotes([{ id: result.noteId, content: value, createdAt: new Date(), authorName: lang === "es" ? "Tú" : "You", canDelete: true }, ...notes]);
+        const result = await createNote({ leadId, content });
+        setNotes((prev) => [{ id: result.noteId, content: result.content, createdAt: new Date(), authorName: lang === "es" ? "Tú" : "You", canDelete: true }, ...prev]);
         setContent("");
       } catch (e) {
         toast.error(getErrorMessage(e, (lang === "es" ? "Error al guardar la nota" : "Error saving note")));
