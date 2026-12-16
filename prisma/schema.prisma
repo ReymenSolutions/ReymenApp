@@ -4649,6 +4649,7 @@ model ResaleOffer {
   productId      String
   inquiryId      String?
   amount         Decimal           @db.Decimal(12, 2)
+  agreedPrice    Decimal?          @db.Decimal(12, 2)
   status         ResaleOfferStatus @default(RECIBIDA)
   belowFloor     Boolean           @default(false)
   source         String            @default("MANUAL")

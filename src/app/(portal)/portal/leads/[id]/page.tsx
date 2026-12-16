@@ -20,6 +20,7 @@ import { getLeadTimeline, TIMELINE_PAGE } from "@/lib/lead-timeline";
 import { LeadCustomFieldsPanel } from "@/components/portal/LeadCustomFieldsPanel";
 import { getActiveCustomFields } from "@/lib/custom-fields-db";
 import { inputValue } from "@/lib/custom-fields";
+import { formatPhone } from "@/lib/phone";
 import { LeadNotesPanel } from "@/components/portal/LeadNotesPanel";
 import { LeadDuplicatesPanel } from "@/components/portal/LeadDuplicatesPanel";
 import { CreateOpportunityDialog } from "@/components/portal/CreateOpportunityDialog";
@@ -302,7 +303,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
       <Section icon={Contact} title={L.dataTitle} hint={L.dataHint} className={soloContact ? "lg:col-span-2" : ""}>
         <dl className={soloContact ? "grid gap-x-10 gap-y-2.5 sm:grid-cols-2" : "space-y-2.5"}>
           <Row label={L.email}>{lead.email ?? "—"}</Row>
-          <Row label={L.phone}>{lead.phone ?? "—"}</Row>
+          <Row label={L.phone}>{lead.phone ? formatPhone(lead.phone) : "—"}</Row>
           <Row label={L.source}>{lead.source ?? "manual"}</Row>
           <Row label={L.created}>{formatDateInTz(lead.createdAt, tz, lang)}</Row>
         </dl>

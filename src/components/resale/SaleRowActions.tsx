@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cancelResaleSale, markResaleSalePaid } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
@@ -14,22 +14,42 @@ const REASONS = [
   { es: "El cliente lo devolvió", en: "The customer returned it" },
 ];
 
-export function SaleRowActions({ saleId, paid, lang }: { saleId: string; paid: boolean; lang: Lang }) {
+export function SaleRowActions({ saleId, paid, cancelled, lang }: { saleId: string; paid: boolean; cancelled: boolean; lang: Lang }) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
-  async function run(fn: () => Promise<void>, ok: string) {
+  const [confirmation, setConfirmation] = useState<"paid" | "cancelled" | null>(null);
+  const notified = useRef<typeof confirmation>(null);
+
+  useEffect(() => {
+    if (notified.current === confirmation) return;
+    if (confirmation === "cancelled" && cancelled) {
+      toast.success(lang === "es" ? "Venta deshecha; la pieza regresó al inventario" : "Sale undone; item back in stock");
+      notified.current = confirmation;
+    }
+    if (confirmation === "paid" && paid && !cancelled) {
+      toast.success(lang === "es" ? "Marcada como pagada" : "Marked as paid");
+      notified.current = confirmation;
+    }
+  }, [confirmation, cancelled, paid, lang]);
+
+  async function run(next: "paid" | "cancelled") {
     setBusy(true);
-    try { await fn(); await refreshNow(); toast.success(ok); }
-    catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
+    try {
+      if (next === "cancelled") await cancelResaleSale(saleId, reason);
+      else await markResaleSalePaid(saleId);
+      setConfirmation(next);
+      await refreshNow();
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
+  if (cancelled) return null;
   return (
     <div className="mt-3 space-y-2">
       <div className="flex flex-wrap gap-2">
-        {!paid && <button disabled={busy} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800" onClick={() => run(() => markResaleSalePaid(saleId), t("Marcada como pagada", "Marked as paid"))}>{t("Ya me pagó", "Got paid")}</button>}
+        {!paid && <button disabled={busy} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800" onClick={() => run("paid")}>{t("Ya me pagó", "Got paid")}</button>}
         {!asking && <button disabled={busy} className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" onClick={() => setAsking(true)}>{t("Deshacer venta", "Undo sale")}</button>}
       </div>
       {asking && (
@@ -42,7 +62,7 @@ export function SaleRowActions({ saleId, paid, lang }: { saleId: string; paid: b
           </div>
           <div className="flex gap-2">
             <button disabled={busy} className="flex-1 rounded-xl bg-white px-3 py-2 text-sm font-bold text-slate-700" onClick={() => { setAsking(false); setReason(""); }}>{t("No", "No")}</button>
-            <button disabled={busy || !reason} className="flex-1 rounded-xl bg-amber-600 px-3 py-2 text-sm font-black text-white disabled:opacity-50" onClick={() => run(() => cancelResaleSale(saleId, reason), t("Venta deshecha; la pieza regresó al inventario", "Sale undone; item back in stock"))}>{t("Sí, deshacer", "Yes, undo")}</button>
+            <button disabled={busy || !reason} className="flex-1 rounded-xl bg-amber-600 px-3 py-2 text-sm font-black text-white disabled:opacity-50" onClick={() => run("cancelled")}>{t("Sí, deshacer", "Yes, undo")}</button>
           </div>
         </div>
       )}

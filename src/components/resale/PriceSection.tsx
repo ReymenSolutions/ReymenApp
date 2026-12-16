@@ -5,7 +5,7 @@ import { CircleAlert, CircleCheck, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { approveResalePrice, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
-import { CONDITION_LABEL, FLAG_LABEL, SOURCE_LABEL, fmtDate, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { CONDITION_LABEL, FLAG_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
@@ -28,7 +28,7 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string; floor: string; at: string; reason: string | null }[] }) {
+export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
@@ -60,8 +60,17 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
             </div>
           )}
           {props.history.length > 0 && (
-            <details className="mt-3 text-sm"><summary className="cursor-pointer font-bold text-slate-600">{t("Precios anteriores", "Previous prices")}</summary>
-              <ul className="mt-1 space-y-1 text-slate-600">{props.history.map((h) => <li key={h.id}>{fmtDate(h.at, lang)} · {fmtMoney(h.list, lang)} / {fmtMoney(h.floor, lang)}{h.reason ? ` · ${h.reason}` : ""}</li>)}</ul>
+            <details className="mt-3 text-sm"><summary className="cursor-pointer font-bold text-slate-600">{t("Historial de precio y ganancia", "Price and profit history")}</summary>
+              <ul className="mt-1 divide-y text-slate-600" data-testid="price-history">
+                {props.history.map((h) => (
+                  <li key={h.id} className="py-2">
+                    <p>{fmtDateTime(h.at, lang)}{h.reason ? ` · ${h.reason}` : ""}</p>
+                    {h.list !== null && <p>{t("Publicado", "Listed")} {fmtMoney(h.list, lang)} · {t("Piso", "Floor")} {fmtMoney(h.floor, lang)}</p>}
+                    {h.profitAtList !== null && <p>{t("Ganancia al precio publicado", "Profit at listing price")} {fmtMoney(h.profitAtList, lang)} · {t("al piso", "at floor")} {fmtMoney(h.profitAtFloor, lang)}</p>}
+                    {h.previousMinProfit !== h.minProfit && <p>{t("Ganancia mínima", "Minimum profit")} {h.previousMinProfit ? fmtMoney(h.previousMinProfit, lang) : t("general", "general")} → {h.minProfit ? fmtMoney(h.minProfit, lang) : t("general", "general")}</p>}
+                  </li>
+                ))}
+              </ul>
             </details>
           )}
         </>

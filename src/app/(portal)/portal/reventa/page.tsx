@@ -3,7 +3,7 @@ import { Camera, FileSpreadsheet, Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getResaleContext } from "@/lib/resale/context";
 import { expireReservations, getResaleSettings } from "@/lib/resale/inventory";
-import { dayRange, resaleSummary } from "@/lib/resale/summary";
+import { dayRange, recentSalesSummary, resaleSummary } from "@/lib/resale/summary";
 import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtDate, fmtDateTime, fmtMoney, profitText, tr, type Lang } from "@/lib/resale/labels";
 import { ResaleNav } from "@/components/resale/ResaleNav";
 import { AddProductWizard } from "@/components/resale/AddProductWizard";
@@ -13,6 +13,7 @@ import { HowToGuide } from "@/components/resale/HowToGuide";
 import { resaleReport } from "@/lib/resale/reports";
 import { reconcileInquiryCrm } from "@/lib/resale/crm";
 import { Pill, StatusPill, Thumb, btnPrimary, btnSecondary, card, input } from "@/components/resale/ui";
+import { pieceBreakdown, pieceCounts } from "@/lib/resale/stock";
 import { matchesWords } from "@/lib/text";
 
 type View = "inicio" | "productos" | "agregar" | "mensajes" | "ventas" | "ajustes" | "reportes" | "ayuda";
@@ -25,7 +26,7 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
   // Libera apartados vencidos de esta organización al abrir (el reloj del VPS también lo hace cada 5 min).
   await expireReservations(new Date(), { organizationId: ctx.organizationId });
   return (
-    <div className="mx-auto max-w-md pb-28 text-slate-900">
+    <div className="mx-auto max-w-md pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-900">
       <header className="mb-4">
         <p className="text-sm text-slate-500">Reymen Reventa</p>
         {view !== "inicio" && <h1 className="text-3xl font-black">{TITLES[view][ctx.lang]}</h1>}
@@ -138,6 +139,7 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
   const products = (query
     ? candidates.filter((p) => matchesWords(query, [p.title, p.brand, p.variant, p.sku, p.description, ...(p.inquiries ?? []).flatMap((i) => [i.contactName, i.contactPhoneKey])]))
     : candidates).slice(0, 200);
+  const counts = await pieceCounts(orgId, products.map((p) => p.id));
   return (
     <div className="space-y-3">
       {selling && <p className="rounded-2xl bg-emerald-50 p-3 text-base font-black text-emerald-800">{t("Toca el producto que vendiste.", "Tap the item you sold.")}</p>}
@@ -155,15 +157,14 @@ async function Products({ orgId, lang, filter, q, selling }: { orgId: string; la
       </div>
       {products.length === 0 && <div className={card}><p className="text-slate-600">{query ? t(`No encontré productos con «${query}».`, `No products match “${query}”.`) : t("No hay productos aquí todavía.", "No products here yet.")}</p><Link href="/portal/reventa?v=agregar" className={`${btnPrimary} mt-3`}>{t("Agregar producto", "Add product")}</Link></div>}
       {products.map((p) => {
-        const available = p.quantityOnHand - p.quantityReserved;
         return (
           <Link key={p.id} href={`/portal/reventa/producto/${p.id}${selling ? "#vender" : ""}`} className={`${card} flex items-center gap-3.5`}>
             <Thumb photoId={p.photos[0]?.id ?? null} alt={p.title} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-black">{p.title}</p>
-              <p className="text-sm text-slate-500">{p.sku} · {p.quantityOnHand <= 0 ? t("sin piezas", "none left") : p.quantityOnHand === 1 ? (available === 1 ? t("1 pieza", "1 item") : t("1 pieza apartada", "1 item held")) : t(`${available} de ${p.quantityOnHand} piezas disponibles`, `${available} of ${p.quantityOnHand} items available`)}{p.listings.length ? ` · ${p.listings.map((l) => CHANNEL_LABEL[l.channel][lang]).join(", ")}` : ""}</p>
+              <p className="text-sm text-slate-500">{p.sku} · {pieceBreakdown(lang, p.quantityOnHand, p.quantityReserved, counts.get(p.id))}{p.listings.length ? ` · ${p.listings.map((l) => CHANNEL_LABEL[l.channel][lang]).join(", ")}` : ""}</p>
               <p className="mt-0.5 text-xl font-black">{p.prices[0] ? fmtMoney(p.prices[0].listPrice.toString(), lang) : <span className="text-base text-slate-400" aria-hidden>$ —</span>}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5"><StatusPill status={p.status} lang={lang} />{p.quantityReserved > 0 && p.status !== "APARTADO" && <Pill tone="blue">{t(`${p.quantityReserved} apartado(s)`, `${p.quantityReserved} reserved`)}</Pill>}<Pill>{CONDITION_LABEL[p.condition][lang]}</Pill></div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><StatusPill status={p.status} lang={lang} /><Pill>{CONDITION_LABEL[p.condition][lang]}</Pill></div>
             </div>
           </Link>
         );
@@ -182,7 +183,8 @@ async function Messages({ orgId, lang, userId }: { orgId: string; lang: Lang; us
     orderBy: { lastActivityAt: "desc" },
     take: 100,
     include: {
-      product: { select: { id: true, title: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } },
+      product: { select: { id: true, title: true, prices: { where: { supersededAt: null }, select: { floorPrice: true }, take: 1 }, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } },
+      lead: { select: { name: true, deletedAt: true } },
       offers: { orderBy: { createdAt: "desc" }, take: 1, select: { amount: true, status: true } },
       reservations: { where: { status: "ACTIVO" }, select: { expiresAt: true }, take: 1 },
     },
@@ -200,9 +202,11 @@ async function Messages({ orgId, lang, userId }: { orgId: string; lang: Lang; us
           <Link key={q.id} href={`/portal/reventa/producto/${q.product.id}#interesados`} className={`${card} flex gap-3`}>
             <Thumb photoId={q.product.photos[0]?.id ?? null} alt={q.product.title} size={56} />
             <div className="min-w-0">
-              <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
+              <p className="font-black">{(!q.lead?.deletedAt ? q.lead?.name : null) ?? q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
-              {offer?.status === "ESCALADA" && <Pill tone="amber">{t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")}</Pill>}
+              {offer?.status === "ESCALADA" && <Pill tone="amber">{q.product.prices[0] && offer.amount.lt(q.product.prices[0].floorPrice)
+                ? t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")
+                : t("Necesita tu respuesta", "Needs your reply")}</Pill>}
               {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {fmtDateTime(q.reservations[0].expiresAt, lang)}</Pill>}
               <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en tus contactos", "in your contacts")}` : ""}</p>
             </div>
@@ -215,17 +219,20 @@ async function Messages({ orgId, lang, userId }: { orgId: string; lang: Lang; us
 
 async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
   const t = tr(lang);
-  const now = new Date();
-  const weekStart = new Date(dayRange(now).start.getTime() - 6 * 86_400_000);
   const [s, sales] = await Promise.all([
-    resaleSummary(orgId, { from: weekStart, to: new Date(now.getTime() + 60_000) }),
-    prisma.resaleSale.findMany({ where: { organizationId: orgId }, orderBy: { soldAt: "desc" }, take: 60, include: { items: { include: { product: { select: { id: true, title: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } } } } } }),
+    recentSalesSummary(orgId),
+    prisma.resaleSale.findMany({ where: { organizationId: orgId }, orderBy: { soldAt: "desc" }, take: 60, include: { lead: { select: { name: true } }, items: { include: { product: { select: { id: true, title: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 } } } } } } }),
   ]);
+  const inquiryIds = sales.flatMap((sale) => !sale.lead && sale.inquiryId ? [sale.inquiryId] : []);
+  const buyerNames = new Map(inquiryIds.length ? (await prisma.resaleInquiry.findMany({
+    where: { organizationId: orgId, id: { in: inquiryIds } },
+    select: { id: true, contactName: true },
+  })).map((inquiry) => [inquiry.id, inquiry.contactName]) : []);
   return (
     <div className="space-y-3">
       <div className={card}>
         <p className="text-slate-500">{t("Últimos 7 días", "Last 7 days")}</p>
-        <p className="text-4xl font-black tracking-tight">{fmtMoney(s.revenue, lang)}</p>
+        <p className="text-4xl font-black tracking-tight" data-testid="sales-totals">{fmtMoney(s.revenue, lang)}</p>
         <p className={`font-bold ${Number(s.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{profitText(s.profit, lang, false).text}</p>
         {Number(s.shrinkLoss) > 0 && <p className="text-sm font-bold text-red-700">{t(`Piezas dañadas o perdidas: −${fmtMoney(s.shrinkLoss, lang)} · te queda ${fmtMoney(s.netProfit, lang)}`, `Damaged or lost: −${fmtMoney(s.shrinkLoss, lang)} · net ${fmtMoney(s.netProfit, lang)}`)}</p>}
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
@@ -235,25 +242,29 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
         <a href="/api/resale/export" className={`${btnSecondary} mt-2`} download><FileSpreadsheet className="h-5 w-5" aria-hidden />{t("Descargar Excel", "Download Excel")}</a>
       </div>
       {sales.length === 0 && <div className={card}><p className="text-slate-600">{t("Todavía no hay ventas.", "No sales yet.")}</p></div>}
-      {sales.map((sale) => (
-        <div key={sale.id} className={`${card} ${sale.status === "CANCELADA" ? "opacity-60" : ""}`}>
-          <div className="flex items-start justify-between gap-3">
-            <Thumb photoId={sale.items[0]?.product.photos[0]?.id ?? null} alt={sale.items[0]?.product.title ?? ""} size={48} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-black">{sale.items.map((i) => i.product.title).join(", ")}</p>
-              <p className="text-sm text-slate-500">{sale.folio} · {CHANNEL_LABEL[sale.channel][lang]} · {PAYMENT_LABEL[sale.paymentMethod][lang]} · {fmtDate(sale.soldAt, lang)}</p>
+      {sales.map((sale) => {
+        const buyer = sale.lead?.name ?? buyerNames.get(sale.inquiryId ?? "");
+        return (
+          <div key={sale.id} className={`${card} ${sale.status === "CANCELADA" ? "opacity-60" : ""}`}>
+            <div className="flex items-start justify-between gap-3">
+              <Thumb photoId={sale.items[0]?.product.photos[0]?.id ?? null} alt={sale.items[0]?.product.title ?? ""} size={48} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-black">{sale.items.map((i) => i.product.title).join(", ")}</p>
+                {buyer && <p className="text-sm text-slate-600">{buyer}</p>}
+                <p className="text-sm text-slate-500">{sale.folio} · {CHANNEL_LABEL[sale.channel][lang]} · {PAYMENT_LABEL[sale.paymentMethod][lang]} · {fmtDate(sale.soldAt, lang)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-lg font-black">{fmtMoney(sale.total.toString(), lang)}</p>
+                <p className={`text-sm font-bold ${sale.grossProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{profitText(sale.grossProfit.toString(), lang, sale.status !== "CANCELADA").text}</p>
+              </div>
             </div>
-            <div className="text-right">
-              <p className="text-lg font-black">{fmtMoney(sale.total.toString(), lang)}</p>
-              <p className={`text-sm font-bold ${sale.grossProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{profitText(sale.grossProfit.toString(), lang, sale.status !== "CANCELADA").text}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {sale.status === "CANCELADA" ? <Pill tone="red">{t("Cancelada", "Cancelled")}</Pill> : sale.paymentStatus === "PAGADO" ? <Pill tone="green">{t("Pagada", "Paid")}</Pill> : <Pill tone="amber">{t("Por cobrar", "To collect")}</Pill>}
             </div>
+            <SaleRowActions saleId={sale.id} paid={sale.paymentStatus === "PAGADO"} cancelled={sale.status === "CANCELADA"} lang={lang} />
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {sale.status === "CANCELADA" ? <Pill tone="red">{t("Cancelada", "Cancelled")}</Pill> : sale.paymentStatus === "PAGADO" ? <Pill tone="green">{t("Pagada", "Paid")}</Pill> : <Pill tone="amber">{t("Por cobrar", "To collect")}</Pill>}
-          </div>
-          {sale.status === "CONFIRMADA" && <SaleRowActions saleId={sale.id} paid={sale.paymentStatus === "PAGADO"} lang={lang} />}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

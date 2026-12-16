@@ -21,6 +21,8 @@ export type ValidationContext = {
   approved: { listPrice: Prisma.Decimal.Value; floorPrice: Prisma.Decimal.Value; steps: Prisma.Decimal.Value[] } | null;
   unitCost?: Prisma.Decimal.Value | null;
   customerOffer?: Prisma.Decimal.Value | null;
+  /** Montos de una respuesta de plantilla confirmada por la vendedora o por un apartado guardado. */
+  confirmedAmounts?: Prisma.Decimal.Value[];
   /** El mensaje confirma un apartado ya creado (con vencimiento); permite hablar de «apartado». */
   allowReservationTalk?: boolean;
   /**
@@ -115,6 +117,7 @@ export function validateCustomerMessage(body: string, ctx: ValidationContext): V
   if (ctx.approved) {
     floor = new Prisma.Decimal(ctx.approved.floorPrice);
     allowed.push(new Prisma.Decimal(ctx.approved.listPrice), ...ctx.approved.steps.map((s) => new Prisma.Decimal(s)));
+    allowed.push(...(ctx.confirmedAmounts ?? []).map((s) => new Prisma.Decimal(s)));
     if (ctx.customerOffer !== null && ctx.customerOffer !== undefined) {
       const offer = new Prisma.Decimal(ctx.customerOffer);
       if (offer.gte(floor) && offer.lte(new Prisma.Decimal(ctx.approved.listPrice))) allowed.push(offer);

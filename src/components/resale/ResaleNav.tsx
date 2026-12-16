@@ -15,7 +15,7 @@ const ITEMS = [
 /** Barra inferior fija en celular (prototipo); en escritorio queda como fila de pestañas al final. */
 export function ResaleNav({ current, lang }: { current: string; lang: Lang }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white px-1 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 md:static md:mt-6 md:rounded-2xl md:border">
+    <nav className="fixed inset-x-0 bottom-[var(--test-banner-height,0px)] z-30 border-t border-slate-200 bg-white px-1 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 md:static md:mt-6 md:rounded-2xl md:border">
       <div className="mx-auto grid max-w-md grid-cols-6 gap-0.5">
         {ITEMS.map(({ v, Icon, es, en }) => (
           <Link

@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
-import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
+import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, isResaleDraftAvailable, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { clearDraft, parseDraft, readDraftRaw, subscribeDraft, writeDraft, type WizardDraft } from "./draft";
 import { compressImage, photoErrorMessage } from "./compress-image";
 import { CopyButton } from "./CopyButton";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
@@ -70,26 +71,11 @@ function DupCard({ d, lang }: { d: DupCandidate; lang: Lang }) {
   );
 }
 
-const DRAFT_KEY = "reventa-alta-borrador";
-type WizardDraft = { at: number; step: string; title: string; brand: string; variant: string; description: string; condition: string | null; cost: string; qty: number; minProfit: string; savedMinProfit: string; productId: string | null; link: string; newPrice: string; myList: string; myFloor: string; createKey: string; dupConfirmed: boolean };
-const draftListeners = new Set<() => void>();
-function subscribeDraft(cb: () => void) { draftListeners.add(cb); return () => { draftListeners.delete(cb); }; }
-function readDraftRaw(): string | null { try { return window.localStorage.getItem(DRAFT_KEY); } catch { return null; } }
-function writeDraft(d: WizardDraft) { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* sin almacenamiento: no pasa nada */ } }
-function clearDraft() { try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* idem */ } draftListeners.forEach((f) => f()); }
-function parseDraft(raw: string | null): WizardDraft | null {
-  if (!raw) return null;
-  try {
-    const d = JSON.parse(raw) as WizardDraft;
-    // Más de 2 días: se descarta.
-    if (!d || typeof d.at !== "number" || Date.now() - d.at > 2 * 86_400_000 || (!d.title && !d.productId)) return null;
-    return { ...d, description: d.description ?? "", dupConfirmed: Boolean(d.dupConfirmed) };
-  } catch { return null; }
-}
 
 export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defaultMinProfit: string | null }) {
   const t = tr(lang);
   const router = useRouter();
+  const wizardRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("foto");
   const [busy, setBusy] = useState(false);
@@ -130,6 +116,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   // Alta sin terminar (cierre): se guarda en este teléfono para que recargar o perder la señal no la borre.
   const savedDraft = useSyncExternalStore(subscribeDraft, readDraftRaw, () => null);
   const [draftHandled, setDraftHandled] = useState(false);
+  const [validDraftId, setValidDraftId] = useState<string | null>(null);
+  const [draftNotice, setDraftNotice] = useState<"removed" | "error" | null>(null);
   const [resumedNoPhoto, setResumedNoPhoto] = useState(false);
   const [lowFloorOk, setLowFloorOk] = useState(false);
   const [reason, setReason] = useState("");
@@ -152,7 +140,35 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     writeDraft({ at: Date.now(), step, title, brand, variant, description, condition, cost, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed });
   }, [step, title, brand, variant, description, condition, cost, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed, approved]);
   const draft = !draftHandled && step === "foto" && !title && !productId ? parseDraft(savedDraft) : null;
-  function resumeDraft(d: WizardDraft) {
+  const draftId = draft?.productId;
+  useEffect(() => {
+    if (!draftId) return;
+    let current = true;
+    void isResaleDraftAvailable(draftId).then((available) => {
+      if (!current) return;
+      if (available) setValidDraftId(draftId);
+      else if (parseDraft(readDraftRaw())?.productId === draftId) {
+        clearDraft();
+        setDraftNotice("removed");
+      }
+    }).catch(() => { if (current) setDraftNotice("error"); });
+    return () => { current = false; };
+  }, [draftId]);
+
+  async function resumeDraft(d: WizardDraft) {
+    if (d.productId) {
+      setBusy(true);
+      try {
+        if (!(await isResaleDraftAvailable(d.productId))) {
+          if (parseDraft(readDraftRaw())?.productId === d.productId) clearDraft();
+          setDraftNotice("removed");
+          return;
+        }
+      } catch {
+        setDraftNotice("error");
+        return;
+      } finally { setBusy(false); }
+    }
     setTitle(d.title); setBrand(d.brand); setVariant(d.variant); setDescription(d.description); setCondition(d.condition as (typeof CONDITIONS)[number] | null);
     setCost(d.cost); setQty(d.qty); setMinProfit(d.minProfit); setSavedMinProfit(d.savedMinProfit); setProductId(d.productId); setLink(d.link); setNewPrice(d.newPrice);
     setMyList(d.myList); setMyFloor(d.myFloor); setCreateKey(d.createKey); setDupConfirmed(d.dupConfirmed); setShowExtra(Boolean(d.brand || d.variant));
@@ -163,7 +179,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     setStep(safe === "foto" ? "nombre" : safe);
   }
 
-  const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const go = (s: Step) => { setStep(s); wizardRef.current?.scrollIntoView({ block: "start" }); };
   const back = () => {
     const prev: Partial<Record<Step, Step>> = { nombre: "foto", estado: "nombre", costo: "estado", cantidad: "costo", ganancia: "cantidad", precio: "nueva", otroPrecio: calc ? "precio" : "nueva" };
     if (prev[step]) go(prev[step]!);
@@ -340,7 +356,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const canGoBack = !["foto", "nueva", "publicar"].includes(step);
 
   return (
-    <div className="space-y-3.5">
+    <div ref={wizardRef} className="space-y-3.5 scroll-mt-4">
       <div className="flex items-center gap-2">
         {canGoBack && <button type="button" onClick={back} aria-label={t("Atrás", "Back")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-200"><ArrowLeft className="h-4 w-4" aria-hidden /></button>}
         <div className="flex flex-1 gap-1.5">{ORDER.map((s, i) => <i key={s} className={cn("h-2 flex-1 rounded-full", i <= progress ? "bg-blue-600" : "bg-slate-200")} />)}</div>
@@ -349,13 +365,16 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       {/* Sin «capture»: el celular deja elegir entre tomar foto o escoger de la galería. */}
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
 
-      {step === "foto" && draft && (
+      {step === "foto" && draftNotice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{draftNotice === "removed"
+        ? t("El producto del borrador ya no está en tu inventario. Se limpió el borrador.", "The draft item is no longer in your inventory. The draft was cleared.")
+        : t("No pudimos verificar el borrador. Vuelve a intentar.", "We could not verify the draft. Try again.")}</p>}
+      {step === "foto" && draft && (!draftId || validDraftId === draftId) && (
         <div className={`${card} border-2 border-blue-200`} data-testid="draft-resume">
           <p className="font-black">{t("Tienes un alta sin terminar", "You have an unfinished item")}</p>
           <p className="text-sm text-slate-600">{draft.title ? `«${draft.title}»` : ""}{draft.productId ? t(" · ya está guardado en tu inventario", " · already saved in your stock") : ""}</p>
           {!draft.productId && <p className="text-xs text-slate-500">{t("Si habías elegido foto, vuelve a elegirla después en la ficha del producto.", "If you had picked a photo, add it again later on the item page.")}</p>}
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button className={btnPrimary} onClick={() => resumeDraft(draft)}>{t("Continuar", "Continue")}</button>
+            <button className={btnPrimary} disabled={busy} onClick={() => void resumeDraft(draft)}>{t("Continuar", "Continue")}</button>
             <button className={btnSoft} onClick={() => { clearDraft(); setDraftHandled(true); }}>{t("Empezar de nuevo", "Start over")}</button>
           </div>
         </div>
@@ -401,9 +420,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           {dupes && dupes.length > 0 ? (
             <div className="mt-4 space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3" data-testid="duplicate-warning">
               <p className="font-black text-amber-900">{t("Ya tienes un producto con este nombre", "You already have an item with this name")}</p>
-              {dupes.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}
+              <div className="max-h-[24dvh] space-y-2 overflow-y-auto p-1">{dupes.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}</div>
               <a href={`/portal/reventa/producto/${dupes[0].id}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
-              <p className="text-sm text-amber-900">{t("Si es la misma pieza, ábrelo y súmala en «Corregir datos» → «Piezas que tienes». Si es otra pieza distinta, sigue.", "If it's the same item, open it and add the piece in “Edit details” → “Items on hand”. If it's a different piece, continue.")}</p>
               <button className={btnSecondary} onClick={() => { setDupes(null); setDupConfirmed(true); go("estado"); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
               <button className={btnSoft} onClick={() => setDupes(null)}>{t("Cancelar", "Cancel")}</button>
             </div>
@@ -463,7 +481,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         <div className={`${card} space-y-2 border-2 border-amber-300`} data-testid="save-duplicate">
           <p className="text-lg font-black text-amber-900">{t("Ya tienes un producto parecido", "You already have a similar item")}</p>
           <p className="text-sm text-amber-900">{t("Todavía no guardé nada. ¿Es la misma pieza o es otra?", "Nothing saved yet. Is it the same piece or another one?")}</p>
-          {saveDupes.list.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}
+          <div className="max-h-[24dvh] space-y-2 overflow-y-auto p-1">{saveDupes.list.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}</div>
           <a href={`/portal/reventa/producto/${saveDupes.list[0]?.id ?? ""}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
           <button className={btnSecondary} disabled={busy} onClick={() => { const pr = saveDupes.profit; setSaveDupes(null); setDupConfirmed(true); void saveProduct(pr, true); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
           {/* Cancelar no crea nada y no borra lo que llevas: puedes cambiar el nombre con «Atrás» o salir. */}

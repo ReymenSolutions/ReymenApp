@@ -6,6 +6,7 @@ import { BellOff, ChevronDown, Mail, MessageCircle, Pencil, Phone, Trash2 } from
 import { toast } from "sonner";
 import { updateLeadStatus, deleteLead, updateLeadName } from "@/actions/leads";
 import { usePreferences } from "@/context/preferences";
+import { formatPhone } from "@/lib/phone";
 import { getErrorMessage } from "@/lib/user-error";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { LeadStatus } from "@prisma/client";
@@ -162,7 +163,7 @@ export function LeadHeaderCard({ lead, canUpdateStatus, canDelete }: Props) {
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
         {lead.phone ? (
-          <a href={`tel:${lead.phone}`} className={`${action} ${on}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.call}<span className="font-normal text-slate-500">{lead.phone}</span></a>
+          <a href={`tel:${lead.phone}`} className={`${action} ${on}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.call}<span className="font-normal text-slate-500">{formatPhone(lead.phone)}</span></a>
         ) : (
           <span className={`${action} ${off}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.noPhone}</span>
         )}

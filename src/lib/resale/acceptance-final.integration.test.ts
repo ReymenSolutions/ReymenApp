@@ -7,6 +7,7 @@ import {
   releaseReservation, reserveProduct, saveResaleSettings, updateProduct,
 } from "./inventory";
 import { createInquiry, suggestReplies } from "./replies";
+import { resaleReport } from "./reports";
 import { resaleSummary } from "./summary";
 import { resaleStatusForLead } from "./lead-status";
 import { generateListingDescription, saveListingDescription, savedDescriptionState } from "./description";
@@ -310,19 +311,38 @@ describe("UI nunca vieja · «Corregir datos» no pisa una venta", () => {
 });
 
 describe("Ronda 13", () => {
-  it("oferta arriba del precio publicado: regla única = se acepta al publicado (respuesta, ganancia y apartado)", async () => {
-    const { draftReplies } = await import("./replies");
-    const { Prisma } = await import("@prisma/client");
-    const D = (v: number) => new Prisma.Decimal(v);
-    const r = draftReplies("OFERTA", { title: "Bolsa", available: 1, offer: D(1300), approved: { listPrice: D(1250), floorPrice: D(1040), steps: [D(1145)] } });
-    expect(r.drafts.map((d) => d.kind)).toEqual(["ACEPTAR"]);
-    expect(r.drafts[0].body).toContain("$1,250");
-    expect(r.drafts[0].body).not.toContain("1,300");
-    // Antes de apartar: lenguaje condicional, sin «es para ti».
-    expect(r.drafts[0].body).toMatch(/Si la quieres, dime cuándo puedes pasar/);
-    expect(r.drafts[0].body).not.toMatch(/es para ti|queda apartad/i);
-    const mid = draftReplies("OFERTA", { title: "Bolsa", available: 1, offer: D(1100), approved: { listPrice: D(1250), floorPrice: D(1040), steps: [D(1145)] } });
-    expect(mid.drafts[0].body).toBe("Gracias por la oferta. Te la puedo dejar en $1,100. Si te interesa, dime cuándo puedes pasar y la separamos.");
+  it("usa el precio acordado para responder, apartar, vender, reportar y deshacer una oferta sobre el publicado", async () => {
+    const p = await coach({ title: "Bolsa R14", cost: "860" });
+    await approvePrice(a(), p.id, { listPrice: "1420", floorPrice: "1135", confirmedManual: true });
+    const q = await createInquiry(a(), { productId: p.id, contactName: "Ana María R14" });
+
+    const published = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1500", useListPrice: true });
+    expect(published.agreedPrice).toBe("1420");
+    expect(published.replies[0]).toMatchObject({ ok: true, kind: "ACEPTAR", body: expect.stringContaining("$1,420") });
+    const accepted = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1500" });
+    expect(accepted.agreedPrice).toBe("1500");
+    expect(accepted.replies[0]).toMatchObject({ ok: true, kind: "ACEPTAR", body: expect.stringContaining("$1,500") });
+    expect(accepted.replies[0].body).toMatch(/Si te interesa, dime cuándo puedes pasar/);
+    expect(await prisma.resaleOffer.findFirst({ where: { inquiryId: q.id, agreedPrice: 1500 } })).toMatchObject({ belowFloor: false });
+
+    const { reservation } = await reserveProduct(a(), { productId: p.id, inquiryId: q.id, agreedPrice: accepted.agreedPrice, deposit: "200", idempotencyKey: key() });
+    const held = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, reservationId: reservation.id, intent: "APARTAR" });
+    expect(held.replies[0]).toMatchObject({ ok: true, body: expect.stringContaining("$1,500") });
+    expect(held.replies[0].body).toContain("$1,300");
+
+    const range = { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) };
+    const [before, reportBefore] = await Promise.all([resaleSummary(orgId, range), resaleReport(orgId)]);
+    const price = reservation.agreedPrice?.toString() ?? "";
+    const { sale } = await recordSale(a(), { productId: p.id, reservationId: reservation.id, unitPrice: price, channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", idempotencyKey: key() });
+    expect([n(sale.total), n(sale.grossProfit)]).toEqual([1500, 640]);
+    const after = await resaleSummary(orgId, range);
+    expect(Number(after.revenue) - Number(before.revenue)).toBe(1500);
+    expect(Number(after.profit) - Number(before.profit)).toBe(640);
+    const reportAfter = await resaleReport(orgId);
+    expect(Number(reportAfter.revenue) - Number(reportBefore.revenue)).toBe(1500);
+    expect(Number(reportAfter.profit) - Number(reportBefore.profit)).toBe(640);
+    await cancelSale(a(), sale.id, "La clienta devolvió la pieza");
+    expect(await resaleSummary(orgId, range)).toMatchObject({ revenue: before.revenue, profit: before.profit });
   });
 
   it("después de confirmar el apartado la respuesta dice precio, vencimiento, anticipo y lo que falta", async () => {

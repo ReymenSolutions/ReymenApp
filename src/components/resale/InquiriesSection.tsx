@@ -5,6 +5,10 @@ import Link from "next/link";
 import { CheckCircle2, ExternalLink, Phone, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createResaleInquiry, markResaleOfferAttended, setResaleInquiryStatus, suggestResaleReplies } from "@/actions/resale";
+import { ContactNameChoice } from "./ContactNameChoice";
+import { OfferPriceChoice, priceNumber } from "./OfferPriceChoice";
+import type { ContactChoice } from "@/lib/resale/replies";
+import { formatPhone } from "@/lib/phone";
 import { HoldForm } from "./HoldForm";
 import { CopyButton } from "./CopyButton";
 import { getErrorMessage } from "@/lib/user-error";
@@ -13,7 +17,7 @@ import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-la
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { useFreshRefresh } from "./useFreshRefresh";
 
-type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
+type Inquiry = { id: string; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; agreedPrice: string | null; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
 
 const OPEN = ["INTERESADO", "OFERTO", "APARTADO"];
@@ -30,18 +34,23 @@ const STATUS_LABEL: Record<string, { es: string; en: string }> = {
 export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldOut, canHold, listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal = null, lost = false }: { lost?: boolean; lang: Lang; productId: string; inquiries: Inquiry[]; crmEnabled: boolean; soldOut: boolean; canHold: boolean; listPrice: string | null; floorPrice: string | null; reservationHours: number; hasMarketplace: boolean; productTitle: string; costTotal?: string | null }) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
-  const [name, setName] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [conflict, setConflict] = useState<(Omit<ContactChoice, "decision"> & { enteredName: string }) | null>(null);
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const open = inquiries.filter((q) => OPEN.includes(q.status));
   const closed = inquiries.filter((q) => !OPEN.includes(q.status));
-  async function add() {
+  async function add(contactChoice?: ContactChoice) {
+    const name = nameRef.current?.value ?? "";
     if (!name.trim() && !phone.trim()) { toast.error(t("Escribe al menos el nombre de quien preguntó", "Type at least who asked")); return; }
     setBusy(true);
     try {
-      const r = await createResaleInquiry({ productId, contactName: name.trim() || null, contactPhone: phone.trim() || null, channel: "FACEBOOK_MARKETPLACE" });
+      const r = await createResaleInquiry({ productId, contactName: name, contactPhone: phone, contactChoice, channel: "FACEBOOK_MARKETPLACE" });
       // Ronda 13: el formulario queda limpio (nombre y teléfono) para no ligar a la siguiente persona por error.
-      setName(""); setPhone("");
+      if (r.conflict) { setConflict({ ...r.conflict, enteredName: name }); return; }
+      if (nameRef.current) nameRef.current.value = "";
+      setPhone("");
+      setConflict(null);
       await refreshNow();
       // Misma persona (mismo teléfono o contacto) = la misma tarjeta: se avisa y no se crea otra.
       if (r.reused) toast.message(t("Ya estaba registrada: usamos su misma tarjeta.", "Already registered: we used the same card."));
@@ -58,18 +67,18 @@ export function InquiriesSection({ lang, productId, inquiries, crmEnabled, soldO
       <>
       <p className="text-sm text-slate-500">{t("¿Alguien preguntó por este producto? Anota quién fue y Reymen te prepara la respuesta para copiar.", "Someone asked about this item? Log who it was and Reymen prepares a reply to copy.")}</p>
       <label className="mt-3 block text-sm font-bold" htmlFor="inq-name">{t("Nombre de quien preguntó", "Who asked")}</label>
-      <input id="inq-name" autoComplete="off" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+      <input id="inq-name" autoComplete="off" className={`${input} mt-1 text-base`} placeholder={t("Ej. Ana López", "e.g. Ana López")} ref={nameRef} onChange={() => { if (conflict) setConflict(null); }} disabled={busy} maxLength={120} />
       <label className="mt-2 block text-sm font-bold" htmlFor="inq-phone">{t("Teléfono (opcional)", "Phone (optional)")}</label>
-      <input id="inq-phone" autoComplete="off" className={`${input} mt-1 text-base`} inputMode="tel" placeholder={t("Ej. 81 1234 5678", "e.g. 81 1234 5678")} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
+      <input id="inq-phone" autoComplete="off" className={`${input} mt-1 text-base`} inputMode="tel" placeholder={t("Ej. 81 1234 5678", "e.g. 81 1234 5678")} value={phone} onChange={(e) => { setPhone(e.target.value); if (conflict) setConflict(null); }} disabled={busy} maxLength={30} />
       <p className="mt-1 text-xs text-slate-500">
         {t("Con el teléfono no se repite el contacto si vuelve a preguntar.", "With the phone, the contact isn't duplicated if they ask again.")}
         {crmEnabled ? ` ${t("También se guarda en tus contactos (sin tus costos ni lo menos que aceptas).", "It's also saved in your contacts (without your costs or lowest price).")}` : ""}
       </p>
-      <button className={`${btnSecondary} mt-2 w-full`} disabled={busy} onClick={add}><UserPlus className="h-5 w-5" aria-hidden />{t("Agregar interesado", "Add lead")}</button>
+      {conflict && <ContactNameChoice contact={conflict} enteredName={conflict.enteredName} lang={lang} busy={busy} onChoose={add} onCancel={() => setConflict(null)} />}
+      <button className={`${btnSecondary} mt-2 w-full`} disabled={busy || Boolean(conflict)} onClick={() => void add()}><UserPlus className="h-5 w-5" aria-hidden />{t("Agregar interesado", "Add lead")}</button>
       </>
       )}
-      {/* La llave cambia con el estado: al liberar, vender o deshacer, se borran las respuestas viejas en pantalla. */}
-      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={`${q.id}:${q.status}:${q.lastOffer?.id ?? ""}:${canHold}`} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal }} />)}</div>
+      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal }} />)}</div>
       {closed.length > 0 && (
         <details className="mt-3 rounded-2xl bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-black">{t(`Historial (${closed.length})`, `History (${closed.length})`)}</summary>
@@ -109,16 +118,16 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
   const [offer, setOffer] = useState("");
-  const offerNum = Number(offer.replace(/[$,\s]/g, ""));
-  const offerValid = offer.trim() !== "" && Number.isFinite(offerNum) && offerNum > 0;
-  // Arranca con la última respuesta guardada en el servidor: no se pierde al recargar.
-  const [replies, setReplies] = useState<Reply[] | null>(q.latestReplies ? q.latestReplies.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) : null);
-  const [escalated, setEscalated] = useState(q.lastOffer?.status === "ESCALADA");
-  const [askedOffer, setAskedOffer] = useState<number | null>(null);
-  const offerForProfit = askedOffer ?? (q.lastOffer ? Number(q.lastOffer.amount) : NaN);
-  // Regla única (ronda 13): si ofreció más que el precio publicado, se acepta al publicado.
-  const acceptAt = Number.isFinite(offerForProfit) ? (hold.listPrice ? Math.min(offerForProfit, Number(hold.listPrice)) : offerForProfit) : NaN;
-  const acceptProfit = hold.costTotal !== null && Number.isFinite(acceptAt) ? acceptAt - Number(hold.costTotal) : null;
+  const offerNum = priceNumber(offer);
+  const offerValid = Number.isFinite(offerNum) && offerNum > 0;
+  const [useListPrice, setUseListPrice] = useState(false);
+  const listNum = priceNumber(hold.listPrice);
+  const floorNum = priceNumber(hold.floorPrice);
+  const agreedPrice = useListPrice && offerNum > listNum ? hold.listPrice ?? offer : offer;
+  const previewProfit = offerValid && offerNum >= floorNum && hold.costTotal !== null
+    ? priceNumber(agreedPrice) - Number(hold.costTotal)
+    : null;
+  const replies = q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState(false);
   const pendingOffer = q.lastOffer?.status === "ESCALADA" ? q.lastOffer : null;
@@ -129,23 +138,20 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
   useEffect(() => {
     if (scrollTick > 0) repliesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [scrollTick]);
-  async function ask(intent: "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR") {
+  async function ask(intent: "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR", reservationId?: string) {
     setBusy(true);
     try {
-      const r = await suggestResaleReplies({ productId, inquiryId: q.id, intent, customerOffer: intent === "OFERTA" ? offer : null });
-      if (intent === "OFERTA") setAskedOffer(offerNum);
-      setReplies(r.replies);
-      setEscalated(r.escalated);
-      setScrollTick((n) => n + 1);
-      if (intent === "OFERTA") setOffer("");
+      const r = await suggestResaleReplies({ productId, inquiryId: q.id, intent, customerOffer: intent === "OFERTA" ? offer : null, useListPrice, reservationId });
+      if (intent === "OFERTA") { setOffer(""); setUseListPrice(false); }
       await refreshNow();
+      setScrollTick((n) => n + 1);
       if (r.escalated) toast.message(t("Te dejé una tarea: esta respuesta la decides tú.", "A task was created: you decide this reply."));
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
   async function attended(offerId: string) {
     setBusy(true);
-    try { await markResaleOfferAttended(offerId, productId); setEscalated(false); await refreshNow(); toast.success(t("Listo, quitamos la alerta", "Done, alert cleared")); }
+    try { await markResaleOfferAttended(offerId, productId); await refreshNow(); toast.success(t("Listo, quitamos la alerta", "Done, alert cleared")); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
@@ -161,14 +167,18 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0">
           <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")}</p>
-          {q.phone && <a href={`tel:${q.phone}`} className="inline-flex items-center gap-1 text-xs font-bold text-slate-600"><Phone className="h-3 w-3" aria-hidden />{q.phone}</a>}
+          {q.phone && <a href={`tel:${q.phone}`} className="inline-flex items-center gap-1 text-xs font-bold text-slate-600"><Phone className="h-3 w-3" aria-hidden />{formatPhone(q.phone)}</a>}
           <p className="text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.lastOffer ? ` · ${t("ofreció", "offered")} ${fmtMoney(q.lastOffer.amount, lang)}` : ""}{q.status === "APARTADO" ? ` · ${t("apartado", "held")}` : ""}</p>
           {crmEnabled && q.leadId && <Link href={`/portal/leads/${q.leadId}`} className="inline-flex items-center gap-1 text-xs font-bold text-blue-600"><ExternalLink className="h-3 w-3" aria-hidden />{t("Ver contacto", "View contact")}</Link>}
         </div>
       </div>
       {pendingOffer && (
         <div className="mt-2 rounded-xl bg-amber-50 p-2 text-sm text-amber-800">
-          <p className="font-bold">{replies?.some((r) => r.ok) ? t(`Ofreció ${fmtMoney(pendingOffer.amount, lang)}: está debajo de lo que aceptas. Abajo tienes una respuesta lista: cópiala y mándasela.`, `Offered ${fmtMoney(pendingOffer.amount, lang)}: below what you accept. Below is a ready reply: copy and send it.`) : t(`Ofreció ${fmtMoney(pendingOffer.amount, lang)}: está debajo de lo que aceptas. Toca «¿Qué le digo?» para tener una respuesta lista.`, `Offered ${fmtMoney(pendingOffer.amount, lang)}: below what you accept. Tap “What do I say?” for a ready reply.`)}</p>
+          <p className="font-bold">
+            {Number(pendingOffer.amount) < floorNum
+              ? t(`Ofreció ${fmtMoney(pendingOffer.amount, lang)}: está debajo de lo que aceptas.`, `They offered ${fmtMoney(pendingOffer.amount, lang)}, below what you accept.`)
+              : t(`Queda pendiente responder su oferta de ${fmtMoney(pendingOffer.amount, lang)}.`, `Their offer of ${fmtMoney(pendingOffer.amount, lang)} is awaiting a reply.`)}
+          </p>
           <button className="mt-1 inline-flex items-center gap-1 font-black text-amber-900 underline" disabled={busy} onClick={() => attended(pendingOffer.id)}><CheckCircle2 className="h-4 w-4" aria-hidden />{t("Ya le contesté", "I already replied")}</button>
         </div>
       )}
@@ -179,19 +189,24 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
         <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => ask("PRECIO")}>{t("¿Cuánto cuesta?", "How much?")}</button>
       </div>
       <div className="mt-2 flex gap-2">
-        <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} value={offer} onChange={(e) => setOffer(e.target.value)} />
+        <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} value={offer} onChange={(e) => { setOffer(e.target.value); setUseListPrice(false); }} />
         <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offerValid} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
       </div>
+      {offerValid && offerNum > listNum && <OfferPriceChoice lang={lang} offer={offer} listPrice={hold.listPrice} agreedPrice={agreedPrice} onChange={(value) => setUseListPrice(priceNumber(value) === listNum)} disabled={busy} />}
+      {offerNum > listNum && previewProfit !== null && <OfferProfit profit={previewProfit} lang={lang} />}
       {offer.trim() && !offerValid && <p className="mt-1 text-sm font-bold text-red-700">{t("Escribe solo el número de lo que ofreció (ej. 2500).", "Type only the number they offered (e.g. 2500).")}</p>}
       </>}
       {replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
           <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
           <p className="text-xs text-slate-500">{t("Es una plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "It's a template with your approved price. Copy it and paste it in the chat yourself.")}</p>
-          {escalated && <p className="rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-800">{t("La oferta está debajo de lo que aceptas: decide tú. La sugerencia no la acepta.", "The offer is below what you accept: you decide. The suggestion doesn't accept it.")}</p>}
           {replies.length === 0 && <p className="text-sm text-slate-500">{t("Sin respuesta de plantilla para esto. Contesta tú.", "No template reply for this. Answer yourself.")}</p>}
           {/* Ronda 10: una sola respuesta principal; las demás quedan plegadas en «Otras opciones» con su explicación. */}
           {sortReplies(replies).map((r, i) => {
+            const responsePrice = q.lastOffer?.agreedPrice ?? amountIn(r.body);
+            const acceptProfit = r.kind === "ACEPTAR" && hold.costTotal !== null && responsePrice
+              ? priceNumber(responsePrice) - Number(hold.costTotal)
+              : null;
             const card = (
             <div key={r.id} className={`rounded-xl border p-2 text-sm ${r.ok ? "border-emerald-200 bg-white" : "border-red-200 bg-red-50"}`} data-testid={`reply-${r.kind.toLowerCase()}`}>
               {REPLY_KIND[r.kind] && (
@@ -200,9 +215,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
                   <span className="block text-[11px] font-bold normal-case tracking-normal text-slate-500">{REPLY_KIND[r.kind].hint[lang]}</span>
                 </p>
               )}
-              {r.kind === "ACEPTAR" && acceptProfit !== null && (
-                <p className={`mb-1 text-sm font-black ${acceptProfit < 0 ? "text-red-700" : "text-emerald-700"}`} data-testid="accept-profit">{acceptProfit < 0 ? t(`Si aceptas, pierdes ${fmtMoney(Math.abs(acceptProfit), lang)}`, `If you accept, you lose ${fmtMoney(Math.abs(acceptProfit), lang)}`) : t(`Si aceptas, ganas ${fmtMoney(acceptProfit, lang)}`, `If you accept, you make ${fmtMoney(acceptProfit, lang)}`)}<span className="block text-[11px] font-bold text-slate-500">{t("Solo tú lo ves; no va en el mensaje.", "Only you see this; it's not in the message.")}</span></p>
-              )}
+              {acceptProfit !== null && <OfferProfit profit={acceptProfit} lang={lang} />}
               <p>{r.body}</p>
               {r.ok ? (
                 <CopyButton text={r.body} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
@@ -225,6 +238,7 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
           })}
         </div>
       )}
+      {q.status === "APARTADO" && <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => ask("APARTAR")}>{t("Respuesta del apartado", "Hold confirmation reply")}</button>}
       {soldOut ? (
         <p className="mt-2 rounded-xl bg-slate-100 p-2 text-sm text-slate-600">{t("Ya no está disponible. Si te vuelve a escribir, díselo.", "No longer available. If they write again, tell them.")}</p>
       ) : (
@@ -237,10 +251,11 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
             productTitle={hold.productTitle}
             listPrice={hold.listPrice}
             floorPrice={hold.floorPrice}
+            costTotal={hold.costTotal}
             reservationHours={hold.reservationHours}
             hasMarketplace={hold.hasMarketplace}
             person={{ inquiryId: q.id, name: q.contactName, phone: q.phone, lastOffer: q.lastOffer }}
-            onDone={() => { setHolding(false); void ask("APARTAR"); }}
+            onDone={({ reservationId }) => { setHolding(false); void ask("APARTAR", reservationId); }}
             onCancel={() => setHolding(false)}
           />
         </div>
@@ -256,5 +271,15 @@ function InquiryCard({ lang, productId, q, crmEnabled, soldOut, canHold, hold }:
       </>
       )}
     </div>
+  );
+}
+
+function OfferProfit({ profit, lang }: { profit: number; lang: Lang }) {
+  const t = tr(lang);
+  return (
+    <p className={`mb-1 text-sm font-black ${profit < 0 ? "text-red-700" : "text-emerald-700"}`} data-testid="accept-profit">
+      {profit < 0 ? t("Si aceptas, pierdes", "If you accept, you lose") : t("Si aceptas, ganas", "If you accept, you make")} {fmtMoney(Math.abs(profit), lang)}
+      <span className="block text-[11px] font-bold text-slate-500">{t("Solo tú lo ves.", "Only you see this.")}</span>
+    </p>
   );
 }

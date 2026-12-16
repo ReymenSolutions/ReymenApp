@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { deleteResaleProduct, pauseResaleProduct, shrinkResaleProduct, updateResaleProduct } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
+import { clearResaleDraftForProduct } from "./draft";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
 import { useFreshRefresh } from "./useFreshRefresh";
 
@@ -22,7 +23,8 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
   const t = tr(lang);
   const router = useRouter();
   const refreshNow = useFreshRefresh();
-  const [f, setF] = useState({ ...product, brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand) });
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [f, setF] = useState({ brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand), condition: product.condition, extraCosts: product.extraCosts });
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<null | "delete" | "shrink">(null);
   const [shrinkWhy, setShrinkWhy] = useState("");
@@ -34,6 +36,18 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
   async function run(fn: () => Promise<unknown>, ok: string, then?: () => void) {
     setBusy(true);
     try { await fn(); if (then) then(); await refreshNow(); toast.success(ok); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
+  }
+
+  async function removeProduct() {
+    setBusy(true);
+    try {
+      await deleteResaleProduct(product.id);
+      const cleared = clearResaleDraftForProduct(product.id);
+      setDeleted(true);
+      router.replace("/portal/reventa?v=productos");
+      toast.success(cleared ? t("Producto borrado. También se quitó el borrador.", "Item deleted. Its draft was also cleared.") : t("Producto borrado", "Product deleted"));
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo borrar", "Could not delete"))); }
+    finally { setBusy(false); }
   }
 
   // Piso automático en vivo: costo + gastos + ganancia mínima (la de esta pieza o la general).
@@ -49,7 +63,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
     setBusy(true);
     try {
       const r = await updateResaleProduct(product.id, {
-        title: f.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, identificationConfirmed: true,
+        title: titleRef.current?.value ?? product.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, identificationConfirmed: true,
         // Cierre: la cantidad solo se manda si ella la cambió, y con la que veía (el servidor no pisa una venta).
         ...(f.quantity !== String(product.quantityOnHand) ? { quantity: Number(f.quantity), expectedQuantity: product.quantityOnHand } : {}),
       });
@@ -68,7 +82,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
     <details className={card}>
       <summary className="cursor-pointer font-black">{t("Corregir datos", "Edit details")}</summary>
       <div className="mt-3 space-y-2">
-        <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} value={f.title} onChange={(e) => set("title", e.target.value)} maxLength={140} /></label>
+        <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} ref={titleRef} defaultValue={product.title} maxLength={140} /></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-bold">{t("Marca", "Brand")}<input className={input} value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} /></label>
           <label className="block text-sm font-bold">{t("Color / talla", "Color / size")}<input className={input} value={f.variant} onChange={(e) => set("variant", e.target.value)} maxLength={120} /></label>
@@ -86,8 +100,9 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
         <label className="block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}<input className={input} inputMode="decimal" placeholder={product.defaultMinProfit ? t(`General: $${product.defaultMinProfit}`, `General: $${product.defaultMinProfit}`) : "$"} value={f.minProfitMxn} onChange={(e) => set("minProfitMxn", e.target.value)} /><span className="mt-0.5 block text-xs font-normal text-slate-500">{t("Vacío = usa la general.", "Empty = uses the general one.")}</span></label>
         {Number.isFinite(autoFloor) && (
           <div className="rounded-xl bg-blue-50 p-2 text-sm" data-testid="auto-floor-preview">
-            <p>{t("Lo menos que aceptas (piso)", "Lowest you accept (floor)")}: <b>{fmtMoney(autoFloor, lang)}</b></p>
-            <p className="text-xs text-slate-600">{t(`= costo ${fmtMoney(cost, lang)} + gastos ${fmtMoney(extra, lang)} + ganancia mínima ${fmtMoney(minProfit, lang)}`, `= cost ${fmtMoney(cost, lang)} + extras ${fmtMoney(extra, lang)} + min profit ${fmtMoney(minProfit, lang)}`)}</p>
+            <p>{t("Lo menos que aceptas (piso)", "Lowest you accept (floor)")}: <b>{fmtMoney(approved && !costEdited ? floorNow : autoFloor, lang)}</b></p>
+            {approved && !costEdited && <p className="text-xs">{t("Ganancia al piso", "Profit at floor")} {fmtMoney(floorNow - cost - extra, lang)} · {t("ganancia al precio publicado", "profit at listing price")} {fmtMoney(listNow - cost - extra, lang)}</p>}
+            {(!approved || costEdited || autoFloor === floorNow) && <p className="text-xs text-slate-600">{t(`= costo ${fmtMoney(cost, lang)} + gastos ${fmtMoney(extra, lang)} + ganancia mínima ${fmtMoney(minProfit, lang)}`, `= cost ${fmtMoney(cost, lang)} + extras ${fmtMoney(extra, lang)} + min profit ${fmtMoney(minProfit, lang)}`)}</p>}
             {costEdited && approved && Number.isFinite(floorNow) && floorNow !== autoFloor && (autoFloor > listNow
               ? <p className="mt-1 font-bold text-red-700">{t(`Quedaría arriba de tu precio publicado (${fmtMoney(listNow, lang)}): después sube el precio en «Cambiar precio».`, `It would be above your listing price (${fmtMoney(listNow, lang)}): raise the price afterwards in “Change price”.`)}</p>
               : <p className="mt-1 font-bold text-blue-800">{t(`Al guardar, tu piso pasa de ${fmtMoney(floorNow, lang)} a ${fmtMoney(autoFloor, lang)}.`, `On save, your floor goes from ${fmtMoney(floorNow, lang)} to ${fmtMoney(autoFloor, lang)}.`)}</p>)}
@@ -134,7 +149,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
               )}
               <div className="grid grid-cols-2 gap-2">
                 <button className={btnSoft} disabled={busy} onClick={() => setAsk(null)}>{t("No, dejarlo", "No, keep it")}</button>
-                <button className={btnDanger} disabled={busy || product.quantityReserved > 0} onClick={() => run(() => deleteResaleProduct(product.id), t("Producto borrado", "Product deleted"), () => { setDeleted(true); router.push("/portal/reventa?v=productos"); })}>{busy ? t("Borrando…", "Deleting…") : t("Sí, borrar", "Yes, delete")}</button>
+                <button className={btnDanger} disabled={busy || product.quantityReserved > 0} onClick={removeProduct}>{busy ? t("Borrando…", "Deleting…") : t("Sí, borrar", "Yes, delete")}</button>
               </div>
             </div>
           )}
