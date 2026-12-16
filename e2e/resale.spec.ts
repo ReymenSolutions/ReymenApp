@@ -513,6 +513,7 @@ test.describe("Reymen Reventa (celular)", () => {
   });
 
   test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {
+    await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E-FOTO", title: "Bolsa candidata a duplicado", quantityOnHand: 1, unitCost: 500, status: "DISPONIBLE" } });
     const jpg = await sharp({ create: { width: 900, height: 700, channels: 3, background: "#b08060" } }).jpeg().toBuffer();
     let failNext = true;
     await page.route("**/api/resale/products/*/photos", (route) => {
@@ -525,7 +526,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Vista previa inmediata en el paso siguiente.
     await expect(page.locator('img[src^="blob:"]')).toBeVisible({ timeout: 15_000 });
     // Ronda 9: un nombre igual a otro producto (con otras mayúsculas y espacios) avisa posible duplicado.
-    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("bolsa  NOLITA 19");
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("bolsa  CANDIDATA A DUPLICADO");
     await page.getByRole("button", { name: "Continuar" }).click();
     await expect(page.getByTestId("duplicate-warning")).toContainText("Ya tienes un producto con este nombre");
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa prueba foto");
@@ -572,9 +573,14 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.waitForURL(/v=productos/);
     expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: prod.id } })).deletedAt).not.toBeNull();
     await page.goto("/portal/reventa?v=agregar");
+    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("draft-resume")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();
-    await page.evaluate((id) => localStorage.setItem("reventa-alta-borrador", JSON.stringify({ at: Date.now(), productId: id, title: "Borrador de otra pestaña" })), prod.id);
+    await page.addInitScript((id) => {
+      if (sessionStorage.getItem("stale-draft-fixture")) return;
+      sessionStorage.setItem("stale-draft-fixture", "1");
+      localStorage.setItem("reventa-alta-borrador", JSON.stringify({ at: Date.now(), productId: id, title: "Borrador de otra pestaña" }));
+    }, prod.id);
     await page.reload();
     await expect(page.getByText("El producto del borrador ya no está en tu inventario. Se limpió el borrador.")).toBeVisible();
     await expect(page.getByTestId("draft-resume")).toHaveCount(0);
