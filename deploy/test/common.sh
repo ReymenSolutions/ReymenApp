@@ -22,7 +22,8 @@ need_env() {
     exit 1
   fi
 }
-tcompose() { sudo docker compose --env-file .env.test -f "$COMPOSE_FILE_TEST" "$@"; }
+# Mantiene la construcción de TEST en Compose y evita que Bake dependa de la sesión SSH.
+tcompose() { sudo env COMPOSE_BAKE=false docker compose --env-file .env.test -f "$COMPOSE_FILE_TEST" "$@"; }
 envval() { sudo grep -E "^$1=" .env.test | head -1 | cut -d= -f2-; }
 
 # Imagen con las herramientas (Prisma CLI, tsx) del código de ESTA copia, conectada a la base de prueba.

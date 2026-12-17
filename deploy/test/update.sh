@@ -12,7 +12,7 @@ g checkout -q -B "$branch" "origin/$branch"
 echo "→ Rama: $branch ($(g log -1 --format='%h %s'))"
 
 tcompose up -d test-postgres
-tcompose build app
+tcompose build app </dev/null
 build_tools
 echo "→ Migraciones en la base de PRUEBA ..."
 tools reymen-test-tools npx prisma migrate deploy
