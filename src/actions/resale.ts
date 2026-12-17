@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { assertModuleEnabled } from "@/lib/modules";
+import { lockProduct, ResaleRevisionConflict } from "@/lib/resale/revisions";
 import { UserError } from "@/lib/user-error";
 import * as inv from "@/lib/resale/inventory";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +13,7 @@ import { isTestEnv } from "@/lib/app-env";
 import { disableCatalogFeed, rotateCatalogToken } from "@/lib/resale/catalog-feed";
 import { generateListingDescription, saveListingDescription } from "@/lib/resale/description";
 import { readPriceFromLink } from "@/lib/resale/link-price";
+import { canManageResale } from "@/lib/resale/context";
 import { recentSalesSummary } from "@/lib/resale/summary";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createInquiry, ResaleContactConflict, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent, type ContactChoice } from "@/lib/resale/replies";
@@ -20,12 +22,10 @@ import { createInquiry, ResaleContactConflict, markOfferAttended, setInquiryStat
  * Acciones de Reymen Reventa. Toda acción valida sesión, rol y módulo RESALE, y opera solo sobre la
  * organización de la sesión (los servicios filtran por organizationId).
  */
-const ROLES = ["OWNER", "ADMIN", "SUPER_ADMIN", "MANAGER"];
-
 async function actor(): Promise<inv.Actor> {
   const session = await auth();
   const orgId = session?.user.organizationId;
-  if (!orgId || !ROLES.includes(session.user.role)) throw new UserError("No autorizado");
+  if (!orgId || !canManageResale(session.user.role)) throw new UserError("No autorizado");
   await assertModuleEnabled(orgId, "RESALE");
   return { orgId, userId: session.user.id };
 }
@@ -38,6 +38,16 @@ const refresh = (productId?: string) => {
   if (productId) revalidatePath(`/portal/reventa/producto/${productId}`);
 };
 
+async function versioned<T>(fn: () => Promise<T>) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof ResaleRevisionConflict) return { conflict: error.current };
+    throw error;
+  }
+}
+
+const revision = z.number().int().min(0);
 const id = z.string().min(1).max(40);
 const conditions = ["NUEVO_CON_ETIQUETA", "NUEVO_SIN_ETIQUETA", "USADO_EXCELENTE", "USADO_BUENO", "CON_DEFECTO", "DESCONOCIDO"] as const;
 const channels = ["FACEBOOK_MARKETPLACE", "FACEBOOK_PAGE", "INSTAGRAM", "WHATSAPP", "MERCADO_FISICO", "WEB"] as const;
@@ -79,18 +89,18 @@ export async function createResaleProduct(input: z.input<typeof productInput> & 
   const data = parse(productInput, input);
   const createKey = parse(z.string().max(80).nullish(), input.createKey);
   if (createKey) {
-    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey }, select: { id: true, sku: true, deletedAt: true } });
+    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey }, select: { id: true, sku: true, version: true, deletedAt: true } });
     if (same?.deletedAt) throw new UserError("Ese borrador ya se borró. Empieza un alta nueva.");
-    if (same) return { id: same.id, sku: same.sku, duplicates: [] };
+    if (same) return { id: same.id, sku: same.sku, version: same.version, duplicates: [] };
   }
   const dupes = await inv.findSameTitleProducts(a.orgId, data.title);
   if (dupes.length && input.confirmDuplicate !== true) {
-    return { id: null, sku: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null, floorPrice: d.prices[0]?.floorPrice.toString() ?? null, quantityOnHand: d.quantityOnHand })) };
+    return { id: null, sku: null, version: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null, floorPrice: d.prices[0]?.floorPrice.toString() ?? null, quantityOnHand: d.quantityOnHand })) };
   }
   const p = await inv.createProduct(a, { ...data, createKey });
   if (dupes.length) await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.product.duplicate_confirmed", resource: "ResaleProduct", resourceId: p.id, metadata: { sameTitleAs: dupes.map((d) => d.id) } } });
   refresh();
-  return { id: p.id, sku: p.sku, duplicates: [] };
+  return { id: p.id, sku: p.sku, version: p.version, duplicates: [] };
 }
 
 /** Ronda 9: ¿ya hay un producto con este mismo nombre? (aviso de posible duplicado en el alta). */
@@ -102,36 +112,47 @@ export async function findSameTitleResaleProducts(title: string) {
 
 export async function isResaleDraftAvailable(productId: string) {
   const a = await actor();
-  return Boolean(await prisma.resaleProduct.findFirst({
+  return prisma.resaleProduct.findFirst({
     where: { id: parse(id, productId), organizationId: a.orgId, deletedAt: null },
-    select: { id: true },
-  }));
+    select: { version: true },
+  });
 }
 
-export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>) {
+export async function updateResaleProduct(productId: string, input: Partial<z.input<typeof productInput>>, version: number) {
   const a = await actor();
-  const r = await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input));
-  refresh(productId);
-  // Piso recalculado (o que no se pudo aplicar porque quedaría arriba del precio): la pantalla lo dice.
-  return { floorChange: r.floorChange, product: { id: r.id, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand, quantityReserved: r.quantityReserved }, approved: r.price ? { listPrice: r.price.listPrice.toString(), floorPrice: r.price.floorPrice.toString() } : null };
+  return versioned(async () => {
+    const r = await inv.updateProduct(a, parse(id, productId), parse(productInput.partial(), input), parse(revision, version));
+    refresh(productId);
+    // Piso recalculado (o que no se pudo aplicar porque quedaría arriba del precio): la pantalla lo dice.
+    return { floorChange: r.floorChange, product: { id: r.id, version: r.version, title: r.title, status: r.status, quantityOnHand: r.quantityOnHand, quantityReserved: r.quantityReserved }, approved: r.price ? { listPrice: r.price.listPrice.toString(), floorPrice: r.price.floorPrice.toString() } : null };
+  });
 }
 
-export async function pauseResaleProduct(productId: string, paused: boolean) {
+export async function pauseResaleProduct(productId: string, paused: boolean, version: number) {
   const a = await actor();
-  await inv.setProductPaused(a, parse(id, productId), paused);
-  refresh(productId);
+  return versioned(async () => {
+    await inv.setProductPaused(a, parse(id, productId), paused, parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
-export async function deleteResaleProduct(productId: string) {
+export async function deleteResaleProduct(productId: string, version: number) {
   const a = await actor();
-  await inv.deleteProduct(a, parse(id, productId));
-  refresh();
+  return versioned(async () => {
+    await inv.deleteProduct(a, parse(id, productId), parse(revision, version));
+    refresh();
+    return { ok: true as const };
+  });
 }
 
-export async function shrinkResaleProduct(productId: string, quantity: number, reason: string) {
+export async function shrinkResaleProduct(productId: string, quantity: number, reason: string, version: number) {
   const a = await actor();
-  await inv.recordShrinkage(a, parse(id, productId), quantity, parse(z.string().max(300), reason));
-  refresh(productId);
+  return versioned(async () => {
+    await inv.recordShrinkage(a, parse(id, productId), quantity, parse(z.string().max(300), reason), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
 const evidenceInput = z.object({
@@ -173,6 +194,7 @@ export async function readResalePriceFromLink(url: string) {
 }
 
 const approvalInput = z.object({
+  version: revision,
   listPrice: z.string().max(20),
   floorPrice: z.string().max(20),
   steps: z.array(z.string().max(20)).max(5).optional(),
@@ -184,12 +206,16 @@ const approvalInput = z.object({
 
 export async function approveResalePrice(productId: string, input: z.input<typeof approvalInput>) {
   const a = await actor();
-  const { price } = await inv.approvePrice(a, parse(id, productId), parse(approvalInput, input));
-  refresh(productId);
-  return { id: price.id, listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString() };
+  return versioned(async () => {
+    const { price, product } = await inv.approvePrice(a, parse(id, productId), parse(approvalInput, input));
+    refresh(productId);
+    return { id: price.id, version: product.version, listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString() };
+  });
 }
 
 const reserveInput = z.object({
+  version: revision,
+  inquiryVersion: revision.optional(),
   productId: id,
   quantity: z.number().int().min(1).max(999).optional(),
   contactName: opt(120),
@@ -199,22 +225,29 @@ const reserveInput = z.object({
   belowFloorConfirmed: z.boolean().optional(),
   hours: z.number().int().min(1).max(168).optional(),
   idempotencyKey: z.string().max(80),
-});
+}).refine((input) => !input.inquiryId || input.inquiryVersion !== undefined);
 
 export async function reserveResaleProduct(input: z.input<typeof reserveInput>) {
   const a = await actor();
-  const r = await inv.reserveProduct(a, parse(reserveInput, input));
-  refresh(input.productId);
-  return { id: r.reservation.id, expiresAt: r.reservation.expiresAt.toISOString(), agreedPrice: r.reservation.agreedPrice?.toString() ?? null };
+  return versioned(async () => {
+    const r = await inv.reserveProduct(a, parse(reserveInput, input));
+    refresh(input.productId);
+    return { id: r.reservation.id, expiresAt: r.reservation.expiresAt.toISOString(), agreedPrice: r.reservation.agreedPrice?.toString() ?? null };
+  });
 }
 
-export async function releaseResaleReservation(reservationId: string, productId: string) {
+export async function releaseResaleReservation(reservationId: string, productId: string, version: number) {
   const a = await actor();
-  await inv.releaseReservation(a, parse(id, reservationId), inv.RELEASED_BY_HAND);
-  refresh(productId);
+  return versioned(async () => {
+    await inv.releaseReservation(a, parse(id, reservationId), inv.RELEASED_BY_HAND, new Date(), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
 const saleInput = z.object({
+  version: revision,
+  inquiryVersion: revision.optional(),
   productId: id,
   quantity: z.number().int().min(1).max(999).optional(),
   unitPrice: z.string().max(20),
@@ -226,97 +259,135 @@ const saleInput = z.object({
   belowFloorConfirmed: z.boolean().optional(),
   lossConfirmed: z.boolean().optional(),
   idempotencyKey: z.string().max(80),
-});
+}).refine((input) => !input.inquiryId || input.inquiryVersion !== undefined);
 
 export async function recordResaleSale(input: z.input<typeof saleInput>) {
   const a = await actor();
-  const r = await inv.recordSale(a, parse(saleInput, input));
-  refresh(input.productId);
-  return { id: r.sale.id, folio: r.sale.folio, total: r.sale.total.toString(), profit: r.sale.grossProfit.toString(), marketplaceTaskId: r.marketplaceTaskId, duplicate: r.duplicate };
+  return versioned(async () => {
+    const r = await inv.recordSale(a, parse(saleInput, input));
+    refresh(input.productId);
+    return { id: r.sale.id, version: r.sale.version, folio: r.sale.folio, total: r.sale.total.toString(), profit: r.sale.grossProfit.toString(), marketplaceTaskId: r.marketplaceTaskId, duplicate: r.duplicate };
+  });
 }
 
-export async function cancelResaleSale(saleId: string, reason: string) {
+export async function cancelResaleSale(saleId: string, reason: string, version: number) {
   const a = await actor();
-  const sale = await inv.cancelSale(a, parse(id, saleId), parse(z.string().max(300), reason));
-  const totals = await recentSalesSummary(a.orgId);
-  refresh();
-  return { id: sale.id, status: sale.status, products: sale.items.map((item) => item.product), totals };
+  return versioned(async () => {
+    const sale = await inv.cancelSale(a, parse(id, saleId), parse(z.string().max(300), reason), new Date(), parse(revision, version));
+    const totals = await recentSalesSummary(a.orgId);
+    refresh();
+    return { id: sale.id, status: sale.status, products: sale.items.map((item) => item.product), totals };
+  });
 }
 
-export async function markResaleSalePaid(saleId: string) {
+export async function markResaleSalePaid(saleId: string, version: number) {
   const a = await actor();
-  await inv.markSalePaid(a, parse(id, saleId));
-  refresh();
+  return versioned(async () => {
+    await inv.markSalePaid(a, parse(id, saleId), parse(revision, version));
+    refresh();
+    return { ok: true as const };
+  });
 }
 
-export async function linkResaleMarketplace(productId: string, url: string) {
+export async function linkResaleMarketplace(productId: string, url: string, version: number) {
   const a = await actor();
-  await registerMarketplaceListing(a, parse(id, productId), parse(z.string().max(1000), url));
-  refresh(productId);
+  return versioned(async () => {
+    await registerMarketplaceListing(a, parse(id, productId), parse(z.string().max(1000), url), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
-export async function reopenResaleListingReminder(listingId: string, productId: string) {
+export async function reopenResaleListingReminder(listingId: string, productId: string, version: number) {
   const a = await actor();
-  await reopenListingReminder(a, parse(id, listingId));
-  refresh(productId);
+  return versioned(async () => {
+    await reopenListingReminder(a, parse(id, listingId), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
-export async function undoResaleShrink(productId: string) {
+export async function undoResaleShrink(productId: string, version: number) {
   const a = await actor();
-  await inv.undoShrinkage(a, parse(id, productId));
-  refresh(productId);
+  return versioned(async () => {
+    await inv.undoShrinkage(a, parse(id, productId), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
 /** Solo en el ambiente de prueba (REYMEN_ENV=test): vence un apartado ya, para probar qué pasa al vencer. */
-export async function simulateResaleHoldExpiry(reservationId: string, productId: string) {
+export async function simulateResaleHoldExpiry(reservationId: string, productId: string, version: number) {
   if (!isTestEnv()) throw new UserError("Solo disponible en el ambiente de prueba");
   const a = await actor();
-  const r = await prisma.resaleReservation.findFirst({ where: { id: parse(id, reservationId), organizationId: a.orgId, status: "ACTIVO" } });
-  if (!r) throw new UserError("Apartado no encontrado");
-  await prisma.resaleReservation.update({ where: { id: r.id }, data: { expiresAt: new Date(Date.now() - 60_000) } });
-  await inv.expireReservations(new Date(), { organizationId: a.orgId });
-  await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.reservation.simulated_expiry", resource: "ResaleReservation", resourceId: r.id } });
-  refresh(parse(id, productId));
+  return versioned(async () => {
+    const pid = parse(id, productId);
+    const rid = parse(id, reservationId);
+    await prisma.$transaction(async (tx) => {
+      await lockProduct(tx, a.orgId, pid, parse(revision, version));
+      const r = await tx.resaleReservation.updateMany({
+        where: { id: rid, organizationId: a.orgId, productId: pid, status: "ACTIVO" },
+        data: { expiresAt: new Date(Date.now() - 60_000) },
+      });
+      if (!r.count) throw new UserError("Apartado no encontrado");
+    });
+    await inv.expireReservations(new Date(), { organizationId: a.orgId });
+    await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.reservation.simulated_expiry", resource: "ResaleReservation", resourceId: rid } });
+    refresh(pid);
+    return { ok: true as const };
+  });
 }
 
-export async function updateResaleListing(listingId: string, productId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {
+export async function updateResaleListing(listingId: string, productId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA", version: number) {
   const a = await actor();
-  await markListingUpdated(a, parse(id, listingId), parse(z.enum(["ACTIVA", "VENDIDA", "PAUSADA", "ELIMINADA"]), status));
-  refresh(productId);
+  return versioned(async () => {
+    await markListingUpdated(a, parse(id, listingId), parse(z.enum(["ACTIVA", "VENDIDA", "PAUSADA", "ELIMINADA"]), status), parse(revision, version));
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
-export async function createResaleInquiry(input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: (typeof channels)[number]; note?: string | null; contactChoice?: ContactChoice }) {
+export async function createResaleInquiry(input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: (typeof channels)[number]; note?: string | null; contactChoice?: ContactChoice; version: number }) {
   const a = await actor();
-  const v = parse(z.object({ productId: id, contactName: opt(120), contactPhone: opt(30), channel: z.enum(channels).optional(), note: opt(1000), contactChoice: z.object({ id, name: z.string().max(300), decision: z.enum(["use", "rename"]) }).optional() }), input);
+  const v = parse(z.object({ productId: id, version: revision, contactName: opt(120), contactPhone: opt(30), channel: z.enum(channels).optional(), note: opt(1000), contactChoice: z.object({ id, name: z.string().max(300), decision: z.enum(["use", "rename"]) }).optional() }), input);
   try {
     const inquiry = await createInquiry(a, v);
     refresh(v.productId);
-    return { id: inquiry.id, reused: inquiry.reused, contactName: inquiry.contactName };
+    return { id: inquiry.id, version: inquiry.version, reused: inquiry.reused, contactName: inquiry.contactName };
   } catch (e) {
     if (e instanceof ResaleContactConflict) return { conflict: e.contact };
+    if (e instanceof ResaleRevisionConflict) return { revisionConflict: e.current };
     throw e;
   }
 }
 
-export async function setResaleInquiryStatus(inquiryId: string, productId: string, status: "INTERESADO" | "NO_COMPRO") {
+export async function setResaleInquiryStatus(inquiryId: string, productId: string, status: "INTERESADO" | "NO_COMPRO", version: number) {
   const a = await actor();
-  await setInquiryStatus(a, parse(id, inquiryId), parse(z.enum(["INTERESADO", "NO_COMPRO"]), status));
-  refresh(productId);
+  return versioned(async () => {
+    await setInquiryStatus(a, parse(id, inquiryId), parse(z.enum(["INTERESADO", "NO_COMPRO"]), status), { productId: parse(id, productId), version: parse(revision, version) });
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
 /** La usuaria ya contestó una oferta escalada: se quita la alerta y se completa su tarea. */
-export async function markResaleOfferAttended(offerId: string, productId: string) {
+export async function markResaleOfferAttended(offerId: string, productId: string, inquiryId: string, version: number) {
   const a = await actor();
-  await markOfferAttended(a, parse(id, offerId));
-  refresh(productId);
+  return versioned(async () => {
+    await markOfferAttended(a, parse(id, offerId), { productId: parse(id, productId), inquiryId: parse(id, inquiryId), version: parse(revision, version) });
+    refresh(productId);
+    return { ok: true as const };
+  });
 }
 
-export async function suggestResaleReplies(input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null }) {
+export async function suggestResaleReplies(input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null; version?: number; inquiryVersion?: number }) {
   const a = await actor();
-  const v = parse(z.object({ productId: id, intent: z.enum(["DISPONIBLE", "PRECIO", "OFERTA", "APARTAR", "NO_DISPONIBLE"]), inquiryId: id.nullish(), customerOffer: opt(20), useListPrice: z.boolean().optional(), reservationId: id.nullish() }), input);
-  const r = await suggestReplies(a, v);
-  refresh(v.productId);
-  return r;
+  return versioned(async () => {
+    const v = parse(z.object({ productId: id, intent: z.enum(["DISPONIBLE", "PRECIO", "OFERTA", "APARTAR", "NO_DISPONIBLE"]), inquiryId: id.nullish(), customerOffer: opt(20), useListPrice: z.boolean().optional(), reservationId: id.nullish(), version: revision.optional(), inquiryVersion: revision.optional() }).refine((data) => data.intent !== "OFERTA" || (data.version !== undefined && (!data.inquiryId || data.inquiryVersion !== undefined))), input);
+    const r = await suggestReplies(a, v);
+    refresh(v.productId);
+    return r;
+  });
 }
 
 export async function saveResaleSettings(input: { minProfitMxn: string | null; reservationHours: number }) {
@@ -340,17 +411,21 @@ export async function disableResaleCatalogFeed() {
 }
 
 /** «Generar descripción»: texto breve y llamativo con producto y precio publicado (sin costo ni piso). */
-export async function generateResaleDescription(productId: string, variant = 0, saveIfEmpty = false) {
+export async function generateResaleDescription(productId: string, variant = 0, saveIfEmpty = false, version?: number) {
   const a = await actor();
-  const r = await generateListingDescription(a, parse(id, productId), { variant: parse(z.number().int().min(0).max(1000), variant), saveIfEmpty: parse(z.boolean(), saveIfEmpty) });
-  if (r.saved) refresh(productId);
-  return r;
+  return versioned(async () => {
+    const r = await generateListingDescription(a, parse(id, productId), { variant: parse(z.number().int().min(0).max(1000), variant), saveIfEmpty: parse(z.boolean(), saveIfEmpty), version: saveIfEmpty ? parse(revision, version) : undefined });
+    if (r.saved) refresh(productId);
+    return r;
+  });
 }
 
 /** Guarda la descripción para publicar (la generada que ella eligió o la que escribió). */
-export async function saveResaleListingDescription(productId: string, text: string) {
+export async function saveResaleListingDescription(productId: string, text: string, version: number) {
   const a = await actor();
-  const r = await saveListingDescription(a, parse(id, productId), parse(z.string().max(2000), text));
-  refresh(productId);
-  return r;
+  return versioned(async () => {
+    const r = await saveListingDescription(a, parse(id, productId), parse(z.string().max(2000), text), parse(revision, version));
+    refresh(productId);
+    return r;
+  });
 }

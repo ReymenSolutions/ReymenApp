@@ -30,10 +30,12 @@ describe("simulateResaleHoldExpiry", () => {
     const p = await inv.createProduct(a, { title: "Bolsa vence", quantity: 1, unitCost: "900", minProfitMxn: "100", identificationConfirmed: true });
     await inv.approvePrice(a, p.id, { listPrice: "1250", floorPrice: "1000", confirmedManual: true });
     const h = await inv.reserveProduct(a, { productId: p.id, agreedPrice: "1250", contactName: "Lupe", idempotencyKey: "k_simulate_01" });
+    const { version } = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id }, select: { version: true } });
     delete process.env.REYMEN_ENV;
-    await expect(simulateResaleHoldExpiry(h.reservation.id, p.id)).rejects.toThrow(/ambiente de prueba/);
+    await expect(simulateResaleHoldExpiry(h.reservation.id, p.id, version)).rejects.toThrow(/ambiente de prueba/);
     process.env.REYMEN_ENV = "test";
-    await simulateResaleHoldExpiry(h.reservation.id, p.id);
+    await expect(simulateResaleHoldExpiry(h.reservation.id, p.id, version - 1)).resolves.toMatchObject({ conflict: { kind: "product", version } });
+    await simulateResaleHoldExpiry(h.reservation.id, p.id, version);
     expect((await prisma.resaleReservation.findUniqueOrThrow({ where: { id: h.reservation.id } })).status).toBe("VENCIDO");
     const prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
     expect([prod.quantityReserved, prod.status]).toEqual([0, "DISPONIBLE"]);

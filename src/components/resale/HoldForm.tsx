@@ -12,18 +12,20 @@ import { getErrorMessage } from "@/lib/user-error";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSoft, input } from "./ui";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { useFreshRefresh } from "./useFreshRefresh";
 
-export type HoldPerson = { inquiryId: string; name: string | null; phone: string | null; lastOffer?: OfferPrice | null; channel?: string | null };
+export type HoldPerson = { inquiryId: string; version: number; name: string | null; phone: string | null; lastOffer?: OfferPrice | null; channel?: string | null };
 
 /**
  * Confirmación de apartado (ronda 4): nunca se aparta de un toque. Muestra para quién, en cuánto, hasta cuándo y
  * que es sin anticipo. El precio acordado es obligatorio y no puede quedar debajo del piso (el servidor también lo
  * revisa). Con «people» se puede elegir a alguien que ya preguntó y se precargan su nombre y teléfono.
  */
-export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice, costTotal, reservationHours, hasMarketplace, person, people = [], onDone, onCancel }: {
+export function HoldForm({ lang, productId, version, productTitle, listPrice, floorPrice, costTotal, reservationHours, hasMarketplace, person, people = [], onDone, onCancel }: {
   lang: Lang;
   productId: string;
+  version: number;
   productTitle: string;
   listPrice: string;
   floorPrice: string | null;
@@ -39,6 +41,8 @@ export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice,
 }) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
+  const revision = useResaleConflict(onCancel);
+  const [seenVersion] = useState(version);
   const floor = floorPrice ? num(floorPrice) : NaN;
   const [chosen, setChosen] = useState<HoldPerson | null>(person ?? null);
   const [name, setName] = useState(person?.name ?? "");
@@ -92,18 +96,22 @@ export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice,
     setBusy(true);
     try {
       let inquiryId = chosen?.inquiryId ?? null;
+      let inquiryVersion = chosen?.version;
       let contactName = chosen?.name ?? name;
       const contactPhone = (chosen?.phone ?? phone).trim() || null;
       // Sin persona elegida pero con nombre o teléfono: se usa (o reutiliza) su interesado, así no se duplica.
       if (!inquiryId && (contactName || contactPhone)) {
-        const result = await createResaleInquiry({ productId, contactName, contactPhone, contactChoice, channel: hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO" });
+        const result = await createResaleInquiry({ productId, version: seenVersion, contactName, contactPhone, contactChoice, channel: hasMarketplace ? "FACEBOOK_MARKETPLACE" : "MERCADO_FISICO" });
+        if (result.revisionConflict) { revision.show(result.revisionConflict); return; }
         if ("conflict" in result && result.conflict) { setConflict(result.conflict); return; }
         inquiryId = result.id ?? null;
+        inquiryVersion = result.version;
         contactName = result.contactName ?? "";
         setName(contactName);
         setConflict(null);
       }
-      const reservation = await reserveResaleProduct({ productId, inquiryId, contactName, agreedPrice: String(p), deposit: d > 0 ? String(d) : null, belowFloorConfirmed: belowFloor && lowOk, hours: h, idempotencyKey: key });
+      const reservation = await reserveResaleProduct({ productId, version: seenVersion, inquiryId, inquiryVersion, contactName, agreedPrice: String(p), deposit: d > 0 ? String(d) : null, belowFloorConfirmed: belowFloor && lowOk, hours: h, idempotencyKey: key });
+      if ("conflict" in reservation) { revision.show(reservation.conflict); return; }
       await refreshNow();
       toast.success(t("Apartado guardado", "Hold saved"));
       onDone({ inquiryId, reservationId: reservation.id });
@@ -113,6 +121,7 @@ export function HoldForm({ lang, productId, productTitle, listPrice, floorPrice,
 
   return (
     <div className="space-y-3 rounded-2xl border-2 border-blue-200 bg-blue-50/40 p-3">
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy} />
       <p className="text-xl font-black" tabIndex={-1} data-autofocus>{t("Confirmar apartado", "Confirm hold")}</p>
       <p className="text-sm text-slate-600">{t("Producto", "Item")}: <b>{productTitle}</b></p>
 

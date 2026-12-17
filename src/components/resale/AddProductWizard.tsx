@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { bigInput, btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { clearDraft, parseDraft, readDraftRaw, subscribeDraft, writeDraft, type WizardDraft } from "./draft";
 import { compressImage, photoErrorMessage } from "./compress-image";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { CopyButton } from "./CopyButton";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 
@@ -96,6 +97,13 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   // Ganancia mínima con la que se guardó el producto: si la cambia en «Poner mi precio», se actualiza al guardar.
   const [savedMinProfit, setSavedMinProfit] = useState("");
   const [productId, setProductId] = useState<string | null>(null);
+  const [productVersion, setProductVersion] = useState<number | null>(null);
+  const revision = useResaleConflict(() => { if (productId) openSavedProduct(productId); });
+
+  function openSavedProduct(id: string) {
+    clearDraft();
+    router.push(`/portal/reventa/producto/${id}`);
+  }
   // Fotos que no se pudieron subir: se quedan aquí para reintentar sin volver a crear el producto.
   const [failedPhotos, setFailedPhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -125,7 +133,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
   const [approved, setApproved] = useState<{ list: string; floor: string } | null>(null);
   // Publicar
-  const [desc, setDesc] = useState<Awaited<ReturnType<typeof generateResaleDescription>> | null>(null);
+  const [desc, setDesc] = useState<Exclude<Awaited<ReturnType<typeof generateResaleDescription>>, { conflict: unknown }> | null>(null);
   const [variantN, setVariantN] = useState(0);
   const [descState, setDescState] = useState<"generando" | "lista" | "error">("generando");
   const [descError, setDescError] = useState<string | null>(null);
@@ -137,8 +145,8 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   useEffect(() => {
     if (step === "foto" && !title && !productId) return;
     if (approved) { clearDraft(); return; }
-    writeDraft({ at: Date.now(), step, title, brand, variant, description, condition, cost, extraCosts, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed });
-  }, [step, title, brand, variant, description, condition, cost, extraCosts, qty, minProfit, savedMinProfit, productId, link, newPrice, myList, myFloor, createKey, dupConfirmed, approved]);
+    writeDraft({ at: Date.now(), step, title, brand, variant, description, condition, cost, extraCosts, qty, minProfit, savedMinProfit, productId, productVersion, link, newPrice, myList, myFloor, createKey, dupConfirmed });
+  }, [step, title, brand, variant, description, condition, cost, extraCosts, qty, minProfit, savedMinProfit, productId, productVersion, link, newPrice, myList, myFloor, createKey, dupConfirmed, approved]);
   const draft = !draftHandled && step === "foto" && !title && !productId ? parseDraft(savedDraft) : null;
   const draftId = draft?.productId;
   useEffect(() => {
@@ -159,11 +167,17 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     if (d.productId) {
       setBusy(true);
       try {
-        if (!(await isResaleDraftAvailable(d.productId))) {
+        const fresh = await isResaleDraftAvailable(d.productId);
+        if (!fresh) {
           if (parseDraft(readDraftRaw())?.productId === d.productId) clearDraft();
           setDraftNotice("removed");
           return;
         }
+        if (fresh.version !== d.productVersion) {
+          openSavedProduct(d.productId);
+          return;
+        }
+        setProductVersion(fresh.version);
       } catch {
         setDraftNotice("error");
         return;
@@ -256,6 +270,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
         });
         if (!r.id) { setSaveDupes({ list: r.duplicates, profit }); return; }
         id = r.id;
+        setProductVersion(r.version);
         setSavedMinProfit(profit.trim());
         setProductId(id);
       }
@@ -310,29 +325,41 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     finally { setBusy(false); }
   }
 
-  async function approve(list: string, floor: string) {
-    if (!productId) return;
+  async function approve(list: string, floor: string, expected = productVersion) {
+    if (!productId || expected === null) return;
     setBusy(true);
     try {
+      let version = expected;
       // Ronda 10: si cambió la ganancia mínima en «Poner mi precio», primero se guarda en el producto.
       if (minProfit.trim() !== savedMinProfit) {
-        await updateResaleProduct(productId, { minProfitMxn: minProfit.trim() || null });
+        const updated = await updateResaleProduct(productId, { minProfitMxn: minProfit.trim() || null }, version);
+        if ("conflict" in updated) { revision.show(updated.conflict); return; }
+        version = updated.product.version;
+        setProductVersion(version);
         setSavedMinProfit(minProfit.trim());
       }
       // Tocar «Usar este precio» o «Guardar precio» es la confirmación explícita de la usuaria.
-      await approveResalePrice(productId, { listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: true, belowMinProfitConfirmed: lowFloorOk });
+      const r = await approveResalePrice(productId, { version, listPrice: list, floorPrice: floor, steps: [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: true, belowMinProfitConfirmed: lowFloorOk });
+      if ("conflict" in r) {
+        revision.show(r.conflict, r.conflict.kind === "product" && !r.conflict.deleted ? (fresh) => void approve(list, floor, fresh.version) : undefined);
+        return;
+      }
+      revision.clear();
+      setProductVersion(r.version);
       setApproved({ list, floor });
       go("publicar");
-      void generate(0, true);
+      void generate(0, true, r.version);
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar el precio", "Could not save the price"))); }
     finally { setBusy(false); }
   }
 
-  async function generate(v: number, initial = false) {
+  async function generate(v: number, initial = false, expected = productVersion) {
     if (!productId) return;
     setDescState("generando");
     try {
-      const r = await generateResaleDescription(productId, v, initial);
+      const r = await generateResaleDescription(productId, v, initial, expected ?? undefined);
+      if ("conflict" in r) { revision.show(r.conflict); setDescState("error"); return; }
+      if (initial) setProductVersion(r.version);
       setDesc(r);
       if (initial || r.saved) setSavedDescription(r.description);
       setManualDesc(r.description);
@@ -346,13 +373,19 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     }
   }
 
-  async function saveDesc(text: string) {
-    if (!productId) return;
+  async function saveDesc(text: string, expected = productVersion) {
+    if (!productId || expected === null) return;
     setBusy(true);
     try {
-      const r = await saveResaleListingDescription(productId, text);
+      const r = await saveResaleListingDescription(productId, text, expected);
+      if ("conflict" in r) {
+        revision.show(r.conflict, r.conflict.kind === "product" && !r.conflict.deleted ? (fresh) => void saveDesc(text, fresh.version) : undefined);
+        return;
+      }
+      revision.clear();
+      setProductVersion(r.version);
       setSavedDescription(r.description);
-      setDesc({ title, text: r.text, description: r.description, source: "PLANTILLA", saved: true });
+      setDesc({ title, text: r.text, description: r.description, source: "PLANTILLA", saved: true, version: r.version });
       setDescState("lista");
       setManualDesc(r.description);
       toast.success(t("Descripción guardada", "Description saved"));
@@ -363,18 +396,17 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
 
 
   async function leaveWithoutPrice() {
-    if (!productId) return;
+    if (!productId || productVersion === null) return;
     setBusy(true);
     try {
       if (minProfit.trim() !== savedMinProfit) {
-        await updateResaleProduct(productId, { minProfitMxn: minProfit.trim() || null });
+        const r = await updateResaleProduct(productId, { minProfitMxn: minProfit.trim() || null }, productVersion);
+        if ("conflict" in r) { revision.show(r.conflict); return; }
       }
-      clearDraft();
-      router.push(`/portal/reventa/producto/${productId}`);
+      openSavedProduct(productId);
     } catch (e) {
       toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save")));
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
 
@@ -383,6 +415,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
 
   return (
     <div ref={wizardRef} className="space-y-3.5 scroll-mt-4">
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy} />
       <div className="flex items-center gap-2">
         {canGoBack && <button type="button" onClick={back} aria-label={t("Atrás", "Back")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-200"><ArrowLeft className="h-4 w-4" aria-hidden /></button>}
         <div className="flex flex-1 gap-1.5">{ORDER.map((s, i) => <i key={s} className={cn("h-2 flex-1 rounded-full", i <= progress ? "bg-blue-600" : "bg-slate-200")} />)}</div>
@@ -642,7 +675,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
                 <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{desc.text}</p>
                 {savedDescription === desc.description
                   ? <p className="mt-1 flex items-center gap-1 text-xs font-bold text-emerald-700"><CircleCheck className="h-3.5 w-3.5" aria-hidden />{t("Guardada en el producto", "Saved to the product")}</p>
-                  : <button className="mt-1 text-sm font-black text-blue-700 underline" disabled={busy} onClick={() => saveDesc(desc.description)}>{savedDescription !== null ? t("Usar esta (reemplaza la guardada)", "Use this (replaces the saved one)") : t("Guardar esta descripción", "Save this description")}</button>}
+                  : <button className="mt-1 text-sm font-black text-blue-700 underline" disabled={busy} onClick={() => saveDesc(desc.description, desc.version)}>{savedDescription !== null ? t("Usar esta (reemplaza la guardada)", "Use this (replaces the saved one)") : t("Guardar esta descripción", "Save this description")}</button>}
                 <p className="mt-1 text-xs text-slate-500">{desc.source === "IA" ? t("Redactada con IA solo con tus datos y revisada por Reymen.", "Written by AI only from your data and checked by Reymen.") : t("Hecha con una plantilla a partir de tus datos. Revisada por Reymen.", "Made from a template with your data. Checked by Reymen.")}</p>
               </>
             )}

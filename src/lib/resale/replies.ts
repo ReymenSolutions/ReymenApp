@@ -2,6 +2,7 @@ import { Prisma, type ResaleChannel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasModule } from "@/lib/modules";
 import { phoneKey } from "@/lib/phone";
+import { lockProduct, lockInquiry } from "./revisions";
 import { UserError } from "@/lib/user-error";
 import { dec } from "./pricing";
 import { endSentence, fmtMoney } from "./labels";
@@ -45,7 +46,8 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
       const total = res?.agreedPrice ? res.agreedPrice.times(res.quantity) : null;
       const priceText = total ? ` en ${fmt(total)}` : "";
       const depositText = res?.deposit && res.deposit.gt(0) && total ? ` Ya me dejaste ${fmt(res.deposit)} de anticipo; me pagas ${fmt(total.minus(res.deposit))} cuando pases.` : "";
-      return { drafts: [{ kind: "RESPUESTA", body: `${endSentence(`Listo, queda apartada a tu nombre${priceText} hasta el ${until}`)}${depositText} Después de esa hora se libera.` }], escalate: false };
+      const confirmation = res?.agreedPrice?.gt(list) ? "Sí, te la aparto" : "Listo, queda apartada a tu nombre";
+      return { drafts: [{ kind: "RESPUESTA", body: `${endSentence(`${confirmation}${priceText} hasta el ${until}`)}${depositText} Después de esa hora se libera.` }], escalate: false };
     }
     case "OFERTA": {
       const offer = ctx.offer;
@@ -54,7 +56,10 @@ export function draftReplies(intent: ReplyIntent, ctx: { title: string; approved
       if (offer.gte(approved.floorPrice)) {
         const agreedPrice = ctx.agreedPrice ?? offer;
         const counter = ladder.find((s) => s.gt(agreedPrice));
-        const drafts: Draft[] = [{ kind: "ACEPTAR", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(agreedPrice)}. Si te interesa, dime cuándo puedes pasar y la separamos.` }];
+        const body = agreedPrice.gt(list)
+          ? `Gracias por tu oferta de ${fmt(agreedPrice)}. Sí, acepto ese monto. ¿Cuándo puedes pasar?`
+          : `Gracias por la oferta. Te la puedo dejar en ${fmt(agreedPrice)}. Si te interesa, dime cuándo puedes pasar y la separamos.`;
+        const drafts: Draft[] = [{ kind: "ACEPTAR", body }];
         if (counter) drafts.push({ kind: "CONTRAOFERTA", body: `Gracias por la oferta. Te la puedo dejar en ${fmt(counter)}.` });
         return { drafts, escalate: false };
       }
@@ -80,10 +85,9 @@ function offerTaskDue(now: Date) {
   return tonight > soon ? tonight : soon;
 }
 
-async function loadContext(orgId: string, productId: string) {
-  const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: orgId, deletedAt: null } });
-  if (!p) throw new UserError("Producto no encontrado");
-  const price = await prisma.resaleApprovedPrice.findFirst({ where: { organizationId: orgId, productId, supersededAt: null } });
+async function loadContext(tx: Prisma.TransactionClient, orgId: string, productId: string, version?: number) {
+  const p = await lockProduct(tx, orgId, productId, version);
+  const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: orgId, productId, supersededAt: null } });
   const approved: Approved | null = price ? { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: (price.negotiationSteps as string[]).map((s) => dec(s)) } : null;
   return { p, approved };
 }
@@ -96,23 +100,22 @@ export class ResaleContactConflict extends Error {
   }
 }
 
-export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: ResaleChannel; note?: string | null; contactChoice?: ContactChoice }) {
-  const p = await prisma.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null }, select: { id: true, title: true, quantityOnHand: true } });
-  if (!p) throw new UserError("Producto no encontrado");
-  if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
+export async function createInquiry(a: Actor, input: { productId: string; contactName?: string | null; contactPhone?: string | null; channel?: ResaleChannel; note?: string | null; contactChoice?: ContactChoice; version?: number }) {
   const name = normalizeLine(input.contactName).slice(0, 120) || null;
   // Identidad (rondas 4 y 5): misma persona + mismo producto = la misma interesada. Primero por teléfono normalizado
   // (con restricción única en la base), luego por contacto del CRM y, sin teléfono ni contacto, por nombre. El
   // candado cubre desde la búsqueda del contacto: dos toques seguidos no crean dos contactos ni dos filas.
   const pk = phoneKey(input.contactPhone);
   const crmEnabled = pk ? await hasModule(a.orgId, "CRM") : false;
-  const lockKey = pk ? `resale-contact:${a.orgId}:${pk}` : name ? `resale-inquiry:${a.orgId}:${p.id}:${name.toLowerCase()}` : null;
-  const findExisting = async (db: Prisma.TransactionClient | typeof prisma, lead: string | null) =>
-    (pk ? await db.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, contactPhoneKey: pk } }) : null) ??
-    (lead ? await db.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, leadId: lead }, orderBy: { lastActivityAt: "desc" } }) : null) ??
-    (!pk && !lead && name ? await db.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, leadId: null, contactPhoneKey: null, contactName: { equals: name, mode: "insensitive" } }, orderBy: { lastActivityAt: "desc" } }) : null);
-  const { row, isNew, leadId } = await prisma.$transaction(async (tx) => {
+  const lockKey = pk ? `resale-contact:${a.orgId}:${pk}` : name ? `resale-inquiry:${a.orgId}:${input.productId}:${name.toLowerCase()}` : null;
+  const { row, isNew, leadId, title, reactivated } = await prisma.$transaction(async (tx) => {
     if (lockKey) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    const p = await lockProduct(tx, a.orgId, input.productId, input.version);
+    if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
+    const findExisting = async (lead: string | null) =>
+      (pk ? await tx.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, contactPhoneKey: pk } }) : null) ??
+      (lead ? await tx.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, leadId: lead }, orderBy: { lastActivityAt: "desc" } }) : null) ??
+      (!pk && !lead && name ? await tx.resaleInquiry.findFirst({ where: { organizationId: a.orgId, productId: p.id, leadId: null, contactPhoneKey: null, contactName: { equals: name, mode: "insensitive" } }, orderBy: { lastActivityAt: "desc" } }) : null);
     const contact = pk && crmEnabled ? await tx.lead.findFirst({
       where: { organizationId: a.orgId, deletedAt: null, phoneKey: pk },
       orderBy: { createdAt: "asc" },
@@ -142,47 +145,59 @@ export async function createInquiry(a: Actor, input: { productId: string; contac
     }
     const link = contact ? null : await ensureLeadForInquiry(a.orgId, a.userId, { name: chosenName, phone: input.contactPhone });
     const lead = contact?.id ?? link?.leadId ?? null;
-    const found = await findExisting(tx, lead);
+    const candidate = await findExisting(lead);
+    const found = candidate ? await lockInquiry(tx, a.orgId, p.id, candidate.id) : null;
     if (found) {
       // Completa lo que faltaba (teléfono o contacto) sin cambiar la identidad.
       const patch = { ...(pk && !found.contactPhoneKey ? { contactPhoneKey: pk } : {}), ...(lead && !found.leadId ? { leadId: lead } : {}), ...(chosenName && chosenName !== found.contactName ? { contactName: chosenName } : {}) };
-      const row = Object.keys(patch).length ? await tx.resaleInquiry.update({ where: { id: found.id }, data: patch }) : found;
-      return { row, isNew: false, leadId: row.leadId ?? lead };
+      // Al volver a registrar a alguien se reactiva solo su ficha cerrada vigente.
+      const reactivated = found.status === "NO_COMPRO" || found.status === "VENDIDO";
+      const hadOffer = reactivated && (await tx.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId: found.id } })) > 0;
+      const phase = hadOffer ? "OFERTO" : "INTERESADO";
+      const data: Prisma.ResaleInquiryUpdateInput = reactivated ? { ...patch, status: phase, lastActivityAt: new Date() } : patch;
+      const row = Object.keys(data).length ? await tx.resaleInquiry.update({ where: { id: found.id }, data }) : found;
+      return { row, isNew: false, leadId: row.leadId ?? lead, title: p.title, reactivated: reactivated ? phase : null } as const;
     }
     const created = await tx.resaleInquiry.create({
       data: { organizationId: a.orgId, productId: p.id, contactName: chosenName, contactPhoneKey: pk, leadId: lead, channel: input.channel ?? "FACEBOOK_MARKETPLACE", note: normalizeMultiline(input.note).slice(0, 1000) || null, createdById: a.userId },
     });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.inquiry.create", resource: "ResaleInquiry", resourceId: created.id, metadata: { productId: p.id } } });
-    return { row: created, isNew: true, leadId: lead };
+    return { row: created, isNew: true, leadId: lead, title: p.title, reactivated: null };
   }, { timeout: 20_000 });
   if (!isNew) {
-    // Si había quedado «no compró» (o compró y vuelve por otra pieza), se reactiva; si sigue activo, se deja igual.
-    if (row.status === "NO_COMPRO" || row.status === "VENDIDO") {
-      const hadOffer = (await prisma.resaleOffer.count({ where: { organizationId: a.orgId, inquiryId: row.id } })) > 0;
-      const phase = hadOffer ? "OFERTO" : "INTERESADO";
-      await prisma.resaleInquiry.update({ where: { id: row.id }, data: { status: phase, lastActivityAt: new Date() } });
-      await addResaleNote(a.orgId, leadId, a.userId, `Reventa: volvió a preguntar por «${p.title}».`);
-      await syncInquiryToCrm(a.orgId, a.userId, row.id, phase);
+    if (reactivated) {
+      await addResaleNote(a.orgId, leadId, a.userId, `Reventa: volvió a preguntar por «${title}».`);
+      await syncInquiryToCrm(a.orgId, a.userId, row.id, reactivated);
     }
     return { ...(await prisma.resaleInquiry.findFirstOrThrow({ where: { id: row.id } })), reused: true };
   }
   if (!leadId) return { ...row, reused: false };
-  await addResaleNote(a.orgId, leadId, a.userId, `Reventa: preguntó por «${p.title}» (${input.channel === "MERCADO_FISICO" ? "mercado físico" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
+  await addResaleNote(a.orgId, leadId, a.userId, `Reventa: preguntó por «${title}» (${input.channel === "MERCADO_FISICO" ? "mercado físico" : input.channel === "WHATSAPP" ? "WhatsApp" : "Marketplace"}).`);
   await syncInquiryToCrm(a.orgId, a.userId, row.id, "INTERESADO");
   return { ...(await prisma.resaleInquiry.findFirstOrThrow({ where: { id: row.id } })), reused: false };
 }
 
 /** «Ya la atendí»: la usuaria respondió la oferta debajo del piso. */
-export async function markOfferAttended(a: Actor, offerId: string) {
-  const n = await resolveEscalatedOffers(a.orgId, a.userId, { offerId });
-  if (!n) throw new UserError("Esa oferta ya estaba atendida");
+export async function markOfferAttended(a: Actor, offerId: string, revision?: { productId: string; inquiryId: string; version: number }) {
+  await prisma.$transaction(async (tx) => {
+    if (revision) await lockInquiry(tx, a.orgId, revision.productId, revision.inquiryId, revision.version);
+    const n = await resolveEscalatedOffers(a.orgId, a.userId, { offerId, inquiryId: revision?.inquiryId }, "RECHAZADA", tx);
+    if (!n) throw new UserError("Esa oferta ya estaba atendida");
+    if (revision) await tx.resaleInquiry.update({ where: { id: revision.inquiryId }, data: { updatedAt: new Date() } });
+  });
 }
 
-export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INTERESADO" | "NO_COMPRO") {
-  const n = await prisma.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId }, data: { status, lastActivityAt: new Date() } });
-  if (!n.count) throw new UserError("Interesado no encontrado");
+export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INTERESADO" | "NO_COMPRO", revision?: { productId: string; version: number }) {
+  await prisma.$transaction(async (tx) => {
+    if (revision) {
+      const q = await lockInquiry(tx, a.orgId, revision.productId, inquiryId, revision.version);
+      if (q.status === "VENDIDO" || q.status === "APARTADO") throw new UserError("Primero revisa la venta o el apartado de esta persona");
+    }
+    const n = await tx.resaleInquiry.updateMany({ where: { id: inquiryId, organizationId: a.orgId }, data: { status, lastActivityAt: new Date() } });
+    if (!n.count) throw new UserError("Interesado no encontrado");
+    if (status === "NO_COMPRO") await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId }, "RECHAZADA", tx);
+  });
   if (status === "NO_COMPRO") {
-    await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId });
     const inq = await prisma.resaleInquiry.findFirstOrThrow({ where: { id: inquiryId }, include: { product: { select: { title: true } } } });
     await addResaleNote(a.orgId, inq.leadId, a.userId, `Reventa: no compró «${inq.product.title}».`);
   }
@@ -193,39 +208,39 @@ export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INT
  * Genera respuestas sugeridas, las valida y las guarda. Si el cliente ofrece debajo del piso, registra la oferta
  * como ESCALADA y crea una tarea para la usuaria (spec §11 criterio 5).
  */
-export async function suggestReplies(a: Actor, input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null; generatedBy?: "PLANTILLA" | "AGENTE" }) {
-  const { p, approved } = await loadContext(a.orgId, input.productId);
-  const offer = parseMoney(input.customerOffer, "oferta");
-  if (input.intent === "OFERTA" && (!offer || offer.lte(0))) throw new UserError("Escribe cuánto ofreció");
-  const agreedPrice = offer && approved && offer.gte(approved.floorPrice)
-    ? offer.gt(approved.listPrice) && (input.useListPrice || input.generatedBy === "AGENTE")
-      ? approved.listPrice
-      : offer
-    : null;
-  const available = p.status === "DISPONIBLE" ? p.quantityOnHand - p.quantityReserved : 0;
-  let reservationUntil: Date | null = null;
-  let reservation: { agreedPrice: Prisma.Decimal | null; deposit: Prisma.Decimal | null; quantity: number } | null = null;
-  if (input.intent === "APARTAR") {
-    const r = await prisma.resaleReservation.findFirst({ where: { organizationId: a.orgId, productId: p.id, status: "ACTIVO", ...(input.reservationId ? { id: input.reservationId } : {}), ...(input.inquiryId ? { inquiryId: input.inquiryId } : {}) }, orderBy: { createdAt: "desc" } });
-    reservationUntil = r?.expiresAt ?? null;
-    reservation = r ? { agreedPrice: r.agreedPrice, deposit: r.depositMxn, quantity: r.quantity } : null;
-  }
-  // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
-  const availableForDraft = input.intent === "APARTAR" && reservationUntil ? 1 : available;
-  // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
-  const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
-  const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, agreedPrice, reservationUntil, reservation });
+export async function suggestReplies(a: Actor, input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null; generatedBy?: "PLANTILLA" | "AGENTE"; version?: number; inquiryVersion?: number }) {
+  const { result, offer, inquiry, title } = await prisma.$transaction(async (tx) => {
+    const { p, approved } = await loadContext(tx, a.orgId, input.productId, input.version);
+    const offer = input.intent === "OFERTA" ? parseMoney(input.customerOffer, "oferta") : null;
+    if (input.intent === "OFERTA" && (!offer || offer.lte(0))) throw new UserError("Escribe cuánto ofreció");
+    const agreedPrice = offer && approved && offer.gte(approved.floorPrice)
+      ? offer.gt(approved.listPrice) && (input.useListPrice || input.generatedBy === "AGENTE")
+        ? approved.listPrice
+        : offer
+      : null;
+    const available = p.status === "DISPONIBLE" ? p.quantityOnHand - p.quantityReserved : 0;
+    let reservationUntil: Date | null = null;
+    let reservation: { agreedPrice: Prisma.Decimal | null; deposit: Prisma.Decimal | null; quantity: number } | null = null;
+    if (input.intent === "APARTAR") {
+      const r = await tx.resaleReservation.findFirst({ where: { organizationId: a.orgId, productId: p.id, status: "ACTIVO", expiresAt: { gt: new Date() }, ...(input.reservationId ? { id: input.reservationId } : {}), ...(input.inquiryId ? { inquiryId: input.inquiryId } : {}) }, orderBy: { createdAt: "desc" } });
+      reservationUntil = r?.expiresAt ?? null;
+      reservation = r ? { agreedPrice: r.agreedPrice, deposit: r.depositMxn, quantity: r.quantity } : null;
+    }
+    // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
+    const availableForDraft = input.intent === "APARTAR" && reservationUntil ? 1 : available;
+    // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
+    const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
+    const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, agreedPrice, reservationUntil, reservation });
 
-  const inquiry = input.inquiryId ? await prisma.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: p.id } }) : null;
-  if (input.inquiryId && !inquiry) throw new UserError("Interesado no encontrado");
-  // Una oferta nueva del mismo interesado deja atendidas las anteriores (no se acumulan avisos viejos).
-  if (offer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id });
-  let taskId: string | null = null;
-  if (escalate) {
-    const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(offer!)} (debajo de tu piso)` : "necesita que respondas tú";
-    taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: offerTaskDue(new Date()), priority: "HIGH" });
-  }
-  const result = await prisma.$transaction(async (tx) => {
+    const inquiry = input.inquiryId ? await lockInquiry(tx, a.orgId, p.id, input.inquiryId, input.inquiryVersion) : null;
+    if (offer && inquiry && (inquiry.status === "APARTADO" || inquiry.status === "VENDIDO" || inquiry.status === "NO_COMPRO")) throw new UserError("Revisa el estado de esta persona antes de registrar otra oferta");
+    // Una oferta nueva del mismo interesado deja atendidas las anteriores (no se acumulan avisos viejos).
+    if (offer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id }, "RECHAZADA", tx);
+    let taskId: string | null = null;
+    if (escalate) {
+      const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(offer!)} (debajo de tu piso)` : "necesita que respondas tú";
+      taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: offerTaskDue(new Date()), priority: "HIGH" }, tx);
+    }
     const generatedAt = new Date();
     if (offer && approved) {
       const belowFloor = offer.lt(approved.floorPrice);
@@ -245,7 +260,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         confirmedAmounts: d.kind === "ACEPTAR" && agreedPrice ? [agreedPrice]
           : intent === "APARTAR" && holdTotal ? [holdTotal, ...(holdDeposit?.gt(0) ? [holdDeposit, holdTotal.minus(holdDeposit)] : [])]
           : undefined,
-        allowReservationTalk: input.intent === "APARTAR",
+        allowReservationTalk: intent === "APARTAR" && Boolean(reservationUntil),
         productText: [p.title, p.brand, p.variant],
       });
       const row = await tx.resaleSuggestedReply.create({
@@ -253,10 +268,10 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
       });
       replies.push({ id: row.id, body: d.body, kind: d.kind, ok: v.ok, reasons: v.reasons });
     }
-    return { replies, escalated: escalate, taskId, agreedPrice: intent === "OFERTA" ? agreedPrice?.toString() ?? null : null };
+    return { offer, inquiry, title: p.title, result: { replies, escalated: escalate, taskId, agreedPrice: intent === "OFERTA" ? agreedPrice?.toString() ?? null : null } };
   });
   if (offer && inquiry) {
-    await addResaleNote(a.orgId, inquiry.leadId, a.userId, `Reventa: ofreció ${fmt(offer)} por «${p.title}».`);
+    await addResaleNote(a.orgId, inquiry.leadId, a.userId, `Reventa: ofreció ${fmt(offer)} por «${title}».`);
     await syncInquiryToCrm(a.orgId, a.userId, inquiry.id, "OFERTO");
   }
   return result;

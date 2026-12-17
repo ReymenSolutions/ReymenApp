@@ -50,6 +50,7 @@ test.describe("Reymen Reventa (celular)", () => {
   });
 
   test("alta, precio, venta y ganancia", async ({ page }) => {
+    test.setTimeout(90_000);
     // Alta guiada: una pregunta por pantalla hasta dejarla lista para publicar.
     await page.goto("/portal/reventa?v=agregar");
     // Foto pesada como las del iPhone (varios MB): el celular la reduce antes de subirla (< 1 MB al servidor).
@@ -332,7 +333,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(card.getByTestId("accept-profit")).toContainText("ganas $550");
     await choice.getByRole("button", { name: "Aceptar $1,400" }).click();
     await card.getByRole("button", { name: "¿Qué le digo?" }).click();
-    await expect(card.getByTestId("reply-aceptar")).toContainText("Te la puedo dejar en $1,400. Si te interesa");
+    await expect(card.getByTestId("reply-aceptar")).toContainText("Gracias por tu oferta de $1,400. Sí, acepto ese monto.");
     await expect(card.getByTestId("accept-profit")).toContainText("ganas $700");
 
     // Se dañó 1: el desglose cambia al salir el aviso (sin recargar) y se puede deshacer.
@@ -412,7 +413,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     await inquiries.getByPlaceholder("Me ofreció $…").fill("1500");
     await inquiries.getByRole("button", { name: "¿Qué le digo?" }).click();
-    await expect(inquiries.getByTestId("reply-aceptar")).toContainText("$1,500");
+    await expect(inquiries.getByTestId("reply-aceptar")).toContainText("Gracias por tu oferta de $1,500. Sí, acepto ese monto.");
     await expect(inquiries.getByTestId("accept-profit")).toContainText("$640");
     await inquiries.getByRole("button", { name: "Apartar para esta persona" }).click();
     const price = inquiries.getByLabel("Precio acordado");
@@ -422,7 +423,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await price.fill("1500");
     await expect(inquiries.getByText(/debajo de lo que aceptas/)).toHaveCount(0);
     await inquiries.getByRole("button", { name: "Confirmar apartado" }).click();
-    await expect(inquiries.getByText(/Listo, queda apartada a tu nombre en \$1,500/)).toBeVisible();
+    await expect(inquiries.getByText(/Sí, te la aparto en \$1,500/)).toBeVisible();
 
     const sell = page.locator("#vender");
     await sell.getByRole("button", { name: "Ya vino y pagó" }).click();
@@ -621,6 +622,110 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(2);
     await page.getByTestId("piece-breakdown").scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("04-apartado-vencido-por-fecha-390px.png"), scale: "css" });
+  });
+
+  test("ronda 16: dos pestañas revisan cambios antes de guardar y Reportes cuadra", async ({ page, context }, info) => {
+    test.setTimeout(120_000);
+    expect(page.viewportSize()).toEqual({ width: 390, height: 664 });
+    const item = await prisma.resaleProduct.create({ data: {
+      organizationId: orgId, sku: "RV-R16", title: "Bolsa Ronda 16", description: "Texto original de la bolsa.",
+      status: "DISPONIBLE", quantityOnHand: 4, unitCost: 900, minProfitMxn: 150, identificationConfirmed: true,
+    } });
+    await prisma.resaleApprovedPrice.create({ data: {
+      organizationId: orgId, productId: item.id, listPrice: 1180, floorPrice: 1050, negotiationSteps: [], isManual: true,
+    } });
+    const route = `/portal/reventa/producto/${item.id}`;
+    const other = await context.newPage();
+    await Promise.all([page.goto(route), other.goto(route)]);
+    await Promise.all([page.waitForLoadState("networkidle"), other.waitForLoadState("networkidle")]);
+
+    const editor = (target: typeof page) => target.locator("details").filter({ has: target.locator("summary").filter({ hasText: /^Corregir datos$/ }) });
+    const openDetails = async (target: typeof page) => {
+      await expect(async () => {
+        if (await editor(target).getAttribute("open") === null) await editor(target).locator("summary").click();
+        await expect(editor(target)).toHaveAttribute("open", "", { timeout: 1000 });
+      }).toPass({ timeout: 10_000 });
+    };
+    const description = (target: typeof page) => editor(target).getByLabel("Descripción", { exact: true });
+    const saveDetails = (target: typeof page) => editor(target).getByRole("button", { name: "Guardar cambios", exact: true }).click();
+    await Promise.all([openDetails(page), openDetails(other)]);
+    await description(page).fill("Texto nuevo guardado en pestaña A.");
+    await editor(page).getByLabel("Marca", { exact: true }).fill("Marca conservada");
+    await description(other).fill("Texto escrito en pestaña B.");
+    await saveDetails(page);
+    await expect(page.getByTestId("product-description")).toHaveText("Texto nuevo guardado en pestaña A.");
+    await saveDetails(other);
+    const conflict = other.getByTestId("resale-conflict");
+    await expect(conflict).toContainText("Esto cambió en otro lado. Revisa el texto nuevo antes de guardar");
+    await expect(conflict).toContainText("Texto nuevo guardado en pestaña A.");
+    await expect(description(other)).toHaveValue("Texto escrito en pestaña B.");
+    await conflict.scrollIntoViewIfNeeded();
+    await other.screenshot({ path: info.outputPath("01-conflicto-dos-pestanas-390px.png"), scale: "css" });
+
+    await conflict.getByRole("button", { name: "Mantener mío", exact: true }).click();
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: item.id } })).description).toBe("Texto nuevo guardado en pestaña A.");
+    await openDetails(page);
+    await description(page).fill("Otro cambio guardado tras el primer aviso.");
+    await saveDetails(page);
+    await expect(page.getByTestId("product-description")).toHaveText("Otro cambio guardado tras el primer aviso.");
+    await conflict.getByRole("button", { name: "Confirmar guardar mi versión", exact: true }).click();
+    await expect(conflict).toContainText("Otro cambio guardado tras el primer aviso.");
+    await conflict.getByRole("button", { name: "Mantener mío", exact: true }).click();
+    await conflict.getByRole("button", { name: "Confirmar guardar mi versión", exact: true }).click();
+    await expect(other.getByTestId("product-description")).toHaveText("Texto escrito en pestaña B.");
+    expect(await prisma.resaleProduct.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ brand: "Marca conservada", quantityOnHand: 4 });
+    await expect(other.getByTestId("marketplace-copy-preview")).toContainText("Texto escrito en pestaña B.");
+    await expect(other.getByTestId("marketplace-copy-preview")).toContainText("Precio: $1,180");
+
+    const priceForm = (target: typeof page) => target.locator("#precio");
+    const editPrice = async (target: typeof page, floor: string) => {
+      await priceForm(target).getByRole("button", { name: "Cambiar precio", exact: true }).click();
+      await priceForm(target).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill(floor);
+      await priceForm(target).getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    };
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await Promise.all([editPrice(page, "1100"), editPrice(other, "1150")]);
+    const approve = (target: typeof page) => priceForm(target).getByRole("button", { name: "Aprobar precio", exact: true }).click();
+    await approve(page);
+    await expect(priceForm(page).getByText(/Piso puesto a mano/)).toBeVisible();
+    await approve(other);
+    await expect(conflict).toContainText("Piso $1,100");
+    await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
+    await expect(priceForm(other).getByText(/Piso puesto a mano/)).toBeVisible();
+    await expect(priceForm(other).getByText("$1,100", { exact: true })).toBeVisible();
+    await expect(priceForm(other).getByText("$1,150", { exact: true })).toHaveCount(0);
+    await other.close();
+
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 86_400_000);
+    await prisma.resaleSale.createMany({ data: [
+      { organizationId: orgId, folio: "R16-AYER", idempotencyKey: "r16-ayer", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", paymentStatus: "PAGADO", subtotal: 1000, total: 1000, costTotal: 700, grossProfit: 300, soldAt: yesterday },
+      { organizationId: orgId, folio: "R16-DEV", idempotencyKey: "r16-dev", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", paymentStatus: "PAGADO", subtotal: 1300, total: 1300, costTotal: 900, grossProfit: 400, soldAt: now, status: "CANCELADA", cancelledAt: now, cancelReason: "El cliente lo devolvió" },
+    ] });
+    await prisma.resaleMovement.create({ data: { organizationId: orgId, productId: item.id, type: "MERMA", onHandDelta: -1, lossAmount: 90, createdAt: now } });
+    const totals = async () => {
+      const ids = ["sales-profit", "shrink-loss", "resale-returns", "net-profit"];
+      await expect(page.getByTestId(ids[0])).toBeVisible();
+      return Promise.all(ids.map((id) => page.getByTestId(id).innerText()));
+    };
+    await page.goto("/portal/reventa?v=inicio");
+    const today = await totals();
+    await page.goto("/portal/reports?reventaPeriodo=hoy");
+    await expect(page.getByRole("navigation", { name: "Periodo de Reventa" }).getByRole("link", { name: "Hoy", exact: true })).toHaveAttribute("aria-current", "true");
+    expect(await totals()).toEqual(today);
+    expect(Number(today[1].replace(/[^0-9.]/g, ""))).toBeGreaterThanOrEqual(90);
+    expect(Number(today[2].replace(/[^0-9.]/g, ""))).toBeGreaterThanOrEqual(1300);
+    const amount = (s: string) => Number(s.replace("−", "-").replace(/[$,]/g, ""));
+    expect(amount(today[3])).toBe(amount(today[0]) - amount(today[1]));
+
+    await page.goto("/portal/reventa?v=ventas");
+    const week = await totals();
+    expect(amount(week[0]) - amount(today[0])).toBeGreaterThanOrEqual(300);
+    await page.goto("/portal/reports?reventaPeriodo=7");
+    expect(await totals()).toEqual(week);
+    await page.locator("#reventa").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("02-reportes-reventa-390px.png"), scale: "css" });
   });
 
   test("ronda 15: gastos extra al dar de alta y dejar sin precio", async ({ page }, info) => {

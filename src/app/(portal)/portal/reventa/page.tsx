@@ -3,8 +3,9 @@ import { Camera, FileSpreadsheet, Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getResaleContext } from "@/lib/resale/context";
 import { expireReservations, getResaleSettings } from "@/lib/resale/inventory";
-import { dayRange, recentSalesSummary, resaleSummary } from "@/lib/resale/summary";
+import { resalePeriod, recentSalesSummary, resaleSummary } from "@/lib/resale/summary";
 import { CHANNEL_LABEL, CONDITION_LABEL, PAYMENT_LABEL, fmtDate, fmtDateTime, fmtMoney, profitText, tr, type Lang } from "@/lib/resale/labels";
+import { FinancialResult } from "@/components/resale/FinancialResult";
 import { ResaleNav } from "@/components/resale/ResaleNav";
 import { AddProductWizard } from "@/components/resale/AddProductWizard";
 import { ResaleSettingsForm } from "@/components/resale/ResaleSettingsForm";
@@ -55,26 +56,10 @@ const TITLES: Record<View, { es: string; en: string }> = {
   ayuda: { es: "Cómo usar Reventa", en: "How to use Resale" },
 };
 
-function FinancialResult({ lang, result }: { lang: Lang; result: { profit: string; shrinkLoss: string; netProfit: string } }) {
-  const t = tr(lang);
-  const signed = (v: string) => `${Number(v) < 0 ? "−" : ""}${fmtMoney(Math.abs(Number(v)), lang)}`;
-  return (
-    <div className="mt-2 space-y-1 text-sm">
-      <dl className="space-y-1">
-        <div className="flex justify-between gap-2"><dt>{t("Ganancia de ventas", "Sales profit")}</dt><dd className="font-bold" data-testid="sales-profit">{signed(result.profit)}</dd></div>
-        <div className="flex justify-between gap-2"><dt>{t("Perdido en dañado", "Lost to damage")}</dt><dd className="font-bold" data-testid="shrink-loss">{fmtMoney(result.shrinkLoss, lang)}</dd></div>
-        <div className="flex justify-between gap-2 border-t border-slate-200 pt-1 font-black"><dt>{t("Resultado final", "Final result")}</dt><dd className={Number(result.netProfit) < 0 ? "text-red-700" : "text-emerald-700"} data-testid="net-profit">{signed(result.netProfit)}</dd></div>
-      </dl>
-      <p className="text-xs text-slate-500">{t("La ganancia de ventas ya descuenta las devoluciones.", "Sales profit already accounts for returns.")}</p>
-    </div>
-  );
-}
-
 async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
   const t = tr(lang);
-  const { start, end } = dayRange(new Date());
   const [s, settings, pendingListings] = await Promise.all([
-    resaleSummary(orgId, { from: start, to: end }),
+    resaleSummary(orgId, resalePeriod(1)),
     getResaleSettings(orgId),
     prisma.resaleChannelListing.findMany({ where: { organizationId: orgId, needsManualUpdate: true }, include: { product: { select: { id: true, title: true } } }, take: 5 }),
   ]);
@@ -91,6 +76,7 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
         <p className="text-slate-500">{t("Hoy vendiste", "Sold today")}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(s.revenue, lang)}</p>
         <FinancialResult lang={lang} result={s} />
+        <Link className="mt-2 inline-block text-sm font-bold text-blue-700 underline" href="/portal/reports?reventaPeriodo=hoy#reventa">{t("Ver reporte de hoy", "View today’s report")}</Link>
         {s.salesCount === 0 && <p className="mt-1 text-sm text-slate-500">{t("Todavía no hay ventas registradas hoy.", "No sales recorded today yet.")}</p>}
         {Number(s.pendingPayments) > 0 && <p className="mt-1 text-sm font-bold text-amber-700">{t("Por cobrar", "To collect")}: {fmtMoney(s.pendingPayments, lang)}</p>}
       </div>
@@ -248,6 +234,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
         <p className="text-slate-500">{t("Últimos 7 días", "Last 7 days")}</p>
         <p className="text-4xl font-black tracking-tight" data-testid="sales-totals">{fmtMoney(s.revenue, lang)}</p>
         <FinancialResult lang={lang} result={s} />
+        <Link className="mt-2 inline-block text-sm font-bold text-blue-700 underline" href="/portal/reports?reventaPeriodo=7#reventa">{t("Ver reporte de 7 días", "View 7-day report")}</Link>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           {s.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p></div>)}
         </div>
@@ -274,7 +261,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
             <div className="mt-2 flex flex-wrap gap-1.5">
               {sale.status === "CANCELADA" ? <Pill tone="red">{t("Cancelada", "Cancelled")}</Pill> : sale.paymentStatus === "PAGADO" ? <Pill tone="green">{t("Pagada", "Paid")}</Pill> : <Pill tone="amber">{t("Por cobrar", "To collect")}</Pill>}
             </div>
-            <SaleRowActions saleId={sale.id} paid={sale.paymentStatus === "PAGADO"} cancelled={sale.status === "CANCELADA"} lang={lang} />
+            <SaleRowActions saleId={sale.id} version={sale.version} paid={sale.paymentStatus === "PAGADO"} cancelled={sale.status === "CANCELADA"} lang={lang} />
           </div>
         );
       })}

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { collapseRepeatedWords } from "./labels";
+import { lockProduct } from "./revisions";
 import { UserError } from "@/lib/user-error";
 import { validateCustomerMessage } from "./validator";
 import type { Actor } from "./inventory";
@@ -77,12 +78,11 @@ export function buildListingText(p: ListingSource, listPrice: string | null) {
   return { title, description: lines.join("\n"), omitted };
 }
 
-export async function registerMarketplaceListing(a: Actor, productId: string, rawUrl: string) {
+export async function registerMarketplaceListing(a: Actor, productId: string, rawUrl: string, version?: number) {
   const parsed = parseMarketplaceUrl(rawUrl);
   if (!parsed) throw new UserError("Pega el enlace de la publicación de Marketplace (facebook.com/marketplace/item/…)");
   return prisma.$transaction(async (tx) => {
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
     const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
     const dup = await tx.resaleChannelListing.findFirst({ where: { organizationId: a.orgId, channel: "FACEBOOK_MARKETPLACE", externalId: parsed.externalId } });
@@ -92,6 +92,7 @@ export async function registerMarketplaceListing(a: Actor, productId: string, ra
       : await tx.resaleChannelListing.create({
           data: { organizationId: a.orgId, productId, channel: "FACEBOOK_MARKETPLACE", externalId: parsed.externalId, externalUrl: parsed.url, publishedPrice: price?.listPrice ?? null, status: "ACTIVA", syncMode: "ASISTIDA", lastCheckedAt: new Date() },
         });
+    await tx.resaleProduct.update({ where: { id: p.id }, data: { updatedAt: new Date() } });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.link", resource: "ResaleChannelListing", resourceId: listing.id, metadata: { productId, externalId: parsed.externalId } } });
     return listing;
   });
@@ -99,26 +100,30 @@ export async function registerMarketplaceListing(a: Actor, productId: string, ra
 
 /** La usuaria confirma que ya actualizó la publicación a mano (vendida, pausada o con nuevo precio). */
 /** Ronda 13: «Ya la marqué vendida» por error → vuelve el aviso y la tarea para marcarla en Facebook. */
-export async function reopenListingReminder(a: Actor, listingId: string) {
+export async function reopenListingReminder(a: Actor, listingId: string, version?: number) {
   return prisma.$transaction(async (tx) => {
-    const l = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId } });
-    if (!l) throw new UserError("Publicación no encontrada");
+    const ref = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId }, select: { productId: true } });
+    if (!ref) throw new UserError("Publicación no encontrada");
+    const p = await lockProduct(tx, a.orgId, ref.productId, version);
+    const l = await tx.resaleChannelListing.findUniqueOrThrow({ where: { id: listingId } });
     await tx.resaleChannelListing.update({ where: { id: l.id }, data: { status: "ACTIVA", needsManualUpdate: true } });
-    const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
     await tx.task.updateMany({ where: { organizationId: a.orgId, status: "DONE", title: `Marca vendida en Marketplace: ${p.title}`.slice(0, 200) }, data: { status: "OPEN", completedAt: null, completedById: null } });
+    await tx.resaleProduct.update({ where: { id: p.id }, data: { updatedAt: new Date() } });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.reminder_reopen", resource: "ResaleChannelListing", resourceId: l.id } });
   });
 }
 
-export async function markListingUpdated(a: Actor, listingId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA") {
+export async function markListingUpdated(a: Actor, listingId: string, status: "ACTIVA" | "VENDIDA" | "PAUSADA" | "ELIMINADA", version?: number) {
   return prisma.$transaction(async (tx) => {
-    const l = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId } });
-    if (!l) throw new UserError("Publicación no encontrada");
+    const ref = await tx.resaleChannelListing.findFirst({ where: { id: listingId, organizationId: a.orgId }, select: { productId: true } });
+    if (!ref) throw new UserError("Publicación no encontrada");
+    const p = await lockProduct(tx, a.orgId, ref.productId, version);
+    const l = await tx.resaleChannelListing.findUniqueOrThrow({ where: { id: listingId } });
     const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId: l.productId, supersededAt: null } });
     await tx.resaleChannelListing.update({ where: { id: l.id }, data: { status, needsManualUpdate: false, lastCheckedAt: new Date(), publishedPrice: status === "ACTIVA" ? price?.listPrice ?? l.publishedPrice : l.publishedPrice } });
-    const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: l.productId } });
     const doneTitle = status === "ACTIVA" ? `Reactiva en Marketplace: ${p.title}` : `Marca vendida en Marketplace: ${p.title}`;
     await tx.task.updateMany({ where: { organizationId: a.orgId, status: "OPEN", title: doneTitle.slice(0, 200) }, data: { status: "DONE", completedAt: new Date(), completedById: a.userId } });
+    await tx.resaleProduct.update({ where: { id: p.id }, data: { updatedAt: new Date() } });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.marketplace.update", resource: "ResaleChannelListing", resourceId: l.id, metadata: { status } } });
   });
 }

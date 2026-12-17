@@ -4473,6 +4473,7 @@ model ResaleProduct {
   deletedAt          DateTime?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
+  version            Int                 @default(0)
 
   organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   photos        ResaleProductPhoto[]
@@ -4632,6 +4633,7 @@ model ResaleInquiry {
   createdById    String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
+  version            Int                 @default(0)
 
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   product      ResaleProduct       @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -4720,6 +4722,7 @@ model ResaleSale {
   idempotencyKey String
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
+  version            Int                 @default(0)
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lead         Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)

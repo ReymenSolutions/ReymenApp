@@ -12,6 +12,7 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CHANNEL_LABEL, PAYMENT_LABEL, fmtDateTime, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
 import { btnPrimary, btnSecondary, btnSoft, btnSuccess, card, input } from "./ui";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 const CHANNELS = ["MERCADO_FISICO", "FACEBOOK_MARKETPLACE", "WHATSAPP", "INSTAGRAM", "FACEBOOK_PAGE"] as const;
@@ -25,7 +26,7 @@ type Reservation = { id: string; contactName: string | null; contactPhone: strin
  * - Debajo del piso o con pérdida exige confirmación explícita; la pérdida se dice en rojo: «Perdiste $750».
  * - Si el producto está publicado en Marketplace, no se preselecciona «Mercado físico + Efectivo».
  */
-export function SellAndReserve(props: { lang: Lang; productId: string; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean; people: HoldPerson[]; testTools?: boolean }) {
+export function SellAndReserve(props: { lang: Lang; productId: string; version: number; title: string; available: number; status: string; listPrice: string | null; floorPrice: string | null; costTotal: string | null; reservationHours: number; reservations: Reservation[]; hasMarketplace: boolean; people: HoldPerson[]; testTools?: boolean }) {
   const { lang } = props;
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
@@ -40,6 +41,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     el.scrollIntoView({ behavior: "smooth", block: "start" });
     el.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
   }, [mode]);
+  const [sellVersion, setSellVersion] = useState(props.version);
   const [fromReservation, setFromReservation] = useState<Reservation | null>(null);
   // Ronda 8: ¿quién lo compró? Una persona que ya preguntó (se liga la venta y se precarga su oferta) u «otra».
   const [buyer, setBuyer] = useState<HoldPerson | "otra" | null>(null);
@@ -56,7 +58,8 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   const [busy, setBusy] = useState(false);
   const [undoAsk, setUndoAsk] = useState(false);
   const [key, setKey] = useState(() => newIdempotencyKey("sale"));
-  const [result, setResult] = useState<{ id: string; folio: string; total: string; profit: string; marketplaceTaskId: string | null } | null>(null);
+  const [result, setResult] = useState<{ id: string; version: number; folio: string; total: string; profit: string; marketplaceTaskId: string | null } | null>(null);
+  const conflict = useResaleConflict(() => { setMode("idle"); setResult(null); setUndoAsk(false); });
 
   const unit = priceNumber(agreedPrice);
   const cost = props.costTotal ? Number(props.costTotal) : null;
@@ -99,6 +102,8 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   });
 
   function openSell(r: Reservation | null) {
+    conflict.clear();
+    setSellVersion(props.version);
     setFromReservation(r);
     setBuyer(null);
     setAgreedPrice(r?.agreedPrice ?? props.listPrice ?? "");
@@ -119,7 +124,8 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
     if (!payment || !salePriceValid) return;
     setBusy(true);
     try {
-      const r = await recordResaleSale({ productId: props.productId, quantity: units, unitPrice: agreedPrice, channel, paymentMethod: payment, paymentStatus: paid ? "PAGADO" : "PENDIENTE", reservationId: fromReservation?.id ?? null, inquiryId: !fromReservation && buyer && buyer !== "otra" ? buyer.inquiryId : null, belowFloorConfirmed: confirmLow, lossConfirmed: confirmLow, idempotencyKey: key });
+      const r = await recordResaleSale({ productId: props.productId, version: sellVersion, inquiryVersion: buyer && buyer !== "otra" ? buyer.version : undefined, quantity: units, unitPrice: agreedPrice, channel, paymentMethod: payment, paymentStatus: paid ? "PAGADO" : "PENDIENTE", reservationId: fromReservation?.id ?? null, inquiryId: !fromReservation && buyer && buyer !== "otra" ? buyer.inquiryId : null, belowFloorConfirmed: confirmLow, lossConfirmed: confirmLow, idempotencyKey: key });
+      if ("conflict" in r) { conflict.show(r.conflict); return; }
       await refreshNow();
       setResult(r);
       setMode("done");
@@ -130,15 +136,17 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
   async function undo() {
     if (!result) return;
     setBusy(true);
-    try { await cancelResaleSale(result.id, "Deshecha al momento de registrarla"); await refreshNow(); setMode("idle"); setResult(null); setUndoAsk(false); toast.success(t("Venta deshecha: la pieza regresó a tu inventario", "Sale undone: item back in stock")); }
+    try { const r = await cancelResaleSale(result.id, "Deshecha al momento de registrarla", result.version); if ("conflict" in r) { conflict.show(r.conflict); return; } await refreshNow(); setMode("idle"); setResult(null); setUndoAsk(false); toast.success(t("Venta deshecha: la pieza regresó a tu inventario", "Sale undone: item back in stock")); }
     catch (e) { toast.error(getErrorMessage(e, t("No se pudo deshacer", "Could not undo"))); }
     finally { setBusy(false); }
   }
 
+  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />;
   if (mode === "done" && result) {
     const lost = Number(result.profit) < 0;
     return (
       <div ref={boxRef} className={`${card} scroll-mt-4 text-center`}>
+        {notice}
         {lost ? <CircleAlert className="mx-auto h-14 w-14 text-red-600" aria-hidden /> : <CircleCheck className="mx-auto h-14 w-14 text-emerald-600" aria-hidden />}
         <p className="mt-1 text-2xl font-black">{t("Venta guardada", "Sale saved")} · {result.folio}</p>
         <p>{t("Vendiste", "You sold")} {props.title} {t("en", "for")} <b>{fmtMoney(result.total, lang)}</b></p>
@@ -192,14 +200,15 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
               {r.deposit && Number(r.deposit) > 0 && r.agreedPrice && <p className="text-xs font-bold text-slate-700">{t(`Falta cobrar: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`, `Left to collect: ${fmtMoney(Math.max(0, Number(r.agreedPrice) * r.quantity - Number(r.deposit)), lang)}`)}</p>}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={cn(btnSuccess, "min-h-[44px] text-sm")} onClick={() => openSell(r)}>{t("Ya vino y pagó", "Came and paid")}</button>
-                <button className={cn(btnSoft, "min-h-[44px] text-sm")} disabled={busy} onClick={async () => { setBusy(true); try { await releaseResaleReservation(r.id, props.productId); await refreshNow(); toast.success(t("Apartado liberado: vuelve a estar disponible", "Hold released: available again")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("No vino: liberar", "Didn't come: release")}</button>
+                <button className={cn(btnSoft, "min-h-[44px] text-sm")} disabled={busy} onClick={async () => { setBusy(true); try { const outcome = await releaseResaleReservation(r.id, props.productId, props.version); if ("conflict" in outcome) { conflict.show(outcome.conflict); return; } await refreshNow(); toast.success(t("Apartado liberado: vuelve a estar disponible", "Hold released: available again")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("No vino: liberar", "Didn't come: release")}</button>
               </div>
-              {props.testTools && <button className="mt-2 w-full rounded-xl border border-dashed border-slate-300 p-2 text-xs font-bold text-slate-500" disabled={busy} onClick={async () => { setBusy(true); try { await simulateResaleHoldExpiry(r.id, props.productId); await refreshNow(); toast.success(t("Apartado vencido (simulado)", "Hold expired (simulated)")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("Solo prueba: simular que se venció ya", "Test only: simulate expiry now")}</button>}
+              {props.testTools && <button className="mt-2 w-full rounded-xl border border-dashed border-slate-300 p-2 text-xs font-bold text-slate-500" disabled={busy} onClick={async () => { setBusy(true); try { const outcome = await simulateResaleHoldExpiry(r.id, props.productId, props.version); if ("conflict" in outcome) { conflict.show(outcome.conflict); return; } await refreshNow(); toast.success(t("Apartado vencido (simulado)", "Hold expired (simulated)")); } catch (e) { toast.error(getErrorMessage(e, "Error")); } finally { setBusy(false); } }}>{t("Solo prueba: simular que se venció ya", "Test only: simulate expiry now")}</button>}
             </div>
           ))}
         </div>
       )}
 
+      {notice}
       {mode === "idle" && (
         <div className="grid grid-cols-2 gap-2">
           <button className={btnSuccess} disabled={!canSell} onClick={() => openSell(null)}>{t("Ya se vendió", "It sold")}</button>
@@ -294,6 +303,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; title: st
         <HoldForm
           lang={lang}
           productId={props.productId}
+          version={props.version}
           productTitle={props.title}
           listPrice={props.listPrice}
           floorPrice={props.floorPrice}

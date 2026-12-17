@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cancelResaleSale, markResaleSalePaid } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { tr, type Lang } from "@/lib/resale/labels";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 // El motivo se guarda siempre en español (es el idioma del historial y del CRM).
@@ -14,12 +15,14 @@ const REASONS = [
   { es: "El cliente lo devolvió", en: "The customer returned it" },
 ];
 
-export function SaleRowActions({ saleId, paid, cancelled, lang }: { saleId: string; paid: boolean; cancelled: boolean; lang: Lang }) {
+export function SaleRowActions({ saleId, version, paid, cancelled, lang }: { saleId: string; version: number; paid: boolean; cancelled: boolean; lang: Lang }) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [undoVersion, setUndoVersion] = useState(version);
   const [reason, setReason] = useState("");
+  const conflict = useResaleConflict(() => { setAsking(false); setReason(""); });
   const [confirmation, setConfirmation] = useState<"paid" | "cancelled" | null>(null);
   const notified = useRef<typeof confirmation>(null);
 
@@ -38,8 +41,8 @@ export function SaleRowActions({ saleId, paid, cancelled, lang }: { saleId: stri
   async function run(next: "paid" | "cancelled") {
     setBusy(true);
     try {
-      if (next === "cancelled") await cancelResaleSale(saleId, reason);
-      else await markResaleSalePaid(saleId);
+      const r = next === "cancelled" ? await cancelResaleSale(saleId, reason, undoVersion) : await markResaleSalePaid(saleId, version);
+      if ("conflict" in r) { conflict.show(r.conflict); return; }
       setConfirmation(next);
       await refreshNow();
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
@@ -48,9 +51,10 @@ export function SaleRowActions({ saleId, paid, cancelled, lang }: { saleId: stri
   if (cancelled) return null;
   return (
     <div className="mt-3 space-y-2">
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />
       <div className="flex flex-wrap gap-2">
         {!paid && <button disabled={busy} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800" onClick={() => run("paid")}>{t("Ya me pagó", "Got paid")}</button>}
-        {!asking && <button disabled={busy} className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" onClick={() => setAsking(true)}>{t("Deshacer venta", "Undo sale")}</button>}
+        {!asking && <button disabled={busy} className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" onClick={() => { setUndoVersion(version); setAsking(true); }}>{t("Deshacer venta", "Undo sale")}</button>}
       </div>
       {asking && (
         <div className="space-y-2 rounded-2xl bg-amber-50 p-3">

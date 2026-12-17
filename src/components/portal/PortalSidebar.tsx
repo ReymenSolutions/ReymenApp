@@ -85,7 +85,7 @@ const NAV_ITEMS: { href: string; key: keyof ReturnType<typeof useNavItems>; icon
   { href: "/portal/automations", key: "automations", icon: Zap, section: "communication", module: "AUTOMATIONS", alsoActiveFor: ["/portal/templates"] },
 
   { href: "/portal/dashboard", key: "dashboard", icon: LayoutDashboard, section: "results" },
-  { href: "/portal/reports", key: "reports", icon: BarChart3, section: "results", anyModule: ["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY"] },
+  { href: "/portal/reports", key: "reports", icon: BarChart3, section: "results", anyModule: ["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY", "RESALE"] },
 
   { href: "/portal/onboarding", key: "onboarding", icon: Rocket, section: "account" },
   { href: "/portal/requests", key: "requests", icon: FileText, section: "account" },

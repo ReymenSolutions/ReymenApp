@@ -3,12 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { cleanupOrg, createTestOrg, createTestPipelineStages, createTestUser } from "@/test/helpers";
 import {
-  approvePrice, cancelSale, createProduct, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, recordSale, recordShrinkage,
+  approvePrice, cancelSale, createProduct, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, markSalePaid, recordSale, recordShrinkage,
   releaseReservation, reserveProduct, saveResaleSettings, updateProduct,
 } from "./inventory";
 import { createInquiry, suggestReplies } from "./replies";
 import { resaleReport } from "./reports";
 import { resaleSummary } from "./summary";
+import { ResaleRevisionConflict } from "./revisions";
 import { resaleStatusForLead } from "./lead-status";
 import { generateListingDescription, saveListingDescription } from "./description";
 import { buildListingText, registerMarketplaceListing } from "./marketplace";
@@ -333,12 +334,13 @@ describe("Ronda 13", () => {
     const accepted = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1500" });
     expect(accepted.agreedPrice).toBe("1500");
     expect(accepted.replies[0]).toMatchObject({ ok: true, kind: "ACEPTAR", body: expect.stringContaining("$1,500") });
-    expect(accepted.replies[0].body).toMatch(/Si te interesa, dime cuándo puedes pasar/);
+    expect(accepted.replies[0].body).toContain("Sí, acepto ese monto.");
+    expect(accepted.replies[0].body).not.toMatch(/te la aparto|te la puedo dejar/i);
     expect(await prisma.resaleOffer.findFirst({ where: { inquiryId: q.id, agreedPrice: 1500 } })).toMatchObject({ belowFloor: false });
 
     const { reservation } = await reserveProduct(a(), { productId: p.id, inquiryId: q.id, agreedPrice: accepted.agreedPrice, deposit: "200", idempotencyKey: key() });
     const held = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, reservationId: reservation.id, intent: "APARTAR" });
-    expect(held.replies[0]).toMatchObject({ ok: true, body: expect.stringContaining("$1,500") });
+    expect(held.replies[0]).toMatchObject({ ok: true, body: expect.stringContaining("Sí, te la aparto en $1,500") });
     expect(held.replies[0].body).toContain("$1,300");
 
     const range = { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) };
@@ -420,5 +422,43 @@ describe("Ronda 13", () => {
     expect(changed.price.negotiationSteps).toEqual(["1270"]);
     const changed2 = await approvePrice(a(), p.id, { listPrice: "1340", floorPrice: "1100", confirmedManual: true, belowMinProfitConfirmed: true });
     expect(changed2.price.negotiationSteps).toEqual(["1220"]);
+  });
+});
+
+
+describe("Ronda 16", () => {
+  it("protege ofertas, stock y devoluciones ante versiones leídas antes de otro guardado", async () => {
+    const p = await coach({ title: "Bolsa R16", qty: 3 });
+    const approved = await approvePrice(a(), p.id, { listPrice: "1400", floorPrice: "1200", version: p.version, confirmedManual: true });
+    const version = approved.product.version;
+    const q = await createInquiry(a(), { productId: p.id, contactName: "Sandra R16" });
+    const offer = { productId: p.id, inquiryId: q.id, version, inquiryVersion: q.version, intent: "OFERTA" as const, customerOffer: "1500" };
+    await suggestReplies(a(), offer);
+    await expect(suggestReplies(a(), { ...offer, customerOffer: "1600" })).rejects.toMatchObject({
+      current: { kind: "inquiry", offer: "1500", agreedPrice: "1500", status: "OFERTO" },
+    });
+    expect(await prisma.resaleOffer.count({ where: { inquiryId: q.id } })).toBe(1);
+
+    const buyer = await inquiry(q.id);
+    const input = { productId: p.id, version, inquiryId: q.id, inquiryVersion: buyer.version, agreedPrice: "1500", idempotencyKey: key() };
+    const { reservation } = await reserveProduct(a(), input);
+    await expect(reserveProduct(a(), input)).resolves.toMatchObject({ reservation: { id: reservation.id }, duplicate: true });
+    await expect(updateProduct(a(), p.id, { quantity: 2, expectedQuantity: 3 }, version)).rejects.toMatchObject({
+      current: { kind: "product", quantity: 3, reserved: 1, list: "1400", floor: "1200" },
+    });
+    await expect(saveListingDescription(a(), p.id, "Texto viejo", version)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+
+    const fresh = await product(p.id);
+    const saleInput = { productId: p.id, version: fresh.version, reservationId: reservation.id, unitPrice: "1500", channel: "MERCADO_FISICO" as const, paymentMethod: "EFECTIVO" as const, idempotencyKey: key() };
+    const { sale } = await recordSale(a(), saleInput);
+    await expect(recordSale(a(), saleInput)).resolves.toMatchObject({ sale: { id: sale.id }, duplicate: true });
+    await markSalePaid(a(), sale.id, sale.version);
+    await expect(cancelSale(a(), sale.id, "El cliente lo devolvió", new Date(), sale.version)).rejects.toMatchObject({
+      current: { kind: "sale", status: "CONFIRMADA", paymentStatus: "PAGADO", total: "1500" },
+    });
+    expect(await product(p.id)).toMatchObject({ quantityOnHand: 2, quantityReserved: 0 });
+    const current = await prisma.resaleSale.findUniqueOrThrow({ where: { id: sale.id } });
+    await cancelSale(a(), sale.id, "El cliente lo devolvió", new Date(), current.version);
+    expect(await product(p.id)).toMatchObject({ quantityOnHand: 3, quantityReserved: 0 });
   });
 });

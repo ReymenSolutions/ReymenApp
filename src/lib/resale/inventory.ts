@@ -1,5 +1,6 @@
 import { Prisma, type ResaleChannel, type ResalePaymentMethod, type ResalePaymentStatus, type ResaleProductStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { lockInquiry, lockProduct, lockSale, ResaleRevisionConflict } from "./revisions";
 import { UserError } from "@/lib/user-error";
 import { checkApproval, dec, ladderBetween, profitAt, suggestPrice, type Condition, type Evidence, type PricingResult } from "./pricing";
 import { addResaleNote, completeTasks, createLeadTask, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
@@ -41,8 +42,8 @@ async function nextCounter(tx: Tx, orgId: string, key: string): Promise<number> 
   return row.value;
 }
 
-export async function getResaleSettings(orgId: string) {
-  const s = await prisma.resaleSettings.findUnique({ where: { organizationId: orgId } });
+export async function getResaleSettings(orgId: string, db: Tx = prisma) {
+  const s = await db.resaleSettings.findUnique({ where: { organizationId: orgId } });
   return s ?? { organizationId: orgId, minProfitMxn: null, reservationHours: 24, evidenceDaysFashion: 14, evidenceDaysStable: 30, ceilingFactors: null };
 }
 
@@ -80,8 +81,7 @@ async function refreshStatus(tx: Tx, orgId: string, productId: string) {
   const p = await tx.resaleProduct.findFirstOrThrow({ where: { id: productId, organizationId: orgId } });
   const price = await currentPrice(tx, orgId, productId);
   const status = deriveStatus(p, Boolean(price));
-  if (status !== p.status) await tx.resaleProduct.update({ where: { id: p.id }, data: { status } });
-  return { ...p, status };
+  return status !== p.status ? tx.resaleProduct.update({ where: { id: p.id }, data: { status } }) : p;
 }
 
 // ───────────────────────────── Productos ─────────────────────────────
@@ -185,11 +185,9 @@ export async function findSameTitleProducts(orgId: string, title: string) {
   return rows.filter((r) => titleKey(r.title) === key).slice(0, 5);
 }
 
-export async function updateProduct(a: Actor, productId: string, input: Partial<ProductInput>) {
+export async function updateProduct(a: Actor, productId: string, input: Partial<ProductInput>, version?: number) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     const data: Prisma.ResaleProductUpdateInput = {};
     if (input.title !== undefined) {
       const t = normalizeLine(input.title).slice(0, 140);
@@ -256,7 +254,7 @@ async function recalcFloor(tx: Tx, a: Actor, before: { id: string; unitCost: Pri
   if (!fresh.unitCost || fresh.quantityOnHand <= 0) return null;
   const price = await currentPrice(tx, a.orgId, fresh.id);
   if (!price) return null;
-  const settings = await getResaleSettings(a.orgId);
+  const settings = await getResaleSettings(a.orgId, tx);
   const general = settings.minProfitMxn ? dec(settings.minProfitMxn) : dec(0);
   const auto = fresh.unitCost.plus(fresh.extraCosts).plus(fresh.minProfitMxn ?? general);
   const oldAuto = before.unitCost ? before.unitCost.plus(before.extraCosts).plus(before.minProfitMxn ?? general) : null;
@@ -278,10 +276,9 @@ async function recalcFloor(tx: Tx, a: Actor, before: { id: string; unitCost: Pri
   return { ...change, applied: true };
 }
 
-export async function setProductPaused(a: Actor, productId: string, paused: boolean) {
+export async function setProductPaused(a: Actor, productId: string, paused: boolean, version?: number) {
   return prisma.$transaction(async (tx) => {
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     if (paused && p.status === "PAUSADO") return p;
     await tx.resaleProduct.update({ where: { id: p.id }, data: { status: paused ? "PAUSADO" : "BORRADOR" } });
     if (!paused) {
@@ -295,11 +292,9 @@ export async function setProductPaused(a: Actor, productId: string, paused: bool
   });
 }
 
-export async function deleteProduct(a: Actor, productId: string) {
+export async function deleteProduct(a: Actor, productId: string, version?: number) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     if (p.quantityReserved > 0) throw new UserError("Libera los apartados antes de borrar el producto");
     await tx.resaleProduct.update({ where: { id: p.id }, data: { deletedAt: new Date(), status: "PAUSADO" } });
     // Ronda 8: las interesadas abiertas pasan a «no compró»; sus contactos se quedan en el CRM.
@@ -411,13 +406,13 @@ export async function researchPrice(a: Actor, productId: string, evidence: Evide
 }
 
 /** Recalcula la sugerencia de la investigación vigente sin escribir (para la pantalla de aprobación). */
-export async function currentCalculation(orgId: string, productId: string, now = new Date()): Promise<{ research: { id: string } | null; calc: PricingResult }> {
+export async function currentCalculation(orgId: string, productId: string, now = new Date(), db: Tx = prisma): Promise<{ research: { id: string } | null; calc: PricingResult }> {
   const [p, settings] = await Promise.all([
-    prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: orgId, deletedAt: null } }),
-    getResaleSettings(orgId),
+    db.resaleProduct.findFirst({ where: { id: productId, organizationId: orgId, deletedAt: null } }),
+    getResaleSettings(orgId, db),
   ]);
   if (!p) throw new UserError("Producto no encontrado");
-  const research = await prisma.resalePriceResearch.findFirst({ where: { organizationId: orgId, productId, status: { in: ["COMPLETA", "INSUFICIENTE"] } }, orderBy: { researchedAt: "desc" }, include: { evidence: true } });
+  const research = await db.resalePriceResearch.findFirst({ where: { organizationId: orgId, productId, status: { in: ["COMPLETA", "INSUFICIENTE"] } }, orderBy: { researchedAt: "desc" }, include: { evidence: true } });
   const calc = suggestPrice({
     unitCost: p.unitCost,
     extraCosts: p.extraCosts,
@@ -450,6 +445,7 @@ export type ApprovalInput = {
   confirmedManual?: boolean;
   /** Piso debajo de costo + gastos + ganancia mínima: solo con confirmación explícita (ronda 8). */
   belowMinProfitConfirmed?: boolean;
+  version?: number;
 };
 
 /** Valida la evidencia de escasez; texto libre suelto no basta (revisión 11-dic). */
@@ -472,30 +468,27 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
   let steps = (input.steps ?? []).map((s) => money(s, "escalón")).filter((s): s is Prisma.Decimal => Boolean(s));
   // Sin escalones capturados se agrega uno intermedio: así una contraoferta nunca salta directo al precio completo.
   if (!steps.length && floorPrice.lte(listPrice)) steps = ladderBetween(listPrice, floorPrice);
-  const stock = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null }, select: { quantityOnHand: true } });
-  if (stock && stock.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
-  const { research, calc } = await currentCalculation(a.orgId, productId, now);
-  const scarcity = scarcityNote(input.scarcity, now);
-  const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual, belowMinProfitConfirmed: input.belowMinProfitConfirmed }, calc);
-  if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.");
-  if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
-  if (check.blocking.includes("ESCALERA_INVALIDA")) {
-    const out = steps.find((s) => s.gte(listPrice) || s.lte(floorPrice));
-    throw new UserError(out
-      ? `El precio intermedio ${moneyText(out)} quedó fuera: debe estar entre lo menos que aceptas (${moneyText(floorPrice)}) y el precio publicado (${moneyText(listPrice)}). Cámbialo o bórralo.`
-      : "Los escalones deben ir de mayor a menor, entre el publicado y el piso");
-  }
-  if (check.blocking.includes("PISO_SIN_GANANCIA_MINIMA") && calc.profitableFloor) {
-    throw new UserError(`Lo menos que aceptas (${moneyText(floorPrice)}) queda debajo de tu costo + gastos + ganancia mínima (${moneyText(calc.profitableFloor)}). Confírmalo si de verdad lo bajas.`);
-  }
-  if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
-  // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
-  const brokeRule = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA");
-  const reason = [clean(input.overrideReason, 500), scarcity && `Más caro que nuevo — ${scarcity}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
-    const source = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!source || source.quantityOnHand <= 0) throw new UserError("Este producto ya no está disponible para cambiar su precio.");
+    const source = await lockProduct(tx, a.orgId, productId, input.version);
+    if (source.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
+    const { research, calc } = await currentCalculation(a.orgId, productId, now, tx);
+    const scarcity = scarcityNote(input.scarcity, now);
+    const check = checkApproval({ listPrice, floorPrice, steps, overrideReason: input.overrideReason, scarcityNote: scarcity, confirmedManual: input.confirmedManual, belowMinProfitConfirmed: input.belowMinProfitConfirmed }, calc);
+    if (check.blocking.includes("ARRIBA_DEL_PRECIO_NUEVO")) throw new UserError("Estás vendiendo más caro que nuevo. Solo se permite si está agotado o es difícil de conseguir: indica el motivo, dónde y cuándo lo comprobaste.");
+    if (check.blocking.includes("PISO_MAYOR_QUE_PUBLICADO")) throw new UserError("El piso no puede ser mayor que el precio publicado");
+    if (check.blocking.includes("ESCALERA_INVALIDA")) {
+      const out = steps.find((s) => s.gte(listPrice) || s.lte(floorPrice));
+      throw new UserError(out
+        ? `El precio intermedio ${moneyText(out)} quedó fuera: debe estar entre lo menos que aceptas (${moneyText(floorPrice)}) y el precio publicado (${moneyText(listPrice)}). Cámbialo o bórralo.`
+        : "Los escalones deben ir de mayor a menor, entre el publicado y el piso");
+    }
+    if (check.blocking.includes("PISO_SIN_GANANCIA_MINIMA") && calc.profitableFloor) {
+      throw new UserError(`Lo menos que aceptas (${moneyText(floorPrice)}) queda debajo de tu costo + gastos + ganancia mínima (${moneyText(calc.profitableFloor)}). Confírmalo si de verdad lo bajas.`);
+    }
+    if (!check.ok) throw new UserError(check.manual ? "No hay precio verificado: confirma que este precio es tuyo" : "Confirma que revisaste la sugerencia");
+    // El motivo es opcional: si rompe una regla y no hay motivo, el historial dice que fue decisión de la vendedora.
+    const brokeRule = check.overridable.some((r) => r !== "SIN_EVIDENCIA" && r !== "EVIDENCIA_VENCIDA");
+    const reason = [clean(input.overrideReason, 500), scarcity && `Más caro que nuevo — ${scarcity}`].filter(Boolean).join(" · ") || (brokeRule ? "Decisión de la vendedora" : null);
     const cost = source.unitCost?.plus(source.extraCosts);
     const prev = await currentPrice(tx, a.orgId, productId);
     if (prev) await tx.resaleApprovedPrice.update({ where: { id: prev.id }, data: { supersededAt: now, validUntil: now } });
@@ -534,7 +527,8 @@ export async function approvePrice(a: Actor, productId: string, input: ApprovalI
         await tx.resaleChannelListing.update({ where: { id: l.id }, data: { needsManualUpdate: true } });
       }
     }
-    const product = await refreshStatus(tx, a.orgId, productId);
+    const status = deriveStatus(source, true);
+    const product = await tx.resaleProduct.update({ where: { id: productId }, data: { status } });
     return { price, product };
   });
 }
@@ -545,6 +539,8 @@ const IDEMPOTENCY = /^[A-Za-z0-9_-]{8,80}$/;
 
 export type ReserveInput = {
   productId: string;
+  version?: number;
+  inquiryVersion?: number;
   quantity?: number;
   contactName?: string | null;
   inquiryId?: string | null;
@@ -583,9 +579,9 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
   if (existing) return { reservation: existing, duplicate: true };
   try {
     const r = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${input.productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
       const retry = await tx.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
       if (retry) return { reservation: retry, duplicate: true as const };
+      await lockProduct(tx, a.orgId, input.productId, input.version);
       const price = await currentPrice(tx, a.orgId, input.productId);
       if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
       const agreedPrice = requestedPrice ?? price.listPrice;
@@ -600,8 +596,10 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
       let inquiryLead: string | null = null;
       let contactName = clean(input.contactName, 120);
       if (input.inquiryId) {
-        const inq = await tx.resaleInquiry.findFirst({ where: { id: input.inquiryId, organizationId: a.orgId, productId: input.productId } });
-        if (!inq) throw new UserError("Interesado no encontrado");
+        const inq = await lockInquiry(tx, a.orgId, input.productId, input.inquiryId, input.inquiryVersion);
+        if (input.inquiryVersion !== undefined && inq.status !== "INTERESADO" && inq.status !== "OFERTO") {
+          throw new UserError("Revisa el estado de esta persona antes de apartar");
+        }
         inquiryLead = inq.leadId;
         contactName = inq.contactName ?? contactName;
         await saveAgreedOfferPrice(tx, a, input.productId, inq.id, agreedPrice);
@@ -646,7 +644,7 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
     if (r.reservation.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.reservation.inquiryId, "APARTADO");
     return { reservation, duplicate: false };
   } catch (e) {
-    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError) {
+    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError || e instanceof ResaleRevisionConflict) {
       const again = await prisma.resaleReservation.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } } });
       if (again) return { reservation: again, duplicate: true };
     }
@@ -654,7 +652,10 @@ export async function reserveProduct(a: Actor, input: ReserveInput, now = new Da
   }
 }
 
-async function releaseInTx(tx: Tx, a: Actor, reservationId: string, status: "LIBERADO" | "VENCIDO", reason: string, now: Date) {
+async function releaseInTx(tx: Tx, a: Actor, reservationId: string, status: "LIBERADO" | "VENCIDO", reason: string, now: Date, version?: number) {
+  const ref = await tx.resaleReservation.findFirst({ where: { id: reservationId, organizationId: a.orgId }, select: { productId: true } });
+  if (!ref) return false;
+  await lockProduct(tx, a.orgId, ref.productId, version);
   const claimed = await tx.resaleReservation.updateMany({ where: { id: reservationId, organizationId: a.orgId, status: "ACTIVO" }, data: { status, releasedAt: now, releaseReason: reason } });
   if (claimed.count !== 1) return false;
   const r = await tx.resaleReservation.findFirstOrThrow({ where: { id: reservationId } });
@@ -678,9 +679,9 @@ async function afterRelease(a: Actor, r: { leadId: string | null; inquiryId: str
   if (r.inquiryId) await syncInquiryToCrm(a.orgId, a.userId, r.inquiryId, r.phase);
 }
 
-export async function releaseReservation(a: Actor, reservationId: string, reason: string, now = new Date()) {
+export async function releaseReservation(a: Actor, reservationId: string, reason: string, now = new Date(), version?: number) {
   const why = clean(reason, 200) ?? RELEASED_BY_HAND;
-  const r = await prisma.$transaction((tx) => releaseInTx(tx, a, reservationId, "LIBERADO", why, now));
+  const r = await prisma.$transaction((tx) => releaseInTx(tx, a, reservationId, "LIBERADO", why, now, version));
   if (!r) throw new UserError("Ese apartado ya no está activo");
   await afterRelease(a, r, why.toLowerCase());
 }
@@ -708,6 +709,8 @@ export async function expireReservations(now = new Date(), opts: { organizationI
 
 export type SaleInput = {
   productId: string;
+  version?: number;
+  inquiryVersion?: number;
   quantity?: number;
   unitPrice: string;
   channel: ResaleChannel;
@@ -733,8 +736,9 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
   if (existing) return { sale: existing, duplicate: true, marketplaceTaskId: null as string | null };
   try {
     const r = await prisma.$transaction(async (tx) => {
-      const p = await tx.resaleProduct.findFirst({ where: { id: input.productId, organizationId: a.orgId, deletedAt: null } });
-      if (!p) throw new UserError("Producto no encontrado");
+      const retry = await tx.resaleSale.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } }, include: { items: true } });
+      if (retry) return { sale: retry, duplicate: true as const, marketplaceTaskId: null };
+      const p = await lockProduct(tx, a.orgId, input.productId, input.version);
       if (p.unitCost === null) throw new UserError("Captura el costo antes de vender para calcular la ganancia");
       const price = await currentPrice(tx, a.orgId, p.id);
       // Sin precio aprobado no se vende (igual que no se aparta): primero se decide el precio.
@@ -745,7 +749,7 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
 
       let reservation: { id: string; quantity: number; inquiryId: string | null; leadId: string | null } | null = null;
       if (input.reservationId) {
-        const claimed = await tx.resaleReservation.updateMany({ where: { id: input.reservationId, organizationId: a.orgId, productId: p.id, status: "ACTIVO" }, data: { status: "CONVERTIDO", releasedAt: now, releaseReason: "Venta" } });
+        const claimed = await tx.resaleReservation.updateMany({ where: { id: input.reservationId, organizationId: a.orgId, productId: p.id, status: "ACTIVO", expiresAt: { gt: now } }, data: { status: "CONVERTIDO", releasedAt: now, releaseReason: "Venta" } });
         if (claimed.count !== 1) throw new UserError("Ese apartado ya no está activo");
         reservation = await tx.resaleReservation.findFirstOrThrow({ where: { id: input.reservationId }, select: { id: true, quantity: true, inquiryId: true, leadId: true } });
         if (reservation.quantity !== qty) throw new UserError("La cantidad no coincide con el apartado");
@@ -768,8 +772,10 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       const total = unitPrice.times(qty);
       const costTotal = unitCost.plus(p.extraCosts).times(qty);
       const inquiryId = reservation ? reservation.inquiryId : input.inquiryId ?? null;
-      const inquiry = inquiryId ? await tx.resaleInquiry.findFirst({ where: { id: inquiryId, organizationId: a.orgId, productId: p.id }, select: { id: true, leadId: true } }) : null;
-      if (inquiryId && !inquiry) throw new UserError("Interesado no encontrado");
+      const inquiry = inquiryId ? await lockInquiry(tx, a.orgId, p.id, inquiryId, reservation ? undefined : input.inquiryVersion) : null;
+      if (inquiry && input.inquiryVersion !== undefined && !reservation && inquiry.status !== "INTERESADO" && inquiry.status !== "OFERTO") {
+        throw new UserError("Revisa el estado de esta persona antes de vender");
+      }
       if (inquiry) await saveAgreedOfferPrice(tx, a, p.id, inquiry.id, unitPrice);
       const leadId = reservation?.leadId ?? inquiry?.leadId ?? input.leadId ?? null;
       if (leadId && !(await tx.lead.findFirst({ where: { id: leadId, organizationId: a.orgId }, select: { id: true } }))) throw new UserError("Cliente no encontrado");
@@ -803,8 +809,9 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
       });
       const product = await refreshStatus(tx, a.orgId, p.id);
       const marketplaceTaskId = await flagChannelsAfterStockChange(tx, a, product, now);
-      return { sale, duplicate: false, marketplaceTaskId, productTitle: product.title };
+      return { sale, duplicate: false as const, marketplaceTaskId, productTitle: product.title };
     });
+    if (r.duplicate) return r;
     // CRM: la compra queda en el historial del cliente (precio de venta, nunca costo ni ganancia), la oportunidad
     // pasa a «Ganado», se cierra la tarea del apartado y las ofertas pendientes del producto quedan atendidas.
     await addResaleNote(a.orgId, r.sale.leadId, a.userId, `Reventa: compró «${r.productTitle}» en $${r.sale.total.toNumber().toLocaleString("es-MX")} (venta ${r.sale.folio}).`);
@@ -821,7 +828,7 @@ export async function recordSale(a: Actor, input: SaleInput, now = new Date()) {
   } catch (e) {
     // Doble toque simultáneo: el segundo intento puede chocar con la llave o con el stock que el primero ya usó.
     // Si la venta con esta llave existe, es la misma venta (nunca un error ni una segunda venta).
-    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError) {
+    if ((e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") || e instanceof UserError || e instanceof ResaleRevisionConflict) {
       const again = await prisma.resaleSale.findUnique({ where: { organizationId_idempotencyKey: { organizationId: a.orgId, idempotencyKey: input.idempotencyKey } }, include: { items: true } });
       if (again) return { sale: again, duplicate: true, marketplaceTaskId: null };
     }
@@ -861,18 +868,20 @@ async function flagChannelsAfterStockChange(tx: Tx, a: Actor, product: { id: str
   return task.id;
 }
 
-export async function markSalePaid(a: Actor, saleId: string) {
+export async function markSalePaid(a: Actor, saleId: string, version?: number) {
   return prisma.$transaction(async (tx) => {
+    await lockSale(tx, a.orgId, saleId, version);
     const n = await tx.resaleSale.updateMany({ where: { id: saleId, organizationId: a.orgId, status: "CONFIRMADA", paymentStatus: "PENDIENTE" }, data: { paymentStatus: "PAGADO" } });
     if (n.count !== 1) throw new UserError("La venta no está pendiente de pago");
     await audit(tx, a, "resale.sale.paid", "ResaleSale", saleId);
   });
 }
 
-export async function cancelSale(a: Actor, saleId: string, reason: string, now = new Date()) {
+export async function cancelSale(a: Actor, saleId: string, reason: string, now = new Date(), version?: number) {
   const why = clean(reason, 300);
   if (!why) throw new UserError("Escribe por qué se cancela la venta");
   await prisma.$transaction(async (tx) => {
+    await lockSale(tx, a.orgId, saleId, version);
     const n = await tx.resaleSale.updateMany({ where: { id: saleId, organizationId: a.orgId, status: "CONFIRMADA" }, data: { status: "CANCELADA", cancelledAt: now, cancelReason: why } });
     if (n.count !== 1) throw new UserError("Esa venta ya estaba cancelada");
     const items = await tx.resaleSaleItem.findMany({ where: { saleId, organizationId: a.orgId } });
@@ -965,11 +974,12 @@ async function reopenInquiry(a: Actor, inquiryId: string, amount: number, now: D
 }
 
 /** Producto dañado o perdido: baja de existencia con motivo. */
-export async function recordShrinkage(a: Actor, productId: string, quantity: number, reason: string) {
+export async function recordShrinkage(a: Actor, productId: string, quantity: number, reason: string, version?: number) {
   const qty = Math.trunc(quantity);
   const why = clean(reason, 300);
   if (qty < 1 || !why) throw new UserError("Escribe cantidad y motivo");
   const product = await prisma.$transaction(async (tx) => {
+    await lockProduct(tx, a.orgId, productId, version);
     const n = await tx.$executeRaw`UPDATE "ResaleProduct" SET "quantityOnHand" = "quantityOnHand" - ${qty}, "updatedAt" = NOW() WHERE id = ${productId} AND "organizationId" = ${a.orgId} AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
     if (n !== 1) throw new UserError("No hay suficientes piezas libres");
     const costs = await tx.resaleProduct.findUniqueOrThrow({ where: { id: productId }, select: { unitCost: true, extraCosts: true } });
@@ -991,11 +1001,9 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
  * Ronda 13: «Se dañó / perdió» registrado por error → se deshace la última merma: la pieza regresa, queda un
  * movimiento de ajuste ligado y auditoría, y se reabren las interesadas que se cerraron por esa merma.
  */
-export async function undoShrinkage(a: Actor, productId: string) {
+export async function undoShrinkage(a: Actor, productId: string, version?: number) {
   const r = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     const undone = await tx.resaleMovement.findMany({ where: { organizationId: a.orgId, productId, refType: "MERMA_DESHECHA" }, select: { refId: true } });
     const last = await tx.resaleMovement.findFirst({ where: { organizationId: a.orgId, productId, type: "MERMA", id: { notIn: undone.map((u) => u.refId).filter((x): x is string => Boolean(x)) } }, orderBy: { createdAt: "desc" } });
     if (!last) throw new UserError("No hay piezas dañadas o perdidas que deshacer");

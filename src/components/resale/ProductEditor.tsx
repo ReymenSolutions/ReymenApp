@@ -8,9 +8,10 @@ import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { clearResaleDraftForProduct } from "./draft";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { useFreshRefresh } from "./useFreshRefresh";
 
-type P = { id: string; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean; soldOut: boolean };
+type P = { id: string; version: number; identificationConfirmed: boolean; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean; soldOut: boolean };
 
 const num = (v: string | null | undefined) => (v && v.trim() ? Number(String(v).replace(/[$,\s]/g, "")) : NaN);
 
@@ -23,25 +24,29 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
   const t = tr(lang);
   const router = useRouter();
   const refreshNow = useFreshRefresh();
+  const [conflictLocation, setConflictLocation] = useState<"edit" | "actions">("edit");
   const titleRef = useRef<HTMLInputElement>(null);
   const [f, setF] = useState({ brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand), condition: product.condition, extraCosts: product.extraCosts });
   const [busy, setBusy] = useState(false);
-  const [ask, setAsk] = useState<null | "delete" | "shrink">(null);
+  const [ask, setAsk] = useState<{ kind: "delete" | "shrink"; version: number } | null>(null);
+  const conflict = useResaleConflict(() => { setAsk(null); });
   const [shrinkWhy, setShrinkWhy] = useState("");
   const [deleted, setDeleted] = useState(false);
   // La confirmación aparece donde ella la ve (antes quedaba abajo, fuera de pantalla).
   const askRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (ask) askRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [ask]);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
-  async function run(fn: () => Promise<unknown>, ok: string, then?: () => void) {
+  async function run(fn: () => ReturnType<typeof pauseResaleProduct>, ok: string, then?: () => void) {
     setBusy(true);
-    try { await fn(); if (then) then(); await refreshNow(); toast.success(ok); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
+    try { const r = await fn(); if ("conflict" in r) { setConflictLocation("actions"); conflict.show(r.conflict); return; } if (then) then(); await refreshNow(); toast.success(ok); } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); } finally { setBusy(false); }
   }
 
   async function removeProduct() {
     setBusy(true);
     try {
-      await deleteResaleProduct(product.id);
+      if (!ask) return;
+      const r = await deleteResaleProduct(product.id, ask.version);
+      if ("conflict" in r) { setConflictLocation("actions"); conflict.show(r.conflict); return; }
       const cleared = clearResaleDraftForProduct(product.id);
       setDeleted(true);
       router.replace("/portal/reventa?v=productos");
@@ -69,14 +74,18 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
   const manualPreview = Boolean(approved && visibleFloor !== recalculatedFloor);
   const floorProfit = round(visibleFloor - cost - extra);
 
-  async function save() {
+  async function save(patch: Parameters<typeof updateResaleProduct>[1], version: number) {
     setBusy(true);
     try {
-      const r = await updateResaleProduct(product.id, {
-        title: titleRef.current?.value ?? product.title, brand: f.brand || null, variant: f.variant || null, condition: f.condition as "DESCONOCIDO", description: f.description || null, accessories: f.accessories || null, defects: f.defects || null, unitCost: f.unitCost || null, extraCosts: f.extraCosts || null, minProfitMxn: f.minProfitMxn.trim() || null, identificationConfirmed: true,
-        // Cierre: la cantidad solo se manda si ella la cambió, y con la que veía (el servidor no pisa una venta).
-        ...(f.quantity !== String(product.quantityOnHand) ? { quantity: Number(f.quantity), expectedQuantity: product.quantityOnHand } : {}),
-      });
+      const r = await updateResaleProduct(product.id, patch, version);
+      if ("conflict" in r) {
+        setConflictLocation("edit");
+        const current = r.conflict;
+        const canKeep = current.kind === "product" && !current.deleted && patch.quantity === undefined;
+        conflict.show(current, canKeep ? (fresh) => void save(patch, fresh.version) : undefined);
+        return;
+      }
+      conflict.clear();
       const fc = r?.floorChange;
       // Ronda 13: primero la pantalla con el piso nuevo, después el aviso (nunca el aviso con el piso viejo).
       await refreshNow();
@@ -87,11 +96,31 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
     finally { setBusy(false); }
   }
 
+  function saveEdits() {
+    const title = titleRef.current?.value ?? product.title;
+    void save({
+      ...(title !== product.title ? { title } : {}),
+      ...(f.brand !== (product.brand ?? "") ? { brand: f.brand || null } : {}),
+      ...(f.variant !== (product.variant ?? "") ? { variant: f.variant || null } : {}),
+      ...(!product.identificationConfirmed ? { identificationConfirmed: true } : {}),
+      ...(f.condition !== product.condition ? { condition: f.condition as "DESCONOCIDO" } : {}),
+      ...(f.description !== (product.description ?? "") ? { description: f.description || null } : {}),
+      ...(f.accessories !== (product.accessories ?? "") ? { accessories: f.accessories || null } : {}),
+      ...(f.defects !== (product.defects ?? "") ? { defects: f.defects || null } : {}),
+      ...(f.unitCost !== (product.unitCost ?? "") ? { unitCost: f.unitCost || null } : {}),
+      ...(f.extraCosts !== product.extraCosts ? { extraCosts: f.extraCosts || null } : {}),
+      ...(f.minProfitMxn !== (product.minProfitMxn ?? "") ? { minProfitMxn: f.minProfitMxn.trim() || null } : {}),
+      ...(f.quantity !== String(product.quantityOnHand) ? { quantity: Number(f.quantity), expectedQuantity: product.quantityOnHand } : {}),
+    }, product.version);
+  }
+
+  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />;
+
   return (
     <>
     <details className={card}>
       <summary className="cursor-pointer font-black">{t("Corregir datos", "Edit details")}</summary>
-      <div className="mt-3 space-y-2">
+      <fieldset className="mt-3 min-w-0 space-y-2" disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))}>
         <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} ref={titleRef} defaultValue={product.title} maxLength={140} /></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-bold">{t("Marca", "Brand")}<input className={input} value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} /></label>
@@ -127,31 +156,33 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
           </div>
         )}
         <label className="block text-sm font-bold">{t("Piezas que tienes", "Items on hand")}<input className={input} inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
-        <button className={btnPrimary} disabled={busy} onClick={save}>{t("Guardar cambios", "Save changes")}</button>
-      </div>
+        <button className={btnPrimary} disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))} onClick={saveEdits}>{t("Guardar cambios", "Save changes")}</button>
+      </fieldset>
+      {conflictLocation === "edit" && notice}
     </details>
 
     {/* Pausar / merma / borrar solo tienen sentido si quedan piezas: un producto agotado se queda como historial. */}
     {!product.soldOut && (
       <details className={card} data-testid="more-actions">
         <summary className="cursor-pointer font-black">{t("Más acciones", "More actions")}</summary>
+        {conflictLocation === "actions" && notice}
         <div className="mt-3 space-y-2">
           <div className="grid grid-cols-2 gap-2">
-            <button className={btnSoft} disabled={busy} onClick={() => run(() => pauseResaleProduct(product.id, !product.paused), product.paused ? t("Reanudado", "Resumed") : t("Pausado: no se ofrece a clientes", "Paused: not offered to customers"))}>{product.paused ? t("Reanudar", "Resume") : t("Pausar", "Pause")}</button>
-            <button className={btnSoft} disabled={busy} onClick={() => setAsk(ask === "shrink" ? null : "shrink")}>{t("Se dañó / perdió 1", "1 damaged / lost")}</button>
+            <button className={btnSoft} disabled={busy} onClick={() => run(() => pauseResaleProduct(product.id, !product.paused, product.version), product.paused ? t("Reanudado", "Resumed") : t("Pausado: no se ofrece a clientes", "Paused: not offered to customers"))}>{product.paused ? t("Reanudar", "Resume") : t("Pausar", "Pause")}</button>
+            <button className={btnSoft} disabled={busy} onClick={() => setAsk(ask?.kind === "shrink" ? null : { kind: "shrink", version: product.version })}>{t("Se dañó / perdió 1", "1 damaged / lost")}</button>
           </div>
-          {ask === "shrink" && (
+          {ask?.kind === "shrink" && (
             <div ref={askRef} className="space-y-2 rounded-2xl bg-amber-50 p-3">
               <label className="block text-sm font-bold text-amber-900" htmlFor="shrink-why">{t("¿Qué pasó con la pieza?", "What happened to the item?")}</label>
               <input id="shrink-why" className={input} placeholder={t("Ej. se rompió el cierre", "e.g. the zipper broke")} value={shrinkWhy} onChange={(e) => setShrinkWhy(e.target.value)} maxLength={200} />
               <div className="grid grid-cols-2 gap-2">
                 <button className={btnSoft} disabled={busy} onClick={() => { setAsk(null); setShrinkWhy(""); }}>{t("Cancelar", "Cancel")}</button>
-                <button className={btnDanger} disabled={busy || shrinkWhy.trim().length < 3} onClick={() => run(() => shrinkResaleProduct(product.id, 1, shrinkWhy.trim()), t("Listo: se descontó 1 pieza", "Done: 1 item removed"), () => { setAsk(null); setShrinkWhy(""); })}>{t("Descontar 1 pieza", "Remove 1 item")}</button>
+                <button className={btnDanger} disabled={busy || shrinkWhy.trim().length < 3} onClick={() => run(() => shrinkResaleProduct(product.id, 1, shrinkWhy.trim(), ask.version), t("Listo: se descontó 1 pieza", "Done: 1 item removed"), () => { setAsk(null); setShrinkWhy(""); })}>{t("Descontar 1 pieza", "Remove 1 item")}</button>
               </div>
             </div>
           )}
-          {ask !== "delete" && <button className={btnDanger} disabled={busy} onClick={() => setAsk("delete")}>{t("Borrar producto", "Delete product")}</button>}
-          {ask === "delete" && !deleted && (
+          {ask?.kind !== "delete" && <button className={btnDanger} disabled={busy} onClick={() => setAsk({ kind: "delete", version: product.version })}>{t("Borrar producto", "Delete product")}</button>}
+          {ask?.kind === "delete" && !deleted && (
             <div ref={askRef} className="space-y-2 rounded-2xl bg-red-50 p-3">
               <p className="text-sm font-black text-red-800">{t("¿Seguro que quieres borrar este producto?", "Delete this product for sure?")}</p>
               {product.quantityReserved > 0 ? (

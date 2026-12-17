@@ -9,6 +9,7 @@ import { CONDITION_LABEL, FLAG_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr, t
 import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
+import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Calc = { newPriceReference: string | null; marketCeiling: string | null; profitableFloor: string | null; suggestedListPrice: string | null; suggestedFloorPrice: string | null; steps: string[]; confidence: string; flags: string[]; costTotal: string | null };
@@ -28,7 +29,7 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: { lang: Lang; productId: string; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
+export function PriceSection(props: { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
@@ -49,6 +50,9 @@ export function PriceSection(props: { lang: Lang; productId: string; soldOut?: b
             : <p className="mt-1">{t("Si se vende en eso, ganas", "If sold at that, you make")} <b className="text-emerald-700">{fmtMoney(approved.profitAtList, lang)}</b>.</p>)}
           <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? (Number(approved.profitAtFloor) < 0 ? ` (${t("perderías", "you'd lose")} ${fmtMoney(Math.abs(Number(approved.profitAtFloor)), lang)})` : ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})`) : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>
           <p className="mt-1 text-xs text-slate-500" data-testid="profit-includes">{t("La ganancia ya descuenta tu costo y tus gastos extra. Si pagas envío o comisión aparte, súmalos en «Corregir datos» → «Gastos extra por pieza»; si no, no están incluidos.", "Profit already subtracts your cost and extra costs. If you pay shipping or a fee separately, add it in “Edit details” → “Extra costs per item”; otherwise it isn't included.")}</p>
+          {calc.profitableFloor !== null && Number(approved.floorPrice) !== Number(calc.profitableFloor) && (
+            <p className="text-sm font-bold text-amber-800">{t("Piso puesto a mano", "Manually set floor")} · {t("Automático", "Automatic")} {fmtMoney(calc.profitableFloor, lang)}</p>
+          )}
           {approved.steps.length > 0 && <p className="text-sm text-slate-600">{t("Si te regatean, puedes ofrecer", "If they haggle, you can offer")}: {approved.steps.map((s) => fmtMoney(s, lang)).join(", ")}</p>}
           {approved.overrideReason && <p className="mt-1 text-xs text-slate-500">{t("Motivo", "Reason")}: {approved.overrideReason}</p>}
           {props.soldOut ? (
@@ -197,10 +201,12 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
   );
 }
 
-function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: { lang: Lang; productId: string; calc: Calc; approved: Approved | null; onCancel: () => void; onApproved: () => void }) {
+function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApproved }: { lang: Lang; productId: string; version: number; calc: Calc; approved: Approved | null; onCancel: () => void; onApproved: () => void }) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
   // Con un precio ya aprobado, «Cambiar precio» parte de ese (no de la sugerencia, que puede ser otra).
+  const [seenVersion] = useState(version);
+  const conflict = useResaleConflict(onCancel);
   const [list, setList] = useState(approved?.listPrice ?? calc.suggestedListPrice ?? "");
   // Sin piso sugerido, se propone lo mínimo que deja tu ganancia (o tu costo si no pediste ganancia mínima).
   const [floor, setFloor] = useState(approved?.floorPrice ?? calc.suggestedFloorPrice ?? calc.profitableFloor ?? "");
@@ -231,11 +237,16 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
   const manual = calc.confidence === "INSUFICIENTE" || calc.confidence === "BAJA" || !calc.marketCeiling;
   const needsConfirm = manual || calc.flags.includes("EVIDENCIA_VENCIDA") || calc.confidence === "MEDIA";
 
-  async function submit(values?: { list: string; floor: string; step: string }) {
+  async function submit(values?: { list: string; floor: string; step: string }, expected = seenVersion) {
     const v = values ?? { list, floor, step: stepToSend };
     setBusy(true);
     try {
-      await approveResalePrice(productId, { listPrice: v.list, floorPrice: v.floor, steps: v.step.trim() ? [v.step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed, belowMinProfitConfirmed: lowFloorOk });
+      const r = await approveResalePrice(productId, { version: expected, listPrice: v.list, floorPrice: v.floor, steps: v.step.trim() ? [v.step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed, belowMinProfitConfirmed: lowFloorOk });
+      if ("conflict" in r) {
+        conflict.show(r.conflict, r.conflict.kind === "product" && !r.conflict.deleted && r.conflict.quantity > 0 ? (fresh) => void submit(v, fresh.version) : undefined);
+        return;
+      }
+      conflict.clear();
       await refreshNow();
       toast.success(t("Listo, precio guardado", "Price saved"));
       onApproved();
@@ -245,6 +256,8 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
 
   return (
     <div className="mt-3">
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />
+      <fieldset className="min-w-0" disabled={busy || Boolean(conflict.notice)}>
       {!custom ? (
         <div className="grid grid-cols-2 gap-2">
           <button className={btnPrimary} onClick={() => { setCustom(false); void submit({ list: calc.suggestedListPrice ?? "", floor: calc.suggestedFloorPrice ?? "", step: calc.steps[0] ?? "" }); }} disabled={busy || (needsConfirm && !confirmed)}>{t("Usar este precio", "Use this price")}</button>
@@ -299,6 +312,7 @@ function ApproveForm({ lang, productId, calc, approved, onCancel, onApproved }: 
         </div>
       )}
       {needsConfirm && <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{manual ? t("Entiendo que este precio no está verificado y lo decido yo.", "I understand this price isn't verified and I decide it.") : t("Revisé la sugerencia y la confirmo.", "I reviewed and confirm the suggestion.")}</label>}
+      </fieldset>
       <button className={`${btnSoft} mt-2`} onClick={onCancel}>{t("Atrás", "Back")}</button>
     </div>
   );

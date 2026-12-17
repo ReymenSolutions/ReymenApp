@@ -2,6 +2,7 @@ import { collapseRepeatedWords } from "./labels";
 import { prisma } from "@/lib/prisma";
 import { runAiCall } from "@/lib/ai/gateway";
 import { activeProviderName, getProvider } from "@/lib/ai/providers";
+import { lockProduct } from "./revisions";
 import { UserError } from "@/lib/user-error";
 import type { Actor } from "./inventory";
 import { buildListingText, listingBodyAllowed, type ListingSource } from "./marketplace";
@@ -84,7 +85,7 @@ export function aiDescriptionsAvailable() {
   return name !== "mock" && Boolean(getProvider(name)?.isConfigured());
 }
 
-export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number; saveIfEmpty?: boolean } = {}) {
+export async function generateListingDescription(a: Actor, productId: string, opts: { variant?: number; saveIfEmpty?: boolean; version?: number } = {}) {
   const p = await prisma.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
   if (!p) throw new UserError("Producto no encontrado");
   if (p.quantityOnHand <= 0) throw new UserError("Este producto ya no tiene piezas. Si te llegaron más, súmalas en «Corregir datos».");
@@ -121,33 +122,30 @@ export async function generateListingDescription(a: Actor, productId: string, op
     const existing = p.description && listingBodyAllowed(p.description, p) ? p.description : null;
     text = templateDescription({ ...facts, description: existing }, opts.variant);
   }
-  let saved = false;
-  if (opts.saveIfEmpty && !p.description) {
-    const n = await prisma.resaleProduct.updateMany({
-      where: { id: p.id, organizationId: a.orgId, deletedAt: null, description: null },
-      data: { description: text },
-    });
-    saved = n.count === 1;
-    if (!saved) throw new UserError("La descripción cambió. Vuelve a abrir el producto.");
-  }
+  const product = opts.saveIfEmpty
+    ? await prisma.$transaction(async (tx) => {
+        const fresh = await lockProduct(tx, a.orgId, p.id, opts.version ?? p.version);
+        if (fresh.description) return fresh;
+        return tx.resaleProduct.update({ where: { id: p.id }, data: { description: text } });
+      })
+    : p;
+  const saved = product.version !== p.version;
   const description = opts.saveIfEmpty && p.description ? p.description : text;
   const listing = buildListingText({ ...p, description }, price.listPrice.toString());
   await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.generate", resource: "ResaleProduct", resourceId: productId, metadata: { source, note, saved } } });
-  return { text: listing.description, title: listing.title, description, source, saved };
+  return { text: listing.description, title: listing.title, description, source, saved, version: product.version };
 }
 
 /** Guarda el cuerpo que comparte el producto con Marketplace. */
-export async function saveListingDescription(a: Actor, productId: string, raw: string) {
+export async function saveListingDescription(a: Actor, productId: string, raw: string, version?: number) {
   const description = normalizeMultiline(raw).slice(0, MAX_LEN);
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${productId} AND "organizationId" = ${a.orgId} FOR UPDATE`;
-    const p = await tx.resaleProduct.findFirst({ where: { id: productId, organizationId: a.orgId, deletedAt: null } });
-    if (!p) throw new UserError("Producto no encontrado");
+    const p = await lockProduct(tx, a.orgId, productId, version);
     const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: a.orgId, productId, supersededAt: null } });
     if (!price) throw new UserError("Este producto todavía no tiene precio aprobado");
     if (description && !listingBodyAllowed(description, p)) throw new UserError("La descripción tiene datos que no debe ver el cliente. El precio publicado se agrega automáticamente.");
-    await tx.resaleProduct.update({ where: { id: p.id }, data: { description: description || null } });
+    const updated = await tx.resaleProduct.update({ where: { id: p.id }, data: { description: description || null } });
     await tx.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.description.save", resource: "ResaleProduct", resourceId: productId, metadata: { length: description.length } } });
-    return { text: buildListingText({ ...p, description }, price.listPrice.toString()).description, description };
+    return { text: buildListingText({ ...p, description }, price.listPrice.toString()).description, description, version: updated.version };
   });
 }

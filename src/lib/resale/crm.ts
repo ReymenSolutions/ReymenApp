@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 // Solo servidor. Adaptador Reventa → CRM: si la organización tiene el módulo CRM, cada interesado de Reventa
 // queda ligado a un Lead del CRM existente (mismo camino que el CRM: tope del plan, llave de teléfono, enlace de
 // conversaciones y clientes, auditoría y métrica). Sin CRM no hace nada: Reventa sigue funcionando sola.
@@ -311,38 +312,39 @@ export async function reconcileInquiryCrm(organizationId: string, userId: string
 }
 
 /** Tarea ligada al contacto (y a su oportunidad) para que aparezca en su ficha del CRM. */
-export async function createLeadTask(organizationId: string, userId: string | null, t: { leadId: string | null; opportunityId?: string | null; title: string; description?: string; dueAt: Date; priority?: "NORMAL" | "HIGH" }) {
+export async function createLeadTask(organizationId: string, userId: string | null, t: { leadId: string | null; opportunityId?: string | null; title: string; description?: string; dueAt: Date; priority?: "NORMAL" | "HIGH" }, db: Prisma.TransactionClient = prisma) {
   try {
     // Una sola tarea por asunto: si ya existe (p. ej. «cobrar y entregar» de un apartado liberado), se reabre.
     if (t.leadId) {
-      const existing = await prisma.task.findFirst({ where: { organizationId, leadId: t.leadId, title: t.title.slice(0, 200) }, orderBy: { createdAt: "desc" }, select: { id: true } });
+      const existing = await db.task.findFirst({ where: { organizationId, leadId: t.leadId, title: t.title.slice(0, 200) }, orderBy: { createdAt: "desc" }, select: { id: true } });
       if (existing) {
-        await prisma.task.update({ where: { id: existing.id }, data: { status: "OPEN", completedAt: null, completedById: null, dueAt: t.dueAt, description: t.description?.slice(0, 2000), priority: t.priority ?? "NORMAL", opportunityId: t.opportunityId ?? null } });
+        await db.task.update({ where: { id: existing.id }, data: { status: "OPEN", completedAt: null, completedById: null, dueAt: t.dueAt, description: t.description?.slice(0, 2000), priority: t.priority ?? "NORMAL", opportunityId: t.opportunityId ?? null } });
         return existing.id;
       }
     }
-    const task = await prisma.task.create({
+    const task = await db.task.create({
       data: { organizationId, title: t.title.slice(0, 200), description: t.description?.slice(0, 2000), type: "OTHER", priority: t.priority ?? "NORMAL", dueAt: t.dueAt, leadId: t.leadId, opportunityId: t.opportunityId ?? null, assigneeId: userId, createdById: userId },
       select: { id: true },
     });
     return task.id;
-  } catch {
+  } catch (error) {
+    if (db !== prisma) throw error;
     return null;
   }
 }
 
-export async function completeTasks(organizationId: string, taskIds: (string | null | undefined)[], userId: string | null) {
+export async function completeTasks(organizationId: string, taskIds: (string | null | undefined)[], userId: string | null, db: Prisma.TransactionClient = prisma) {
   const ids = taskIds.filter((x): x is string => Boolean(x));
   if (!ids.length) return;
-  await prisma.task.updateMany({ where: { organizationId, id: { in: ids }, status: "OPEN" }, data: { status: "DONE", completedAt: new Date(), completedById: userId } });
+  await db.task.updateMany({ where: { organizationId, id: { in: ids }, status: "OPEN" }, data: { status: "DONE", completedAt: new Date(), completedById: userId } });
 }
 
 /** Ofertas debajo del piso que siguen esperando respuesta: se marcan atendidas y se cierran sus tareas. */
-export async function resolveEscalatedOffers(organizationId: string, userId: string | null, where: { productId?: string; inquiryId?: string; offerId?: string }, status: "RECHAZADA" | "ACEPTADA" | "EXPIRADA" = "RECHAZADA") {
-  const offers = await prisma.resaleOffer.findMany({ where: { organizationId, status: "ESCALADA", ...(where.offerId ? { id: where.offerId } : {}), ...(where.productId ? { productId: where.productId } : {}), ...(where.inquiryId ? { inquiryId: where.inquiryId } : {}) }, select: { id: true, taskId: true } });
+export async function resolveEscalatedOffers(organizationId: string, userId: string | null, where: { productId?: string; inquiryId?: string; offerId?: string }, status: "RECHAZADA" | "ACEPTADA" | "EXPIRADA" = "RECHAZADA", db: Prisma.TransactionClient = prisma) {
+  const offers = await db.resaleOffer.findMany({ where: { organizationId, status: "ESCALADA", ...(where.offerId ? { id: where.offerId } : {}), ...(where.productId ? { productId: where.productId } : {}), ...(where.inquiryId ? { inquiryId: where.inquiryId } : {}) }, select: { id: true, taskId: true } });
   if (!offers.length) return 0;
-  await prisma.resaleOffer.updateMany({ where: { id: { in: offers.map((o) => o.id) } }, data: { status } });
-  await completeTasks(organizationId, offers.map((o) => o.taskId), userId);
+  await db.resaleOffer.updateMany({ where: { id: { in: offers.map((o) => o.id) } }, data: { status } });
+  await completeTasks(organizationId, offers.map((o) => o.taskId), userId, db);
   return offers.length;
 }
 

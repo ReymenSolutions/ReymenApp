@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { resaleResult, resaleShrinkLoss } from "./summary";
+import { resaleFinancials, resalePeriod } from "./summary";
 
 /**
  * Fase 3 — reportes y recomendaciones con reglas fijas y explicables (sin IA): rotación, productos detenidos,
@@ -12,9 +12,8 @@ const DAY = 86_400_000;
 export type ResaleReport = Awaited<ReturnType<typeof resaleReport>>;
 
 export async function resaleReport(orgId: string, now = new Date(), days = 30) {
-  const from = new Date(now.getTime() - days * DAY);
-  const to = new Date(now.getTime() + 1);
-  const [settings, products, sales, replies, research, shrinkLoss] = await Promise.all([
+  const { from, to } = resalePeriod(days, now);
+  const [settings, products, sales, replies, research, financials] = await Promise.all([
     prisma.resaleSettings.findUnique({ where: { organizationId: orgId }, select: { minProfitMxn: true } }),
     prisma.resaleProduct.findMany({
       where: { organizationId: orgId, deletedAt: null },
@@ -26,7 +25,7 @@ export async function resaleReport(orgId: string, now = new Date(), days = 30) {
     }),
     prisma.resaleSuggestedReply.groupBy({ by: ["status"], where: { organizationId: orgId, createdAt: { gte: from } }, _count: true }),
     prisma.resalePriceResearch.count({ where: { organizationId: orgId, createdAt: { gte: from } } }),
-    resaleShrinkLoss(orgId, { from, to }),
+    resaleFinancials(orgId, { from, to }),
   ]);
 
   // Rotación: días entre el alta del producto y su venta.
@@ -81,7 +80,7 @@ export async function resaleReport(orgId: string, now = new Date(), days = 30) {
   return {
     days,
     revenue: sales.reduce((a, s) => a.plus(s.total), zero).toString(),
-    ...resaleResult(sales.reduce((a, s) => a.plus(s.grossProfit), zero), shrinkLoss),
+    ...financials,
     salesCount: sales.length,
     avgDaysToSell: avgDaysToSell === null ? null : Math.round(avgDaysToSell * 10) / 10,
     byChannel: [...byChannel.entries()].map(([channel, v]) => ({ channel, count: v.count, revenue: v.revenue.toString(), profit: v.profit.toString() })),

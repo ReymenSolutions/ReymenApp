@@ -24,7 +24,7 @@ export function RoiCalculator({ data, planLabel, lang }: RoiCalculatorProps) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
-            {lang === "es" ? "ROI real" : "Real ROI"}
+            {lang === "es" ? "Retorno del CRM" : "CRM return on investment"}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -59,7 +59,7 @@ export function RoiCalculator({ data, planLabel, lang }: RoiCalculatorProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <TrendingUp className="h-4 w-4" />
-          {lang === "es" ? "ROI real" : "Real ROI"}
+          {lang === "es" ? "Retorno del CRM" : "CRM return on investment"}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -68,7 +68,7 @@ export function RoiCalculator({ data, planLabel, lang }: RoiCalculatorProps) {
             { label: lang === "es" ? "Oportunidades ganadas (30 días)" : "Won opportunities (30 days)", value: data.last30WonOpportunities.toLocaleString("en-US"), color: "text-slate-900" },
             { label: lang === "es" ? "Ingresos reales (30 días)" : "Real revenue (30 days)", value: `$${data.last30Revenue.toLocaleString("en-US")} USD`, color: "text-emerald-600" },
             { label: lang === "es" ? "Valor promedio por deal" : "Average deal value", value: `$${Math.round(data.avgDealValue).toLocaleString("en-US")} USD`, color: "text-brand-600" },
-            { label: lang === "es" ? "ROI real (30 días)" : "Real ROI (30 days)", value: data.roi !== null ? `${data.roi}%` : "—", color: roiPositive ? "text-emerald-600" : "text-red-500" },
+            { label: lang === "es" ? "Retorno del CRM (30 días)" : "CRM return (30 days)", value: data.roi !== null ? `${data.roi}%` : "—", color: roiPositive ? "text-emerald-600" : "text-red-500" },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-lg bg-slate-50 border border-slate-100 p-3 text-center">
               <p className={`text-xl font-bold ${color}`}>{value}</p>

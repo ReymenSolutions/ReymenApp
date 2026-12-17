@@ -127,7 +127,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
           <Pill>{CONDITION_LABEL[p.condition][lang]}</Pill>
           <Pill tone={available > 0 ? "blue" : "slate"}><span data-testid="piece-breakdown">{breakdown}</span></Pill>
         </div>
-        {lostQty > 0 && <UndoShrink lang={lang} productId={p.id} lostQty={lostQty} />}
+        {lostQty > 0 && <UndoShrink lang={lang} productId={p.id} version={p.version} lostQty={lostQty} />}
       </div>
 
       <section id="precio">
@@ -137,6 +137,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
           lost={lost}
           lang={lang}
           productId={p.id}
+          version={p.version}
           condition={p.condition}
           hasCost={Boolean(costTotal)}
           minProfitSet={(p.minProfitMxn ?? settings.minProfitMxn) !== null}
@@ -151,6 +152,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       <SellAndReserve
         lang={lang}
         productId={p.id}
+        version={p.version}
         title={p.title}
         available={available}
         status={p.status}
@@ -161,22 +163,22 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         reservations={p.reservations.map((r) => ({ id: r.id, contactName: r.lead?.name ?? r.inquiry?.contactName ?? r.contactName, contactPhone: r.lead?.phone ?? r.inquiry?.contactPhoneKey ?? null, quantity: r.quantity, expiresAt: r.expiresAt.toISOString(), agreedPrice: s(r.agreedPrice), deposit: s(r.depositMxn), channel: r.inquiry?.channel ?? null }))}
         hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")}
         testTools={isTestEnv()}
-        people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, name: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice) } : null, channel: q.channel }))}
+        people={openInquiries.filter((q) => q.status !== "APARTADO").map((q) => ({ inquiryId: q.id, version: q.version, name: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, lastOffer: q.offers[0] ? { amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice) } : null, channel: q.channel }))}
       />
       </section>
 
       <section id="marketplace">
-        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} description={p.description ?? ""} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
+        <MarketplaceSection lang={lang} productId={p.id} version={p.version} soldOut={soldOut} description={p.description ?? ""} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
       </section>
 
       <section id="interesados">
-        <InquiriesSection lost={lost} lang={lang} productId={p.id} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, contactName: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
+        <InquiriesSection lost={lost} lang={lang} productId={p.id} version={p.version} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, version: q.version, contactName: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
       </section>
 
       <ProductEditor
-        key={`${p.quantityOnHand}-${p.quantityReserved}-${p.updatedAt.getTime()}`}
+        key={p.version}
         lang={lang}
-        product={{ id: p.id, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO", soldOut: p.quantityOnHand <= 0 }}
+        product={{ id: p.id, version: p.version, identificationConfirmed: p.identificationConfirmed, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO", soldOut: p.quantityOnHand <= 0 }}
         approved={price ? { listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString() } : null}
         openInquiries={p.inquiries.filter((q) => q.status === "INTERESADO" || q.status === "OFERTO").length}
       />
