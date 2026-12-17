@@ -471,6 +471,7 @@ test.describe("Reymen Reventa (celular)", () => {
   test("ronda 11: duplicado al guardar no crea nada y los espacios raros se guardan como espacio", async ({ page }) => {
     const title = "Bolsa PRUEBA R12 café";
     await page.goto("/portal/reventa?v=agregar");
+    await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Sin foto por ahora" }).click();
     await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill(title);
     await page.getByRole("button", { name: "Continuar" }).click();
@@ -696,6 +697,7 @@ test.describe("Reymen Reventa (celular)", () => {
     // Borrar producto: la confirmación aparece a la vista y el producto sale de la lista.
     const prod = await prisma.resaleProduct.findFirstOrThrow({ where: { organizationId: orgId, title: "Bolsa prueba foto" } });
     await page.goto(`/portal/reventa/producto/${prod.id}`);
+    await page.waitForLoadState("networkidle");
     // Ronda 8: borrar vive en «Más acciones» (no en «Corregir datos») y dice qué pasa.
     await page.getByText("Más acciones", { exact: true }).filter({ visible: true }).first().click();
     await page.getByRole("button", { name: "Borrar producto" }).click();
