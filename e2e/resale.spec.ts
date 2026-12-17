@@ -107,7 +107,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // La descripción del alta quedó guardada en el producto (sigue ahí al recargar).
     await page.reload();
-    await expect(page.getByTestId("marketplace-copy-preview")).toContainText("Bolsa café con correa cruzada");
+    await expect(page.getByTestId("marketplace-copy-preview").filter({ visible: true })).toContainText("Bolsa café con correa cruzada");
 
     // El texto de Marketplace no trae costo ni piso.
     const listing = await page.locator("#marketplace").filter({ visible: true }).first().innerText();
@@ -117,7 +117,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // «Generar descripción»: el botón dice «con IA» o «(plantilla)» según haya llave de IA. Breve, con producto y precio.
     await page.getByRole("button", { name: /^Generar descripción (con IA|\(plantilla\))$/ }).click();
-    const desc = page.getByTestId("marketplace-copy-preview");
+    const desc = page.getByTestId("marketplace-copy-preview").filter({ visible: true });
     await expect(desc).toContainText("$2,849");
     expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
     await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
@@ -376,7 +376,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(page.getByText("Bolsa R14 color café", { exact: true }).first()).toBeVisible();
 
-    const inquiries = page.locator("#interesados");
+    const inquiries = page.locator("#interesados").filter({ visible: true });
     await inquiries.getByLabel("Nombre de quien preguntó").pressSequentially("Ana María R14");
     await inquiries.getByLabel("Teléfono (opcional)").fill("(81) 2222-3314");
     await inquiries.getByRole("button", { name: "Agregar interesado" }).click();
@@ -403,7 +403,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     await page.goto(`/portal/reventa/producto/${product.id}`);
     await expect(inquiries.getByText("Ana María López R14", { exact: true })).toBeVisible();
-    const marketplace = page.locator("#marketplace");
+    const marketplace = page.locator("#marketplace").filter({ visible: true });
     await marketplace.getByRole("button", { name: "Editar texto" }).click();
     const listingDescription = marketplace.getByLabel("Descripción");
     await listingDescription.fill("");
@@ -425,7 +425,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await inquiries.getByRole("button", { name: "Confirmar apartado" }).click();
     await expect(inquiries.getByText(/Sí, te la aparto en \$1,500/)).toBeVisible();
 
-    const sell = page.locator("#vender");
+    const sell = page.locator("#vender").filter({ visible: true });
     await sell.getByRole("button", { name: "Ya vino y pagó" }).click();
     await expect(sell.locator('input[inputmode="decimal"]')).toHaveValue("1500");
     await sell.getByRole("button", { name: "Efectivo" }).click();
@@ -448,7 +448,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     await page.goto(`/portal/reventa/producto/${product.id}`);
     await page.waitForLoadState("networkidle");
-    const prices = page.locator("#precio");
+    const prices = page.locator("#precio").filter({ visible: true });
     await prices.getByRole("button", { name: "Cambiar precio", exact: true }).click();
     await prices.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("700");
     await prices.getByRole("checkbox", { name: /Sí, lo bajo/ }).check();
@@ -536,7 +536,7 @@ test.describe("Reymen Reventa (celular)", () => {
       }).toPass({ timeout: 12_000 });
     }
 
-    const marketplace = page.locator("#marketplace");
+    const marketplace = page.locator("#marketplace").filter({ visible: true });
     const preview = marketplace.getByTestId("marketplace-copy-preview");
     const description = "Bolsa café con correa de 120 cm.\n\nEntrega en punto medio.";
     await openProductEditor();
@@ -557,7 +557,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await preview.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("01-marketplace-390px.png"), scale: "css" });
 
-    const price = page.locator("#precio");
+    const price = page.locator("#precio").filter({ visible: true });
     await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
     await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
     await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
@@ -573,8 +573,8 @@ test.describe("Reymen Reventa (celular)", () => {
 
     const totals = async () => {
       const fields = ["sales-profit", "shrink-loss", "net-profit"];
-      await expect(page.getByTestId(fields[0])).toBeVisible();
-      return Promise.all(fields.map(async (field) => Number((await page.getByTestId(field).innerText()).replace("−", "-").replace(/[^0-9.-]/g, ""))));
+      await expect(page.getByTestId(fields[0]).filter({ visible: true })).toBeVisible();
+      return Promise.all(fields.map(async (field) => Number((await page.getByTestId(field).filter({ visible: true }).innerText()).replace("−", "-").replace(/[^0-9.-]/g, ""))));
     };
     const views = ["inicio", "ventas", "reportes"];
     const before = [];
@@ -602,25 +602,25 @@ test.describe("Reymen Reventa (celular)", () => {
 
     await page.goto(route);
     await page.waitForLoadState("networkidle");
-    const sell = page.locator("#vender");
+    const sell = page.locator("#vender").filter({ visible: true });
     await sell.getByRole("button", { name: "Apartar", exact: true }).click();
     await sell.getByRole("button", { name: "Confirmar apartado" }).click();
-    await expect(page.getByTestId("piece-breakdown")).toContainText("1 apartada");
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 apartada");
     await sell.getByRole("button", { name: /simular que se venció ya/ }).click();
     await expect(page.getByText("Apartado vencido (simulado)", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("piece-breakdown")).toHaveText("3 disponibles de 3");
-    await page.getByTestId("piece-breakdown").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
+    await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("04-apartado-vencido-390px.png"), scale: "css" });
     await sell.getByRole("button", { name: "Apartar", exact: true }).click();
     await sell.getByRole("button", { name: "Confirmar apartado" }).click();
-    await expect(page.getByTestId("piece-breakdown")).toContainText("1 apartada");
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 apartada");
     const expiresAt = new Date(Date.now() + 500);
     await prisma.resaleReservation.updateMany({ where: { productId: item.id, status: "ACTIVO" }, data: { expiresAt } });
     await expect.poll(() => Date.now()).toBeGreaterThan(expiresAt.getTime());
     await page.reload();
-    await expect(page.getByTestId("piece-breakdown")).toHaveText("3 disponibles de 3");
+    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
     expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(2);
-    await page.getByTestId("piece-breakdown").scrollIntoViewIfNeeded();
+    await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("04-apartado-vencido-por-fecha-390px.png"), scale: "css" });
   });
 
@@ -653,7 +653,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await editor(page).getByLabel("Marca", { exact: true }).fill("Marca conservada");
     await description(other).fill("Texto escrito en pestaña B.");
     await saveDetails(page);
-    await expect(page.getByTestId("product-description")).toHaveText("Texto nuevo guardado en pestaña A.");
+    await expect(page.getByTestId("product-description").filter({ visible: true })).toHaveText("Texto nuevo guardado en pestaña A.");
     await saveDetails(other);
     const conflict = other.getByTestId("resale-conflict");
     await expect(conflict).toContainText("Esto cambió en otro lado. Revisa el texto nuevo antes de guardar");
@@ -667,15 +667,15 @@ test.describe("Reymen Reventa (celular)", () => {
     await openDetails(page);
     await description(page).fill("Otro cambio guardado tras el primer aviso.");
     await saveDetails(page);
-    await expect(page.getByTestId("product-description")).toHaveText("Otro cambio guardado tras el primer aviso.");
+    await expect(page.getByTestId("product-description").filter({ visible: true })).toHaveText("Otro cambio guardado tras el primer aviso.");
     await conflict.getByRole("button", { name: "Confirmar guardar mi versión", exact: true }).click();
     await expect(conflict).toContainText("Otro cambio guardado tras el primer aviso.");
     await conflict.getByRole("button", { name: "Mantener mío", exact: true }).click();
     await conflict.getByRole("button", { name: "Confirmar guardar mi versión", exact: true }).click();
-    await expect(other.getByTestId("product-description")).toHaveText("Texto escrito en pestaña B.");
+    await expect(other.getByTestId("product-description").filter({ visible: true })).toHaveText("Texto escrito en pestaña B.");
     expect(await prisma.resaleProduct.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ brand: "Marca conservada", quantityOnHand: 4 });
-    await expect(other.getByTestId("marketplace-copy-preview")).toContainText("Texto escrito en pestaña B.");
-    await expect(other.getByTestId("marketplace-copy-preview")).toContainText("Precio: $1,180");
+    await expect(other.getByTestId("marketplace-copy-preview").filter({ visible: true })).toContainText("Texto escrito en pestaña B.");
+    await expect(other.getByTestId("marketplace-copy-preview").filter({ visible: true })).toContainText("Precio: $1,180");
 
     const priceForm = (target: typeof page) => target.locator("#precio");
     const editPrice = async (target: typeof page, floor: string) => {
@@ -706,8 +706,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await prisma.resaleMovement.create({ data: { organizationId: orgId, productId: item.id, type: "MERMA", onHandDelta: -1, lossAmount: 90, createdAt: now } });
     const totals = async () => {
       const ids = ["sales-profit", "shrink-loss", "resale-returns", "net-profit"];
-      await expect(page.getByTestId(ids[0])).toBeVisible();
-      return Promise.all(ids.map((id) => page.getByTestId(id).innerText()));
+      await expect(page.getByTestId(ids[0]).filter({ visible: true })).toBeVisible();
+      return Promise.all(ids.map((id) => page.getByTestId(id).filter({ visible: true }).innerText()));
     };
     await page.goto("/portal/reventa?v=inicio");
     const today = await totals();
@@ -724,7 +724,7 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(amount(week[0]) - amount(today[0])).toBeGreaterThanOrEqual(300);
     await page.goto("/portal/reports?reventaPeriodo=7");
     expect(await totals()).toEqual(week);
-    await page.locator("#reventa").scrollIntoViewIfNeeded();
+    await page.locator("#reventa").filter({ visible: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("02-reportes-reventa-390px.png"), scale: "css" });
   });
 
