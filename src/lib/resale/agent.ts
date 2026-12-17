@@ -139,7 +139,7 @@ export async function agentDescribe(orgId: string, input: { productId?: string |
   const p = await resolveProduct(orgId, { productId: fromButton ?? input.productId, sku: fromButton ? null : input.sku });
   const r = await generateListingDescription(SYSTEM_ACTOR(orgId), p.id, { variant: input.variant ?? 0 });
   return {
-    text: r.text,
+    text: `${r.title}\n${r.text}`,
     source: r.source,
     // Botón para pedir otra redacción.
     buttons: [{ id: `${DESCRIBE_BUTTON_PREFIX}${p.id}`, title: "Generar otra" }],

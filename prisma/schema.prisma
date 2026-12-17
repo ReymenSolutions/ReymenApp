@@ -4463,6 +4463,7 @@ model ResaleProduct {
   minProfitMxn       Decimal?            @db.Decimal(12, 2)
   // Descripción para publicar que la usuaria aceptó (generada o escrita). Se reutiliza en Marketplace; una nueva
   // generación no la reemplaza hasta que ella lo confirme.
+  /// Copia de versiones anteriores, conservada para recuperar datos históricos.
   listingDescription String?             @db.Text
   /// Llave del alta (ronda 11): un doble toque o reintento de la misma alta no crea dos productos.
   createKey          String?
@@ -4759,6 +4760,7 @@ model ResaleMovement {
   refId          String?
   actorId        String?
   note           String?
+  lossAmount     Decimal?           @db.Decimal(18, 2)
   createdAt      DateTime           @default(now())
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)

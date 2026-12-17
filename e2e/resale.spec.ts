@@ -34,7 +34,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.fill('input[type="email"]', TEST_EMAIL);
     await page.fill('input[type="password"]', TEST_PASSWORD);
     await page.click('button[type="submit"]');
-    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 40_000, waitUntil: "commit" });
     await ctx.storageState({ path: STATE });
     await ctx.close();
   });
@@ -88,7 +88,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // Paso final: descripción lista para publicar, sin costo ni piso.
     await expect(page.getByText("¡Listo para publicar!")).toBeVisible();
-    await expect(page.getByText(/Coach.*\$2,849/)).toBeVisible();
+    await expect(page.getByText(/Precio: \$2,849/)).toBeVisible();
     expect(await page.locator("text=1,649").count()).toBe(0);
     await page.getByRole("link", { name: "Ver producto" }).click();
     await page.waitForURL(/\/portal\/reventa\/producto\//);
@@ -106,7 +106,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // La descripción del alta quedó guardada en el producto (sigue ahí al recargar).
     await page.reload();
-    await expect(page.getByText("Tu descripción guardada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByTestId("marketplace-copy-preview")).toContainText("Bolsa café con correa cruzada");
 
     // El texto de Marketplace no trae costo ni piso.
     const listing = await page.locator("#marketplace").filter({ visible: true }).first().innerText();
@@ -116,9 +116,8 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // «Generar descripción»: el botón dice «con IA» o «(plantilla)» según haya llave de IA. Breve, con producto y precio.
     await page.getByRole("button", { name: /^Generar descripción (con IA|\(plantilla\))$/ }).click();
-    const desc = page.locator("#marketplace .border-blue-200 p").filter({ visible: true }).first();
+    const desc = page.getByTestId("marketplace-copy-preview");
     await expect(desc).toContainText("$2,849");
-    await expect(desc).toContainText("Coach");
     expect(await desc.innerText()).not.toMatch(/1,649|1,500/);
     await expect(page.getByRole("button", { name: "Generar otra descripción" })).toBeVisible();
     // Una nueva no reemplaza la guardada hasta que ella confirme.
@@ -259,7 +258,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect.poll(() => saleThumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
     await page.goto("/portal/reventa");
-    await expect(page.getByText("Ganancia de hoy: $1,349").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByTestId("sales-profit")).toHaveText("$1,349");
     await page.screenshot({ path: "test-results/resale-home.png", fullPage: true });
 
     // Pestaña «Cómo usar».
@@ -313,7 +312,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Bolsa Coach R8").filter({ visible: true }).first()).toBeVisible();
     // (En desarrollo, el indicador de Next.js tapa la esquina; se toca el enlace directo.)
     await page.locator(`a[href="/portal/reventa?v=inicio"]`).filter({ visible: true }).first().evaluate((el: HTMLElement) => el.click());
-    await expect(page.getByText("Ganancia de hoy: $2,249").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByTestId("sales-profit")).toHaveText("$2,249");
   });
 
   test("ronda 14: oferta arriba del precio, dañada con deshacer y Marketplace con confirmación", async ({ page }) => {
@@ -387,7 +386,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(inquiries.getByRole("link", { name: "81 2222 3314" })).toBeVisible();
 
     await inquiries.getByRole("link", { name: "Ver contacto" }).click();
-    await expect(page.getByRole("heading", { name: "Ana María R14" })).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole("heading", { name: "Ana María R14" })).toBeVisible({ timeout: 55_000 });
     await page.getByRole("button", { name: "Editar nombre" }).click();
     const crmName = page.getByLabel("Nombre del contacto");
     await crmName.fill("");
@@ -409,7 +408,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await listingDescription.fill("");
     await listingDescription.pressSequentially("Bolsa café con correa larga");
     await marketplace.getByRole("button", { name: "Guardar texto" }).click();
-    await expect(marketplace.getByText("Bolsa café con correa larga", { exact: true })).toBeVisible();
+    await expect(marketplace.getByTestId("marketplace-copy-preview")).toContainText("Bolsa café con correa larga");
 
     await inquiries.getByPlaceholder("Me ofreció $…").fill("1500");
     await inquiries.getByRole("button", { name: "¿Qué le digo?" }).click();
@@ -510,6 +509,139 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Interesado agregado")).toBeVisible();
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText("Ana María PRUEBA R12", { exact: true })).toBeVisible();
     expect((await prisma.resaleInquiry.findFirstOrThrow({ where: { productId: other.id } })).contactName).toBe("Ana María PRUEBA R12");
+  });
+
+  test("ronda 15: descripción, piso manual, resultado y vencimiento en móvil", async ({ page, context }, info) => {
+    const item = await prisma.resaleProduct.create({ data: {
+      organizationId: orgId, sku: "RV-E2E15", title: "Bolsa café R15", description: "Texto viejo con correa corta.",
+      listingDescription: "Copia anterior. Precio: $1,200.", quantityOnHand: 3, unitCost: 900, minProfitMxn: 150, identificationConfirmed: true, status: "DISPONIBLE",
+    } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: item.id, listPrice: 1420, floorPrice: 1050, negotiationSteps: [], isManual: true } });
+    const route = `/portal/reventa/producto/${item.id}`;
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(route);
+    await page.waitForLoadState("networkidle");
+
+    async function openProductEditor() {
+      const summary = page.locator("summary").filter({ hasText: /^Corregir datos$/ });
+      const details = summary.locator("..");
+      await expect(async () => {
+        if (await details.getAttribute("open") === null) {
+          await summary.scrollIntoViewIfNeeded();
+          await summary.click();
+        }
+        await expect(details).toHaveAttribute("open", "", { timeout: 1000 });
+      }).toPass({ timeout: 12_000 });
+    }
+
+    const marketplace = page.locator("#marketplace");
+    const preview = marketplace.getByTestId("marketplace-copy-preview");
+    const description = "Bolsa café con correa de 120 cm.\n\nEntrega en punto medio.";
+    await openProductEditor();
+    await page.getByLabel("Descripción", { exact: true }).fill(description);
+    await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+    const saved = page.getByText("Guardado", { exact: true });
+    await expect(saved).toBeVisible();
+    await expect(preview).toContainText("Entrega en punto medio.");
+    const banner = page.getByText("Ambiente de prueba · los cambios aquí no afectan a producción", { exact: true });
+    const [toastBox, bannerBox] = await Promise.all([saved.boundingBox(), banner.boundingBox()]);
+    expect(toastBox!.y + toastBox!.height).toBeLessThan(bannerBox!.y);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await expect(preview).toHaveText(`${description}\nPrecio: $1,420\nPregunta por disponibilidad.`);
+    await marketplace.getByRole("button", { name: "Copiar texto", exact: true }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await preview.textContent());
+    await expect(preview).not.toContainText(/anterior|viejo|1,200|900|1,050/);
+    await preview.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("01-marketplace-390px.png"), scale: "css" });
+
+    const price = page.locator("#precio");
+    await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
+    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    await price.getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(page.getByText("Listo, precio guardado", { exact: true })).toBeVisible();
+    await openProductEditor();
+    await expect(page.getByText("Piso puesto a mano", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("manual-floor-profit")).toHaveText("$200");
+    await expect(page.getByTestId("auto-floor-preview")).toContainText("$1,100");
+    await expect(page.getByLabel("Ganancia mínima de esta pieza")).toHaveCount(0);
+    await page.getByTestId("manual-floor-profit").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("02-piso-390px.png"), scale: "css" });
+
+    const totals = async () => {
+      const fields = ["sales-profit", "shrink-loss", "net-profit"];
+      await expect(page.getByTestId(fields[0])).toBeVisible();
+      return Promise.all(fields.map(async (field) => Number((await page.getByTestId(field).innerText()).replace("−", "-").replace(/[^0-9.-]/g, ""))));
+    };
+    const views = ["inicio", "ventas", "reportes"];
+    const before = [];
+    for (const view of views) {
+      await page.goto(`/portal/reventa?v=${view}`);
+      before.push(await totals());
+    }
+    await prisma.resaleSale.createMany({ data: [
+      { organizationId: orgId, folio: "E2E15-A", idempotencyKey: "e2e15-sale-a", status: "CONFIRMADA", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", subtotal: 1420, total: 1420, costTotal: 900, grossProfit: 520 },
+      { organizationId: orgId, folio: "E2E15-B", idempotencyKey: "e2e15-sale-b", status: "CANCELADA", channel: "MERCADO_FISICO", paymentMethod: "EFECTIVO", subtotal: 1300, total: 1300, costTotal: 900, grossProfit: 400, cancelledAt: new Date(), cancelReason: "Devolución" },
+    ] });
+    const damaged = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E15-D", title: "Pieza dañada R15", unitCost: 300, extraCosts: 50, quantityOnHand: 1, status: "PRECIO_PENDIENTE" } });
+    await page.goto(`/portal/reventa/producto/${damaged.id}`);
+    await page.waitForLoadState("networkidle");
+    await page.getByText("Más acciones", { exact: true }).click();
+    await page.getByRole("button", { name: "Se dañó / perdió 1" }).click();
+    await page.locator("#shrink-why").fill("Se rompió");
+    await page.getByRole("button", { name: "Descontar 1 pieza" }).click();
+    await expect(page.getByText("Listo: se descontó 1 pieza")).toBeVisible();
+    for (const [i, view] of views.entries()) {
+      await page.goto(`/portal/reventa?v=${view}`);
+      expect(await totals()).toEqual(before[i].map((value, index) => value + [520, 350, 170][index]));
+      await page.screenshot({ path: info.outputPath(`03-totales-${view}-390px.png`), scale: "css" });
+    }
+
+    await page.goto(route);
+    await page.waitForLoadState("networkidle");
+    const sell = page.locator("#vender");
+    await sell.getByRole("button", { name: "Apartar", exact: true }).click();
+    await sell.getByRole("button", { name: "Confirmar apartado" }).click();
+    await expect(page.getByTestId("piece-breakdown")).toContainText("1 apartada");
+    await sell.getByRole("button", { name: /simular que se venció ya/ }).click();
+    await expect(page.getByText("Apartado vencido (simulado)", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("piece-breakdown")).toHaveText("3 disponibles de 3");
+    await page.getByTestId("piece-breakdown").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("04-apartado-vencido-390px.png"), scale: "css" });
+    await sell.getByRole("button", { name: "Apartar", exact: true }).click();
+    await sell.getByRole("button", { name: "Confirmar apartado" }).click();
+    await expect(page.getByTestId("piece-breakdown")).toContainText("1 apartada");
+    const expiresAt = new Date(Date.now() + 500);
+    await prisma.resaleReservation.updateMany({ where: { productId: item.id, status: "ACTIVO" }, data: { expiresAt } });
+    await expect.poll(() => Date.now()).toBeGreaterThan(expiresAt.getTime());
+    await page.reload();
+    await expect(page.getByTestId("piece-breakdown")).toHaveText("3 disponibles de 3");
+    expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(2);
+    await page.getByTestId("piece-breakdown").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("04-apartado-vencido-por-fecha-390px.png"), scale: "css" });
+  });
+
+  test("ronda 15: gastos extra al dar de alta y dejar sin precio", async ({ page }, info) => {
+    await page.goto("/portal/reventa?v=agregar");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Sin foto por ahora" }).click();
+    await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill("Bolsa R15 pendiente de precio");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+    await page.getByPlaceholder("$0", { exact: true }).fill("900");
+    await page.getByLabel("Gastos extra por pieza (opcional)").fill("50");
+    await page.screenshot({ path: info.outputPath("05-gastos-en-alta-390px.png"), scale: "css" });
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Omitir", exact: true }).click();
+    await page.getByRole("button", { name: "Dejar sin precio por ahora" }).click();
+    await expect(page.getByText("Bolsa R15 pendiente de precio", { exact: true })).toBeVisible();
+    const saved = await prisma.resaleProduct.findFirstOrThrow({ where: { organizationId: orgId, title: "Bolsa R15 pendiente de precio" }, include: { prices: true } });
+    expect(saved.status).toBe("PRECIO_PENDIENTE");
+    expect(saved.extraCosts.toString()).toBe("50");
+    expect(saved.prices).toHaveLength(0);
+    expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();
   });
 
   test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {

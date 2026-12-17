@@ -301,22 +301,20 @@ describe("Ronda 3 — contacto, descripción, oferta, agotado y CRM inverso", ()
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: fresh } })).deletedAt).toBeNull();
   });
 
-  it("la descripción del alta se guarda; una nueva no la reemplaza hasta confirmarla; con otro precio queda desactualizada", async () => {
-    const { generateListingDescription, saveListingDescription, savedDescriptionState } = await import("./description");
+  it("el alta llena la descripción vacía y una sugerencia confirmada reemplaza el cuerpo", async () => {
+    const { generateListingDescription, saveListingDescription } = await import("./description");
+    const { buildListingText } = await import("./marketplace");
     const p = await priced(1);
     const first = await generateListingDescription(a(), p.id, { saveIfEmpty: true });
     expect(first.saved).toBe(true);
-    const second = await generateListingDescription(a(), p.id, { variant: 1, saveIfEmpty: true });
+    const second = await generateListingDescription(a(), p.id, { variant: 1 });
     expect(second.saved).toBe(false);
-    let prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
-    expect(prod.listingDescription).toBe(first.text);
-    await saveListingDescription(a(), p.id, second.text);
-    prod = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
-    expect(prod.listingDescription).toBe(second.text);
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).description).toBe(first.description);
+    await saveListingDescription(a(), p.id, second.description);
+    const fresh = await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } });
+    expect(fresh.description).toBe(second.description);
+    expect(buildListingText(fresh, "2600").description).toContain("$2,600");
     await expect(saveListingDescription(a(), p.id, "Bolsa linda, me costó $1,500, la dejo en $2,849")).rejects.toThrow(/no debe ver el cliente/);
-    const price = await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } });
-    expect(savedDescriptionState(prod, price)?.stale).toBe(false);
-    expect(savedDescriptionState(prod, { listPrice: new (await import("@prisma/client")).Prisma.Decimal(2600), floorPrice: price.floorPrice })?.stale).toBe(true);
   });
 
   it("oferta debajo del piso: la respuesta sugerida es una contraoferta de la escalera, sin piso ni costo, y queda guardada", async () => {
@@ -508,11 +506,8 @@ describe("Ronda 5 — identidad única en la base, anticipo y aceptación comple
   });
 
   it("la descripción no repite el color si ya viene en el nombre («café café»)", async () => {
-    const { templateDescription } = await import("./description");
     const { buildListingText } = await import("./marketplace");
-    const text = templateDescription({ title: "Bolsa café", brand: "Coach", variant: "café", condition: "USADO_BUENO", description: null, accessories: null, defects: null, authenticityVerified: false, listPrice: "999" }, 0);
-    expect(text.match(/café/gi)).toHaveLength(1);
-    const listing = buildListingText({ title: "Bolsa café", brand: "Coach", variant: "café", condition: "USADO_BUENO", description: null, accessories: null, defects: null } as never, "999");
+    const listing = buildListingText({ title: "Bolsa café", brand: "Coach", model: null, variant: "café", condition: "USADO_BUENO", description: null, accessories: null, defects: null }, "999");
     expect(listing.title.match(/café/gi)).toHaveLength(1);
   });
 });
@@ -728,18 +723,7 @@ describe("Ronda 9 — perdido/dañado, duplicados y nombres con espacios", () =>
   });
 });
 
-describe("Ronda 10 — texto de Marketplace", () => {
-  it("el texto incluye la descripción propia de «Corregir datos» además de la guardada", async () => {
-    const { savedDescriptionState } = await import("./description");
-    const price = { listPrice: new (await import("@prisma/client")).Prisma.Decimal(1600), floorPrice: new (await import("@prisma/client")).Prisma.Decimal(1350) };
-    const base = { listingDescription: "Bolsa Coach R10 en excelente estado. Precio: $1,600.", title: "Bolsa Coach R10", brand: "Coach", variant: null, unitCost: null };
-    const st = savedDescriptionState({ ...base, description: "Con correa larga y llavero" }, price);
-    expect(st?.text).toBe("Bolsa Coach R10 en excelente estado. Precio: $1,600.\n\nCon correa larga y llavero");
-    expect(st?.stale).toBe(false);
-    // Si ya viene dentro, no se repite.
-    expect(savedDescriptionState({ ...base, description: "excelente estado" }, price)?.text).toBe(base.listingDescription);
-  });
-});
+
 
 describe("Ronda 11 — espacios en todo texto libre, descripción en Marketplace y duplicados", () => {
   it("espacios raros (ancho cero, sin separación) se guardan como espacio normal en interesada, contacto, apartado y producto", async () => {
@@ -773,10 +757,10 @@ describe("Ronda 11 — espacios en todo texto libre, descripción en Marketplace
         expect(g.text).toContain("$1,050");
         expect(g.text).not.toMatch(/620|800/);
       }
-      const saved = await saveListingDescription(a(), p.id, `${g1.text}\n\nPregunta  por  medidas`);
+      const saved = await saveListingDescription(a(), p.id, `${g1.description}\n\nPregunta  por  medidas`);
       expect(saved.text).toContain("Entrega en punto medio");
       expect(saved.text).toContain("\n\nPregunta por medidas");
-      expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).listingDescription).toBe(saved.text);
+      expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: p.id } })).description).toBe(saved.description);
     } finally {
       if (prev === undefined) delete process.env.RESALE_AI_DESCRIPTIONS; else process.env.RESALE_AI_DESCRIPTIONS = prev;
     }

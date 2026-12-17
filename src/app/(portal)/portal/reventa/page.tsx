@@ -55,6 +55,21 @@ const TITLES: Record<View, { es: string; en: string }> = {
   ayuda: { es: "Cómo usar Reventa", en: "How to use Resale" },
 };
 
+function FinancialResult({ lang, result }: { lang: Lang; result: { profit: string; shrinkLoss: string; netProfit: string } }) {
+  const t = tr(lang);
+  const signed = (v: string) => `${Number(v) < 0 ? "−" : ""}${fmtMoney(Math.abs(Number(v)), lang)}`;
+  return (
+    <div className="mt-2 space-y-1 text-sm">
+      <dl className="space-y-1">
+        <div className="flex justify-between gap-2"><dt>{t("Ganancia de ventas", "Sales profit")}</dt><dd className="font-bold" data-testid="sales-profit">{signed(result.profit)}</dd></div>
+        <div className="flex justify-between gap-2"><dt>{t("Perdido en dañado", "Lost to damage")}</dt><dd className="font-bold" data-testid="shrink-loss">{fmtMoney(result.shrinkLoss, lang)}</dd></div>
+        <div className="flex justify-between gap-2 border-t border-slate-200 pt-1 font-black"><dt>{t("Resultado final", "Final result")}</dt><dd className={Number(result.netProfit) < 0 ? "text-red-700" : "text-emerald-700"} data-testid="net-profit">{signed(result.netProfit)}</dd></div>
+      </dl>
+      <p className="text-xs text-slate-500">{t("La ganancia de ventas ya descuenta las devoluciones.", "Sales profit already accounts for returns.")}</p>
+    </div>
+  );
+}
+
 async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
   const t = tr(lang);
   const { start, end } = dayRange(new Date());
@@ -75,10 +90,9 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t("Hoy vendiste", "Sold today")}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(s.revenue, lang)}</p>
-        <p className={`mt-1 font-bold ${Number(s.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{Number(s.profit) < 0 ? t("Pérdida de hoy", "Today's loss") : t("Ganancia de hoy", "Today's profit")}: {fmtMoney(Math.abs(Number(s.profit)), lang)}</p>
+        <FinancialResult lang={lang} result={s} />
         {s.salesCount === 0 && <p className="mt-1 text-sm text-slate-500">{t("Todavía no hay ventas registradas hoy.", "No sales recorded today yet.")}</p>}
         {Number(s.pendingPayments) > 0 && <p className="mt-1 text-sm font-bold text-amber-700">{t("Por cobrar", "To collect")}: {fmtMoney(s.pendingPayments, lang)}</p>}
-        {Number(s.shrinkLoss) > 0 && <p className="mt-1 text-sm font-bold text-red-700" data-testid="shrink-loss">{t(`Piezas dañadas o perdidas: −${fmtMoney(s.shrinkLoss, lang)} (lo que te costaron). Te queda ${fmtMoney(s.netProfit, lang)}.`, `Damaged or lost items: −${fmtMoney(s.shrinkLoss, lang)} (what they cost you). Net: ${fmtMoney(s.netProfit, lang)}.`)}</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Link href="/portal/reventa?v=productos&f=DISPONIBLE" className={card}><p className="text-slate-500">{t("Disponibles", "Available")}</p><p className="text-3xl font-black">{s.available}</p></Link>
@@ -233,8 +247,7 @@ async function Sales({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t("Últimos 7 días", "Last 7 days")}</p>
         <p className="text-4xl font-black tracking-tight" data-testid="sales-totals">{fmtMoney(s.revenue, lang)}</p>
-        <p className={`font-bold ${Number(s.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{profitText(s.profit, lang, false).text}</p>
-        {Number(s.shrinkLoss) > 0 && <p className="text-sm font-bold text-red-700">{t(`Piezas dañadas o perdidas: −${fmtMoney(s.shrinkLoss, lang)} · te queda ${fmtMoney(s.netProfit, lang)}`, `Damaged or lost: −${fmtMoney(s.shrinkLoss, lang)} · net ${fmtMoney(s.netProfit, lang)}`)}</p>}
+        <FinancialResult lang={lang} result={s} />
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           {s.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p></div>)}
         </div>
@@ -288,7 +301,7 @@ async function Reports({ orgId, lang }: { orgId: string; lang: Lang }) {
       <div className={card}>
         <p className="text-slate-500">{t(`Últimos ${r.days} días`, `Last ${r.days} days`)}</p>
         <p className="text-4xl font-black tracking-tight">{fmtMoney(r.revenue, lang)}</p>
-        <p className={`font-bold ${Number(r.profit) < 0 ? "text-red-700" : "text-emerald-700"}`}>{profitText(r.profit, lang, false).text}</p>
+        <FinancialResult lang={lang} result={r} />
         <p className="mt-1 text-sm text-slate-600">{r.avgDaysToSell === null ? t("Todavía no hay ventas para medir cuánto tardan.", "No sales yet to measure selling time.") : t(`En promedio una pieza tarda ${r.avgDaysToSell} días en venderse.`, `On average an item takes ${r.avgDaysToSell} days to sell.`)}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
           {r.byChannel.map((c) => <div key={c.channel} className="rounded-xl bg-slate-50 p-2"><p className="text-slate-500">{CHANNEL_LABEL[c.channel][lang]} · {c.count}</p><p className="font-black">{fmtMoney(c.revenue, lang)}</p><p className={Number(c.profit) < 0 ? "text-red-700" : "text-emerald-700"}>{profitText(c.profit, lang, false).text}</p></div>)}

@@ -5,7 +5,7 @@ import { pieceBreakdown, pieceCounts } from "@/lib/resale/stock";
 import { getResaleContext } from "@/lib/resale/context";
 import { currentCalculation, expireReservations, getResaleSettings } from "@/lib/resale/inventory";
 import { buildListingText } from "@/lib/resale/marketplace";
-import { aiDescriptionsAvailable, savedDescriptionState } from "@/lib/resale/description";
+import { aiDescriptionsAvailable } from "@/lib/resale/description";
 import { healInquiryLeads, mergeDuplicateInquiries, reconcileInquiryCrm } from "@/lib/resale/crm";
 import { profitAt } from "@/lib/resale/pricing";
 import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr } from "@/lib/resale/labels";
@@ -166,7 +166,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="marketplace">
-        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} saved={savedDescriptionState(p, price)} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
+        <MarketplaceSection lang={lang} productId={p.id} soldOut={soldOut} description={p.description ?? ""} text={listing} hasPrice={Boolean(price)} aiDescriptions={aiDescriptionsAvailable()} listings={p.listings.map((l) => ({ id: l.id, channel: CHANNEL_LABEL[l.channel][lang], url: l.externalUrl, status: l.status, needsManualUpdate: l.needsManualUpdate, publishedPrice: s(l.publishedPrice) }))} />
       </section>
 
       <section id="interesados">

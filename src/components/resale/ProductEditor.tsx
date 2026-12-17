@@ -52,12 +52,22 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
 
   // Piso automático en vivo: costo + gastos + ganancia mínima (la de esta pieza o la general).
   const cost = num(f.unitCost);
-  const extra = Number.isFinite(num(f.extraCosts)) ? num(f.extraCosts) : 0;
+  const extra = f.extraCosts.trim() ? num(f.extraCosts) : 0;
   const minProfit = f.minProfitMxn.trim() ? num(f.minProfitMxn) : Number.isFinite(num(product.defaultMinProfit)) ? num(product.defaultMinProfit) : 0;
   const autoFloor = Number.isFinite(cost) && Number.isFinite(minProfit) ? cost + extra + minProfit : NaN;
   const costEdited = f.unitCost !== (product.unitCost ?? "") || f.extraCosts !== product.extraCosts || f.minProfitMxn !== (product.minProfitMxn ?? "");
   const floorNow = approved ? num(approved.floorPrice) : NaN;
   const listNow = approved ? num(approved.listPrice) : NaN;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const originalAutoFloor = round(num(product.unitCost) + num(product.extraCosts) + Number(product.minProfitMxn ?? product.defaultMinProfit ?? 0));
+  const manualFloor = Boolean(approved && Number.isFinite(originalAutoFloor) && floorNow !== originalAutoFloor);
+  const recalculatedFloor = round(autoFloor);
+  const recalculate = Boolean(approved && costEdited && Number.isFinite(recalculatedFloor) &&
+    recalculatedFloor !== floorNow && (!manualFloor || recalculatedFloor > floorNow));
+  const canApplyFloor = recalculate && recalculatedFloor <= listNow && product.quantityOnHand > 0;
+  const visibleFloor = !approved || canApplyFloor ? recalculatedFloor : floorNow;
+  const manualPreview = Boolean(approved && visibleFloor !== recalculatedFloor);
+  const floorProfit = round(visibleFloor - cost - extra);
 
   async function save() {
     setBusy(true);
@@ -90,22 +100,30 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
         <label className="block text-sm font-bold">{t("Estado", "Condition")}
           <select className={input} value={f.condition} onChange={(e) => set("condition", e.target.value)}>{Object.keys(CONDITION_LABEL).map((c) => <option key={c} value={c}>{CONDITION_LABEL[c][lang]}</option>)}</select>
         </label>
-        <label className="block text-sm font-bold">{t("Descripción", "Description")}<textarea className={input} rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} maxLength={2000} /></label>
+        <label className="block text-sm font-bold">{t("Descripción", "Description")}<textarea className={input} aria-label={t("Descripción", "Description")} rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} maxLength={2000} /></label>
         <label className="block text-sm font-bold">{t("Incluye (accesorios)", "Includes (accessories)")}<input className={input} value={f.accessories} onChange={(e) => set("accessories", e.target.value)} maxLength={1000} /></label>
         <label className="block text-sm font-bold">{t("Detalles o defectos", "Flaws")}<input className={input} value={f.defects} onChange={(e) => set("defects", e.target.value)} maxLength={1000} /></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-bold">{t("Costo por pieza", "Cost per item")}<input className={input} inputMode="decimal" value={f.unitCost} onChange={(e) => set("unitCost", e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Gastos extra por pieza", "Extra costs per item")}<input className={input} inputMode="decimal" value={f.extraCosts} onChange={(e) => set("extraCosts", e.target.value)} /></label>
         </div>
-        <label className="block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}<input className={input} inputMode="decimal" placeholder={product.defaultMinProfit ? t(`General: $${product.defaultMinProfit}`, `General: $${product.defaultMinProfit}`) : "$"} value={f.minProfitMxn} onChange={(e) => set("minProfitMxn", e.target.value)} /><span className="mt-0.5 block text-xs font-normal text-slate-500">{t("Vacío = usa la general.", "Empty = uses the general one.")}</span></label>
-        {Number.isFinite(autoFloor) && (
+        {!manualFloor && (
+          <label className="block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}<input className={input} inputMode="decimal" placeholder={product.defaultMinProfit ? t(`General: $${product.defaultMinProfit}`, `General: $${product.defaultMinProfit}`) : "$"} value={f.minProfitMxn} onChange={(e) => set("minProfitMxn", e.target.value)} /><span className="mt-0.5 block text-xs font-normal text-slate-500">{t("Vacío = usa la general.", "Empty = uses the general one.")}</span></label>
+        )}
+        {Number.isFinite(visibleFloor) && (
           <div className="rounded-xl bg-blue-50 p-2 text-sm" data-testid="auto-floor-preview">
-            <p>{t("Lo menos que aceptas (piso)", "Lowest you accept (floor)")}: <b>{fmtMoney(approved && !costEdited ? floorNow : autoFloor, lang)}</b></p>
-            {approved && !costEdited && <p className="text-xs">{t("Ganancia al piso", "Profit at floor")} {fmtMoney(floorNow - cost - extra, lang)} · {t("ganancia al precio publicado", "profit at listing price")} {fmtMoney(listNow - cost - extra, lang)}</p>}
-            {(!approved || costEdited || autoFloor === floorNow) && <p className="text-xs text-slate-600">{t(`= costo ${fmtMoney(cost, lang)} + gastos ${fmtMoney(extra, lang)} + ganancia mínima ${fmtMoney(minProfit, lang)}`, `= cost ${fmtMoney(cost, lang)} + extras ${fmtMoney(extra, lang)} + min profit ${fmtMoney(minProfit, lang)}`)}</p>}
-            {costEdited && approved && Number.isFinite(floorNow) && floorNow !== autoFloor && (autoFloor > listNow
-              ? <p className="mt-1 font-bold text-red-700">{t(`Quedaría arriba de tu precio publicado (${fmtMoney(listNow, lang)}): después sube el precio en «Cambiar precio».`, `It would be above your listing price (${fmtMoney(listNow, lang)}): raise the price afterwards in “Change price”.`)}</p>
-              : <p className="mt-1 font-bold text-blue-800">{t(`Al guardar, tu piso pasa de ${fmtMoney(floorNow, lang)} a ${fmtMoney(autoFloor, lang)}.`, `On save, your floor goes from ${fmtMoney(floorNow, lang)} to ${fmtMoney(autoFloor, lang)}.`)}</p>)}
+            {manualFloor && <p className="font-bold">{t("Piso puesto a mano", "Manually set floor")}</p>}
+            <p>{t("Lo menos que aceptas (piso)", "Lowest you accept (floor)")} <b>{fmtMoney(visibleFloor, lang)}</b></p>
+            {Number.isFinite(cost) && approved && (
+              <p className="text-xs">
+                {manualFloor ? t("Ganancia implícita al piso", "Implied profit at the floor") : t("Ganancia al piso", "Profit at floor")}{" "}
+                <b data-testid={manualFloor ? "manual-floor-profit" : undefined}>{fmtMoney(floorProfit, lang)}</b> · {t("ganancia al precio publicado", "profit at listing price")} {fmtMoney(round(listNow - cost - extra), lang)}
+              </p>
+            )}
+            {manualFloor && <p className="text-xs text-slate-600">{t("Puedes ajustar este piso en «Cambiar precio».", "You can adjust this floor in “Change price”.")}</p>}
+            {!manualPreview && Number.isFinite(recalculatedFloor) && <p className="text-xs text-slate-600">{t(`= costo ${fmtMoney(cost, lang)} + gastos ${fmtMoney(extra, lang)} + ganancia mínima ${fmtMoney(minProfit, lang)}`, `= cost ${fmtMoney(cost, lang)} + extras ${fmtMoney(extra, lang)} + min profit ${fmtMoney(minProfit, lang)}`)}</p>}
+            {recalculate && recalculatedFloor > listNow && <p className="mt-1 font-bold text-red-700">{t(`El piso automático quedaría arriba de tu precio publicado (${fmtMoney(listNow, lang)}). Puedes ajustarlo en «Cambiar precio».`, `The automatic floor would be above your listing price (${fmtMoney(listNow, lang)}). You can adjust it in “Change price”.`)}</p>}
+            {canApplyFloor && <p className="mt-1 font-bold text-blue-800">{t(`Al guardar, tu piso pasa de ${fmtMoney(floorNow, lang)} a ${fmtMoney(visibleFloor, lang)}.`, `On save, your floor goes from ${fmtMoney(floorNow, lang)} to ${fmtMoney(visibleFloor, lang)}.`)}</p>}
           </div>
         )}
         <label className="block text-sm font-bold">{t("Piezas que tienes", "Items on hand")}<input className={input} inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>

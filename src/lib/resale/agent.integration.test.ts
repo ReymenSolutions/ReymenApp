@@ -131,7 +131,7 @@ describe("Reventa — generar descripción (app y WhatsApp)", () => {
     vi.stubEnv("AI_PROVIDER", "mock");
     const r = await generateListingDescription(a(), productId);
     expect(r.source).toBe("PLANTILLA");
-    expect(r.text).toContain("Coach");
+    expect(r.title).toContain("Coach");
     expect(r.text).toContain("$2,999");
     expect(r.text).not.toMatch(/2,899|2,750|2,949/);
     expect(r.text.length).toBeLessThanOrEqual(420);
@@ -146,6 +146,7 @@ describe("Reventa — generar descripción (app y WhatsApp)", () => {
     expect(offer.buttons).toEqual([{ id: `resale_describe:${productId}`, title: "Generar descripción" }]);
     expect(offer.buttons[0].title.length).toBeLessThanOrEqual(20);
     const d = await agentDescribe(orgId, { buttonId: offer.buttons[0].id, variant: 1 });
+    expect(d.text).toContain("Coach");
     expect(d.text).toContain("$2,999");
     expect(d.text).not.toMatch(/2,899|2,750/);
     expect(d.buttons[0].title).toBe("Generar otra");

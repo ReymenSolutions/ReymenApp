@@ -1,5 +1,5 @@
 const DRAFT_KEY = "reventa-alta-borrador";
-export type WizardDraft = { at: number; step: string; title: string; brand: string; variant: string; description: string; condition: string | null; cost: string; qty: number; minProfit: string; savedMinProfit: string; productId: string | null; link: string; newPrice: string; myList: string; myFloor: string; createKey: string; dupConfirmed: boolean };
+export type WizardDraft = { at: number; step: string; title: string; brand: string; variant: string; description: string; condition: string | null; cost: string; extraCosts?: string; qty: number; minProfit: string; savedMinProfit: string; productId: string | null; link: string; newPrice: string; myList: string; myFloor: string; createKey: string; dupConfirmed: boolean };
 const draftListeners = new Set<() => void>();
 export function subscribeDraft(cb: () => void) {
   draftListeners.add(cb);

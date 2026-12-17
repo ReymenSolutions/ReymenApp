@@ -22,4 +22,16 @@ describe("buildListingText", () => {
     expect(t.description).toContain("$2,999");
     expect(t.description).not.toMatch(/piso|costo|ganancia|original|envío/i);
   });
+  it("omits private amounts from free-text fields and keeps the published price", () => {
+    const listing = buildListingText({ title: "Bolsa", brand: null, model: null, variant: null, condition: "DESCONOCIDO", description: "Me costó $900. Piso $1,100.", defects: "Cierre desgastado.", accessories: null }, "1420");
+    expect(listing).toMatchObject({ omitted: true, description: "Detalles: Cierre desgastado.\nPrecio: $1,420\nPregunta por disponibilidad." });
+  });
+
+  it("conserva medidas de tres dígitos y excluye montos marcados", () => {
+    const item = { title: "Bolsa", brand: null, model: null, variant: null, condition: "DESCONOCIDO", description: "Correa ajustable de 120 cm.", defects: null, accessories: "Precio anterior $ 900" };
+    const listing = buildListingText(item, "1420");
+    expect(listing.description).toBe("Correa ajustable de 120 cm.\nPrecio: $1,420\nPregunta por disponibilidad.");
+    expect(listing.omitted).toBe(true);
+  });
+
 });

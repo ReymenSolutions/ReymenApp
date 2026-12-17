@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resaleResult, resaleShrinkLoss } from "./summary";
 
 /**
  * Fase 3 — reportes y recomendaciones con reglas fijas y explicables (sin IA): rotación, productos detenidos,
@@ -12,18 +13,20 @@ export type ResaleReport = Awaited<ReturnType<typeof resaleReport>>;
 
 export async function resaleReport(orgId: string, now = new Date(), days = 30) {
   const from = new Date(now.getTime() - days * DAY);
-  const [settings, products, sales, replies, research] = await Promise.all([
+  const to = new Date(now.getTime() + 1);
+  const [settings, products, sales, replies, research, shrinkLoss] = await Promise.all([
     prisma.resaleSettings.findUnique({ where: { organizationId: orgId }, select: { minProfitMxn: true } }),
     prisma.resaleProduct.findMany({
       where: { organizationId: orgId, deletedAt: null },
       select: { id: true, title: true, sku: true, status: true, createdAt: true, quantityOnHand: true, quantityReserved: true, unitCost: true, extraCosts: true, minProfitMxn: true, prices: { where: { supersededAt: null }, select: { listPrice: true, isManual: true }, take: 1 }, research: { orderBy: { researchedAt: "desc" }, take: 1, select: { confidence: true } } },
     }),
     prisma.resaleSale.findMany({
-      where: { organizationId: orgId, status: "CONFIRMADA", soldAt: { gte: from } },
+      where: { organizationId: orgId, status: "CONFIRMADA", soldAt: { gte: from, lt: to } },
       select: { channel: true, total: true, grossProfit: true, soldAt: true, items: { select: { productId: true, quantity: true, lineProfit: true, product: { select: { title: true, createdAt: true } } } } },
     }),
     prisma.resaleSuggestedReply.groupBy({ by: ["status"], where: { organizationId: orgId, createdAt: { gte: from } }, _count: true }),
     prisma.resalePriceResearch.count({ where: { organizationId: orgId, createdAt: { gte: from } } }),
+    resaleShrinkLoss(orgId, { from, to }),
   ]);
 
   // Rotación: días entre el alta del producto y su venta.
@@ -78,7 +81,7 @@ export async function resaleReport(orgId: string, now = new Date(), days = 30) {
   return {
     days,
     revenue: sales.reduce((a, s) => a.plus(s.total), zero).toString(),
-    profit: sales.reduce((a, s) => a.plus(s.grossProfit), zero).toString(),
+    ...resaleResult(sales.reduce((a, s) => a.plus(s.grossProfit), zero), shrinkLoss),
     salesCount: sales.length,
     avgDaysToSell: avgDaysToSell === null ? null : Math.round(avgDaysToSell * 10) / 10,
     byChannel: [...byChannel.entries()].map(([channel, v]) => ({ channel, count: v.count, revenue: v.revenue.toString(), profit: v.profit.toString() })),

@@ -972,7 +972,9 @@ export async function recordShrinkage(a: Actor, productId: string, quantity: num
   const product = await prisma.$transaction(async (tx) => {
     const n = await tx.$executeRaw`UPDATE "ResaleProduct" SET "quantityOnHand" = "quantityOnHand" - ${qty}, "updatedAt" = NOW() WHERE id = ${productId} AND "organizationId" = ${a.orgId} AND "quantityOnHand" - "quantityReserved" >= ${qty}`;
     if (n !== 1) throw new UserError("No hay suficientes piezas libres");
-    const mv = await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, actorId: a.userId, note: why } });
+    const costs = await tx.resaleProduct.findUniqueOrThrow({ where: { id: productId }, select: { unitCost: true, extraCosts: true } });
+    const lossAmount = (costs.unitCost ?? dec(0)).plus(costs.extraCosts).times(qty);
+    const mv = await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId, type: "MERMA", onHandDelta: -qty, lossAmount, actorId: a.userId, note: why } });
     await audit(tx, a, "resale.product.shrinkage", "ResaleProduct", productId, { quantity: qty, reason: why, movementId: mv.id });
     // Ronda 9: si se perdió o dañó la última pieza, el producto dice «Perdido / dañado», no «Vendido».
     await tx.resaleProduct.updateMany({ where: { id: productId, organizationId: a.orgId, quantityOnHand: { lte: 0 } }, data: { status: "MERMA" } });

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { collapseRepeatedWords } from "./labels";
 import { UserError } from "@/lib/user-error";
+import { validateCustomerMessage } from "./validator";
 import type { Actor } from "./inventory";
 
 /**
@@ -40,6 +41,18 @@ export type ListingSource = {
   locationLabel?: string | null;
 };
 
+/** El precio se añade al publicar. Los campos libres se revisan antes de ofrecerlos para copiar. */
+export function listingBodyAllowed(text: string, item: Pick<ListingSource, "title" | "brand" | "model" | "variant">) {
+  // Measurements remain in the copied text. Ignore their numbers only when looking for money.
+  const forValidation = text.replace(/\b\d+(?:[.,]\d+)?\s*(?:mm|cm|m|ml|l|kg|g|pulgadas?)\b/gi,
+    (measurement, offset: number) => /\$\s*$/.test(text.slice(0, offset)) ? measurement : " ");
+  const result = validateCustomerMessage(forValidation, {
+    productStatus: "DISPONIBLE", available: 1, approved: { listPrice: 0, floorPrice: 0, steps: [] },
+    productText: [item.title, item.brand, item.model, item.variant].filter((part) => part && !part.includes("$")),
+  });
+  return result.ok && result.amounts.length === 0;
+}
+
 /**
  * Texto de publicación hecho SOLO con datos confirmados y el precio publicado aprobado. Nunca incluye costo,
  * piso, ganancia ni escalones (spec §5 reglas). No inventa autenticidad ni envío.
@@ -48,16 +61,20 @@ export function buildListingText(p: ListingSource, listPrice: string | null) {
   // Marca y color/talla solo si no vienen ya en el nombre (evita «Bolsa café café»).
   const has = (x: string | null) => Boolean(x && p.title.toLowerCase().includes(x.trim().toLowerCase()));
   const rawTitle = [p.brand && !has(p.brand) ? p.brand : null, p.title, p.variant && !has(p.variant) ? p.variant : null].filter(Boolean).join(" ");
-  const title = collapseRepeatedWords(rawTitle).slice(0, 99);
+  const titleAllowed = listingBodyAllowed(rawTitle, p);
+  const title = titleAllowed ? collapseRepeatedWords(rawTitle).slice(0, 99) : "Artículo en venta";
   const lines: string[] = [];
   const cond = CONDITION_TEXT[p.condition]?.es;
   if (cond) lines.push(cond + ".");
-  if (p.description) lines.push(p.description);
-  if (p.accessories) lines.push(`Incluye: ${p.accessories}`);
-  if (p.defects) lines.push(`Detalles: ${p.defects}`);
+  let omitted = !titleAllowed;
+  for (const part of [p.description, p.accessories && `Incluye: ${p.accessories}`, p.defects && `Detalles: ${p.defects}`]) {
+    if (!part?.trim()) continue;
+    if (listingBodyAllowed(part, p)) lines.push(part);
+    else omitted = true;
+  }
   if (listPrice) lines.push(`Precio: $${Number(listPrice).toLocaleString("es-MX", { maximumFractionDigits: 2 })}`);
   lines.push("Pregunta por disponibilidad.");
-  return { title, description: lines.join("\n") };
+  return { title, description: lines.join("\n"), omitted };
 }
 
 export async function registerMarketplaceListing(a: Actor, productId: string, rawUrl: string) {

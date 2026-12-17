@@ -10,8 +10,8 @@ import { createInquiry, suggestReplies } from "./replies";
 import { resaleReport } from "./reports";
 import { resaleSummary } from "./summary";
 import { resaleStatusForLead } from "./lead-status";
-import { generateListingDescription, saveListingDescription, savedDescriptionState } from "./description";
-import { registerMarketplaceListing } from "./marketplace";
+import { generateListingDescription, saveListingDescription } from "./description";
+import { buildListingText, registerMarketplaceListing } from "./marketplace";
 
 /**
  * Aceptación final de Reventa (prompt maestro de cierre). Datos etiquetados «CIERRE» con números variados. Cada
@@ -85,29 +85,25 @@ describe("D1 · alta, dinero y precio", () => {
     await expect(approvePrice(a(), q.id, { listPrice: "2100", floorPrice: "1200", confirmedManual: true })).rejects.toThrow(/más caro que nuevo/);
   });
 
-  it("descripción capturada una vez: ficha, plantilla (dos veces), texto guardado y copia la conservan con espacios", async () => {
-    const desc = "Bolsa café con correa cruzada, nueva con etiqueta. Entrega en punto medio.";
-    const p = await coach({ title: "CIERRE Bolsa descripción", description: desc });
+  it("Marketplace usa la descripción editada completa y el precio vigente desde la ficha", async () => {
+    const old = "Bolsa con descripción anterior.";
+    const edited = "Bolsa café con correa cruzada.\n\nEntrega en punto medio.";
+    const p = await coach({ title: "CIERRE Bolsa descripción", description: old });
+    await prisma.resaleProduct.update({ where: { id: p.id }, data: { listingDescription: "Copia vieja. Precio: $1,777." } });
     await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1200", confirmedManual: true });
-    const prev = process.env.RESALE_AI_DESCRIPTIONS;
-    process.env.RESALE_AI_DESCRIPTIONS = "off";
-    try {
-      const g1 = await generateListingDescription(a(), p.id, { variant: 0, saveIfEmpty: true });
-      const g2 = await generateListingDescription(a(), p.id, { variant: 2 });
-      expect(g1.text).toContain(desc.replace(/\.$/, ""));
-      expect(g2.text).toContain(desc.replace(/\.$/, ""));
-      const fresh = await product(p.id);
-      expect(fresh.description).toBe(desc);
-      const price = await prisma.resaleApprovedPrice.findFirstOrThrow({ where: { productId: p.id, supersededAt: null } });
-      const shown = savedDescriptionState(fresh, price);
-      expect(shown?.text).toContain("Entrega en punto medio");
-      expect(shown?.stale).toBe(false);
-      const edited = await saveListingDescription(a(), p.id, `${shown!.text}\n\nPregunta por medidas`);
-      expect(edited.text).toContain("Bolsa café con correa cruzada");
-    } finally {
-      if (prev === undefined) delete process.env.RESALE_AI_DESCRIPTIONS; else process.env.RESALE_AI_DESCRIPTIONS = prev;
-    }
+    await updateProduct(a(), p.id, { description: edited });
+    const listing = buildListingText(await product(p.id), "1600");
+    expect(listing.description).toContain(edited);
+    expect(listing.description).toContain("Precio: $1,600");
+    expect(listing.description).not.toMatch(/descripción anterior|Copia vieja|1,777|1,200|950/);
+
+    const preview = await generateListingDescription(a(), p.id);
+    const saved = await saveListingDescription(a(), p.id, preview.description);
+    expect(saved.text).toBe(preview.text);
+    expect((await product(p.id)).description).toBe(preview.description);
+    expect(buildListingText(await product(p.id), "1700").description).not.toContain("$1,600");
   });
+
 });
 
 describe("D2 · duplicado de producto", () => {
@@ -222,6 +218,21 @@ describe("D3/D4/D5 · interesadas, ofertas, apartado, venta parcial/total, desha
     const s = await resaleSummary(orgId, { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) });
     expect(Number(s.shrinkLoss)).toBeGreaterThanOrEqual(700);
     expect(Number(s.netProfit)).toBe(Number(s.profit) - Number(s.shrinkLoss));
+  });
+
+  it("la merma descuenta el costo del momento y deshacerla corrige Inicio, Ventas y Reportes", async () => {
+    const { undoShrinkage } = await import("./inventory");
+    const p = await coach({ title: "CIERRE R15 merma y resultado", cost: "300", extra: "50", qty: 2 });
+    const period = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000) };
+    const before = await resaleSummary(orgId, period);
+    await recordShrinkage(a(), p.id, 1, "Se dañó");
+    await updateProduct(a(), p.id, { unitCost: "600", extraCosts: "5" });
+    const s = await resaleSummary(orgId, period);
+    expect(Number(s.shrinkLoss) - Number(before.shrinkLoss)).toBe(350);
+    expect(Number(s.netProfit) - Number(before.netProfit)).toBe(-350);
+    expect(await resaleReport(orgId)).toMatchObject({ profit: s.profit, shrinkLoss: s.shrinkLoss, netProfit: s.netProfit });
+    await undoShrinkage(a(), p.id);
+    expect(await resaleSummary(orgId, period)).toMatchObject({ shrinkLoss: before.shrinkLoss, netProfit: before.netProfit });
   });
 });
 

@@ -1,30 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { templateDescription, type DescriptionFacts } from "./description";
-import { extractAmounts, validateCustomerMessage } from "./validator";
+import { buildListingText } from "./marketplace";
+import { extractAmounts } from "./validator";
 
-const f: DescriptionFacts = { title: "Bolsa Nolita 19", brand: "Coach", variant: "Negra", condition: "NUEVO_CON_ETIQUETA", description: null, accessories: "correa larga", defects: null, authenticityVerified: false, listPrice: "2999" };
-const ctx = { productStatus: "DISPONIBLE", available: 1, approved: { listPrice: 2999, floorPrice: 2899, steps: [] }, unitCost: 2750 };
+const f: DescriptionFacts = { title: "Bolsa Nolita 19", brand: "Coach", model: null, variant: "Negra", condition: "NUEVO_CON_ETIQUETA", description: "Bolsa café.\n\nTiene correa larga.", accessories: null, defects: null, authenticityVerified: false };
 
 describe("templateDescription", () => {
-  it("cada variante es breve, menciona producto y precio, y pasa el validador", () => {
+  it("conserva el cuerpo y deja que el texto de Marketplace agregue el precio actual", () => {
     for (let i = 0; i < 4; i++) {
-      const t = templateDescription(f, i);
-      expect(t.length).toBeLessThanOrEqual(420);
-      expect(t).toContain("Coach Bolsa Nolita 19 Negra");
-      expect(t).toContain("$2,999");
-      expect(extractAmounts(t)).toEqual([2999]);
-      expect(validateCustomerMessage(t, ctx).ok, t).toBe(true);
-      expect(t).not.toMatch(/original|garantiz|envío|2,899|2,750/i);
+      const description = templateDescription(f, i);
+      expect(description).toContain(f.description);
+      expect(extractAmounts(description)).toEqual([]);
+      const listing = buildListingText({ ...f, description }, "2999");
+      expect(listing.title).toBe("Coach Bolsa Nolita 19 Negra");
+      expect(extractAmounts(listing.description)).toEqual([2999]);
     }
   });
 
   it("las variantes cambian la redacción", () => {
     expect(new Set([0, 1, 2, 3].map((i) => templateDescription(f, i))).size).toBe(4);
   });
-
-  it("incluye accesorios y defectos cuando existen", () => {
-    const t = templateDescription({ ...f, defects: "raspón en una esquina" });
-    expect(t).toContain("Incluye correa larga.");
-    expect(t).toContain("Detalle: raspón en una esquina.");
+  it("reemplaza el cierre generado anteriormente", () => {
+    const first = templateDescription(f);
+    const second = templateDescription({ ...f, description: first }, 1);
+    expect(second).toContain(f.description);
+    expect(second).not.toContain("Escríbeme si quieres más fotos.");
+    expect(second).toContain("Mándame mensaje si tienes alguna pregunta.");
   });
+
 });
