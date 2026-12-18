@@ -406,6 +406,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Entrega en punto medio", { exact: true })).toBeVisible();
 
     await page.goto(`/portal/reventa/producto/${product.id}`);
+    await page.waitForLoadState("networkidle");
     await expect(inquiries.getByText("Ana María López R14", { exact: true })).toBeVisible();
     const marketplace = page.locator("#marketplace").filter({ visible: true });
     await marketplace.getByRole("button", { name: "Editar texto" }).click();
