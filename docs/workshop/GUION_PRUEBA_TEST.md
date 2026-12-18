@@ -15,6 +15,7 @@ Al final de cada bloque aparece entre paréntesis el archivo del código de dond
 
 ## Antes de empezar (léelo una vez)
 
+- **Primero Reynol, antes de que Lance envíe cualquier solicitud.** Reynol confirma tres cosas: que test.tallerwolf.com manda el formulario a la app de TEST (comando de solo lectura de docs/workshop/SOLICITUD_307_DIAGNOSTICO.md, rama claude/wolf-solicitud-307), que TEST está aislado de producción, y que las salidas siguen bloqueadas: sin llaves de correo, push, WhatsApp, n8n ni IA de pago, y con la única excepción de correo, TEST_EMAIL_ALLOWLIST, revisada (docs/AMBIENTE-PRUEBA.md). **Si alguna de las tres no se puede acreditar, no se empieza.**
 - **TEST no envía nada hacia afuera.** No manda correos, WhatsApp ni mensajes automáticos (docs/AMBIENTE-PRUEBA.md). Aun así, **no toques los botones verdes o azules que dicen «WhatsApp» o «Enviar por WhatsApp»**: abren *tu* WhatsApp con un mensaje listo, y eso sí saldría de tu teléfono.
 - **Usa solo estos datos ficticios.** No escribas datos de clientes reales.
 
@@ -92,15 +93,20 @@ No mandes más de tres: el mismo teléfono solo puede enviar 5 solicitudes al d�
 
 Lance: aquí no tienes que hacer nada en el sistema. Solo manda a Reynol las **tres horas** que anotaste.
 
-Para Reynol: la IP del visitante **no se guarda en la base ni se ve en el portal**. El servidor la usa solo para el límite de solicitudes por visitante (src/app/api/workshop/public/inquiries/route.ts, `clientIp` y `visitorBucket`; src/lib/client-ip.ts). Si el proxy no entrega la IP real, la app escribe el aviso «sin IP de cliente confiable; revisa X-Real-IP del proxy». Con acceso de lectura al VPS de TEST, estos dos comandos solo leen registros:
+Para Reynol: el portal no muestra la IP, pero **la base sí la guarda**. Cada envío aceptado por el límite deja una fila en la tabla RateLimitHit con la llave «workshop-wolf-inquiry:<organización>:<visitante>». El visitante es la IPv4 o el prefijo IPv6 /64, y «unknown» si la app no recibió una IP confiable (src/app/api/workshop/public/inquiries/route.ts; src/lib/workshop/visitor-bucket.ts; src/lib/client-ip.ts). Las filas se borran solas después (src/lib/rate-limit.ts: limpieza por llave al pasar la ventana de una hora y barrido ocasional de lo que tiene más de un día), así que la revisión se hace el mismo día de la prueba.
+
+Con acceso de lectura al VPS de TEST, estos dos comandos solo leen. Ninguno muestra la IP ni cabeceras: el primero solo dice si cada visitante fue IP pública, privada o desconocida, y el segundo solo imprime hora y código de estado.
 
 ```
-sudo docker logs --since 2h reymen-test-app 2>&1 | grep -c "sin IP de cliente confiable"
-sudo docker logs --since 2h reymen-test-wolf-site 2>&1 | grep "POST /api/workshop/public/inquiries"
+sudo docker exec reymen-test-postgres psql -U reymen_test -d reymen_test -c 'SELECT "createdAt", CASE WHEN key LIKE $$%:unknown$$ THEN $$sin IP$$ WHEN key ~ $$:(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd][0-9a-f]{2}:|fe80:|0:0:0:0::)$$ THEN $$privada$$ ELSE $$publica$$ END AS tipo FROM "RateLimitHit" WHERE key LIKE $$workshop-wolf-inquiry:%$$ ORDER BY "createdAt" DESC LIMIT 10'
+sudo docker logs --since 2h reymen-test-wolf-site 2>&1 | grep "POST /api/workshop/public/inquiries" | awk '{print $4, $9}'
 ```
 
-- **Pasa si:** el primero da 0 y, en el segundo, las líneas de las horas de Lance empiezan con una IP pública (no 172.x, 10.x ni 127.0.0.1) y terminan en 200.
-- Si las líneas muestran 307, la web todavía está mandando parte de los envíos a la app equivocada: ver docs/workshop/SOLICITUD_307_DIAGNOSTICO.md en la rama claude/wolf-solicitud-307.
+- **Pasa si:** el primero muestra tres filas «publica» a las horas de Lance (la columna createdAt está en UTC; Monterrey es UTC−6), y el segundo muestra 200 en el campo de estado (la segunda columna) para esas mismas horas.
+- **Privadas** son solo 10.0.0.0/8, 172.16.0.0 a 172.31.255.255, 192.168.0.0/16, 127.0.0.0/8 y sus equivalentes IPv6. Una IP 172.x fuera de 172.16 a 172.31 es pública.
+- **No pasa si** sale «sin IP» o «privada»: el proxy no está entregando la IP real del visitante. Que no aparezca el aviso «sin IP de cliente confiable» en el registro de la app **no basta** para darla por probada.
+- Si en el estado aparece 307, la web todavía manda parte de los envíos a la app equivocada: ver docs/workshop/SOLICITUD_307_DIAGNOSTICO.md en la rama claude/wolf-solicitud-307.
+- A Lance o al grupo solo se les comparte el resultado (pasa o no pasa, con hora y estado). Nunca la IP, la llave completa ni líneas completas del registro.
 
 ---
 
@@ -356,4 +362,4 @@ Todo esto se hace con la **primera** cotización (la de $1,160.00 con IVA).
 
 - ¿Las cotizaciones y la orden de prueba se dejan en TEST o se cancelan después? El guion no las borra.
 - El aviso de privacidad del sitio todavía es borrador (docs/workshop/PROGRESS.md). Esta prueba no lo valida.
-- Hoy no hay forma de ver la IP desde el portal; el bloque 5 depende de que alguien con acceso de lectura al VPS revise los registros.
+- La IP no se ve en el portal; el bloque 5 depende de que alguien con acceso de lectura al VPS consulte la base de TEST y el registro del sitio el mismo día.
