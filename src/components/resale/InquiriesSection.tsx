@@ -19,7 +19,7 @@ import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice"
 import { useResaleHasUnsavedChanges } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
-type Inquiry = { id: string; version: number; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; agreedPrice: string | null; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
+type Inquiry = { id: string; version: number; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; agreedPrice: string | null; status: string } | null; outdatedReply?: boolean; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
 type Reply = { id: string; body: string; kind: string; ok: boolean; reasons: string[] };
 
 const OPEN = ["INTERESADO", "OFERTO", "APARTADO"];
@@ -139,7 +139,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
     : null;
   const pendingEdits = useResaleHasUnsavedChanges();
   const [responseInvalid, setResponseInvalid] = useState(false);
-  const responsesStale = pendingEdits || responseInvalid || Boolean(offer.trim());
+  const responsesStale = pendingEdits || responseInvalid || q.outdatedReply || Boolean(offer.trim());
   const replies = responsesStale ? null : q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState<number | null>(null);
@@ -194,7 +194,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
           {crmEnabled && q.leadId && <Link href={`/portal/leads/${q.leadId}`} className="inline-flex items-center gap-1 text-xs font-bold text-blue-600"><ExternalLink className="h-3 w-3" aria-hidden />{t("Ver contacto", "View contact")}</Link>}
         </div>
       </div>
-      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} />
       {pendingOffer && (
         <div className="mt-2 rounded-xl bg-amber-50 p-2 text-sm text-amber-800">
           <p className="font-bold">

@@ -786,6 +786,104 @@ test.describe("Reymen Reventa (celular)", () => {
     await ctx.close();
   });
 
+  for (const view of ["escritorio", "móvil"] as const) {
+    test(`ronda 18: Ver nuevo sincroniza dos pestañas en ${view}`, async ({ browser }, info) => {
+      test.setTimeout(90_000);
+      const context = await browser.newContext({
+        ...(view === "móvil" ? { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } : { viewport: { width: 1440, height: 1000 } }),
+        storageState: STATE,
+      });
+      await context.tracing.start({ screenshots: true, snapshots: true });
+      const [first, other] = await Promise.all([context.newPage(), context.newPage()]);
+      const item = await prisma.resaleProduct.create({ data: {
+        organizationId: orgId, sku: `R18-${view}`, title: "Bolsa R18", description: "Texto original de la bolsa",
+        unitCost: 900, minProfitMxn: 150, quantityOnHand: 4, status: "DISPONIBLE", identificationConfirmed: true,
+      } });
+      await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: item.id, listPrice: 1420, floorPrice: 1050, negotiationSteps: [], isManual: true } });
+      await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: item.id, contactName: "Ana R18" } });
+      const route = `/portal/reventa/producto/${item.id}`;
+      await Promise.all([first.goto(route), other.goto(route)]);
+      await Promise.all([first.waitForLoadState("networkidle"), other.waitForLoadState("networkidle")]);
+      await other.evaluate(() => { document.body.dataset.reviewDocument = "original"; });
+
+      const section = (tab: typeof first, id: string) => tab.locator(`#${id}`).filter({ visible: true });
+      const price = (tab: typeof first) => section(tab, "precio");
+      const editor = (tab: typeof first) => tab.locator("details").filter({ has: tab.locator("summary").filter({ hasText: /^Corregir datos$/ }) }).filter({ visible: true });
+      const describe = (tab: typeof first) => editor(tab).getByLabel("Descripción", { exact: true });
+      const pieces = (tab: typeof first) => editor(tab).getByLabel("Piezas que tienes");
+      const list = (tab: typeof first) => price(tab).getByLabel("Precio para publicar");
+      const floor = (tab: typeof first) => price(tab).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)");
+      const approve = (tab: typeof first) => price(tab).getByRole("button", { name: "Aprobar precio" });
+      const copy = section(other, "interesados").getByRole("button", { name: "Copiar respuesta" });
+      const reply = section(other, "interesados").getByRole("button", { name: "¿Cuánto cuesta?", exact: true });
+      const conflict = other.getByTestId("resale-conflict").filter({ visible: true });
+      const updated = other.getByTestId("resale-reviewed").filter({ visible: true });
+
+      async function changePrice(tab: typeof first, value: string, minimum: string) {
+        await price(tab).getByRole("button", { name: "Cambiar precio", exact: true }).click();
+        const custom = price(tab).getByRole("button", { name: "Cambiar precio", exact: true });
+        if (await custom.isVisible()) await custom.click();
+        await list(tab).fill(value);
+        await floor(tab).fill(minimum);
+        await price(tab).getByRole("checkbox", { name: /precio no está verificado/ }).check();
+      }
+      async function seeNew() {
+        await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
+        await expect(updated).toHaveText("Ya estás viendo lo nuevo");
+        await expect(conflict).toHaveCount(0);
+        await expect(other.locator("body")).toHaveAttribute("data-review-document", "original");
+        await expect(other.getByTestId("unsaved-changes")).toHaveCount(0);
+      }
+
+      await reply.click();
+      await expect(copy).toBeVisible();
+      await changePrice(first, "1500", "1100");
+      await changePrice(other, "1600", "1200");
+      await approve(first).click();
+      await expect(price(first).getByText("$1,500", { exact: true })).toBeVisible();
+      await approve(other).click();
+      await expect(conflict).toContainText("Precio $1,500 · Piso $1,100");
+      await seeNew();
+      await expect(list(other)).toHaveValue("1500");
+      await expect(floor(other)).toHaveValue("1100");
+      await expect(section(other, "marketplace").getByTestId("marketplace-copy-preview")).toContainText("$1,500");
+      await expect(copy).toHaveCount(0);
+      await expect(section(other, "interesados").getByTestId("reply-stale")).toBeVisible();
+      await price(other).scrollIntoViewIfNeeded();
+      await other.screenshot({ path: info.outputPath("precio-y-piso-actualizados.png"), scale: "css" });
+      await reply.click();
+      await expect(section(other, "interesados").getByText("Hola, está en $1,500.", { exact: true })).toBeVisible();
+
+      await editor(first).locator("summary").click();
+      await editor(other).locator("summary").click();
+      await describe(first).fill("Descripción guardada en la primera pestaña");
+      await pieces(first).fill("3");
+      await describe(other).fill("Borrador de la segunda pestaña");
+      await pieces(other).fill("2");
+      await editor(first).getByRole("button", { name: "Guardar cambios" }).click();
+      await expect(first.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("3 disponibles");
+      await editor(other).getByRole("button", { name: "Guardar cambios" }).click();
+      await expect(conflict).toContainText("Piezas 3");
+      await expect(conflict).toContainText("Cambió el inventario");
+      await expect(conflict.getByRole("button", { name: "Mantener mío", exact: true })).toHaveCount(0);
+      await seeNew();
+      await expect(describe(other)).toHaveValue("Descripción guardada en la primera pestaña");
+      await expect(pieces(other)).toHaveValue("3");
+      await expect(other.getByTestId("product-description").filter({ visible: true })).toHaveText("Descripción guardada en la primera pestaña");
+      await expect(other.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("3 disponibles");
+      await expect(section(other, "marketplace").getByTestId("marketplace-copy-preview")).toContainText("Descripción guardada en la primera pestaña");
+      await expect(copy).toHaveCount(0);
+      await pieces(other).scrollIntoViewIfNeeded();
+      await other.screenshot({ path: info.outputPath("descripcion-y-stock-actualizados.png"), scale: "css" });
+      await other.getByRole("link", { name: "Productos", exact: true }).filter({ visible: true }).first().click();
+      await expect(other).toHaveURL(/v=productos/);
+      await expect(other.getByTestId("unsaved-changes")).toHaveCount(0);
+      await expect(other.getByText(/3 disponibles de 3/).filter({ visible: true }).first()).toBeVisible();
+      await context.tracing.stop({ path: info.outputPath("dos-pestanas.zip") });
+      await context.close();
+    });
+  }
+
   test("ronda 16: dos pestañas revisan cambios antes de guardar y Reportes cuadra", async ({ page, context }, info) => {
     test.setTimeout(120_000);
     expect(page.viewportSize()).toEqual({ width: 390, height: 664 });
@@ -854,8 +952,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await approve(other);
     await expect(conflict).toContainText("Piso $1,100");
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
-    await expect(priceForm(other).getByText(/Piso puesto a mano/)).toBeVisible();
-    await expect(priceForm(other).getByText("$1,100", { exact: true })).toBeVisible();
+    await expect(priceForm(other).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)")).toHaveValue("1100");
     await expect(priceForm(other).getByText("$1,150", { exact: true })).toHaveCount(0);
     await other.close();
 

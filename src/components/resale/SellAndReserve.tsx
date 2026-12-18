@@ -141,7 +141,7 @@ export function SellAndReserve(props: { lang: Lang; productId: string; version: 
     finally { setBusy(false); }
   }
 
-  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />;
+  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />;
   if (mode === "done" && result) {
     const lost = Number(result.profit) < 0;
     return (

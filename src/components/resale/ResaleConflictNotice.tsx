@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { reviewResaleProduct } from "@/actions/resale";
+import { getErrorMessage } from "@/lib/user-error";
 import { fmtMoney, STATUS_LABEL, tr, type Lang } from "@/lib/resale/labels";
 import type { ResaleRevision } from "@/lib/resale/revisions";
 import { btnPrimary, btnSoft } from "./ui";
+import { useProductRevisionReview } from "./ProductRevisionReview";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
@@ -14,17 +18,41 @@ const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
   NO_COMPRO: { es: "No compró", en: "Didn't buy" },
 };
 
-export function useResaleConflict(onReview?: () => void) {
+export function useResaleConflict(onReview?: (current: ResaleRevision, renderedVersion: number) => void) {
   const refresh = useFreshRefresh();
-  const [notice, setNotice] = useState<{ current: ResaleRevision; keep?: (current: ResaleRevision) => void } | null>(null);
+  const productReview = useProductRevisionReview();
+  const [reviewing, setReviewing] = useState(false);
+  const [notice, setNotice] = useState<{ current: ResaleRevision; keep?: (current: ResaleRevision) => void; explanation?: string } | null>(null);
   return {
     notice,
+    reviewing,
     clear: () => setNotice(null),
-    show: (current: ResaleRevision, keep?: (current: ResaleRevision) => void) => setNotice({ current, keep }),
-    review: () => {
-      setNotice(null);
-      onReview?.();
-      void refresh();
+    show: (current: ResaleRevision, keep?: (current: ResaleRevision) => void, explanation?: string) => setNotice({ current, keep, explanation }),
+    review: async () => {
+      if (!notice || reviewing) return;
+      const apply = (current: ResaleRevision, renderedVersion = current.version) => {
+        onReview?.(current, renderedVersion);
+        setNotice(null);
+        setReviewing(false);
+      };
+      const { current } = notice;
+      if (current.kind !== "product" || productReview?.id !== current.id) {
+        apply(current);
+        void refresh();
+        return;
+      }
+      setReviewing(true);
+      try {
+        const latest = await reviewResaleProduct(current.id);
+        if (latest.deleted) {
+          apply(latest);
+          return;
+        }
+        productReview.adopt({ version: latest.version, apply: (renderedVersion) => apply(latest, renderedVersion) });
+      } catch (error) {
+        toast.error(getErrorMessage(error, "No se pudieron cargar los cambios. Vuelve a intentar."));
+        setReviewing(false);
+      }
     },
   };
 }
@@ -62,6 +90,7 @@ export function ResaleConflictNotice({ lang, notice, review, busy }: { lang: Lan
       ) : (
         <p>{current.folio} · {money(current.total)} · {current.status === "CANCELADA" ? t("Deshecha", "Undone") : current.paymentStatus === "PAGADO" ? t("Pagada", "Paid") : t("Pendiente de pago", "Payment pending")}</p>
       )}
+      {notice.explanation && <p>{notice.explanation}</p>}
       {confirming && <p>{t("Confirma que quieres guardar tu edición sobre la versión que acabas de revisar.", "Confirm that you want to save your edits over the version you just reviewed.")}</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         <button type="button" className={btnSoft} onClick={review} disabled={busy}>{t("Ver nuevo", "View new version")}</button>

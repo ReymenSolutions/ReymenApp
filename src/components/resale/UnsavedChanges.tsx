@@ -36,10 +36,8 @@ export function UnsavedChanges({ lang, children }: { lang: Lang; children: React
   }, [pending]);
 
   useEffect(() => {
-    if (!dirty) return;
     let bypass = false;
-    let restoring = false;
-    history.pushState({ ...history.state, resaleGuard: true }, "", location.href);
+    const route = location.pathname + location.search;
     const unload = (event: BeforeUnloadEvent) => {
       if (entries.current.size && !bypass) { event.preventDefault(); event.returnValue = ""; }
     };
@@ -52,11 +50,14 @@ export function UnsavedChanges({ lang, children }: { lang: Lang; children: React
       leave(() => { bypass = true; location.assign(link.href); });
     };
     const pop = (event: PopStateEvent) => {
-      if (bypass) return;
+      if (bypass || event.state?.resaleGuardBase !== route) return;
       event.stopImmediatePropagation();
-      if (restoring) return;
-      history.pushState({ ...history.state, resaleGuard: true }, "", location.href);
-      leave(() => { bypass = true; history.go(history.state?.resaleGuard ? -2 : -1); });
+      if (!entries.current.size) {
+        history.back();
+        return;
+      }
+      history.pushState({ ...history.state, resaleGuard: route, resaleGuardBase: null }, "", location.href);
+      leave(() => { bypass = true; history.go(-2); });
     };
     document.addEventListener("click", click, true);
     window.addEventListener("beforeunload", unload);
@@ -64,15 +65,16 @@ export function UnsavedChanges({ lang, children }: { lang: Lang; children: React
     return () => {
       document.removeEventListener("click", click, true);
       window.removeEventListener("beforeunload", unload);
-      if (!bypass && history.state?.resaleGuard) {
-        restoring = true;
-        const cleanup = (event: PopStateEvent) => { event.stopImmediatePropagation(); window.removeEventListener("popstate", cleanup, true); };
-        window.addEventListener("popstate", cleanup, true);
-        history.back();
-      }
       window.removeEventListener("popstate", pop, true);
     };
-  }, [dirty, leave]);
+  }, [leave]);
+
+  useEffect(() => {
+    const route = location.pathname + location.search;
+    if (!dirty || history.state?.resaleGuard === route) return;
+    history.replaceState({ ...history.state, resaleGuard: null, resaleGuardBase: route }, "", location.href);
+    history.pushState({ ...history.state, resaleGuard: route, resaleGuardBase: null }, "", location.href);
+  }, [dirty]);
 
   async function proceed(save: boolean) {
     if (!pending) return;

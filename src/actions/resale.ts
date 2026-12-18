@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { assertModuleEnabled } from "@/lib/modules";
-import { lockProduct, ResaleRevisionConflict } from "@/lib/resale/revisions";
+import { lockProduct, readResaleProductRevision, ResaleRevisionConflict } from "@/lib/resale/revisions";
 import { UserError } from "@/lib/user-error";
 import * as inv from "@/lib/resale/inventory";
 import { prisma } from "@/lib/prisma";
@@ -434,4 +434,11 @@ export async function saveResaleListingDescription(productId: string, text: stri
 export async function readResaleReplyForCopy(replyId: string) {
   const a = await actor();
   return versioned(async () => ({ text: await replyForCopy(a, parse(id, replyId)) }));
+}
+
+export async function reviewResaleProduct(productId: string) {
+  const a = await actor();
+  const current = await prisma.$transaction((tx) => readResaleProductRevision(tx, a.orgId, parse(id, productId)));
+  refresh(current.id);
+  return current;
 }

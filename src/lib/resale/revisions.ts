@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
 
 export type ResaleRevision =
-  | { kind: "product"; id: string; version: number; title: string; description: string | null; status: string; deleted: boolean; quantity: number; reserved: number; list: string | null; floor: string | null; cost: string | null; extraCosts: string; minProfit: string | null }
+  | ResaleProductRevision
   | { kind: "inquiry"; id: string; version: number; name: string | null; status: string; offer: string | null; agreedPrice: string | null }
   | { kind: "sale"; id: string; version: number; folio: string; status: string; paymentStatus: string; total: string };
 
@@ -14,18 +14,40 @@ export class ResaleRevisionConflict extends Error {
 
 type Tx = Prisma.TransactionClient;
 
-export async function lockProduct(tx: Tx, orgId: string, id: string, version?: number) {
+async function readLockedProduct(tx: Tx, orgId: string, id: string) {
   await tx.$queryRaw`SELECT id FROM "ResaleProduct" WHERE id = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
   const p = await tx.resaleProduct.findFirst({ where: { id, organizationId: orgId } });
   if (!p) throw new UserError("Producto no encontrado");
+  return p;
+}
+
+async function productRevision(tx: Tx, p: Awaited<ReturnType<typeof readLockedProduct>>) {
+  const price = await tx.resaleApprovedPrice.findFirst({
+    where: { organizationId: p.organizationId, productId: p.id, supersededAt: null },
+    orderBy: { approvedAt: "desc" },
+  });
+  return {
+    kind: "product" as const, id: p.id, version: p.version, sku: p.sku, title: p.title, description: p.description,
+    brand: p.brand, model: p.model, variant: p.variant, category: p.category, categoryKind: p.categoryKind,
+    condition: p.condition, defects: p.defects, accessories: p.accessories, locationLabel: p.locationLabel,
+    identificationConfirmed: p.identificationConfirmed, status: p.status, deleted: Boolean(p.deletedAt),
+    quantity: p.quantityOnHand, reserved: p.quantityReserved,
+    list: price?.listPrice.toString() ?? null, floor: price?.floorPrice.toString() ?? null,
+    steps: price?.negotiationSteps ?? [],
+    cost: p.unitCost?.toString() ?? null, extraCosts: p.extraCosts.toString(), minProfit: p.minProfitMxn?.toString() ?? null,
+  };
+}
+
+export type ResaleProductRevision = Awaited<ReturnType<typeof productRevision>>;
+
+export async function readResaleProductRevision(tx: Tx, orgId: string, id: string) {
+  return productRevision(tx, await readLockedProduct(tx, orgId, id));
+}
+
+export async function lockProduct(tx: Tx, orgId: string, id: string, version?: number) {
+  const p = await readLockedProduct(tx, orgId, id);
   if (version !== undefined && version !== p.version) {
-    const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: orgId, productId: id, supersededAt: null }, orderBy: { approvedAt: "desc" } });
-    throw new ResaleRevisionConflict({
-      kind: "product", id, version: p.version, title: p.title, description: p.description,
-      status: p.status, deleted: Boolean(p.deletedAt), quantity: p.quantityOnHand, reserved: p.quantityReserved,
-      list: price?.listPrice.toString() ?? null, floor: price?.floorPrice.toString() ?? null,
-      cost: p.unitCost?.toString() ?? null, extraCosts: p.extraCosts.toString(), minProfit: p.minProfitMxn?.toString() ?? null,
-    });
+    throw new ResaleRevisionConflict(await productRevision(tx, p));
   }
   if (p.deletedAt) throw new UserError("Producto no encontrado");
   return p;

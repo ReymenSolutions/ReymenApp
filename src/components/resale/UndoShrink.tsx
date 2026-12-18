@@ -31,7 +31,7 @@ export function UndoShrink({ lang, productId, version, lostQty }: { lang: Lang; 
   return (
     <div className="mt-2 rounded-xl bg-red-50 p-2 text-sm text-red-800" data-testid="undo-shrink">
       <p className="font-bold">{lostQty === 1 ? t("Registraste 1 pieza como dañada o perdida.", "You recorded 1 item as damaged or lost.") : t(`Registraste ${lostQty} piezas como dañadas o perdidas.`, `You recorded ${lostQty} items as damaged or lost.`)}</p>
-      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />
       {ask === null ? (
         <button type="button" className="mt-1 font-black underline" onClick={() => setAsk(version)}>{t("¿Fue un error? Deshacer la última", "Was it a mistake? Undo the last one")}</button>
       ) : (

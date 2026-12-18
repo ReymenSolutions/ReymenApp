@@ -121,7 +121,7 @@ export function HoldForm({ lang, productId, version, productTitle, listPrice, fl
 
   return (
     <div className="space-y-3 rounded-2xl border-2 border-blue-200 bg-blue-50/40 p-3">
-      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} />
       <p className="text-xl font-black" tabIndex={-1} data-autofocus>{t("Confirmar apartado", "Confirm hold")}</p>
       <p className="text-sm text-slate-600">{t("Producto", "Item")}: <b>{productTitle}</b></p>
 

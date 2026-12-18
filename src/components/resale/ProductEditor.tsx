@@ -27,12 +27,15 @@ type Props = { lang: Lang; product: P; approved: { listPrice: string; floorPrice
 
 export function ProductEditor(props: Props) {
   const [editing, setEditing] = useState(false);
+  const [reopenOnReview, setReopenOnReview] = useState<number | null>(null);
   const [snapshot, setSnapshot] = useState(props);
   if (!editing && snapshot !== props) setSnapshot(props);
-  return <ProductEditorForm key={snapshot.product.version} {...snapshot} onDirty={setEditing} />;
+  return <ProductEditorForm key={snapshot.product.version} {...snapshot} onDirty={setEditing} onReview={setReopenOnReview} openOnMount={reopenOnReview === snapshot.product.version} />;
 }
 
-function ProductEditorForm({ lang, product, approved, openInquiries, onDirty }: Props & { onDirty: (dirty: boolean) => void }) {
+function ProductEditorForm({ lang, product, approved, openInquiries, onDirty, onReview, openOnMount }: Props & {
+  onDirty: (dirty: boolean) => void; onReview: (version: number) => void; openOnMount: boolean;
+}) {
   const t = tr(lang);
   const router = useRouter();
   const refreshNow = useFreshRefresh();
@@ -46,7 +49,13 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty }: 
   const details = useRef<HTMLDetailsElement>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<{ kind: "delete" | "shrink"; version: number } | null>(null);
-  const conflict = useResaleConflict(() => { setAsk(null); setF(initial); setTitle(product.title); onDirty(false); });
+  const conflict = useResaleConflict((current, renderedVersion) => {
+    setAsk(null);
+    setF(initial);
+    setTitle(product.title);
+    if (conflictLocation === "edit" && current.kind === "product" && !current.deleted) onReview(renderedVersion);
+    onDirty(false);
+  });
   const [shrinkWhy, setShrinkWhy] = useState("");
   const [deleted, setDeleted] = useState(false);
   // La confirmación aparece donde ella la ve (antes quedaba abajo, fuera de pantalla).
@@ -98,8 +107,14 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty }: 
       if ("conflict" in r) {
         setConflictLocation("edit");
         const current = r.conflict;
-        const canKeep = current.kind === "product" && !current.deleted && patch.quantity === undefined;
-        conflict.show(current, canKeep ? (fresh) => void save(patch, fresh.version) : undefined);
+        const stockChanged = current.kind === "product" && patch.quantity !== undefined
+          && (current.quantity !== product.quantityOnHand || current.reserved !== product.quantityReserved);
+        const canKeep = current.kind === "product" && !current.deleted && !stockChanged;
+        conflict.show(
+          current,
+          canKeep ? (fresh) => void save(patch, fresh.version) : undefined,
+          stockChanged ? t("Cambió el inventario. Elige «Ver nuevo» para revisar las piezas actuales antes de ajustar la cantidad.", "Stock changed. Choose “View new version” to review the current stock before adjusting the quantity.") : undefined,
+        );
         return false;
       }
       conflict.clear();
@@ -132,11 +147,11 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty }: 
     }, product.version);
   }
 
-  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />;
+  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />;
 
   return (
     <>
-    <details ref={details} className={card}>
+    <details ref={details} className={card} open={openOnMount || undefined}>
       <summary onClick={(event) => { if (details.current?.open && dirty) { event.preventDefault(); leave(() => { if (details.current) details.current.open = false; }); } }} className="cursor-pointer font-black">{t("Corregir datos", "Edit details")}</summary>
       <fieldset className="mt-3 min-w-0 space-y-2" disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))}>
         <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} /></label>

@@ -51,7 +51,7 @@ export function SaleRowActions({ saleId, version, paid, cancelled, lang }: { sal
   if (cancelled) return null;
   return (
     <div className="mt-3 space-y-2">
-      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />
       <div className="flex flex-wrap gap-2">
         {!paid && <button disabled={busy} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800" onClick={() => run("paid")}>{t("Ya me pagó", "Got paid")}</button>}
         {!asking && <button disabled={busy} className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700" onClick={() => { setUndoVersion(version); setAsking(true); }}>{t("Deshacer venta", "Undo sale")}</button>}

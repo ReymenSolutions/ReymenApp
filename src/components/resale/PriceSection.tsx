@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { approveResalePrice, readResalePriceFromLink, researchResalePrice } from "@/actions/resale";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
-import { useUnsavedForm, useResaleHasUnsavedChanges } from "./UnsavedChanges";
+import { useUnsavedForm } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Calc = { newPriceReference: string | null; marketCeiling: string | null; profitableFloor: string | null; suggestedListPrice: string | null; suggestedFloorPrice: string | null; steps: string[]; confidence: string; flags: string[]; costTotal: string | null };
@@ -30,17 +30,20 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: Parameters<typeof PriceSectionContent>[0]) {
-  const dirty = useResaleHasUnsavedChanges();
+type PriceProps = { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] };
+
+export function PriceSection(props: PriceProps) {
+  const [editing, setEditing] = useState(false);
+  const [reopenOnReview, setReopenOnReview] = useState<number | null>(null);
   const [snapshot, setSnapshot] = useState(props);
-  if (!dirty && snapshot !== props) setSnapshot(props);
-  return <PriceSectionContent key={snapshot.version} {...snapshot} />;
+  if (!editing && snapshot !== props) setSnapshot(props);
+  return <PriceSectionContent key={snapshot.version} {...snapshot} onDirty={setEditing} onReview={setReopenOnReview} openOnMount={reopenOnReview === snapshot.version && !snapshot.soldOut} />;
 }
 
-function PriceSectionContent(props: { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
+function PriceSectionContent(props: PriceProps & { onDirty: (dirty: boolean) => void; onReview: (version: number) => void; openOnMount: boolean }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
-  const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
+  const [mode, setMode] = useState<"view" | "evidence" | "approve">(props.openOnMount ? "approve" : approved ? "view" : props.evidence.length ? "approve" : "evidence");
   const cost = num(calc.costTotal);
   // Verde solo si la fuente es confiable Y el precio deja la ganancia pedida; si no, amarillo con la explicación.
   const verified = calc.confidence === "ALTA" && !calc.flags.includes("MARGEN_INSUFICIENTE");
@@ -209,12 +212,20 @@ function EvidenceForm({ lang, productId, condition, evidence, onDone, onCancel }
   );
 }
 
-function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApproved }: { lang: Lang; productId: string; version: number; calc: Calc; approved: Approved | null; onCancel: () => void; onApproved: () => void }) {
+function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApproved, onDirty, onReview, openOnMount }: {
+  lang: Lang; productId: string; version: number; calc: Calc; approved: Approved | null;
+  onCancel: () => void; onApproved: () => void; onDirty: (dirty: boolean) => void;
+  onReview: (version: number) => void; openOnMount: boolean;
+}) {
   const t = tr(lang);
   const refreshNow = useFreshRefresh();
   // Con un precio ya aprobado, «Cambiar precio» parte de ese (no de la sugerencia, que puede ser otra).
   const [seenVersion] = useState(version);
-  const conflict = useResaleConflict(onCancel);
+  const conflict = useResaleConflict((current, renderedVersion) => {
+    if (current.kind === "product" && !current.deleted) onReview(renderedVersion);
+    onDirty(false);
+    onCancel();
+  });
   const [list, setList] = useState(approved?.listPrice ?? calc.suggestedListPrice ?? "");
   // Sin piso sugerido, se propone lo mínimo que deja tu ganancia (o tu costo si no pediste ganancia mínima).
   const [floor, setFloor] = useState(approved?.floorPrice ?? calc.suggestedFloorPrice ?? calc.profitableFloor ?? "");
@@ -228,7 +239,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
   const [scarcity, setScarcity] = useState<ScarcityValue>(emptyScarcity);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [custom, setCustom] = useState(!calc.suggestedListPrice || !calc.suggestedFloorPrice);
+  const [custom, setCustom] = useState(openOnMount || !calc.suggestedListPrice || !calc.suggestedFloorPrice);
   const L = num(list);
   const F = num(floor);
   const S = num(step);
@@ -247,6 +258,8 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
 
   const [initial] = useState({ list, floor });
   const dirty = list !== initial.list || floor !== initial.floor || stepTouched || Boolean(reason) || Boolean(scarcity.reason);
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const leave = useUnsavedForm(dirty, () => submit(), () => {
     setList(initial.list); setFloor(initial.floor); setStep(""); setStepTouched(false); setReason(""); setScarcity(emptyScarcity);
   });
@@ -265,6 +278,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
         return false;
       }
       conflict.clear();
+      onDirty(false);
       await refreshNow();
       toast.success(t("Listo, precio guardado", "Price saved"));
       onApproved();
@@ -275,7 +289,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
 
   return (
     <div className="mt-3">
-      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />
       <fieldset className="min-w-0" disabled={busy || Boolean(conflict.notice)}>
       {!custom ? (
         <div className="grid grid-cols-2 gap-2">

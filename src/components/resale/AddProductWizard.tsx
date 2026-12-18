@@ -417,7 +417,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
 
   return (
     <div ref={wizardRef} className="space-y-3.5 scroll-mt-4">
-      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy} />
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} />
       <div className="flex items-center gap-2">
         {canGoBack && <button type="button" onClick={back} aria-label={t("Atrás", "Back")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-200"><ArrowLeft className="h-4 w-4" aria-hidden /></button>}
         <div className="flex flex-1 gap-1.5">{ORDER.map((s, i) => <i key={s} className={cn("h-2 flex-1 rounded-full", i <= progress ? "bg-blue-600" : "bg-slate-200")} />)}</div>

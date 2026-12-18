@@ -16,6 +16,7 @@ import { SellAndReserve } from "@/components/resale/SellAndReserve";
 import { MarketplaceSection } from "@/components/resale/MarketplaceSection";
 import { InquiriesSection } from "@/components/resale/InquiriesSection";
 import { ProductEditor } from "@/components/resale/ProductEditor";
+import { ProductRevisionReview } from "@/components/resale/ProductRevisionReview";
 import { PhotoStrip } from "@/components/resale/PhotoStrip";
 import { ResaleNav } from "@/components/resale/ResaleNav";
 import { UndoShrink } from "@/components/resale/UndoShrink";
@@ -62,9 +63,15 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const openInquiries = p.inquiries.filter((q) => ["INTERESADO", "OFERTO", "APARTADO"].includes(q.status));
   const replyRows = openInquiries.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: openInquiries.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, kind: true, customerOffer: true, status: true, reasons: true, createdAt: true, productVersion: true, inquiryVersion: true } }) : [];
   const latestReplies = new Map<string, { id: string; body: string; kind: string; ok: boolean; reasons: string[] }[]>();
+  const outdatedReplies = new Set<string>();
   for (const q of openInquiries) {
     const rows = replyRows.filter((r) => r.inquiryId === q.id);
-    if (!rows.length || rows[0].productVersion !== p.version || rows[0].inquiryVersion !== q.version || rows[0].createdAt.getTime() < q.lastActivityAt.getTime()) continue;
+    if (!rows.length) continue;
+    const last = rows[0];
+    if (last.productVersion !== p.version || last.inquiryVersion !== q.version || last.createdAt < q.lastActivityAt) {
+      outdatedReplies.add(q.id);
+      continue;
+    }
     const newest = rows[0].createdAt.getTime();
     // Solo las del mismo momento y la misma oferta (nunca se mezclan respuestas de ofertas distintas).
     const offerKey = rows[0].customerOffer?.toString() ?? null;
@@ -119,6 +126,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
     <UnsavedChanges lang={lang}>
     <div className="mx-auto max-w-md space-y-3.5 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-900">
       <BackLink href="/portal/reventa?v=productos">{t("Productos", "Products")}</BackLink>
+      <ProductRevisionReview key={p.id} id={p.id} version={p.version} lang={lang}>
       <div className={card}>
         <PhotoStrip productId={p.id} photos={p.photos} lang={lang} readOnly={soldOut} />
         <p className="mt-3 text-2xl font-black leading-tight">{p.title}</p>
@@ -173,7 +181,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <section id="interesados">
-        <InquiriesSection lost={lost} lang={lang} productId={p.id} version={p.version} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, version: q.version, contactName: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null }))} />
+        <InquiriesSection lost={lost} lang={lang} productId={p.id} version={p.version} productTitle={p.title} costTotal={s(costTotal)} crmEnabled={crmEnabled} soldOut={soldOut} listPrice={price?.listPrice.toString() ?? null} floorPrice={price?.floorPrice.toString() ?? null} reservationHours={settings.reservationHours} hasMarketplace={p.listings.some((l) => l.channel === "FACEBOOK_MARKETPLACE" && l.status === "ACTIVA")} canHold={Boolean(price) && p.status === "DISPONIBLE" && available > 0} inquiries={p.inquiries.map((q) => ({ id: q.id, version: q.version, contactName: contacts.get(leadOf.get(q.id) ?? "")?.name ?? q.contactName, phone: contacts.get(leadOf.get(q.id) ?? "")?.phone ?? q.contactPhoneKey, channel: q.channel, status: q.status, leadId: leadOf.get(q.id) ?? null, lastOffer: q.offers[0] ? { id: q.offers[0].id, amount: q.offers[0].amount.toString(), agreedPrice: s(q.offers[0].agreedPrice), status: q.offers[0].status } : null, latestReplies: latestReplies.get(q.id) ?? null, outdatedReply: outdatedReplies.has(q.id) }))} />
       </section>
 
       <ProductEditor
@@ -200,6 +208,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
         </ul>
         {costTotal && <p className="mt-2 text-xs text-slate-500">{t("Costo total por pieza", "Total cost per item")}: {fmtMoney(costTotal.toString(), lang)}</p>}
       </details>
+      </ProductRevisionReview>
       <ResaleNav current="productos" lang={lang} />
     </div>
     </UnsavedChanges>
