@@ -340,3 +340,7 @@ Corregidos control de tema duplicado (se hereda solo el global), acciones flotan
 ### 2026-12-04 — Pase a producción autorizado
 
 El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
+
+### 2026-12-18 — Diagnóstico del POST 307 de la solicitud web
+
+Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sale del formulario, de la ruta pública ni de src/proxy.ts actual: lo daba la app de producción cuando el Nginx del sitio de prueba alternaba entre los dos contenedores con nombre app en proxy-net. La plantilla ya usa reymen-test-app desde d47995e, pero solo se aplica al recrear el contenedor con deploy/test/refresh-wolf-site.sh, que update.sh no ejecuta. Sin cambios de código. Se dejan comandos de solo lectura para confirmar en el VPS o desde una PC; 14 pruebas focalizadas pasan. Falta correr la comprobación en el VPS.
