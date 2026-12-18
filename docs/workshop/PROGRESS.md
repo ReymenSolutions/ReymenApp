@@ -340,3 +340,5 @@ Corregidos control de tema duplicado (se hereda solo el global), acciones flotan
 ### 2026-12-04 — Pase a producción autorizado
 
 El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
+
+2026-12-18 — [plan de integración de facturación](FACTURACION_INTEGRACION_PLAN.md). Simulación de conflictos y brechas fiscales. Sin integración ni timbrado.
