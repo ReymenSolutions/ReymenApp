@@ -340,3 +340,7 @@ Corregidos control de tema duplicado (se hereda solo el global), acciones flotan
 ### 2026-12-04 — Pase a producción autorizado
 
 El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
+
+### 2026-12-18 — Guion de prueba de apptest
+
+Nuevo [GUION_PRUEBA_TEST.md](GUION_PRUEBA_TEST.md) para que Lance recorra en TEST, un paso por bloque, la solicitud web v8, la bandeja Solicitudes recibidas, contacto y vehículo, cotización con y sin IVA, PDF, orden, recepción con fotos, trabajo, cobro y entrega, con datos ficticios y la cita del archivo de cada pantalla. Incluye repetir tres envíos reales desde la web (antes hubo POST 307 y error genérico) y la revisión de la IP del visitante, que la app no guarda en la base: la hace Reynol en los registros del VPS con comandos de solo lectura. Solo documentación; falta que Lance lo ejecute.
