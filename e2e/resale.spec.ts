@@ -107,6 +107,7 @@ test.describe("Reymen Reventa (celular)", () => {
 
     // La descripción del alta quedó guardada en el producto (sigue ahí al recargar).
     await page.reload();
+    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("marketplace-copy-preview").filter({ visible: true })).toContainText("Bolsa café con correa cruzada");
 
     // El texto de Marketplace no trae costo ni piso.
@@ -157,6 +158,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByTestId("other-replies").filter({ visible: true }).first()).toContainText("Otra opción: decirle que no");
     await expect(page.getByTestId("reply-aceptar")).toHaveCount(0);
     await page.reload();
+    await page.waitForLoadState("networkidle");
     await expect(page.locator("#interesados").filter({ visible: true }).first().getByText(/Te la puedo dejar en \$/).filter({ visible: true }).first()).toBeVisible();
     expect(await page.locator("#interesados").filter({ visible: true }).first().innerText()).not.toMatch(/1,649|1,500/);
     await page.getByRole("button", { name: "Ya le contesté" }).click();
@@ -226,6 +228,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByText("Ganaste $1,349")).toBeVisible();
     // Producto agotado: sin piezas y sin botones de pausar/merma/borrar.
     await page.reload();
+    await page.waitForLoadState("networkidle");
     // Ronda 13: desglose claro contra el total original.
     await expect(page.getByTestId("piece-breakdown").filter({ visible: true }).first()).toHaveText("0 disponibles · 1 vendida de 1");
     await page.getByText("Corregir datos", { exact: true }).filter({ visible: true }).first().click();
@@ -498,6 +501,7 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
     // Recargar a mitad del alta no la pierde: ofrece continuar donde iba, con lo capturado.
     await page.reload();
+    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("draft-resume")).toContainText(title);
     await page.getByTestId("draft-resume").getByRole("button", { name: "Continuar" }).click();
     await expect(page.getByPlaceholder("$149")).toHaveValue("180");
@@ -630,6 +634,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await prisma.resaleReservation.updateMany({ where: { productId: item.id, status: "ACTIVO" }, data: { expiresAt } });
     await expect.poll(() => Date.now()).toBeGreaterThan(expiresAt.getTime());
     await page.reload();
+    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
     expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(expiredHolds);
     await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
@@ -720,6 +725,7 @@ test.describe("Reymen Reventa (celular)", () => {
   test("ronda 17: dos pestañas desktop protegen descripción, dinero y stock", async ({ browser }, info) => {
     test.setTimeout(90_000);
     const ctx = await browser.newContext({ storageState: STATE, viewport: { width: 1440, height: 1000 } });
+    await ctx.tracing.start({ screenshots: true, snapshots: true });
     const a = await ctx.newPage();
     const b = await ctx.newPage();
     const item = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "R17-D", title: "Bolsa R17 desktop", description: "Original", unitCost: 900, minProfitMxn: 150, quantityOnHand: 4, status: "DISPONIBLE", identificationConfirmed: true } });
@@ -775,6 +781,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await b.screenshot({ path: info.outputPath("05-desktop-conflicto-precio-piso.png"), scale: "css" });
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
     await expect(price(b).getByText("$1,500", { exact: true }).first()).toBeVisible();
+    await ctx.tracing.stop({ path: info.outputPath("dos-pestanas-desktop-trace.zip") });
     await ctx.close();
   });
 
@@ -975,6 +982,7 @@ test.describe("Reymen Reventa (celular)", () => {
       localStorage.setItem("reventa-alta-borrador", JSON.stringify({ at: Date.now(), productId: id, title: "Borrador de otra pestaña" }));
     }, prod.id);
     await page.reload();
+    await page.waitForLoadState("networkidle");
     await expect(page.getByText("El producto del borrador ya no está en tu inventario. Se limpió el borrador.")).toBeVisible();
     await expect(page.getByTestId("draft-resume")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();

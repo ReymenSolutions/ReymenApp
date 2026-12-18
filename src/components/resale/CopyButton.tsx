@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/user-error";
 import { cn } from "@/lib/utils";
 import { tr, type Lang } from "@/lib/resale/labels";
 
@@ -10,6 +11,11 @@ import { tr, type Lang } from "@/lib/resale/labels";
 export function CopyButton({ text, label, lang, className, disabled, getText }: { text: string; label: string; lang: Lang; className: string; disabled?: boolean; getText?: () => Promise<string> }) {
   const t = tr(lang);
   const [copied, setCopied] = useState(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = !disabled;
+    return () => { active.current = false; };
+  }, [text, disabled]);
   useEffect(() => {
     if (!copied) return;
     const id = setTimeout(() => setCopied(false), 2500);
@@ -21,8 +27,8 @@ export function CopyButton({ text, label, lang, className, disabled, getText }: 
       disabled={disabled}
       className={cn(className, copied && "!bg-emerald-600 !text-white")}
       onClick={async () => {
-        try { const currentText = getText ? await getText() : text; await navigator.clipboard.writeText(currentText); setCopied(true); toast.success(t("Copiado: pégalo donde lo necesites", "Copied: paste it where you need it")); }
-        catch (error) { toast.error(error instanceof Error ? error.message : t("No se pudo copiar", "Could not copy")); }
+        try { const currentText = getText ? await getText() : text; if (!active.current) return; await navigator.clipboard.writeText(currentText); setCopied(true); toast.success(t("Copiado: pégalo donde lo necesites", "Copied: paste it where you need it")); }
+        catch (error) { toast.error(getErrorMessage(error, t("No se pudo copiar", "Could not copy"))); }
       }}
       aria-live="polite"
     >
