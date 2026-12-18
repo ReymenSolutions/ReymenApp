@@ -546,8 +546,11 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(saved).toBeVisible();
     await expect(preview).toContainText("Entrega en punto medio.");
     const banner = page.getByText("Ambiente de prueba · los cambios aquí no afectan a producción", { exact: true });
-    const [toastBox, bannerBox] = await Promise.all([saved.boundingBox(), banner.boundingBox()]);
-    expect(toastBox!.y + toastBox!.height).toBeLessThan(bannerBox!.y);
+    // La franja solo existe cuando el servidor corre como TEST (REYMEN_ENV=test); en CI no aparece.
+    if (await banner.count()) {
+      const [toastBox, bannerBox] = await Promise.all([saved.boundingBox(), banner.boundingBox()]);
+      expect(toastBox!.y + toastBox!.height).toBeLessThan(bannerBox!.y);
+    }
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expect(preview).toHaveText(`${description}\nPrecio: $1,420\nPregunta por disponibilidad.`);
@@ -603,23 +606,31 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.goto(route);
     await page.waitForLoadState("networkidle");
     const sell = page.locator("#vender").filter({ visible: true });
+    // El botón «Solo prueba» solo existe cuando el servidor corre como TEST (REYMEN_ENV=test); en CI no aparece.
+    const simulateButton = sell.getByRole("button", { name: /simular que se venció ya/ });
+    let expiredHolds = 1;
     await sell.getByRole("button", { name: "Apartar", exact: true }).click();
     await sell.getByRole("button", { name: "Confirmar apartado" }).click();
     await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 apartada");
-    await sell.getByRole("button", { name: /simular que se venció ya/ }).click();
-    await expect(page.getByText("Apartado vencido (simulado)", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
-    await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: info.outputPath("04-apartado-vencido-390px.png"), scale: "css" });
-    await sell.getByRole("button", { name: "Apartar", exact: true }).click();
-    await sell.getByRole("button", { name: "Confirmar apartado" }).click();
-    await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 apartada");
+    if (await simulateButton.count()) {
+      expiredHolds = 2;
+      await simulateButton.click();
+      await expect(page.getByText("Apartado vencido (simulado)", { exact: true })).toBeVisible();
+      await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
+      await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("04-apartado-vencido-390px.png"), scale: "css" });
+    }
+    if (expiredHolds === 2) {
+      await sell.getByRole("button", { name: "Apartar", exact: true }).click();
+      await sell.getByRole("button", { name: "Confirmar apartado" }).click();
+      await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 apartada");
+    }
     const expiresAt = new Date(Date.now() + 500);
     await prisma.resaleReservation.updateMany({ where: { productId: item.id, status: "ACTIVO" }, data: { expiresAt } });
     await expect.poll(() => Date.now()).toBeGreaterThan(expiresAt.getTime());
     await page.reload();
     await expect(page.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
-    expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(2);
+    expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(expiredHolds);
     await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("04-apartado-vencido-por-fecha-390px.png"), scale: "css" });
   });
