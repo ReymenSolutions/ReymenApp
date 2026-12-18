@@ -350,3 +350,6 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 2026-12-18 — [plan de integración de facturación](FACTURACION_INTEGRACION_PLAN.md). Simulación de conflictos y brechas fiscales. Sin integración ni timbrado.
 
 2026-12-18 — Revisión fiscal del acceso firmado, índice compartido del CRM y orden de migración. Sin ejecutar migraciones.
+2026-12-18 — [diseño de chat y citas con autorización del dueño](CHAT_IA_CITAS_DISENO.md). Diseño pendiente de implementación. TEST sin envíos externos.
+
+2026-12-18 — Diseño de citas pendiente de revisión. Se documentó el riesgo actual de recordatorios y el permiso específico para avisos de estado. Sin cambios de código.
