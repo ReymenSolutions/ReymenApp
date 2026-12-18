@@ -21,3 +21,13 @@ Para distinguir de forma durable las solicitudes pendientes de las cotizadas, se
 ## 27 nov 2026: IVA opcional por cotización
 
 El nuevo booleano `incluyeIva` está en `WorkshopQuote` y tiene default `true` a nivel de base y Prisma, de modo que las cotizaciones anteriores mantienen su cálculo. No se almacena precio bruto como neto. La orden deriva la opción de su cotización original; las líneas autorizadas después de convertir respetan esa misma opción. Una solicitud de factura con IVA apagado genera advertencia visual y permite continuar, según instrucción del cliente. El PDF sin IVA omite el renglón de impuesto y etiqueta explícitamente el total.
+
+## 18 dic 2026: respuestas de Reynol (facturación, IA y mensualidades)
+
+Respuestas que Reynol le dio a Lance. Siguen pendientes de confirmar los datos que se indican.
+
+- **Facturación:** se hará con un proveedor de timbrado (PAC), probablemente **Facturapi**; podría ser otro. Coincide con el adaptador de `codex/workshop-fiscal-sandbox` (Facturapi detrás de `FiscalProvider`, que permite cambiar de proveedor). Faltan la cuenta live, el CSD del taller y la revisión del contador.
+- **Chat con IA en la web y en WhatsApp:** no se construye un chat nuevo. ReymenApp ya tiene el **módulo de agentes de IA** (WhatsApp, Messenger, chat web y correo), donde cada conversación la lleva una persona o se delega al agente. El trabajo de Wolf es configurar y conectar ese módulo: el chat web en `tallerwolf.com`, el número de WhatsApp y el flujo de citas con autorización del dueño (`CHAT_IA_CITAS_DISENO.md`). Así, ese diseño se vuelve una extensión del módulo existente, no una pieza aparte.
+- **Modelo de IA:** según Reynol, en producción se usa un modelo Sonnet por API, con la clave en el `.env` del servidor. No son modelos gratuitos: lo paga la cuenta de la empresa. En TEST, `AI_DRAFT_PROVIDER=mock` y `ANTHROPIC_API_KEY` vacía. Probar el agente real en TEST necesita que Reynol decida si TEST lleva una clave (con un límite de gasto) o si se prueba con el modo simulado.
+- **Mensualidades:** Reynol confirma que **producción ya genera las mensualidades**. Lance tiene luz verde para dejar configurados los precios de los planes también en producción. Hacerlo implica precios **live** en Stripe y ligarlos en `app.reymen.mx` → Admin → Planes. Es un cambio en producción: va paso a paso, sin mezclar claves test/live y sin tocar a Wolf hasta definir qué paga.
+- Sin respuesta todavía: lo de subir la INE a Stripe (verificación de la cuenta live), el número de WhatsApp y el teléfono del dueño, qué paga Wolf, los datos fiscales, el aviso de privacidad, los borradores sin precio y el logotipo.
