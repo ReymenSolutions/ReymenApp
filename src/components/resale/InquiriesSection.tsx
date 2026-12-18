@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, Phone, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { createResaleInquiry, markResaleOfferAttended, setResaleInquiryStatus, suggestResaleReplies } from "@/actions/resale";
+import { createResaleInquiry, readResaleReplyForCopy, markResaleOfferAttended, setResaleInquiryStatus, suggestResaleReplies } from "@/actions/resale";
 import { ContactNameChoice } from "./ContactNameChoice";
 import { OfferPriceChoice, priceNumber } from "./OfferPriceChoice";
 import type { ContactChoice } from "@/lib/resale/replies";
@@ -16,6 +16,7 @@ import { CHANNEL_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
+import { useResaleHasUnsavedChanges } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Inquiry = { id: string; version: number; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; agreedPrice: string | null; status: string } | null; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
@@ -136,7 +137,10 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
   const previewProfit = offerValid && offerNum >= floorNum && hold.costTotal !== null
     ? priceNumber(agreedPrice) - Number(hold.costTotal)
     : null;
-  const replies = q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
+  const pendingEdits = useResaleHasUnsavedChanges();
+  const [responseInvalid, setResponseInvalid] = useState(false);
+  const responsesStale = pendingEdits || responseInvalid || Boolean(offer.trim());
+  const replies = responsesStale ? null : q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState<number | null>(null);
   const revision = useResaleConflict(() => { setOffer(""); setUseListPrice(false); setConfirmLost(null); });
@@ -159,6 +163,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
         return;
       }
       revision.clear();
+      setResponseInvalid(false);
       if (intent === "OFERTA") { setOffer(""); setUseListPrice(false); }
       await refreshNow();
       setScrollTick((n) => n + 1);
@@ -207,13 +212,14 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
         <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => ask("PRECIO")}>{t("¿Cuánto cuesta?", "How much?")}</button>
       </div>
       <div className="mt-2 flex gap-2">
-        <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} disabled={busy || Boolean(revision.notice)} value={offer} onChange={(e) => { if (!offer) setSeen({ version, inquiryVersion: q.version }); setOffer(e.target.value); setUseListPrice(false); }} />
+        <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} disabled={busy || Boolean(revision.notice)} value={offer} onChange={(e) => { if (!offer) setSeen({ version, inquiryVersion: q.version }); setResponseInvalid(true); setOffer(e.target.value); setUseListPrice(false); }} />
         <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offerValid || Boolean(revision.notice)} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
       </div>
-      {offerValid && offerNum > listNum && <OfferPriceChoice lang={lang} offer={offer} listPrice={hold.listPrice} agreedPrice={agreedPrice} onChange={(value) => setUseListPrice(priceNumber(value) === listNum)} disabled={busy} />}
+      {offerValid && offerNum > listNum && <OfferPriceChoice lang={lang} offer={offer} listPrice={hold.listPrice} agreedPrice={agreedPrice} onChange={(value) => { setResponseInvalid(true); setUseListPrice(priceNumber(value) === listNum); }} disabled={busy} />}
       {offerNum > listNum && previewProfit !== null && <OfferProfit profit={previewProfit} lang={lang} />}
       {offer.trim() && !offerValid && <p className="mt-1 text-sm font-bold text-red-700">{t("Escribe solo el número de lo que ofreció (ej. 2500).", "Type only the number they offered (e.g. 2500).")}</p>}
       </>}
+      {responsesStale && <p className="mt-2 text-sm font-bold text-amber-800" data-testid="reply-stale">{t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")}</p>}
       {replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
           <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
@@ -236,7 +242,11 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
               {acceptProfit !== null && <OfferProfit profit={acceptProfit} lang={lang} />}
               <p>{r.body}</p>
               {r.ok ? (
-                <CopyButton text={r.body} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
+                <CopyButton text={r.body} disabled={busy || responsesStale} getText={async () => {
+                  const current = await readResaleReplyForCopy(r.id);
+                  if ("conflict" in current) { setResponseInvalid(true); revision.show(current.conflict); throw new Error(t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")); }
+                  return current.text;
+                }} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
               ) : (
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
               )}

@@ -1,3 +1,4 @@
+import { UnsavedChanges } from "@/components/resale/UnsavedChanges";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { hasModule } from "@/lib/modules";
@@ -59,11 +60,11 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   // Última respuesta sugerida de cada interesado activo (sobrevive a recargar). Si después cambió algo
   // (liberó, vendió, deshizo), lastActivityAt es más nuevo y esa respuesta vieja ya no se muestra.
   const openInquiries = p.inquiries.filter((q) => ["INTERESADO", "OFERTO", "APARTADO"].includes(q.status));
-  const replyRows = openInquiries.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: openInquiries.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, kind: true, customerOffer: true, status: true, reasons: true, createdAt: true } }) : [];
+  const replyRows = openInquiries.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: openInquiries.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, kind: true, customerOffer: true, status: true, reasons: true, createdAt: true, productVersion: true, inquiryVersion: true } }) : [];
   const latestReplies = new Map<string, { id: string; body: string; kind: string; ok: boolean; reasons: string[] }[]>();
   for (const q of openInquiries) {
     const rows = replyRows.filter((r) => r.inquiryId === q.id);
-    if (!rows.length || rows[0].createdAt.getTime() < q.lastActivityAt.getTime()) continue;
+    if (!rows.length || rows[0].productVersion !== p.version || rows[0].inquiryVersion !== q.version || rows[0].createdAt.getTime() < q.lastActivityAt.getTime()) continue;
     const newest = rows[0].createdAt.getTime();
     // Solo las del mismo momento y la misma oferta (nunca se mezclan respuestas de ofertas distintas).
     const offerKey = rows[0].customerOffer?.toString() ?? null;
@@ -115,6 +116,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   const listing = buildListingText(p, price ? price.listPrice.toString() : null);
 
   return (
+    <UnsavedChanges lang={lang}>
     <div className="mx-auto max-w-md space-y-3.5 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-900">
       <BackLink href="/portal/reventa?v=productos">{t("Productos", "Products")}</BackLink>
       <div className={card}>
@@ -132,7 +134,6 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
 
       <section id="precio">
         <PriceSection
-          key={`${price?.id ?? "sin-precio"}-${soldOut ? "agotado" : "con-piezas"}`}
           soldOut={soldOut}
           lost={lost}
           lang={lang}
@@ -176,7 +177,6 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </section>
 
       <ProductEditor
-        key={p.version}
         lang={lang}
         product={{ id: p.id, version: p.version, identificationConfirmed: p.identificationConfirmed, title: p.title, brand: p.brand, variant: p.variant, condition: p.condition, categoryKind: p.categoryKind, description: p.description, defects: p.defects, accessories: p.accessories, unitCost: s(p.unitCost), extraCosts: p.extraCosts.toString(), minProfitMxn: s(p.minProfitMxn), defaultMinProfit: s(settings.minProfitMxn), quantityOnHand: p.quantityOnHand, quantityReserved: p.quantityReserved, paused: p.status === "PAUSADO", soldOut: p.quantityOnHand <= 0 }}
         approved={price ? { listPrice: price.listPrice.toString(), floorPrice: price.floorPrice.toString() } : null}
@@ -202,5 +202,6 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       </details>
       <ResaleNav current="productos" lang={lang} />
     </div>
+    </UnsavedChanges>
   );
 }

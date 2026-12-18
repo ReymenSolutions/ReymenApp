@@ -1,5 +1,7 @@
 "use client";
 
+import { ExtraCostsWarning } from "./ExtraCostsWarning";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,6 +11,7 @@ import { CONDITION_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { clearResaleDraftForProduct } from "./draft";
 import { btnDanger, btnPrimary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
+import { useUnsavedForm } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type P = { id: string; version: number; identificationConfirmed: boolean; title: string; brand: string | null; variant: string | null; condition: string; categoryKind: string; description: string | null; defects: string | null; accessories: string | null; unitCost: string | null; extraCosts: string; minProfitMxn: string | null; defaultMinProfit: string | null; quantityOnHand: number; quantityReserved: number; paused: boolean; soldOut: boolean };
@@ -20,16 +23,30 @@ const num = (v: string | null | undefined) => (v && v.trim() ? Number(String(v).
  * «Más acciones» (pausar, merma y borrar). Ronda 8: al tocar costo, gastos o ganancia mínima se ve en vivo el piso
  * nuevo (costo + gastos + ganancia mínima) y el servidor lo aplica al guardar.
  */
-export function ProductEditor({ lang, product, approved, openInquiries }: { lang: Lang; product: P; approved: { listPrice: string; floorPrice: string } | null; openInquiries: number }) {
+type Props = { lang: Lang; product: P; approved: { listPrice: string; floorPrice: string } | null; openInquiries: number };
+
+export function ProductEditor(props: Props) {
+  const [editing, setEditing] = useState(false);
+  const [snapshot, setSnapshot] = useState(props);
+  if (!editing && snapshot !== props) setSnapshot(props);
+  return <ProductEditorForm key={snapshot.product.version} {...snapshot} onDirty={setEditing} />;
+}
+
+function ProductEditorForm({ lang, product, approved, openInquiries, onDirty }: Props & { onDirty: (dirty: boolean) => void }) {
   const t = tr(lang);
   const router = useRouter();
   const refreshNow = useFreshRefresh();
   const [conflictLocation, setConflictLocation] = useState<"edit" | "actions">("edit");
-  const titleRef = useRef<HTMLInputElement>(null);
-  const [f, setF] = useState({ brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand), condition: product.condition, extraCosts: product.extraCosts });
+  const [title, setTitle] = useState(product.title);
+  const [initial] = useState({ brand: product.brand ?? "", variant: product.variant ?? "", description: product.description ?? "", defects: product.defects ?? "", accessories: product.accessories ?? "", unitCost: product.unitCost ?? "", minProfitMxn: product.minProfitMxn ?? "", quantity: String(product.quantityOnHand), condition: product.condition, extraCosts: product.extraCosts });
+  const [f, setF] = useState(initial);
+  const dirty = title !== product.title || JSON.stringify(f) !== JSON.stringify(initial);
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  const leave = useUnsavedForm(dirty, saveEdits, () => { setTitle(product.title); setF(initial); });
+  const details = useRef<HTMLDetailsElement>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<{ kind: "delete" | "shrink"; version: number } | null>(null);
-  const conflict = useResaleConflict(() => { setAsk(null); });
+  const conflict = useResaleConflict(() => { setAsk(null); setF(initial); setTitle(product.title); onDirty(false); });
   const [shrinkWhy, setShrinkWhy] = useState("");
   const [deleted, setDeleted] = useState(false);
   // La confirmación aparece donde ella la ve (antes quedaba abajo, fuera de pantalla).
@@ -83,22 +100,23 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
         const current = r.conflict;
         const canKeep = current.kind === "product" && !current.deleted && patch.quantity === undefined;
         conflict.show(current, canKeep ? (fresh) => void save(patch, fresh.version) : undefined);
-        return;
+        return false;
       }
       conflict.clear();
+      onDirty(false);
       const fc = r?.floorChange;
       // Ronda 13: primero la pantalla con el piso nuevo, después el aviso (nunca el aviso con el piso viejo).
       await refreshNow();
       if (fc?.applied) toast.success(t(`Guardado. Tu piso pasó de ${fmtMoney(fc.from, lang)} a ${fmtMoney(fc.to, lang)}.`, `Saved. Your floor went from ${fmtMoney(fc.from, lang)} to ${fmtMoney(fc.to, lang)}.`));
       else if (fc && !fc.applied) toast.warning(t(`Guardado, pero tu piso nuevo (${fmtMoney(fc.to, lang)}) quedaría arriba de tu precio (${fmtMoney(fc.listPrice, lang)}). Sube el precio en «Cambiar precio».`, `Saved, but your new floor (${fmtMoney(fc.to, lang)}) would be above your price (${fmtMoney(fc.listPrice, lang)}). Raise the price in “Change price”.`), { duration: 10_000 });
       else toast.success(t("Guardado", "Saved"));
-    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
+      return true;
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); return false; }
     finally { setBusy(false); }
   }
 
-  function saveEdits() {
-    const title = titleRef.current?.value ?? product.title;
-    void save({
+  async function saveEdits() {
+    return save({
       ...(title !== product.title ? { title } : {}),
       ...(f.brand !== (product.brand ?? "") ? { brand: f.brand || null } : {}),
       ...(f.variant !== (product.variant ?? "") ? { variant: f.variant || null } : {}),
@@ -118,10 +136,10 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
 
   return (
     <>
-    <details className={card}>
-      <summary className="cursor-pointer font-black">{t("Corregir datos", "Edit details")}</summary>
+    <details ref={details} className={card}>
+      <summary onClick={(event) => { if (details.current?.open && dirty) { event.preventDefault(); leave(() => { if (details.current) details.current.open = false; }); } }} className="cursor-pointer font-black">{t("Corregir datos", "Edit details")}</summary>
       <fieldset className="mt-3 min-w-0 space-y-2" disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))}>
-        <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} ref={titleRef} defaultValue={product.title} maxLength={140} /></label>
+        <label className="block text-sm font-bold">{t("Qué es", "What it is")}<input className={input} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} /></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-bold">{t("Marca", "Brand")}<input className={input} value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} /></label>
           <label className="block text-sm font-bold">{t("Color / talla", "Color / size")}<input className={input} value={f.variant} onChange={(e) => set("variant", e.target.value)} maxLength={120} /></label>
@@ -136,6 +154,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
           <label className="block text-sm font-bold">{t("Costo por pieza", "Cost per item")}<input className={input} inputMode="decimal" value={f.unitCost} onChange={(e) => set("unitCost", e.target.value)} /></label>
           <label className="block text-sm font-bold">{t("Gastos extra por pieza", "Extra costs per item")}<input className={input} inputMode="decimal" value={f.extraCosts} onChange={(e) => set("extraCosts", e.target.value)} /></label>
         </div>
+        <ExtraCostsWarning cost={cost} extras={extra} lang={lang} />
         {!manualFloor && (
           <label className="block text-sm font-bold">{t("Ganancia mínima de esta pieza", "Minimum profit for this item")}<input className={input} inputMode="decimal" placeholder={product.defaultMinProfit ? t(`General: $${product.defaultMinProfit}`, `General: $${product.defaultMinProfit}`) : "$"} value={f.minProfitMxn} onChange={(e) => set("minProfitMxn", e.target.value)} /><span className="mt-0.5 block text-xs font-normal text-slate-500">{t("Vacío = usa la general.", "Empty = uses the general one.")}</span></label>
         )}
@@ -156,7 +175,7 @@ export function ProductEditor({ lang, product, approved, openInquiries }: { lang
           </div>
         )}
         <label className="block text-sm font-bold">{t("Piezas que tienes", "Items on hand")}<input className={input} inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
-        <button className={btnPrimary} disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))} onClick={saveEdits}>{t("Guardar cambios", "Save changes")}</button>
+        <button className={btnPrimary} disabled={busy || (conflictLocation === "edit" && Boolean(conflict.notice))} onClick={() => void saveEdits()}>{t("Guardar cambios", "Save changes")}</button>
       </fieldset>
       {conflictLocation === "edit" && notice}
     </details>

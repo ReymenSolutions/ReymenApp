@@ -33,8 +33,8 @@ const SECTIONS: Section[] = [
       { es: "Toma una foto o elige de tu galería; puedes marcar varias y tocar «Agregar» (o «Sin foto por ahora»). La foto es para tu inventario y tu publicación: Reymen no reconoce el producto en la foto.", en: "Take a photo or pick from your gallery; you can select several and tap “Add” (or “No photo for now”). The photo is for your stock and listing: Reymen doesn't recognize the item in it." },
       { es: "Escribe qué es, como lo buscaría un cliente. Si quieres, agrega marca y color.", en: "Write what it is as a buyer would search it. Optionally add brand and color." },
       { es: "Toca su estado (nuevo con etiqueta, usado, etc.).", en: "Tap its condition (new with tags, used, etc.)." },
-      { es: "Escribe cuánto te costó y luego cuántas piezas tienes.", en: "Enter what it cost you, then how many you have." },
-      { es: "Escribe cuánto quieres ganarle como mínimo, o toca «Omitir». Ahí se guarda el producto.", en: "Enter your minimum profit for it, or tap “Skip”. The product is saved there." },
+      { es: "Escribe cuánto te costó por pieza y los gastos extra por pieza, como envío o comisión. Después indica cuántas piezas tienes.", en: "Enter the cost and extra costs per item, such as shipping or commission. Then enter how many you have." },
+      { es: "Escribe cuánto quieres ganarle como mínimo y toca «Guardar y seguir», o toca «Omitir» para usar la ganancia general. Ahí se guarda el producto.", en: "Enter the minimum profit and tap “Save and continue”, or tap “Skip” to use the general minimum. The product is saved there." },
     ],
     tip: { es: "Un jabón que te costó $75 puede dejarte $55 y una bolsa de $2,750 puede dejarte $249: por eso cada pieza puede tener su propia ganancia mínima.", en: "A $75 soap may make $55 and a $2,750 bag may make $249: that's why each item can have its own minimum." },
   },
@@ -54,7 +54,7 @@ const SECTIONS: Section[] = [
     id: "publicar", Icon: Sparkles,
     title: { es: "4. Publicar en Marketplace", en: "4. List it on Marketplace" },
     steps: [
-      { es: "En la ficha del producto, baja a «Marketplace».", en: "On the product page, scroll to “Marketplace”." },
+      { es: "Después de aprobar el precio, verás «¡Listo para publicar!» en el alta. También puedes abrir la ficha y bajar a «Marketplace».", en: "After approving the price, the wizard shows “Ready to list!”. You can also open the product and scroll to “Marketplace”." },
       { es: "Tu descripción del alta queda guardada en el producto. Si quieres otra, toca «Generar otra» y luego «Usar esta»; también puedes tocar «Editar texto». El botón dice si la hace la IA o una plantilla.", en: "Tap “Generate description”: you get a short, catchy text with the product and its price. The button says whether AI or a template makes it. Don't like it? Tap “Generate another”." },
       { es: "Toca «Copiar descripción» (o «Copiar título»), luego «Abrir Marketplace» y pega el texto en tu publicación.", en: "Tap “Copy description” (or “Copy title”), then “Open Marketplace” and paste it into your listing." },
       { es: "Cuando la publiques, copia el enlace de la publicación y pégalo en «¿Ya la publicaste? Pega el enlace». Así Reymen te avisa cuando haya que marcarla vendida.", en: "Once listed, copy the listing link and paste it under “Already listed? Paste the link”. Reymen will remind you to mark it sold." },
@@ -79,7 +79,7 @@ const SECTIONS: Section[] = [
     intro: { es: "Apartar es guardarle la pieza a alguien que dijo que la compra. Mientras está apartada, no se le ofrece a nadie más.", en: "Holding means saving an item for someone who said they'll buy it. While held, it isn't offered to anyone else." },
     steps: [
       { es: "Toca «Apartar» (o «Apartar para esta persona» desde Interesados). Se abre una confirmación: para quién, en cuánto (precio acordado) y hasta cuándo. Si ya preguntó antes, tócala en la lista y se llenan su nombre y teléfono.", en: "Tap “Hold” (or “Hold for them” from Leads) and enter the name and, if you have it, the phone." },
-      { es: "Verás a quién se apartó, su teléfono y el día y hora exactos en que se libera. Los apartados son sin anticipo.", en: "You'll see who it's held for, their phone and the exact day and time it's released. Holds have no deposit." },
+      { es: "Verás a quién se apartó, su teléfono y el día y hora exactos en que se libera. Puedes registrar un anticipo opcional.", en: "You'll see who it's held for, their phone and the exact day and time it's released. You can record an optional deposit." },
       { es: "Si vino y pagó, toca «Ya vino y pagó». Si no viene, toca «No vino: liberar» o espera a que venza.", en: "If they came and paid, tap “Came and paid”. If not, tap “Didn't come: release” or let it expire." },
     ],
   },

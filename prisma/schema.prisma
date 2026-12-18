@@ -4775,6 +4775,8 @@ model ResaleMovement {
 // Respuesta sugerida (para copiar a Marketplace o enviar por canal oficial). Si el validador la bloquea, no se muestra
 // como lista: queda el borrador, el motivo y una tarea para la usuaria.
 model ResaleSuggestedReply {
+  productVersion Int?
+  inquiryVersion Int?
   id             String            @id @default(cuid())
   organizationId String
   productId      String

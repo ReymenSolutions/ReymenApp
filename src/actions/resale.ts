@@ -16,7 +16,7 @@ import { readPriceFromLink } from "@/lib/resale/link-price";
 import { canManageResale } from "@/lib/resale/context";
 import { recentSalesSummary } from "@/lib/resale/summary";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { createInquiry, ResaleContactConflict, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent, type ContactChoice } from "@/lib/resale/replies";
+import { createInquiry, replyForCopy, ResaleContactConflict, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent, type ContactChoice } from "@/lib/resale/replies";
 
 /**
  * Acciones de Reymen Reventa. Toda acción valida sesión, rol y módulo RESALE, y opera solo sobre la
@@ -428,4 +428,10 @@ export async function saveResaleListingDescription(productId: string, text: stri
     refresh(productId);
     return r;
   });
+}
+
+
+export async function readResaleReplyForCopy(replyId: string) {
+  const a = await actor();
+  return versioned(async () => ({ text: await replyForCopy(a, parse(id, replyId)) }));
 }

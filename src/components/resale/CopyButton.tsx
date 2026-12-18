@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { tr, type Lang } from "@/lib/resale/labels";
 
 /** Botón «Copiar» que confirma a la vista: cambia a «Copiado ✓» unos segundos (ronda 5), además del aviso. */
-export function CopyButton({ text, label, lang, className, disabled }: { text: string; label: string; lang: Lang; className: string; disabled?: boolean }) {
+export function CopyButton({ text, label, lang, className, disabled, getText }: { text: string; label: string; lang: Lang; className: string; disabled?: boolean; getText?: () => Promise<string> }) {
   const t = tr(lang);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -21,8 +21,8 @@ export function CopyButton({ text, label, lang, className, disabled }: { text: s
       disabled={disabled}
       className={cn(className, copied && "!bg-emerald-600 !text-white")}
       onClick={async () => {
-        try { await navigator.clipboard.writeText(text); setCopied(true); toast.success(t("Copiado: pégalo donde lo necesites", "Copied: paste it where you need it")); }
-        catch { toast.error(t("No se pudo copiar", "Could not copy")); }
+        try { const currentText = getText ? await getText() : text; await navigator.clipboard.writeText(currentText); setCopied(true); toast.success(t("Copiado: pégalo donde lo necesites", "Copied: paste it where you need it")); }
+        catch (error) { toast.error(error instanceof Error ? error.message : t("No se pudo copiar", "Could not copy")); }
       }}
       aria-live="polite"
     >

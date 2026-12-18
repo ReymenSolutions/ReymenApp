@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
+import { useUnsavedForm, useResaleHasUnsavedChanges } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Calc = { newPriceReference: string | null; marketCeiling: string | null; profitableFloor: string | null; suggestedListPrice: string | null; suggestedFloorPrice: string | null; steps: string[]; confidence: string; flags: string[]; costTotal: string | null };
@@ -29,7 +30,14 @@ const num = (v: string | null | undefined) => (v ? Number(String(v).replace(/[$,
  * Precio explicado (spec §6 y prototipo): «Nuevo cuesta aprox. $X · publícalo en $Y · ganas $Z · no bajes de $P».
  * Si no hay precio verificado lo dice. Los cálculos los hace el servidor; aquí solo se muestran.
  */
-export function PriceSection(props: { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
+export function PriceSection(props: Parameters<typeof PriceSectionContent>[0]) {
+  const dirty = useResaleHasUnsavedChanges();
+  const [snapshot, setSnapshot] = useState(props);
+  if (!dirty && snapshot !== props) setSnapshot(props);
+  return <PriceSectionContent key={snapshot.version} {...snapshot} />;
+}
+
+function PriceSectionContent(props: { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
@@ -237,20 +245,31 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
   const manual = calc.confidence === "INSUFICIENTE" || calc.confidence === "BAJA" || !calc.marketCeiling;
   const needsConfirm = manual || calc.flags.includes("EVIDENCIA_VENCIDA") || calc.confidence === "MEDIA";
 
+  const [initial] = useState({ list, floor });
+  const dirty = list !== initial.list || floor !== initial.floor || stepTouched || Boolean(reason) || Boolean(scarcity.reason);
+  const leave = useUnsavedForm(dirty, () => submit(), () => {
+    setList(initial.list); setFloor(initial.floor); setStep(""); setStepTouched(false); setReason(""); setScarcity(emptyScarcity);
+  });
+
   async function submit(values?: { list: string; floor: string; step: string }, expected = seenVersion) {
     const v = values ?? { list, floor, step: stepToSend };
+    if (!v.list || !v.floor || stepProblem || (belowAuto && !lowFloorOk) || (needsConfirm && !confirmed) || Boolean(aboveNew && !scarcityComplete(scarcity))) {
+      toast.error(t("Revisa el precio, el piso y las confirmaciones antes de guardar.", "Review the price, floor and confirmations before saving."));
+      return false;
+    }
     setBusy(true);
     try {
       const r = await approveResalePrice(productId, { version: expected, listPrice: v.list, floorPrice: v.floor, steps: v.step.trim() ? [v.step] : [], overrideReason: reason || null, scarcity: aboveNew ? toScarcityPayload(scarcity) : null, confirmedManual: confirmed, belowMinProfitConfirmed: lowFloorOk });
       if ("conflict" in r) {
         conflict.show(r.conflict, r.conflict.kind === "product" && !r.conflict.deleted && r.conflict.quantity > 0 ? (fresh) => void submit(v, fresh.version) : undefined);
-        return;
+        return false;
       }
       conflict.clear();
       await refreshNow();
       toast.success(t("Listo, precio guardado", "Price saved"));
       onApproved();
-    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo aprobar", "Could not approve"))); }
+      return true;
+    } catch (e) { toast.error(getErrorMessage(e, t("No se pudo aprobar", "Could not approve"))); return false; }
     finally { setBusy(false); }
   }
 
@@ -313,7 +332,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
       )}
       {needsConfirm && <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{manual ? t("Entiendo que este precio no está verificado y lo decido yo.", "I understand this price isn't verified and I decide it.") : t("Revisé la sugerencia y la confirmo.", "I reviewed and confirm the suggestion.")}</label>}
       </fieldset>
-      <button className={`${btnSoft} mt-2`} onClick={onCancel}>{t("Atrás", "Back")}</button>
+      <button className={`${btnSoft} mt-2`} onClick={() => leave(onCancel)}>{t("Atrás", "Back")}</button>
     </div>
   );
 }

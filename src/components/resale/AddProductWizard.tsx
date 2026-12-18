@@ -1,5 +1,7 @@
 "use client";
 
+import { ExtraCostsWarning } from "./ExtraCostsWarning";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -507,6 +509,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
           <input className={bigInput} inputMode="decimal" placeholder="$0" value={cost} onChange={(e) => setCost(e.target.value)} autoFocus />
           <label className="mt-3 block text-sm font-bold">{t("Gastos extra por pieza (opcional)", "Extra costs per item (optional)")}
             <input className={`${input} mt-1`} inputMode="decimal" placeholder="0" value={extraCosts} onChange={(e) => setExtraCosts(e.target.value)} />
+            <ExtraCostsWarning cost={num(cost)} extras={extras} lang={lang} />
           </label>
           {extraProblem && <p className="text-sm font-bold text-red-700">{t("Escribe un gasto de $0 o más.", "Enter an expense of $0 or more.")}</p>}
           <button className={`${btnPrimary} mt-4`} disabled={Boolean(costProblem) || extraProblem} onClick={() => go("cantidad")}>{t("Continuar", "Continue")}</button>

@@ -9,6 +9,7 @@ import { fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { CopyButton } from "./CopyButton";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
+import { useUnsavedForm } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Listing = { id: string; channel: string; url: string | null; status: string; needsManualUpdate: boolean; publishedPrice: string | null };
@@ -31,6 +32,9 @@ export function MarketplaceSection({ lang, productId, version, text, hasPrice, l
   const [linkVersion, setLinkVersion] = useState(version);
   const [draft, setDraft] = useState(description);
   const conflict = useResaleConflict(() => { setGenerated(null); setEditing(false); setConfirmSold(null); setUrl(""); });
+  const leave = useUnsavedForm(editing && draft !== description,
+    () => save(draft, t("Descripción guardada", "Description saved"), editVersion),
+    () => { setDraft(description); setEditing(false); });
   async function save(textToSave: string, ok: string, expected: number) {
     setBusy(true);
     try {
@@ -38,12 +42,12 @@ export function MarketplaceSection({ lang, productId, version, text, hasPrice, l
       if ("conflict" in r) {
         const current = r.conflict;
         conflict.show(current, current.kind === "product" && !current.deleted ? (fresh) => void save(textToSave, ok, fresh.version) : undefined);
-        return;
+        return false;
       }
       conflict.clear();
-      setGenerated(null); setEditing(false); await refreshNow(); toast.success(ok);
+      setGenerated(null); setEditing(false); await refreshNow(); toast.success(ok); return true;
     }
-    catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
+    catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); return false; }
     finally { setBusy(false); }
   }
   async function generate() {
@@ -83,7 +87,7 @@ export function MarketplaceSection({ lang, productId, version, text, hasPrice, l
                 <textarea className={`${input} mt-1 text-base`} rows={4} value={draft} disabled={busy || Boolean(conflict.notice)} onChange={(e) => setDraft(e.target.value)} maxLength={2000} aria-label={t("Descripción", "Description")} />
                 <p className="mt-1 text-xs text-slate-500">{t("Esta descripción también aparecerá en la ficha. El precio se agrega automáticamente.", "This description also appears on the item page. The price is added automatically.")}</p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button className={btnSoft} disabled={busy} onClick={() => { conflict.clear(); setEditing(false); }}>{t("Cancelar", "Cancel")}</button>
+                  <button className={btnSoft} disabled={busy} onClick={() => leave(() => { conflict.clear(); setEditing(false); })}>{t("Cancelar", "Cancel")}</button>
                   <button className={btnPrimary} disabled={busy || Boolean(conflict.notice)} onClick={() => save(draft, t("Descripción guardada", "Description saved"), editVersion)}><Check className="h-4 w-4" aria-hidden />{t("Guardar texto", "Save text")}</button>
                 </div>
               </>

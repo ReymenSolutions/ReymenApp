@@ -207,6 +207,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await priceBox.getByLabel("Precio para publicar").fill("1700");
     await expect(priceBox.getByLabel("Precio intermedio para regateo (opcional)")).toHaveValue("");
     await priceBox.getByRole("button", { name: "Atrás" }).click();
+    await page.getByTestId("unsaved-changes").getByRole("button", { name: "Salir sin guardar" }).click();
     await expect(priceBox.getByText("Precio aprobado", { exact: true })).toBeVisible();
 
     // Apartado genérico con nombre con espacios y acentos: se guarda tal cual (banner y base).
@@ -622,6 +623,148 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(await prisma.resaleReservation.count({ where: { productId: item.id, status: "VENCIDO" } })).toBe(2);
     await page.getByTestId("piece-breakdown").filter({ visible: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("04-apartado-vencido-por-fecha-390px.png"), scale: "css" });
+  });
+
+  test("ronda 17: cambios pendientes y respuestas vigentes", async ({ page }, info) => {
+    test.setTimeout(90_000);
+    const item = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "R17-M", title: "Bolsa R17 móvil", description: "Descripción original", unitCost: 900, minProfitMxn: 150, quantityOnHand: 3, status: "DISPONIBLE", identificationConfirmed: true } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: item.id, listPrice: 1420, floorPrice: 1050, negotiationSteps: [], isManual: true } });
+    await prisma.resaleInquiry.create({ data: { organizationId: orgId, productId: item.id, contactName: "Ana R17" } });
+    const route = `/portal/reventa/producto/${item.id}`;
+    await page.goto(route); await page.waitForLoadState("networkidle");
+    const details = page.locator("details").filter({ has: page.locator("summary").filter({ hasText: /^Corregir datos$/ }) }).filter({ visible: true });
+    const open = async () => {
+      await expect(async () => {
+        if (await details.getAttribute("open") === null) await details.locator("summary").click();
+        await expect(details).toHaveAttribute("open", "", { timeout: 800 });
+      }).toPass({ timeout: 10_000 });
+    };
+    await open();
+    await details.getByLabel("Descripción", { exact: true }).fill("Edición pendiente R17");
+    await details.locator("summary").click();
+    const dialog = page.getByTestId("unsaved-changes");
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: info.outputPath("01-salida-con-cambios-movil.png"), scale: "css" });
+    await dialog.getByRole("button", { name: "Seguir editando" }).click();
+    await expect(details.getByLabel("Descripción", { exact: true })).toHaveValue("Edición pendiente R17");
+    await page.getByRole("link", { name: "Ventas", exact: true }).filter({ visible: true }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await page.waitForURL(/v=ventas/);
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: item.id } })).description).toBe("Edición pendiente R17");
+    await page.goto(route); await page.waitForLoadState("networkidle");
+    await open();
+    await details.getByLabel("Piezas que tienes").fill("-1");
+    await details.locator("summary").click();
+    await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page.getByText("Revisa los datos", { exact: true })).toBeVisible();
+    await expect(details.getByLabel("Piezas que tienes")).toHaveValue("-1");
+    await details.locator("summary").click();
+    await dialog.getByRole("button", { name: "Salir sin guardar" }).click();
+    await expect(details).not.toHaveAttribute("open", "");
+
+    const price = page.locator("#precio").filter({ visible: true });
+    await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
+    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price.getByRole("button", { name: "Atrás", exact: true }).click();
+    await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page.getByText(/Revisa el precio, el piso y las confirmaciones/)).toBeVisible();
+    await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    await price.getByRole("button", { name: "Atrás", exact: true }).click();
+    await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(price.getByText(/Piso puesto a mano/)).toBeVisible();
+
+    const inquiries = page.locator("#interesados").filter({ visible: true });
+    await inquiries.getByPlaceholder("Me ofreció $…").fill("1500");
+    await inquiries.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(inquiries.getByTestId("reply-aceptar")).toContainText("$1,500");
+    await inquiries.getByPlaceholder("Me ofreció $…").fill("1600");
+    await expect(inquiries.getByRole("button", { name: "Copiar respuesta" })).toHaveCount(0);
+    await expect(inquiries.getByTestId("reply-stale")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("02-respuesta-invalidada-movil.png"), scale: "css" });
+    await inquiries.getByRole("button", { name: "¿Qué le digo?" }).click();
+    await expect(inquiries.getByTestId("reply-aceptar")).toContainText("$1,600");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await inquiries.getByRole("button", { name: "Copiar respuesta" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("$1,600");
+    await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
+    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1200");
+    await expect(inquiries.getByRole("button", { name: "Copiar respuesta" })).toHaveCount(0);
+    await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    await price.getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(price.getByText("$1,200", { exact: true }).first()).toBeVisible();
+    await expect(inquiries.getByRole("button", { name: "Copiar respuesta" })).toHaveCount(0);
+    await open();
+    await details.getByLabel("Gastos extra por pieza").fill("2000");
+    await expect(details.getByText(/Los gastos extra son mayores/)).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Seguir editando" }).click();
+    await expect(details.getByLabel("Gastos extra por pieza")).toHaveValue("2000");
+    page.once("dialog", (native) => native.dismiss());
+    await page.reload({ timeout: 1500 }).catch(() => {});
+    await expect(details.getByLabel("Gastos extra por pieza")).toHaveValue("2000");
+  });
+
+  test("ronda 17: dos pestañas desktop protegen descripción, dinero y stock", async ({ browser }, info) => {
+    test.setTimeout(90_000);
+    const ctx = await browser.newContext({ storageState: STATE, viewport: { width: 1440, height: 1000 } });
+    const a = await ctx.newPage();
+    const b = await ctx.newPage();
+    const item = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "R17-D", title: "Bolsa R17 desktop", description: "Original", unitCost: 900, minProfitMxn: 150, quantityOnHand: 4, status: "DISPONIBLE", identificationConfirmed: true } });
+    await prisma.resaleApprovedPrice.create({ data: { organizationId: orgId, productId: item.id, listPrice: 1420, floorPrice: 1050, negotiationSteps: [], isManual: true } });
+    const route = `/portal/reventa/producto/${item.id}`;
+    const edit = (p: typeof a) => p.locator("details").filter({ has: p.locator("summary").filter({ hasText: /^Corregir datos$/ }) }).filter({ visible: true });
+    async function loadBoth() {
+      await Promise.all([a.goto(route), b.goto(route)]);
+      await Promise.all([a.waitForLoadState("networkidle"), b.waitForLoadState("networkidle")]);
+      await Promise.all([edit(a).locator("summary").click(), edit(b).locator("summary").click()]);
+    }
+    await loadBoth();
+    await edit(a).getByLabel("Descripción", { exact: true }).fill("Guardado por pestaña A");
+    await edit(b).getByLabel("Descripción", { exact: true }).fill("Borrador en pestaña B");
+    await edit(a).getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(a.getByTestId("product-description").filter({ visible: true })).toHaveText("Guardado por pestaña A");
+    await edit(b).getByRole("button", { name: "Guardar cambios" }).click();
+    const conflict = b.getByTestId("resale-conflict");
+    await expect(conflict).toContainText("Guardado por pestaña A");
+    await conflict.scrollIntoViewIfNeeded();
+    await b.screenshot({ path: info.outputPath("03-desktop-pestana-B-conflicto-descripcion.png"), scale: "css" });
+    await a.screenshot({ path: info.outputPath("03-desktop-pestana-A-guardada.png"), scale: "css" });
+    await conflict.getByRole("button", { name: "Mantener mío", exact: true }).click();
+    await conflict.getByRole("button", { name: "Confirmar guardar mi versión", exact: true }).click();
+    await expect(b.getByTestId("product-description").filter({ visible: true })).toHaveText("Borrador en pestaña B");
+
+    await loadBoth();
+    await edit(a).getByLabel("Piezas que tienes").fill("3");
+    await edit(b).getByLabel("Piezas que tienes").fill("2");
+    await edit(a).getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(a.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("3 disponibles");
+    await edit(b).getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(conflict).toContainText("Piezas 3");
+    expect((await prisma.resaleProduct.findUniqueOrThrow({ where: { id: item.id } })).quantityOnHand).toBe(3);
+    await conflict.scrollIntoViewIfNeeded();
+    await b.screenshot({ path: info.outputPath("04-desktop-conflicto-stock.png"), scale: "css" });
+    await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
+
+    const price = (p: typeof a) => p.locator("#precio").filter({ visible: true });
+    for (const p of [a,b]) {
+      await price(p).getByRole("button", { name: "Cambiar precio", exact: true }).click();
+      await price(p).getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    }
+    await price(a).getByLabel("Precio para publicar").fill("1500");
+    await price(a).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price(b).getByLabel("Precio para publicar").fill("1600");
+    await price(b).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1200");
+    await price(a).getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(price(a).getByText("$1,500", { exact: true }).first()).toBeVisible();
+    await price(b).getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(conflict).toContainText("Precio $1,500 · Piso $1,100");
+    await conflict.scrollIntoViewIfNeeded();
+    await b.screenshot({ path: info.outputPath("05-desktop-conflicto-precio-piso.png"), scale: "css" });
+    await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
+    await expect(price(b).getByText("$1,500", { exact: true }).first()).toBeVisible();
+    await ctx.close();
   });
 
   test("ronda 16: dos pestañas revisan cambios antes de guardar y Reportes cuadra", async ({ page, context }, info) => {

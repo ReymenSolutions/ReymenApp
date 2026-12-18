@@ -6,7 +6,7 @@ import {
   approvePrice, cancelSale, createProduct, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, markSalePaid, recordSale, recordShrinkage,
   releaseReservation, reserveProduct, saveResaleSettings, updateProduct,
 } from "./inventory";
-import { createInquiry, suggestReplies } from "./replies";
+import { createInquiry, suggestReplies, replyForCopy } from "./replies";
 import { resaleReport } from "./reports";
 import { resaleSummary } from "./summary";
 import { ResaleRevisionConflict } from "./revisions";
@@ -460,5 +460,24 @@ describe("Ronda 16", () => {
     const current = await prisma.resaleSale.findUniqueOrThrow({ where: { id: sale.id } });
     await cancelSale(a(), sale.id, "El cliente lo devolvió", new Date(), current.version);
     expect(await product(p.id)).toMatchObject({ quantityOnHand: 3, quantityReserved: 0 });
+  });
+});
+
+
+describe("Ronda 17", () => {
+  it("bloquea la copia de una respuesta cuando cambia el producto o la interesada", async () => {
+    const p = await coach({ title: "Bolsa R17 respuesta" });
+    await approvePrice(a(), p.id, { listPrice: "1420", floorPrice: "1200", confirmedManual: true });
+    const q = await createInquiry(a(), { productId: p.id, contactName: "Ana R17" });
+    const first = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1500" });
+    await expect(replyForCopy(a(), first.replies[0].id)).resolves.toContain("$1,500");
+    await approvePrice(a(), p.id, { listPrice: "1600", floorPrice: "1250", confirmedManual: true });
+    await expect(replyForCopy(a(), first.replies[0].id)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+    const second = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1650" });
+    await expect(replyForCopy(a(), second.replies[0].id)).resolves.toContain("$1,650");
+    const third = await suggestReplies(a(), { productId: p.id, inquiryId: q.id, intent: "OFERTA", customerOffer: "1700" });
+    await expect(replyForCopy(a(), second.replies[0].id)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+    await expect(replyForCopy(a(), third.replies[0].id)).resolves.toContain("$1,700");
+    await expect(replyForCopy(b(), third.replies[0].id)).rejects.toThrow(/actualizar/);
   });
 });

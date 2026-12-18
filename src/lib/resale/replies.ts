@@ -247,6 +247,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
       await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: offer, agreedPrice: intent === "OFERTA" ? agreedPrice : null, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", taskId: belowFloor ? taskId : null, createdById: a.userId } });
       if (input.inquiryId) await tx.resaleInquiry.update({ where: { id: input.inquiryId }, data: { status: "OFERTO", lastActivityAt: generatedAt } });
     }
+    const currentInquiry = inquiry ? await tx.resaleInquiry.findUniqueOrThrow({ where: { id: inquiry.id } }) : null;
     const replies = [] as { id: string; body: string; kind: Draft["kind"]; ok: boolean; reasons: BlockReason[] }[];
     const holdTotal = reservation?.agreedPrice?.times(reservation.quantity);
     const holdDeposit = reservation?.deposit;
@@ -264,7 +265,7 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         productText: [p.title, p.brand, p.variant],
       });
       const row = await tx.resaleSuggestedReply.create({
-        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, createdAt: generatedAt, body: d.body, kind: d.kind, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
+        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, productVersion: p.version, inquiryVersion: currentInquiry?.version ?? null, createdAt: generatedAt, body: d.body, kind: d.kind, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
       });
       replies.push({ id: row.id, body: d.body, kind: d.kind, ok: v.ok, reasons: v.reasons });
     }
@@ -275,4 +276,19 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
     await syncInquiryToCrm(a.orgId, a.userId, inquiry.id, "OFERTO");
   }
   return result;
+}
+
+
+/** La copia vuelve a comprobar la revisión guardada, incluso desde otra pestaña. */
+export async function replyForCopy(a: Actor, replyId: string) {
+  return prisma.$transaction(async (tx) => {
+    const reply = await tx.resaleSuggestedReply.findFirst({ where: { id: replyId, organizationId: a.orgId, status: "LISTA" } });
+    if (!reply || reply.productVersion === null) throw new UserError("Presiona ¿Qué le digo? para actualizar");
+    await lockProduct(tx, a.orgId, reply.productId, reply.productVersion);
+    if (reply.inquiryId) {
+      if (reply.inquiryVersion === null) throw new UserError("Presiona ¿Qué le digo? para actualizar");
+      await lockInquiry(tx, a.orgId, reply.productId, reply.inquiryId, reply.inquiryVersion);
+    }
+    return reply.body;
+  });
 }
