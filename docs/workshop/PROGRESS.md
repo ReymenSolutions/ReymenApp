@@ -340,3 +340,17 @@ Corregidos control de tema duplicado (se hereda solo el global), acciones flotan
 ### 2026-12-04 — Pase a producción autorizado
 
 El usuario aprobó el resultado y pidió publicar y conectar Agendar Cita de SmartCard al formulario web productivo. PR #214 fusionado tras seis checks verdes. Se añade activación productiva con respaldo, preparación idempotente de recepción (sin registros ficticios), persistencia de flags de booking y cambio del único enlace SmartCard perteneciente a la empresa de Wolf. El enlace conserva ID/diseño/tracking y solo se cambia después de verificar la reserva pública. La ejecución en VPS y verificación externa siguen siendo necesarias; no se afirma activación por el solo merge. Comando y detalles en APPOINTMENTS.md.
+
+### 2026-12-18 — Guion de prueba de apptest
+
+Nuevo [GUION_PRUEBA_TEST.md](GUION_PRUEBA_TEST.md) para que Lance recorra en TEST, un paso por bloque, la solicitud web v8, la bandeja Solicitudes recibidas, contacto y vehículo, cotización con y sin IVA, PDF, orden, recepción con fotos, trabajo, cobro y entrega, con datos ficticios y la cita del archivo de cada pantalla. Incluye repetir tres envíos reales desde la web (antes hubo POST 307 y error genérico) y la revisión de la IP del visitante: no se ve en el portal, pero queda como IPv4 o prefijo IPv6 /64 en RateLimitHit; Reynol la clasifica (pública, privada o desconocida) con consultas de solo lectura a la base y al registro del sitio, sin compartir la IP. Antes del primer envío, Reynol acredita destino, aislamiento y salidas bloqueadas de TEST. Solo documentación; falta que Lance lo ejecute.
+
+### 2026-12-18 — Diagnóstico del POST 307 de la solicitud web
+
+Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sale del formulario, de la ruta pública ni de src/proxy.ts actual: lo daba la app de producción cuando el Nginx del sitio de prueba alternaba entre los dos contenedores con nombre app en proxy-net. La plantilla ya usa reymen-test-app desde d47995e, pero solo se aplica al recrear el contenedor con deploy/test/refresh-wolf-site.sh (también lo invocan configure-wolf-site.sh y configure-wolf-booking.sh), que update.sh no ejecuta. El documento separa lo comprobado de lo no comprobado (alias activo hoy, origen del 200, comportamiento del navegador). Sin cambios de código. Se deja un solo comando de solo lectura en el VPS, sin POST desde fuera; 14 pruebas focalizadas pasan. Falta correr la comprobación en el VPS.
+2026-12-18 — [plan de integración de facturación](FACTURACION_INTEGRACION_PLAN.md). Simulación de conflictos y brechas fiscales. Sin integración ni timbrado.
+
+2026-12-18 — Revisión fiscal del acceso firmado, índice compartido del CRM y orden de migración. Sin ejecutar migraciones.
+2026-12-18 — [diseño de chat y citas con autorización del dueño](CHAT_IA_CITAS_DISENO.md). Diseño pendiente de implementación. TEST sin envíos externos.
+
+2026-12-18 — Diseño de citas pendiente de revisión. Se documentó el riesgo actual de recordatorios y el permiso específico para avisos de estado. Sin cambios de código.
