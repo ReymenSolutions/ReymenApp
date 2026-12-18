@@ -347,3 +347,6 @@ Nuevo [GUION_PRUEBA_TEST.md](GUION_PRUEBA_TEST.md) para que Lance recorra en TES
 ### 2026-12-18 — Diagnóstico del POST 307 de la solicitud web
 
 Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sale del formulario, de la ruta pública ni de src/proxy.ts actual: lo daba la app de producción cuando el Nginx del sitio de prueba alternaba entre los dos contenedores con nombre app en proxy-net. La plantilla ya usa reymen-test-app desde d47995e, pero solo se aplica al recrear el contenedor con deploy/test/refresh-wolf-site.sh (también lo invocan configure-wolf-site.sh y configure-wolf-booking.sh), que update.sh no ejecuta. El documento separa lo comprobado de lo no comprobado (alias activo hoy, origen del 200, comportamiento del navegador). Sin cambios de código. Se deja un solo comando de solo lectura en el VPS, sin POST desde fuera; 14 pruebas focalizadas pasan. Falta correr la comprobación en el VPS.
+2026-12-18 — [plan de integración de facturación](FACTURACION_INTEGRACION_PLAN.md). Simulación de conflictos y brechas fiscales. Sin integración ni timbrado.
+
+2026-12-18 — Revisión fiscal del acceso firmado, índice compartido del CRM y orden de migración. Sin ejecutar migraciones.
