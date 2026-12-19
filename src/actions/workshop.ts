@@ -711,13 +711,25 @@ export async function addWorkshopAuthorizedLine(orderId: string, input: z.input<
   return result;
 }
 
-const paymentInput = z.object({ requestKey: z.string().uuid(), monto: z.string(), metodo: z.enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA"]) });
+export async function recoverWorkshopPayment(scope: string, key: string, quoteId: string) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  checkScope(scope, orgId, userId);
+  const row = await prisma.workshopCashMovement.findFirst({
+    where: { organizationId: orgId, registradoPorId: userId, tipo: "INGRESO", requestKey: z.string().uuid().parse(key),
+      workOrder: { organizationId: orgId, quoteId: z.string().min(1).parse(quoteId) } },
+    select: { id: true, monto: true },
+  });
+  return row && { id: row.id, label: "$" + row.monto.toFixed(2) + " MXN" };
+}
+
+const paymentInput = z.object({ scope: z.string().optional(), expectedBalance: z.string().regex(/^\d+(?:\.\d{1,2})?$/).optional(), requestKey: z.string().uuid(), monto: z.string(), metodo: z.enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA"]) });
 
 export async function recordWorkshopOrderPayment(orderId: string, input: z.input<typeof paymentInput>) {
   const { orgId, userId } = await requireWorkshopOwner();
   const parsed = paymentInput.safeParse(input);
   if (!parsed.success) throw new UserError("Revisa el pago");
   const d = parsed.data;
+  checkScope(d.scope, orgId, userId);
   const amount = paymentAmount(d.monto);
   const result = await prisma.$transaction(tx => postOrderPayment(tx, orgId, userId, orderId, amount, d));
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.payment", resource: "WorkshopCashMovement", resourceId: result.id, metadata: { orderId, monto: amount.toFixed(2) } });
@@ -744,11 +756,13 @@ async function postOrderPayment(tx: Prisma.TransactionClient, orgId:string, user
   await lockPaymentOrder(tx, orgId, orderId);
   const existing = await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
   if (existing) {
-    if (existing.workOrderId !== orderId || existing.tipo !== "INGRESO" || !existing.monto.eq(amount) || existing.metodo !== d.metodo) throw new UserError("Revisa el pago");
+    if (existing.registradoPorId !== userId || existing.workOrderId !== orderId || existing.tipo !== "INGRESO" || !existing.monto.eq(amount) || existing.metodo !== d.metodo) throw new UserError("Revisa el pago");
     return {id:existing.id};
   }
   const order = await tx.workshopWorkOrder.findFirst({where:{id:orderId,organizationId:orgId},select:{estado:true,saldo:true,creditoAutorizadoEn:true}});
   if (!order || order.estado === "CANCELADA" || (order.estado === "ENTREGADA" && !order.creditoAutorizadoEn)) throw new UserError("Orden no disponible para cobro");
+  if (d.expectedBalance !== undefined && !order.saldo.eq(d.expectedBalance))
+    throw new UserError("El saldo cambió. Revisa los pagos antes de registrar otro abono.");
   if (amount.gt(order.saldo)) throw new UserError("El pago supera el saldo pendiente");
   if (!notice && await tx.workshopPaymentNotice.count({where:{organizationId:orgId,orderId,reviewedAt:null}})) throw new UserError("Confirma primero el aviso del mecánico en el panel");
   const advance = notice?.advance ?? beforeRepair(order.estado);
@@ -806,6 +820,7 @@ export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof p
   const parsed = paymentInput.safeParse(input);
   if (!parsed.success || (mode !== "partial" && mode !== "full")) throw new UserError("Revisa el pago");
   const d = parsed.data;
+  checkScope(d.scope, orgId, userId);
   const amount = paymentAmount(d.monto);
   const receipt = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${quoteId} AND "organizationId"=${orgId} FOR UPDATE`;
@@ -814,7 +829,7 @@ export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof p
     const order = quote.workOrder ?? await convertApprovedQuote(tx,orgId,quoteId);
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id=${order.id} AND "organizationId"=${orgId} FOR UPDATE`;
     const existing = await tx.workshopCashMovement.findUnique({where:{organizationId_requestKey:{organizationId:orgId,requestKey:d.requestKey}}});
-    if(existing && existing.workOrderId===order.id && existing.tipo==="INGRESO" && existing.monto.eq(amount) && existing.metodo===d.metodo) return {id:existing.id};
+    if(existing && existing.registradoPorId===userId && existing.workOrderId===order.id && existing.tipo==="INGRESO" && existing.monto.eq(amount) && existing.metodo===d.metodo) return {id:existing.id};
     const current = await tx.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id},select:{saldo:true}});
     if(mode !== "partial" && !amount.eq(current.saldo)) throw new UserError("Revisa el pago");
     return postOrderPayment(tx,orgId,userId,order.id,amount,d);

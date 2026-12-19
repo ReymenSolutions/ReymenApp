@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   settleWorkshopQuote,
@@ -10,10 +9,12 @@ import {
   issueWorkshopQuote,
   markWorkshopQuoteSent,
 } from "@/actions/workshop";
+import { PaymentReceipt, usePaymentReceipt } from "./PaymentReceipt";
+import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { getErrorMessage } from "@/lib/user-error";
 
 export function QuoteActions({
-  id,
+  scope, id,
   folio,
   estado,
   lang,
@@ -23,6 +24,7 @@ export function QuoteActions({
   lines,
   order,
 }: {
+  scope: string;
   id: string;
   folio: string | null;
   estado: string;
@@ -39,7 +41,7 @@ export function QuoteActions({
     canceled: boolean;
   } | null;
 }) {
-  const router = useRouter();
+  const refresh = useRefreshSuccess();
   const [busy, setBusy] = useState(false);
   const [via, setVia] = useState("WhatsApp");
   const [method, setMethod] = useState<
@@ -48,7 +50,7 @@ export function QuoteActions({
   const [partial, setPartial] = useState(false);
   const [amount, setAmount] = useState("");
   const [confirmPay, setConfirmPay] = useState(false);
-  const [receiptKey, setReceiptKey] = useState("");
+  const attempt = usePaymentReceipt(scope, id);
   const es = lang === "es";
   const button =
     "rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 disabled:opacity-50";
@@ -59,8 +61,7 @@ export function QuoteActions({
     setBusy(true);
     try {
       await operation();
-      toast.success(success);
-      router.refresh();
+      refresh(success);
     } catch (error) {
       toast.error(
         getErrorMessage(
@@ -182,7 +183,8 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
       {order?.paid && Number(order.balance) === 0 && (
         <strong>{es ? "Pagada" : "Paid"}</strong>
       )}
-      {(estado === "APROBADA" || (order && !order.canceled)) &&
+      {!order?.canceled && <PaymentReceipt es={es} attempt={attempt} balance={order?.balance ?? total}/>}
+      {!attempt.receipt && !attempt.failed && !attempt.checking && (estado === "APROBADA" || (order && !order.canceled)) &&
         Number(order?.balance ?? total) > 0 &&
         (confirmPay ? (
           <>
@@ -227,15 +229,17 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               onClick={() =>
                 run(
                   async () => {
-                    await settleWorkshopQuote(
+                    const requestKey = await attempt.begin();
+                    const monto = partial ? amount : (order?.balance ?? total);
+                    const saved = await settleWorkshopQuote(
                       id,
                       {
                         metodo: method,
-                        monto: partial ? amount : (order?.balance ?? total),
-                        requestKey: receiptKey,
+                        monto, requestKey, scope, expectedBalance: order?.balance ?? total,
                       },
                       partial ? "partial" : "full",
                     );
+                    attempt.complete(requestKey, { id: saved.id, label: "$" + Number(monto).toFixed(2) + " MXN" });
                     setConfirmPay(false);
                   },
                   es
@@ -262,7 +266,6 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               onClick={() => {
                 setPartial(true);
                 setAmount("");
-                setReceiptKey(crypto.randomUUID());
                 setConfirmPay(true);
               }}
             >
@@ -274,7 +277,6 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               className={primary}
               onClick={() => {
                 setPartial(false);
-                setReceiptKey(crypto.randomUUID());
                 setConfirmPay(true);
               }}
             >

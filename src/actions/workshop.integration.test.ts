@@ -644,6 +644,22 @@ describe("workshop tenant integration", () => {
       expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("0.00");
     });
 
+    it("recupera el abono entre cotización y orden y distingue un segundo pago", async () => {
+      const { recoverWorkshopPayment } = await import("./workshop");
+      const quote = await approvedQuote();
+      const scope = JSON.stringify([orgA.id,ownerId]);
+      const input = {scope, requestKey:crypto.randomUUID(), monto:"20", metodo:"EFECTIVO" as const, expectedBalance:"116"};
+      const saved = await settleWorkshopQuote(quote.id,input,"partial");
+      const order = await prisma.workshopWorkOrder.findUniqueOrThrow({where:{quoteId:quote.id}});
+      expect((await recordWorkshopOrderPayment(order.id,input)).id).toBe(saved.id);
+      expect((await recoverWorkshopPayment(scope,input.requestKey,quote.id))?.id).toBe(saved.id);
+      expect(await recoverWorkshopPayment(scope,input.requestKey,"ajena")).toBeNull();
+      const next = {...input, requestKey:crypto.randomUUID()};
+      await expect(recordWorkshopOrderPayment(order.id,next)).rejects.toThrow("saldo cambió");
+      await recordWorkshopOrderPayment(order.id,{...next,expectedBalance:"96"});
+      expect((await prisma.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id}})).saldo.toFixed(2)).toBe("76.00");
+    });
+
     it("requires mechanic assignment and cashier confirmation, including retries and dismissed notices", async () => {
       const order = await convertWorkshopQuote((await approvedQuote()).id);
       const receipt = { monto: "50.00", metodo: "EFECTIVO" as const, requestKey: crypto.randomUUID() };

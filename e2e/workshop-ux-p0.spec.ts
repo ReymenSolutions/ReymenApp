@@ -52,3 +52,22 @@ test("P0-02 · recuperar compra pagada tras perder respuesta", async ({page}) =>
   expect(purchase.inventoryMovements).toHaveLength(1);
   await fits(page);
 });
+
+test("P0-03 · recuperar abono y registrar otro deliberadamente", async ({page}) => {
+  const id = "cfiscalbrowserorderunpaid";
+  await page.goto(root+"?tab=orders&orderId="+id);
+  const card = page.locator("#order-"+id);
+  const pay = async () => {
+    await card.getByLabel("Monto del pago").fill("200");
+    await card.getByRole("button",{name:"Registrar pago",exact:true}).click();
+  };
+  const balance = async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id}})).saldo.toString();
+  await loseReply(page);
+  await pay();
+  await expect.poll(balance).toBe("4200");
+  await page.reload();
+  await card.getByRole("button",{name:"Registrar otro abono"}).click();
+  await pay();
+  await expect.poll(balance).toBe("4000");
+  await fits(page);
+});

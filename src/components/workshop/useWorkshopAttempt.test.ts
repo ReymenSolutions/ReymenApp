@@ -18,3 +18,9 @@ it("recupera la compra tras perder la respuesta y reserva otra clave solo a peti
   expect(await tab.result.current.begin()).not.toBe(key);
   await expect(claimAttempt(attemptSlot("A", "purchase", ""),key)).rejects.toThrow("pestaña");
 });
+
+it("separa recibos por persona, organización, orden y operación", async () => {
+  const slots = [["a","1","payment","x"],["a","2","payment","x"],["b","1","payment","x"],["a","1","payment","y"],["a","1","purchase","x"]];
+  const keys = await Promise.all(slots.map(([org,user,kind,target]) => claimAttempt(attemptSlot(JSON.stringify([org,user]),kind,target))));
+  expect(new Set(keys).size).toBe(5);
+});
