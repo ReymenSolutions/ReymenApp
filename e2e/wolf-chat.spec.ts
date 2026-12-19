@@ -162,6 +162,19 @@ test("red caída y límite: avisa, conserva lo escrito y permite reintentar", as
   expect(new Set(sent.chat.map((m) => m.messageId)).size).toBe(1);
 });
 
+for (const [name, body] of [["sin versión", { success: true }], ["con una versión que no es entera", { success: true, version: "2" }]] as const) {
+  test(`si el servidor responde ${name}, no se muestra éxito y los datos siguen ahí`, async ({ page }) => {
+    await openSite(page, { leads: () => ({ body }) });
+    await openChat(page);
+    await page.locator("#chat-person").click();
+    await fillContact(page);
+    await page.getByRole("button", { name: "Enviar datos" }).click();
+    await expect(page.locator("#chat-contact-status")).toContainText("No pudimos confirmar el envío");
+    await expect(page.locator("#chat-phone")).toHaveValue("81 2345 6789");
+    await expect(page.locator("#chat-log")).not.toContainText("Recibimos tus datos");
+  });
+}
+
 test("un doble Enter no manda el mensaje dos veces", async ({ page }) => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });

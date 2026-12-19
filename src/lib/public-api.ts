@@ -13,15 +13,31 @@ const DEFAULT_ORIGINS = ["https://reymen.mx", "https://www.reymen.mx"];
 /** Origen de tallerwolf.com (o su sitio de prueba), o null si no está configurado o es inválido. */
 export function wolfSiteOrigin(): string | null {
   try {
-    return process.env.WORKSHOP_WOLF_SITE_ORIGIN ? new URL(process.env.WORKSHOP_WOLF_SITE_ORIGIN).origin : null;
+    const url = process.env.WORKSHOP_WOLF_SITE_ORIGIN ? new URL(process.env.WORKSHOP_WOLF_SITE_ORIGIN) : null;
+    return url && ["https:", "http:"].includes(url.protocol) ? url.origin : null;
   } catch {
     return null;
   }
 }
 
+const extraOrigins = () => (process.env.WEB_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
+const devOrigins = () => (process.env.NODE_ENV === "production" ? [] : ["http://localhost:4321", "http://localhost:3000", "http://127.0.0.1:4321"]);
+
+/**
+ * ¿El origen es del sitio de Reymen? Los suyos, siempre. Uno agregado en WEB_ALLOWED_ORIGINS también, salvo que sea del
+ * dominio de Taller Wolf o que la página llame a su propio host: reymen.mx llama a la app desde otro dominio, y quien pasa
+ * por su propio proxy es otro sitio. Así, sin WORKSHOP_WOLF_SITE_ORIGIN, Wolf se rechaza en vez de entrar a Reymen.
+ */
+export function isReymenOrigin(origin: string, host: string | null): boolean {
+  if ([...DEFAULT_ORIGINS, ...devOrigins()].includes(origin)) return true;
+  if (!extraOrigins().includes(origin) || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return !/(^|\.)tallerwolf\.com$/.test(url.hostname) && url.host !== host;
+}
+
 export function allowedOrigins(): string[] {
-  const extra = (process.env.WEB_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
-  const dev = process.env.NODE_ENV === "production" ? [] : ["http://localhost:4321", "http://localhost:3000", "http://127.0.0.1:4321"];
+  const extra = extraOrigins();
+  const dev = devOrigins();
   const wolf = wolfSiteOrigin();
   return [...new Set([...DEFAULT_ORIGINS, ...(wolf ? [wolf] : []), ...extra, ...dev])];
 }

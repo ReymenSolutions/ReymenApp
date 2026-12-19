@@ -871,7 +871,7 @@
       var result = await postJson("/api/public/leads", body);
       contactBusy = false;
       contactSend.disabled = false;
-      if (result.status === 200 && result.data && result.data.success === true) {
+      if (result.status === 200 && result.data && result.data.success === true && Number.isInteger(result.data.version)) {
         setContactStatus(null);
         // El borrador ya viajó como mensaje; si en el cuadro había otra cosa, se conserva.
         if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; chatState.pending = null; }

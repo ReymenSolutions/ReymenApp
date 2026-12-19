@@ -14,7 +14,7 @@ Protección: origen obligatorio y permitido (CORS) en leads y chat, límite por 
 
 ## Chat de tallerwolf.com
 
-`/api/public/chat` y `/api/public/leads` también atienden el sitio de Taller Wolf. El origen `WORKSHOP_WOLF_SITE_ORIGIN` se permite sin agregarlo a `WEB_ALLOWED_ORIGINS` y sus datos entran a `WORKSHOP_WOLF_ORG_ID`, no a `WEB_LEADS_ORG_SLUG`. Ahí la IA solo elige entre respuestas aprobadas y con el canal en Automático, y `leads` exige WhatsApp, `sessionId`, `operationId` y `contactVersion`. Detalle en `docs/workshop/PROGRESS.md`.
+`/api/public/chat` y `/api/public/leads` también atienden el sitio de Taller Wolf. El origen `WORKSHOP_WOLF_SITE_ORIGIN` se permite sin agregarlo a `WEB_ALLOWED_ORIGINS` y sus datos entran a `WORKSHOP_WOLF_ORG_ID`, no a `WEB_LEADS_ORG_SLUG`. Si esa variable falta o es inválida, el sitio de Wolf se rechaza con 403, aunque su dominio esté en `WEB_ALLOWED_ORIGINS`. Ahí la IA solo elige entre respuestas aprobadas y con el canal en Automático, y `leads` exige WhatsApp, `sessionId`, `operationId` y `contactVersion`. Detalle en `docs/workshop/PROGRESS.md`.
 
 ## Configuración manual (una vez)
 

@@ -49,7 +49,7 @@ const GENERAL = {
     en: `Our services: ${SERVICES.map((s) => s[3]).join(", ")}. ${QUOTE_HINT.en}`,
   },
   hours: {
-    when: "General opening hours or which days the shop opens. NOT whether there is room, or whether a vehicle can be taken at some time.",
+    when: "General opening hours or which days the shop opens. NOT whether there is room, or whether a vehicle can be taken at some time. NOT holidays, special dates, or whether the shop is open today, tomorrow or right now: choose \"handoff\" for those.",
     es: "Nuestro horario es de lunes a viernes de 9:00 am a 7:00 pm y sábado de 9:00 am a 3:00 pm.",
     en: "Our hours are Monday to Friday from 9:00 am to 7:00 pm and Saturday from 9:00 am to 3:00 pm.",
   },
@@ -138,6 +138,17 @@ function mockChoice(message: string): string {
   return rules.find(([rule]) => rule.test(text))?.[1] ?? HANDOFF;
 }
 
+/** La ventana deja de esperar a los 45 s. Esto deja margen para guardar la respuesta y entregarla. */
+const CLASSIFY_TIMEOUT_MS = 20_000;
+
+const MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|january|february|march|april|may|june|july|august|september|october|november|december";
+const CONCRETE_DAY = new RegExp(`\\b(?:festiv\\w*|feriad\\w*|puente|asueto|inhabil\\w*|navidad|nochebuena|ano nuevo|fin de ano|semana santa|viernes santo|dia de|holidays?|christmas|xmas|new year\\w*|easter|thanksgiving|hoy|ahorita|ahora|en este momento|(?<!\\bla )manana|today|tonight|tomorrow|now|currently|\\d{1,2}(?:st|nd|rd|th)?(?: de| of)? (?:${MONTHS})|(?:${MONTHS}) \\d{1,2})\\b`);
+/**
+ * El horario general no contesta si abren hoy o en un festivo: eso solo lo sabe el taller. Se comprueba aquí además de
+ * pedírselo a la IA, y solo frente a la respuesta de horario; «quiero una cita para hoy» sigue su camino.
+ */
+const asksConcreteDay = (message: string) => CONCRETE_DAY.test(message.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+
 /** `reason` es un texto nuestro para el equipo: tampoco al Inbox llega lo que escriba el modelo. */
 export type ChatChoice = { action: "reply"; id: string } | { action: "handoff"; reason: string };
 
@@ -151,7 +162,7 @@ export async function chooseChatReply(organizationId: string, conversationId: st
       { organizationId, agentKey: "inbox:webchat", operation: "auto_reply", origin: "webchat", conversationId },
       INSTRUCTIONS,
       recent.map((turn) => ({ role: turn.role === "USER" ? ("user" as const) : ("assistant" as const), content: turn.content })),
-      { json: true, mockText: JSON.stringify({ id: mockChoice(recent.at(-1)?.content ?? "") }) }
+      { json: true, timeoutMs: CLASSIFY_TIMEOUT_MS, mockText: JSON.stringify({ id: mockChoice(recent.at(-1)?.content ?? "") }) }
     );
     if ("refused" in result) return { action: "handoff", reason: "el asistente no pudo clasificar el mensaje" };
     raw = result.text;
@@ -159,5 +170,6 @@ export async function chooseChatReply(organizationId: string, conversationId: st
     return { action: "handoff", reason: error instanceof AiBudgetError ? "el Agente IA está en pausa: se agotó la capacidad de IA del periodo" : "el Agente IA no pudo responder" };
   }
   const id = parseChoice(raw);
+  if (id === "hours" && asksConcreteDay(recent.at(-1)?.content ?? "")) return { action: "handoff", reason: "pregunta si el taller abre un día concreto" };
   return id ? { action: "reply", id } : { action: "handoff", reason: "ninguna respuesta aprobada cubre el mensaje" };
 }

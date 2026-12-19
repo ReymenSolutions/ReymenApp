@@ -86,14 +86,14 @@ export const setDraftClientForTests = setAnthropicClientForTests;
  * Llamada al modelo (por el gateway, que registra el uso del tenant) o al proveedor de prueba. Con `json` el de prueba
  * responde con la decisión del modo automático.
  */
-export async function generateText(usage: AiUsageContext, system: string, messages: Anthropic.MessageParam[], opts: { json?: boolean; mockText?: string; maxOutputTokens?: number } = {}): Promise<DraftResult> {
+export async function generateText(usage: AiUsageContext, system: string, messages: Anthropic.MessageParam[], opts: { json?: boolean; mockText?: string; maxOutputTokens?: number; timeoutMs?: number } = {}): Promise<DraftResult> {
   if (activeProviderName() === "mock") {
     if (opts.json && opts.mockText) return { text: opts.mockText, model: "mock", inputTokens: 0, outputTokens: 0 };
     if (opts.json) return { text: JSON.stringify({ action: "reply", reply: "Hola, gracias por escribirnos. En un momento te ayudamos con tu consulta." }), model: "mock", inputTokens: 0, outputTokens: 0 };
     const last = (messages[messages.length - 1]?.content as string | undefined) ?? "";
     return { text: `Hola, gracias por escribirnos. Sobre "${last.slice(0, 60).trim()}": con gusto te ayudamos. ¿Te parece si agendamos una llamada para darte el detalle?`, model: "mock", inputTokens: 0, outputTokens: 0 };
   }
-  return runAiCall(usage, { system, messages: messages as { role: "user" | "assistant"; content: string }[], maxOutputTokens: opts.maxOutputTokens ?? MAX_OUTPUT_TOKENS });
+  return runAiCall(usage, { system, messages: messages as { role: "user" | "assistant"; content: string }[], maxOutputTokens: opts.maxOutputTokens ?? MAX_OUTPUT_TOKENS, ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
 }
 
 // ── Borrador de una conversación ─────────────────────────────────────────────

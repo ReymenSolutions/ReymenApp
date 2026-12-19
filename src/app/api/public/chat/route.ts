@@ -14,7 +14,7 @@ import { ipLimited, jsonWithCors, originRejected, preflight } from "@/lib/public
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
 import { bookingFormText, catalogIdOf, catalogText, chooseChatReply } from "@/lib/workshop/chat-catalog";
 import { chatBookingAvailable } from "@/lib/workshop/appointment-requests";
-import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, replyKey, resolvePublicSite, saveAssistantReply, visitorMessageKey } from "@/lib/workshop/web-chat";
+import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, linkSessionContact, replyKey, resolvePublicSite, saveAssistantReply, visitorMessageKey } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
@@ -79,6 +79,11 @@ export async function POST(req: NextRequest) {
     if (reply === null || (wolf && !topic)) return jsonWithCors(req, { reply: null, handoff: true, notice: HANDOFF });
     return jsonWithCors(req, { reply, handoff: false, ...(topic ? { topic } : {}) });
   };
+  /** Entrega lo guardado. Si ya no es un texto aprobado, la conversación pasa de verdad a una persona, no solo en pantalla. */
+  const settle = async (conversationId: string, reply: string | null) => {
+    if (wolf && reply !== null && !catalogIdOf(reply)) await escalateChat(org.id, conversationId, "la respuesta guardada ya no está entre las aprobadas");
+    return answer(reply);
+  };
   const identity = { organizationId: org.id, channel: "webchat", contactHandle: chatHandle(sessionId) };
 
   // Reintento de un mensaje que sí llegó: se devuelve la misma respuesta, sin gastar cupos ni IA.
@@ -88,7 +93,7 @@ export async function POST(req: NextRequest) {
   if (prior) {
     if (prior.content !== message) return jsonWithCors(req, { error: "Message id reused" }, { status: 409 });
     const reply = await prisma.message.findFirst({ where: { conversationId: prior.conversationId, externalId: replyKey(messageId!) }, select: { content: true } });
-    if (reply) return answer(reply.content);
+    if (reply) return settle(prior.conversationId, reply.content);
   }
 
   if (wolf && !prior) {
@@ -100,8 +105,8 @@ export async function POST(req: NextRequest) {
   }
 
   const existing = prior
-    ? await prisma.conversation.findFirst({ where: { ...identity, id: prior.conversationId }, select: { id: true, status: true, aiHandled: true, assignedToId: true } })
-    : await prisma.conversation.findFirst({ where: { ...identity, status: { in: ["OPEN", "ESCALATED"] } }, select: { id: true, status: true, aiHandled: true, assignedToId: true } });
+    ? await prisma.conversation.findFirst({ where: { ...identity, id: prior.conversationId }, select: { id: true, status: true, aiHandled: true, assignedToId: true, contactPhone: true } })
+    : await prisma.conversation.findFirst({ where: { ...identity, status: { in: ["OPEN", "ESCALATED"] } }, select: { id: true, status: true, aiHandled: true, assignedToId: true, contactPhone: true } });
   if (!prior && existing && !heldByPerson(existing) && (await prisma.message.count({ where: { conversationId: existing.id, role: "USER" } })) >= MAX_MESSAGES_PER_SESSION) {
     return jsonWithCors(req, { error: "Session limit reached" }, { status: 429 });
   }
@@ -114,13 +119,14 @@ export async function POST(req: NextRequest) {
     undefined,
     { answeredByCaller: true, anonymous: wolf }
   );
+  if (wolf && !existing?.contactPhone) await linkSessionContact(org.id, conversationId, identity.contactHandle);
   if (existing && heldByPerson(existing)) return answer(null);
 
   const escalate = async (reason: string) => {
     await escalateChat(org.id, conversationId, reason);
     return answer(null);
   };
-  const deliver = async (reply: string) => answer(await saveAssistantReply(org.id, conversationId, reply, messageId));
+  const deliver = async (reply: string) => settle(conversationId, await saveAssistantReply(org.id, conversationId, reply, messageId));
 
   if (wolf && mode !== "AUTO") return escalate("el canal está en modo Sugerir; responde una persona");
   if (wolf && customerNeedsHuman(message)) return escalate("el cliente pidió a una persona o trae un tema delicado");

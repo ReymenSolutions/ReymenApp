@@ -6,7 +6,7 @@ import { METRIC_KEYS, recordMetric } from "@/lib/metrics";
 import { hasModule } from "@/lib/modules";
 import { phoneKey } from "@/lib/phone";
 import { withPlanCapacity } from "@/lib/plan-limits";
-import { webOrg, wolfSiteOrigin } from "@/lib/public-api";
+import { isReymenOrigin, webOrg, wolfSiteOrigin } from "@/lib/public-api";
 import { notifyInboundMessage } from "@/lib/push";
 import { UserError } from "@/lib/user-error";
 import { getWolfLandingOrg } from "@/lib/workshop/landing";
@@ -37,13 +37,15 @@ export type PublicSite = { rejected: true } | { rejected: false; site: "reymen" 
 export async function resolvePublicSite(req: NextRequest): Promise<PublicSite> {
   const origin = req.headers.get("origin")?.replace(/\/$/, "");
   if (!origin) return { rejected: true };
+  const host = req.headers.get("x-forwarded-host")?.trim().toLowerCase() ?? null;
   const wolf = wolfSiteOrigin();
   if (wolf) {
     const originIsWolf = origin === wolf;
-    const hostIsWolf = req.headers.get("x-forwarded-host")?.trim().toLowerCase() === new URL(wolf).host;
+    const hostIsWolf = host === new URL(wolf).host;
     if (originIsWolf !== hostIsWolf) return { rejected: true };
     if (originIsWolf) return { rejected: false, site: "wolf", org: await getWolfLandingOrg() };
   }
+  if (!isReymenOrigin(origin, host)) return { rejected: true };
   return { rejected: false, site: "reymen", org: await webOrg() };
 }
 
@@ -124,16 +126,19 @@ export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadI
   return { id: lead.id, created: true };
 }
 
-type ContactEntry = { conversationId: string; externalId: string | null; version: number; name: string; phone: string; consent: ChatContact["consent"] };
+type ContactEntry = { conversationId: string; externalId: string | null; version: number; name: string; phone: string; consent: ChatContact["consent"]; /** Su conversación sigue abierta o escalada. */ open: boolean };
 
 /** Lo que ha dejado una sesión, del dato vigente al más viejo. La versión la asignó el servidor al guardarlo. */
 export async function contactHistory(tx: Tx, organizationId: string, handle: string): Promise<ContactEntry[]> {
   const rows = await tx.message.findMany({
     where: { role: "USER", externalId: { startsWith: "contact:" }, conversation: { organizationId, channel: "webchat", contactHandle: handle } },
-    orderBy: { createdAt: "desc" }, select: { conversationId: true, externalId: true, metadata: true },
+    orderBy: { createdAt: "desc" }, select: { conversationId: true, externalId: true, metadata: true, conversation: { select: { status: true } } },
   });
   return rows
-    .map((row) => ({ conversationId: row.conversationId, externalId: row.externalId, ...(asObject(asObject(row.metadata).chatContact) as Omit<ContactEntry, "conversationId" | "externalId">) }))
+    .map((row) => {
+      const saved = asObject(asObject(row.metadata).chatContact) as Omit<ContactEntry, "conversationId" | "externalId" | "open">;
+      return { ...saved, version: Number.isInteger(saved.version) ? saved.version : 0, conversationId: row.conversationId, externalId: row.externalId, open: ["OPEN", "ESCALATED"].includes(row.conversation.status) };
+    })
     .filter((entry) => entry.name && entry.phone && entry.consent)
     .sort((a, b) => b.version - a.version);
 }
@@ -180,15 +185,17 @@ export async function saveChatContact(
     const isCurrent = current?.name === name && current.phone === phone;
     const repeated = history.find((entry) => entry.externalId === externalId);
     if (repeated && (repeated.name !== name || repeated.phone !== phone)) throw new ChatOperationReused();
-    if (current && isCurrent && (repeated || (contactVersion !== version && !message))) return { result: { status: "saved" as const, version, conversationId: current.conversationId }, isNew: false, leadCreated: false };
+    // Con la conversación ya cerrada no basta con decir que sí: se guarda de nuevo, para abrir otra y avisar al equipo.
+    if (current?.open && isCurrent && (repeated || (contactVersion !== version && !message))) return { result: { status: "saved" as const, version, conversationId: current.conversationId }, isNew: false, leadCreated: false };
+    const found = await tx.conversation.findFirst({ where: { organizationId, channel: "webchat", contactHandle: handle, status: { in: ["OPEN", "ESCALATED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true } });
     if (current && !isCurrent && (repeated || contactVersion !== version)) {
       const note = `unconfirmed:${operationId}`;
-      if (!repeated && !(await tx.message.findFirst({ where: { conversationId: current.conversationId, externalId: note }, select: { id: true } }))) {
-        await tx.message.create({ data: { conversationId: current.conversationId, role: "SYSTEM", externalId: note, content: `El visitante escribió otro WhatsApp sin confirmarlo: ${name}, ${phone}. Sigue vigente ${current.phone}.` } });
+      const notedIn = found?.id ?? current.conversationId;
+      if (!repeated && !(await tx.message.findFirst({ where: { conversationId: notedIn, externalId: note }, select: { id: true } }))) {
+        await tx.message.create({ data: { conversationId: notedIn, role: "SYSTEM", externalId: note, content: `El visitante escribió otro WhatsApp sin confirmarlo: ${name}, ${phone}. Sigue vigente ${current.phone}.${message ? `\nSu mensaje: ${message}` : ""}` } });
       }
       return { result: { status: "conflict" as const, version, phoneEnding: current.phone.slice(-4) }, isNew: false, leadCreated: false };
     }
-    const found = await tx.conversation.findFirst({ where: { organizationId, channel: "webchat", contactHandle: handle, status: { in: ["OPEN", "ESCALATED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true } });
     const { id: conversationId } = found ?? (await tx.conversation.create({ data: { organizationId, channel: "webchat", contactHandle: handle, contactName: name, subject: CHAT_SUBJECT }, select: { id: true } }));
     const conversation = await lockConversation(tx, organizationId, conversationId);
 
@@ -220,6 +227,23 @@ export async function saveChatContact(
   return saved.result;
 }
 
+/**
+ * El equipo cerró la conversación y el visitante volvió a escribir en la misma pestaña: la nueva conversación hereda el
+ * nombre, el teléfono y el contacto vigentes de su sesión. Sin esto el taller recibiría un «Visitante web» sin a dónde
+ * escribirle, aunque en la ventana se le prometió que le escribirán.
+ */
+export async function linkSessionContact(organizationId: string, conversationId: string, handle: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inbox:${organizationId}:webchat:${handle}`}))`;
+    const [contact] = await contactHistory(tx, organizationId, handle);
+    if (!contact || (await lockConversation(tx, organizationId, conversationId)).contactPhone) return;
+    const previous = await tx.conversation.findFirst({ where: { id: contact.conversationId, organizationId }, select: { leadId: true } });
+    // No crea contactos: si el suyo sigue pendiente por cupo, reconcileChatContacts liga también esta conversación.
+    const lead = await upsertChatLead(tx, organizationId, previous?.leadId ?? null, { sessionId: handle.slice(4), name: contact.name, phone: contact.phone, consent: contact.consent }, false);
+    await tx.conversation.update({ where: { id: conversationId }, data: { contactName: contact.name, contactPhone: contact.phone, phoneKey: phoneKey(contact.phone), leadId: lead?.id ?? null } });
+  });
+}
+
 /** Crea los contactos que quedaron pendientes por cupo. Lo llama el reloj cada 5 minutos; solo revisa la organización de Wolf. */
 export async function reconcileChatContacts(opts: { organizationId?: string; limit?: number } = {}): Promise<number> {
   const org = await getWolfLandingOrg();
@@ -240,7 +264,8 @@ export async function reconcileChatContacts(opts: { organizationId?: string; lim
         const [contact] = await contactHistory(tx, org.id, conversation.contactHandle);
         if (!contact) return false;
         const lead = await upsertChatLead(tx, org.id, null, { sessionId: conversation.contactHandle.slice(4), name: contact.name, phone: contact.phone, consent: contact.consent }, true);
-        await tx.conversation.update({ where: { id }, data: { leadId: lead!.id } });
+        // Todas las conversaciones de esa sesión que esperaban el mismo contacto.
+        await tx.conversation.updateMany({ where: { organizationId: org.id, channel: "webchat", contactHandle: conversation.contactHandle, leadId: null, contactPhone: { not: null } }, data: { leadId: lead!.id } });
         await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El contacto pendiente ya se agregó al CRM." } });
         return lead!.created;
       });

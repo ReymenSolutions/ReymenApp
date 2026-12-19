@@ -111,6 +111,19 @@ describe("a qué organización entra", () => {
     expect(db.tables.conversation).toHaveLength(0);
   });
 
+  it.each([["vacío", ""], ["inválido", "tallerwolf.com"], ["de otro protocolo", "ftp://wolf.example"]])("con el origen de Wolf %s, Wolf se rechaza aunque esté en WEB_ALLOWED_ORIGINS, y Reymen sigue igual", async (_name, value) => {
+    vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", value);
+    vi.stubEnv("WEB_ALLOWED_ORIGINS", `https://tallerwolf.com,https://test.tallerwolf.com,${WOLF},https://campana.reymen.example`);
+    for (const headers of [{ origin: "https://tallerwolf.com" }, { origin: "https://test.tallerwolf.com", "x-forwarded-host": "app.reymen.mx" }, fromWolf]) {
+      expect((await say({}, headers)).status).toBe(403);
+      expect((await leads.POST(post("leads", contact, headers))).status).toBe(403);
+    }
+    expect(db.tables.conversation).toHaveLength(0);
+    expect((await say({}, fromReymen)).status).toBe(200);
+    expect((await say({}, { origin: "https://campana.reymen.example", "x-forwarded-host": "app.reymen.mx" })).status).toBe(200);
+    expect(db.tables.conversation.every((c) => c.organizationId === REYMEN_ORG.id)).toBe(true);
+  });
+
   it("si Wolf no está disponible responde 503, sin caer en Reymen", async () => {
     wolfOrg.mockResolvedValue(null);
     expect((await say()).status).toBe(503);
@@ -270,7 +283,16 @@ describe("la IA solo elige; nunca escribe al visitante", () => {
     const messageId = "message_0123456789";
     await say({ messageId });
     db.tables.message.find((m) => m.role === "ASSISTANT")!.content = PROMISES[0];
+    expect(db.tables.conversation[0].status).toBe("OPEN");
     expect(await (await say({ messageId })).json()).toMatchObject({ reply: null, handoff: true });
+    expect(db.tables.conversation[0]).toMatchObject({ status: "ESCALATED", aiHandled: false });
+    await say({ messageId });
+    expect(db.tables.message.filter((m) => m.role === "SYSTEM")).toHaveLength(1);
+  });
+
+  it("la clasificación espera menos que el navegador (45 s)", async () => {
+    await say();
+    expect((generate.mock.calls[0][3] as { timeoutMs: number }).timeoutMs).toBeLessThanOrEqual(20_000);
   });
 
   it("un error, un rechazo o la falta de presupuesto pasan a una persona sin mostrar el detalle", async () => {
@@ -348,6 +370,69 @@ describe("WhatsApp del visitante de Wolf", () => {
       await leave({ ...A, ...op(1, 0) });
       expect(await (await leave({ ...A, ...op(2, 0) })).json()).toEqual({ success: true, version: 1 });
       expect(db.tables.message.filter((m) => m.role === "USER")).toHaveLength(1);
+    });
+  });
+
+  it("la nota de un conflicto lleva también lo que escribió el visitante", async () => {
+    await leave({ ...A, ...op(1, 0) });
+    await leave({ ...B, ...op(2, 1) });
+    await leave({ ...C, ...op(3, 1), message: "Es urgente, no frena" });
+    const note = db.tables.message.find((m) => String(m.content).includes("sin confirmarlo"))!;
+    expect(note.content).toContain("+528133330000");
+    expect(note.content).toContain("Su mensaje: Es urgente, no frena");
+  });
+
+  describe("si el equipo ya cerró la conversación", () => {
+    const close = () => { db.tables.conversation.at(-1)!.status = "RESOLVED"; };
+
+    it("al volver a escribir, la nueva lleva nombre, teléfono y contacto vigentes", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      await leave({ ...B, ...op(2, 1) });
+      close();
+      says('{"id":"handoff"}');
+      expect(await (await say({ message: "¿Siguen ahí?" })).json()).toMatchObject({ handoff: true });
+      expect(db.tables.conversation).toHaveLength(2);
+      expect(db.tables.conversation[1]).toMatchObject({ status: "ESCALATED", contactName: "Luis Prueba", contactPhone: "+528122220000", phoneKey: "8122220000", leadId: db.tables.lead[0].id });
+      expect(db.tables.lead).toHaveLength(1);
+    });
+
+    it("con el contacto pendiente por cupo, la nueva lleva el teléfono y se liga al conciliar", async () => {
+      planFull = true;
+      await leave({ ...A, ...op(1, 0) });
+      close();
+      await say({ message: "¿Siguen ahí?" });
+      expect(db.tables.conversation[1]).toMatchObject({ contactPhone: "+528111110000", leadId: null });
+      planFull = false;
+      expect(await reconcileChatContacts()).toBe(1);
+      expect(db.tables.conversation.map((c) => c.leadId)).toEqual([db.tables.lead[0].id, db.tables.lead[0].id]);
+    });
+
+    it("respeta el contacto con el que el equipo lo fusionó y el teléfono que corrigió", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      const merged = await db.client.lead.create({ data: { organizationId: WOLF_ORG.id, name: "Cliente", phone: "+528100000009" } });
+      db.tables.lead[0].deletedAt = new Date();
+      db.tables.conversation[0].leadId = merged.id;
+      close();
+      await say({ message: "¿Siguen ahí?" });
+      expect(db.tables.conversation[1].leadId).toBe(merged.id);
+      expect(db.tables.lead[1].phone).toBe("+528100000009");
+    });
+
+    it("quien no dejó sus datos, otra sesión y reymen.mx siguen sin teléfono", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      close();
+      await say({ sessionId: "session_9876543210" });
+      await say({}, fromReymen);
+      expect(db.tables.conversation.slice(1).map((c) => c.contactPhone)).toEqual([null, null]);
+    });
+
+    it.each([["el mismo envío", op(1, 0)], ["los mismos datos desde una pantalla atrasada", op(2, 0)]])("repetir %s abre otra y avisa, una sola vez", async (_name, again) => {
+      await leave({ ...A, ...op(1, 0) });
+      close();
+      expect(await (await leave({ ...A, ...again })).json()).toEqual({ success: true, version: 2 });
+      expect(await (await leave({ ...A, ...again })).json()).toEqual({ success: true, version: 2 });
+      expect(db.tables.conversation).toHaveLength(2);
+      expect(db.tables.conversation[1]).toMatchObject({ status: "ESCALATED", unreadCount: 1, contactPhone: "+528111110000", leadId: db.tables.lead[0].id });
     });
   });
 

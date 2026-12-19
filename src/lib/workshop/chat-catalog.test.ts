@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_CATALOG, CHAT_DISCLAIMER, bookingFormText, catalogIdOf, catalogText, chooseChatReply, parseChoice } from "./chat-catalog";
 
 const site = (file: string) => readFileSync(`sites/taller-wolf/v8/${file}`, "utf8");
@@ -77,5 +77,21 @@ describe("modo simulado (AI_DRAFT_PROVIDER=mock)", () => {
     vi.stubEnv("AI_DRAFT_PROVIDER", "mock");
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     expect(await chooseChatReply("org", "conv", [{ role: "USER", content }])).toMatchObject(id ? { action: "reply", id } : { action: "handoff" });
+  });
+});
+
+describe("festivos y días concretos", () => {
+  beforeEach(() => { vi.stubEnv("AI_DRAFT_PROVIDER", "mock"); });
+  afterEach(() => vi.unstubAllEnvs());
+  const ask = (content: string) => chooseChatReply("org", "conv", [{ role: "USER", content }]);
+  // El proveedor simulado elige «hours» en todas: quien las detiene es el servidor.
+  it.each(["¿Abren hoy?", "¿ABREN MAÑANA?", "¿Qué horario tienen en Navidad?", "¿Cierran el día festivo?", "Horario del 16 de septiembre", "¿Abren en el puente?", "Are you open today?", "Open on Christmas?", "Are you open right now?", "What are your holiday hours?", "Are you open on May 1?"])("%s pasa a una persona", async (text) => {
+    expect(await ask(text)).toEqual({ action: "handoff", reason: "pregunta si el taller abre un día concreto" });
+  });
+  it.each(["¿Qué horario tienen?", "¿Abren los sábados?", "¿A qué hora abren en la mañana?", "What are your hours?", "Are you open on Saturdays?"])("%s recibe el horario general", async (text) => {
+    expect(await ask(text)).toEqual({ action: "reply", id: "hours" });
+  });
+  it("una cita para hoy sigue siendo una cita", async () => {
+    expect(await ask("Quiero una cita para hoy")).toEqual({ action: "reply", id: "appointment" });
   });
 });
