@@ -33,7 +33,7 @@ it.each([[false, undefined], [true, undefined], [false, '04'], [false, '28']] as
         $queryRaw: vi.fn(), user: { findFirst: () => ({ id: 'owner' }) }, organization: { findFirst: () => ({ id: 'wolf' }) },
         workshopWorkOrder: { findFirst: () => order }, workshopPaymentNotice: { count: () => 0 },
         organizationFiscalConfig: { findFirst: () => config, update: vi.fn() },
-        workshopFiscalLink: { findFirst: vi.fn() },
+        workshopFiscalLink: { findFirst: () => { throw Error("Una simulación no condiciona el PUE"); } },
         workshopInvoice: {
             findFirst: ({ where }: { where: { organizationId: string; id?: string } }) =>
                 row.id && where.organizationId === row.organizationId && (!where.id || where.id === row.id) ? { ...row } : null,
@@ -69,6 +69,16 @@ it.each([[false, undefined], [true, undefined], [false, '04'], [false, '28']] as
     expect((await stampFiscalInvoice(id, false, 1)).ok).toBe(false);
     expect(pac.issue).not.toHaveBeenCalled();
     const stamp = () => stampFiscalInvoice(id, true, 1);
+    // Un borrador anterior al cambio puede contener un envío cuyo total difiera de Caja.
+    const payload = row.payload as { items: { product: { price: number } }[] };
+    const stale = structuredClone(payload);
+    stale.items[0].product.price = 100.01;
+    row.payload = stale;
+    expect(await stamp()).toMatchObject({ ok: false, error: expect.stringContaining('116.01') });
+    expect(row.estado).toBe('BORRADOR');
+    expect(pac.find).not.toHaveBeenCalled();
+    expect(pac.issue).not.toHaveBeenCalled();
+    row.payload = payload;
     const download = (format: string) => GET(new Request('https://local.invalid/api/workshop/invoices/' + id + '/' + format),
         { params: Promise.resolve({ id, format }) });
     for (const [role, org] of [['OWNER', 'other'], ['AGENT', 'wolf']]) {
