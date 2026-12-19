@@ -51,3 +51,7 @@ Bloqueo provisional de devoluciones y cancelación de orden con factura ENVIANDO
 ### 19 dic 2026 · F2
 
 El proveedor simulado y el doble de persistencia existen solo en pruebas. El recorrido automático invoca las acciones y rutas privadas con su control de acceso. No se incorpora ningún modo de suplantación ni se habilita la emisión.
+
+### 19 dic 2026 · F3a, tarjeta por factura
+
+Caja conserva TARJETA. La vista previa pide crédito (04) o débito (28) por operación y guarda la forma predominante en el documento. No usa el valor de la configuración histórica del emisor. En pagos mixtos con empate se mantiene el bloqueo. Revisar con contador los pagos que combinan varias tarjetas y las clasificaciones propuestas. Fuente consultada para los códigos de tarjeta, [SAT, RMF 2026, página 255](https://www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/documentos2026/rmf/rmf/RMF_2026-DOF-28122025.pdf#page=255). Validar el catálogo vigente antes de emitir.

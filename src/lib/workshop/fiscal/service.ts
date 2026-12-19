@@ -10,7 +10,7 @@ export type FiscalActor = {
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonObject;
 function event(actor: FiscalActor, id: string, tipo: string, detalle: Prisma.InputJsonObject = {}) { return { organizationId: actor.organizationId, invoiceId: id, creadoPorId: actor.userId, tipo, detalle }; }
 /** Transactional snapshot and identity shared by order and its converted quote. */
-export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, orderId: string, configId: string, receiver: Receiver) {
+export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, orderId: string, configId: string, receiver: Receiver, card?: string) {
     const r = receiverSchema.parse(receiver);
     return db.$transaction(async (tx) => {
         await tx.$queryRaw `SELECT id FROM "WorkshopWorkOrder" WHERE id=${orderId} AND "organizationId"=${actor.organizationId} FOR UPDATE`;
@@ -31,7 +31,7 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
         const defaults = defaultsSchema.parse(config.defaults), totals = fiscalSnapshot(order.items, defaults);
         if (!totals.total.gt(0))
             throw Error('La factura requiere un total positivo.');
-        const form = paymentForm(order.cashMovements, totals.total, defaults.cardPaymentForm);
+        const form = paymentForm(order.cashMovements, totals.total, card ?? null);
         if (prior && prior.fiscalConfigId !== config.id)
             throw Error('La corrección debe usar el mismo emisor.');
         const id = prior?.id ?? randomUUID(), key = randomUUID(), folio = prior?.folio ?? config.folioSiguiente;
@@ -48,7 +48,7 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
         await tx.workshopInvoiceItem.createMany({ data: totals.items.map(i => ({ ...i, organizationId: actor.organizationId, invoiceId: id })) });
         await tx.customerFiscalData.updateMany({ where: { organizationId: actor.organizationId, customerId: order.customerId }, data: { esDefault: false } });
         await tx.customerFiscalData.upsert({ where: { organizationId_customerId_rfc: { organizationId: actor.organizationId, customerId: order.customerId, rfc: r.rfc } }, create: { organizationId: actor.organizationId, customerId: order.customerId, ...r, esDefault: true }, update: { ...r, esDefault: true } });
-        await tx.workshopInvoiceEvent.create({ data: event(actor, id, prior ? 'CORRECCION' : 'BORRADOR') });
+        await tx.workshopInvoiceEvent.create({ data: event(actor, id, prior ? 'CORRECCION' : 'BORRADOR', { formaPago: form }) });
         return id;
     });
 }
@@ -74,8 +74,7 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
             if (await tx.workshopPaymentNotice.count({ where: { organizationId: actor.organizationId, orderId: order.id, reviewedAt: null } }))
                 throw Error('Confirma los avisos de cobro pendientes.');
             const fresh = fiscalSnapshot(order.items, current.fiscalConfig.defaults);
-            const defaults = defaultsSchema.parse(current.fiscalConfig.defaults);
-            const form = paymentForm(order.cashMovements, fresh.total, defaults.cardPaymentForm);
+            const form = paymentForm(order.cashMovements, fresh.total, current.formaPago);
             const issuer = current.emisor as Record<string, unknown>;
             if (['rfc', 'nombre', 'regimenFiscal', 'cpFiscal'].some(field => issuer[field] !== current.fiscalConfig[field as 'rfc' | 'nombre' | 'regimenFiscal' | 'cpFiscal']))
                 throw Error('El emisor cambió. Actualiza la vista previa antes de timbrar.');

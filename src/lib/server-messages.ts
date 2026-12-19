@@ -15,7 +15,7 @@ const EN: Record<string, string> = {
   "Configura la URL HTTPS de Reymen antes de compartir.": "Configure the Reymen HTTPS URL before sharing.",
   "Configura la llave de enlaces fiscales privados.": "Configure the signing key for private invoice links.",
   "Configura la llave fiscal de cifrado de 32 bytes fuera de la base de datos.": "Configure the 32-byte encryption key outside the database.",
-  "Configura si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.": "Specify whether Card means credit (04) or debit (28). The register does not distinguish them.",
+  "Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.": "Specify whether Card means credit (04) or debit (28). The register does not distinguish them.",
   "Configura un emisor sandbox activo.": "Set up an active sandbox issuer.",
   "Confirma la vista previa.": "Confirm the preview.",
   "Confirma los avisos de cobro pendientes.": "Confirm pending payment notices.",

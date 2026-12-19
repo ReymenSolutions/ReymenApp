@@ -12,7 +12,7 @@ vi.mock('@/lib/workshop/fiscal/binding', () => ({ fiscalProvider: mock.provider 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
-it.each([false, true])('flujo fiscal por acciones y descargas con respuesta perdida = %s', async lost => {
+it.each([[false, undefined], [true, undefined], [false, '04'], [false, '28']] as const)('flujo fiscal por acciones y descargas con respuesta perdida = %s, tarjeta %s', async (lost, card) => {
     vi.stubEnv('WORKSHOP_FISCAL_SANDBOX_ENABLED', 'true');
     vi.stubEnv('WORKSHOP_FISCAL_WOLF_ORG_ID', 'wolf');
     const login = (role = 'OWNER', organizationId = 'wolf') => mock.auth.mockResolvedValue({ user: { id: 'owner', role, organizationId } });
@@ -23,13 +23,13 @@ it.each([false, true])('flujo fiscal por acciones y descargas con respuesta perd
     const order = { id: 'order', estado: 'LISTA_PARA_ENTREGA', saldo: new D(0), customerId: 'customer',
         items: [{ tipo: 'SERVICIO', concepto: 'Servicio', cantidad: new D(1), precioUnitarioNeto: new D(100),
             importeNeto: new D(100), ivaImporte: new D(16), importeConIva: new D(116) }],
-        cashMovements: [{ tipo: 'INGRESO', metodo: 'EFECTIVO', monto: new D(116) }] };
+        cashMovements: [{ tipo: 'INGRESO', metodo: card ? 'TARJETA' : 'EFECTIVO', monto: new D(116) }] };
     const row: Record<string, unknown> = { revision: 1, fiscalConfig: config, leaseUntil: null };
     const events = vi.fn();
     // Doble transaccional en memoria. La contención real se prueba en fiscal.integration.
     let queue = Promise.resolve<unknown>(null);
     Object.assign(mock.db, {
-        $transaction: (run: (tx: object) => Promise<unknown>) => queue = queue.then(() => run(mock.db)),
+        $transaction: (run: (tx: object) => Promise<unknown>) => queue = queue.catch(() => null).then(() => run(mock.db)),
         $queryRaw: vi.fn(), user: { findFirst: () => ({ id: 'owner' }) }, organization: { findFirst: () => ({ id: 'wolf' }) },
         workshopWorkOrder: { findFirst: () => order }, workshopPaymentNotice: { count: () => 0 },
         organizationFiscalConfig: { findFirst: () => config, update: vi.fn() },
@@ -57,7 +57,10 @@ it.each([false, true])('flujo fiscal por acciones y descargas con respuesta perd
         cancel: vi.fn(async () => ({ ...doc, status: 'canceled', cancellationStatus: 'accepted' })),
     };
     mock.provider.mockReturnValue(pac);
-    const preview = await prepareFiscalInvoice('order', config.id, receiver);
+    if (card) expect((await prepareFiscalInvoice('order', config.id, receiver)).ok).toBe(false);
+    const preview = await prepareFiscalInvoice('order', config.id, receiver, card);
+    expect(row.formaPago).toBe(card ?? '01');
+    expect(order.cashMovements[0].metodo).toBe(card ? 'TARJETA' : 'EFECTIVO');
     expect(preview.ok).toBe(true);
     if (!preview.ok) throw Error(preview.error);
     const id = preview.value;

@@ -75,5 +75,5 @@ export function paymentForm(payments: {
         return '03';
     if (method === 'TARJETA' && ['04', '28'].includes(card ?? ''))
         return card!;
-    throw Error('Configura si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.');
+    throw Error('Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.');
 }
