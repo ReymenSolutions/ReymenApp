@@ -382,7 +382,7 @@ export const loyaltyStrings = defineDict({
     showQr: "Muestra este QR en caja para registrar tu visita.",
     qrAlt: "Código QR de tu tarjeta de lealtad",
     walletApple: "Agregar a Apple Wallet",
-    walletGoogle: "Agregar a Google Wallet",
+    walletGoogle: "Agregar a la Billetera de Google",
     walletSaveTip: "Guarda esta página en tu pantalla de inicio: siempre muestra tu progreso actualizado.",
     walletErrorUnavailable: "No pudimos agregar tu tarjeta a Wallet en este momento. Intenta de nuevo en unos minutos; tu tarjeta aquí sigue funcionando igual.",
     walletErrorNotConfigured: "Wallet todavía no está disponible para este negocio. Tu tarjeta aquí sigue funcionando igual.",

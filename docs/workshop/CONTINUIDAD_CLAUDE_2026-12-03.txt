@@ -1,0 +1,203 @@
+REPORTE DE CONTINUIDAD PARA CLAUDE — TALLER WOLF / WORKSHOP
+Corte de esta conversación: 3 de diciembre de 2026
+Repositorio: ReymenSolutions/ReymenApp
+Rama de trabajo: codex/workshop-wolf-site-crm
+Último commit de implementación comprobado: 4ad415c
+
+1. OBJETIVO ACTUAL Y PERSONAS
+
+Reynol administra el proyecto; Lance, su hermano, también participa y pide instrucciones sencillas para actualizar el VPS por SSH/Termius. El cliente piloto es Taller Wolf. El trabajo reciente se concentró en la web y su portada, sin ampliar el backend de Workshop.
+
+Se trabaja primero en TEST. Los cambios recientes están enviados a GitHub en la rama indicada. No se desplegó producción desde esta sesión. Tampoco se ha confirmado que Lance/Reynol hayan instalado el último commit en el VPS: proporcionar un comando no prueba que ya fue ejecutado.
+
+La última petición es entregar este reporte para que Claude continúe con contexto. Antes de iniciar otra modificación, revisar qué objetivo desea retomar el usuario.
+
+2. FUENTE CORRECTA DE LA WEB: IMPORTANTE
+
+La versión correcta proviene del ZIP del usuario con la carpeta local original:
+C:\Users\reyno\Downloads\Taller Wolf Web\v8
+
+Ahora se mantiene en el repo en:
+sites/taller-wolf/v8/
+
+Es HTML/CSS/JS estático, ES/EN, sin build de frontend. El contenedor sirve v8/ como raíz.
+
+No tomar como base los HTML de la raíz sites/taller-wolf/ ni versiones v0-v7. Claude había trabajado una portada en la raíz antigua, incluida en PR #204/main; el diseño se trasladó a la v8 conectada. Cambiar solo la raíz antigua no actualiza la web que sirve TEST. No cambiar la rama del despliegue a main por asumir que contiene todos estos incrementos.
+
+Se mantiene el generador como fuente:
+  cd sites/taller-wolf
+  node herramientas/paginas-v8.js v8
+
+Archivos de portada:
+- herramientas/paginas-v8.js: genera páginas, traducciones y preload del fondo.
+- herramientas/home-v4.html: plantilla de la portada.
+- herramientas/home-v4.js: ensambla plantilla, formulario compartido y visor.
+- herramientas/home-v4-texts.json: textos ES/EN de la portada.
+- v8/assets/home-v4.css: diseño responsive y animaciones.
+- v8/assets/home-v4.js: interacciones de la portada.
+- v8/assets/app.js: idioma, formulario conectado al CRM, consentimiento y lógica común.
+- v8/index.html: resultado generado; no editarlo como única fuente.
+
+El nombre v4 en estos archivos identifica el diseño visual, NO la versión antigua del sitio. Son parte de la web activa v8.
+
+3. CAMBIOS DE LAS ÚLTIMAS HORAS
+
+A) Quitar contraseña de acceso a la web
+Commit: 0bdf681
+
+El usuario pidió eliminar el login de la web. Se retiró SOLO la autenticación básica del sitio estático, no el login de ReymenApp ni sus permisos.
+
+Cambios:
+- docker/nginx.wolf-site.conf: quitadas auth_basic y auth_basic_user_file.
+- docker/docker-compose.test.yml: retirado el montaje .wolf-site.htpasswd.
+- deploy/test/configure-wolf-site.sh: ya no solicita ni genera contraseña del sitio.
+- deploy/test/refresh-wolf-site.sh: ya no exige el archivo de contraseñas.
+
+Se preservaron proxy de API, límites de carga, cabeceras y resolución del proxy de confianza. No retirar esos controles para abrir la web.
+
+B) Corregir el lobo cortado o duplicado al recargar
+
+El intento anterior animaba copias recortadas de una imagen que ya tenía el logo incrustado. Esa técnica producía cortes y superposiciones. En 0bdf681 se quitaron las capas y se animó provisionalmente la imagen completa. No restablecer las máscaras wolf-layer/wolf-emblem/wolf-letters/wolf-tagline de e4b16a8.
+
+El usuario generó nuevos recursos para separar fondo y marca. Se iteraron prompts porque una primera imagen era un montaje mecánico incoherente y otra mostraba un SUV identificable. El resultado aprobado de referencia es un primer plano del motor instalado con cofre abierto, taller oscuro, acentos rojos y espacio a la derecha para texto.
+
+C) Integrar el nuevo motor panorámico
+Commit: 4ad415c
+
+Se recibieron dos archivos descargables sin extensión:
+- Motor de alto rendimiento en taller oscuro1
+- Motor de alto rendimiento en taller oscuro2
+
+Ambos eran PNG RGB de 1672 x 941 px. Se inspeccionaron y eligió oscuro2 por su detalle/textura del cofre. No eran recursos de 3840 x 2160 aunque esa resolución se había solicitado en el prompt. No afirmar que la web usa una imagen 4K.
+
+Recursos guardados:
+- v8/assets/hero/wolf-engine-source.png: original elegido, 2,072,137 bytes.
+- v8/assets/hero/wolf-engine.webp: versión servida, 188,958 bytes.
+
+La portada precarga el WebP. El fondo elegido no trae el logo, de modo que no se duplica al superponer la marca.
+
+También hubo adjuntos inline con nombres/rutas Windows:
+- WOLF-logo-lienzo-original-RGBA.png
+- Motor WOLF en taller mecánico.png
+
+Esos dos no llegaron como archivos locales descargables en el entorno. Se informó al usuario. NO se integró ni verificó el supuesto RGBA de Windows.
+
+Se reutilizó el logo oficial que sí existe:
+  v8/taller-wolf-logo-limpio.png
+Es RGB 800 x 825, fondo negro. Se integra con mix-blend-mode: screen en una capa independiente. No llamarlo PNG transparente real. El CSS suaviza los bordes exteriores para evitar la línea del lienzo. Si luego se recibe un RGBA real, comprobarlo e integrarlo preservando proporción; no es necesario regenerar el motor.
+
+La portada actual:
+- Escritorio desde 900 px: sección panorámica 16:9, fondo completo, marca arriba a la izquierda, texto y botones a la derecha.
+- Móvil/tablet bajo 900 px: encuadre vertical, altura mínima 620 px, degradado para legibilidad y botones al pie.
+- Fondo, marca y texto tienen animaciones independientes de entrada.
+- Se respeta prefers-reduced-motion.
+- No afirmar que la animación reproduce exactamente cada movimiento del video original; las entradas actuales son CSS y no un video renderizado.
+
+Se conservaron los botones Cotizar Ahora y WhatsApp, el formulario conectado, el catálogo y el visor 3D desplegable.
+
+D) Diseño anterior que también se debe conservar
+
+Commits de referencia:
+- e96ea6f: adaptación a escritorio e imagen por servicio.
+- d8aa80f: traslado del diseño de Claude/video a v8 bilingüe y conectada.
+- 03668db: traslado previo del diseño de Muse a v8.
+
+En «Qué necesita tu auto», Frenos conserva la imagen del video; Afinación, Diagnóstico y Suspensión muestran sus ilustraciones existentes del catálogo. Hay once servicios en el catálogo completo. No inventar servicios, teléfonos, precios ni usuarios.
+
+4. PRUEBAS REALIZADAS Y LÍMITES
+
+Cambio de contraseña:
+- Nginx local aceptó la configuración.
+- HTTP 200 en la web sin desafío de autenticación básica.
+- Los scripts de configuración y recarga pasaron bash -n.
+
+Última portada:
+- Playwright/Chromium local en 320x740, 390x844, 768x1024, 900x600, 1366x768, 1600x900 y 1920x1080.
+- Sin desbordamiento horizontal durante la entrada.
+- Una sola marca, fondo cargado y proporción 16:9 desde 900 px.
+- Animaciones desactivadas con reducción de movimiento.
+- Textos ES/EN comprobados.
+- Verificados destino del botón Cotizar, enlace WhatsApp y presencia del formulario.
+- Inspeccionadas capturas de escritorio y móvil.
+- git diff --check pasó.
+
+Límites: el visor 3D se aisló para estas pruebas visuales; no se verificó su funcionamiento en esta pasada. Tampoco se envió una solicitud real al backend del VPS ni se comprobó la base del VPS. No declarar aprobada la integración de producción por estas pruebas.
+
+5. ACTUALIZACIÓN DE TEST
+
+Dominio de prueba: https://test.tallerwolf.com
+Repo del VPS: /home/emilianorm/reymen-test/app
+Servicio Compose: wolf-site
+Contenedor: reymen-test-wolf-site
+Compose: docker/docker-compose.test.yml
+Nginx: docker/nginx.wolf-site.conf
+Raíz estática montada: sites/taller-wolf/v8/
+
+Comando entregado al usuario para pegar DENTRO de la sesión SSH del VPS:
+
+sudo /home/emilianorm/reymen-test/app/deploy/test/update.sh codex/workshop-wolf-site-crm && sudo /home/emilianorm/reymen-test/app/deploy/test/refresh-wolf-site.sh
+
+Después abrir test.tallerwolf.com y recargar sin caché (Ctrl + F5 en PC).
+
+No ejecutar este comando en el CMD local de Windows esperando que encuentre las rutas Linux. Si necesita guía, primero abrir Termius/SSH y confirmar que el prompt corresponde al VPS. No pedir ni publicar contraseñas o claves.
+
+La recarga recrea el contenedor del sitio y resuelve el nginx-proxy de confianza en proxy-net. Si ese proxy cambia de IP, volver a ejecutar refresh-wolf-site.sh. No sustituir la confianza por cualquier IP/cabecera del cliente.
+
+6. INTEGRACIÓN WEB / WORKSHOP QUE NO DEBE ROMPERSE
+
+Endpoint del formulario: POST /api/workshop/public/inquiries, mismo origen vía Nginx a la app de TEST.
+La organización se fija en el servidor mediante configuración. La web crea solicitud y Lead CRM; no es una cotización financiera ni una aprobación del trabajo.
+
+Placas y kilometraje son opcionales en el formulario público. Marca/modelo tienen listas con buscador. Hay confirmación visual de solicitud recibida. El usuario pidió conservar la lógica existente de fusión de contactos; no reemplazarla por deduplicación automática por teléfono.
+
+Mantener CSP y dependencias del visor 3D. No borrar blob: ni wasm-unsafe-eval indiscriminadamente. Mantener mapa por consentimiento, idioma ES/EN y conexión CRM.
+
+7. WORKSHOP: IMPLEMENTADO PREVIAMENTE EN LA RAMA
+
+Este resumen se basa en PROGRESS.md; no representa una nueva auditoría del backend en esta sesión.
+
+- Módulo dentro de ReymenApp con permisos por organización y rol.
+- Clientes/prospectos del CRM, vehículos y solicitudes web.
+- Cotizaciones netas, IVA configurable (16% o cero), PDF, folios y conversión única a orden.
+- Recepción, diagnóstico, checklist y fotos privadas.
+- Inventario, compras y movimientos de caja.
+- Anticipos y abonos, saldo, liquidación y crédito explícito para entrega.
+- Mecánico reporta pago; administración confirma su registro en Caja.
+- Alertas internas de cobro/recolección tardía.
+- Edición de borradores, revisiones de cotización emitida, cancelaciones y devoluciones con auditoría.
+- Guía de uso ES/EN, incluyendo corrección de errores y cancelación.
+- Panel de pendientes, buscador por vehículo/contacto, pasos guiados de cotización y demo local aislada.
+
+Leer el código antes de ampliar estos flujos; no reimplementarlos por asumir que faltan.
+
+8. PENDIENTES COMUNICADOS A LANCE
+
+Orden recomendado, no estimación de esfuerzo:
+1) Confirmar instalación y apariencia de la última portada en el VPS TEST.
+2) Probar con el taller el recorrido completo: solicitud web -> cotización -> aprobación -> orden -> anticipo -> reparación -> liquidación -> entrega. Confirmar datos CRM y Caja.
+3) Configurar correo @tallerwolf.com: proveedor, buzón, MX/SPF/DKIM/DMARC, envío y recepción.
+4) Finalizar aviso de privacidad: responsable, correo real controlado por el taller y retención. Sigue borrador. Los datos provisionales de conversaciones anteriores no son una confirmación legal/publicable.
+5) Desarrollar compartir Antes/Después: seleccionar fotos privadas, descripciones, documento con vehículo/servicio/logo y revisión/descarga/envío por WhatsApp. Capturar fotos ya existe; esta presentación para compartir sigue pendiente.
+6) Conciliar costo real de refacciones consumidas con compras/inventario para utilidad final por orden. La utilidad de cotización es estimada.
+7) Reglas/historial de mantenimiento y recordatorios (p.ej. revisión a seis meses). Reglas, consentimiento y deduplicación en ReymenApp; n8n como canal de entrega. Sugerencias internas parciales no equivalen a automatización completa.
+8) Prueba de facilidad de uso con mecánicos y ajustes de recepción, diagnóstico, trabajo y entrega.
+9) Cerrar aceptación y revisión de seguridad antes de producción. Confirmar DNS/TLS y publicación de tallerwolf.com; no afirmar su estado sin verificar.
+
+9. DOCUMENTACIÓN Y ADVERTENCIAS PARA CONTINUAR
+
+Leer AGENTS.md y, para trabajo del módulo:
+- docs/workshop/reymen-talleres-spec.md
+- docs/workshop/FASE0_AUDITORIA.md
+- docs/workshop/PROGRESS.md (leer entradas finales para el estado reciente)
+- docs/workshop/TASKS.md
+- sites/taller-wolf/README.md
+
+TASKS.md y HANDOFF.md tienen frases históricas que quedaron desactualizadas (por ejemplo, logo aún faltante, autenticación básica y navegación anterior). Contrastarlas con las últimas entradas de PROGRESS y el código; no restaurar comportamientos antiguos para hacer coincidir una nota.
+
+El repo actual usa Next.js 16, aunque el prompt original decía 15. Para cambiar la app, seguir las guías de la versión instalada indicadas en AGENTS.md. La web estática no necesita un proyecto Next separado.
+
+En el checkout existe docs/workshop/AUDITORIA_INTEGRAL.md sin seguimiento de Git. Se ha preservado local y no se ha publicado en el repo público. No incluirlo por accidente con git add . ni sobrescribirlo.
+
+Mantener todo nuevo en esta rama o una continuación explícita y documentar cambios. Este reporte no autoriza desplegar producción, fusionar PRs ni cambiar datos reales. Para la próxima tarea, partir de 4ad415c o verificar sus descendientes, revisar el estado del árbol y conservar cambios de otros agentes.
+
+FIN DEL REPORTE

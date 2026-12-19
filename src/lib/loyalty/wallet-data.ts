@@ -1,3 +1,4 @@
+import { loyaltyBranding } from "./branding";
 // Datos de un pase de Wallet (Apple o Google) para un miembro de Lealtad.
 // La fuente de verdad sigue siendo la base de Reymen: el pase solo refleja
 // el estado en el momento en que se genera o se actualiza.
@@ -9,6 +10,7 @@ import { cardStyle, type CardStyle } from "./card-style";
 import { buildWalletCard, type WalletCard } from "./wallet";
 
 export interface WalletPassData {
+  brand?: "wolf";
   memberId: string;
   programId: string;
   businessName: string;
@@ -58,13 +60,15 @@ async function toPassData(member: {
   if (!rule) return null;
   const program = { ...base, rule };
   const cardUrl = appUrl(memberCardPath(member.organization.slug, member.publicToken));
-  const style = cardStyle(program);
+  const brand = loyaltyBranding(member.organization, program);
+  const style = cardStyle(brand.theme);
   const updatedAt = new Date(Math.max(member.updatedAt.getTime(), program.updatedAt.getTime()));
   return {
+    brand: brand.wolf ? "wolf" : undefined,
     memberId: member.id,
     programId: program.id,
     businessName: member.organization.name,
-    logoUrl: member.organization.logoUrl,
+    logoUrl: brand.logoUrl,
     programName: program.name,
     rewardName: program.rule.rewardName,
     cycleVisits: member.cycleVisits,

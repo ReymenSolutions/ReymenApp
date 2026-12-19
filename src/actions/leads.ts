@@ -14,9 +14,11 @@ import { findPotentialDuplicateLeads } from "@/lib/duplicate-detection";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { LeadStatus, UserRole } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
+import { normalizeLine } from "@/lib/text";
 
 const createLeadSchema = z.object({
-  name: z.string().min(1),
+  // Ronda 11: el nombre conserva sus espacios (los raros se vuelven espacio normal).
+  name: z.string().transform((v) => normalizeLine(v)).pipe(z.string().min(1)),
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   source: z.string().optional(),
@@ -71,6 +73,31 @@ export async function createLead(formData: FormData) {
   const duplicates = await findPotentialDuplicateLeads(session.user.organizationId, parsed.data, lead.id);
 
   return { success: true, leadId: lead.id, duplicates: duplicates.map((d) => ({ id: d.id, name: d.name, email: d.email, phone: d.phone })) };
+}
+
+/**
+ * Cierre Reventa: corregir el nombre de un contacto. Conserva espacios internos y acentos (solo extremos y espacios
+ * raros). Las tarjetas de Reventa ligadas a ese contacto y su apartado activo toman el nombre nuevo.
+ */
+export async function updateLeadName(leadId: string, rawName: string) {
+  const session = await auth();
+  if (!session?.user.organizationId) throw new UserError("No autorizado");
+  if (!can(session.user.role as UserRole, "leads:update_status")) throw new UserError("No autorizado");
+  await assertModuleEnabled(session.user.organizationId, "CRM");
+  const organizationId = session.user.organizationId;
+  const name = normalizeLine(rawName).slice(0, 120);
+  if (name.length < 1) throw new UserError("Escribe el nombre");
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, organizationId, deletedAt: null }, select: { id: true, name: true } });
+  if (!lead) throw new UserError("Contacto no encontrado");
+  if (lead.name === name) return { success: true };
+  await prisma.$transaction([
+    prisma.lead.update({ where: { id: lead.id }, data: { name } }),
+    prisma.resaleInquiry.updateMany({ where: { organizationId, leadId: lead.id }, data: { contactName: name } }),
+    prisma.resaleReservation.updateMany({ where: { organizationId, leadId: lead.id, status: "ACTIVO" }, data: { contactName: name } }),
+  ]);
+  await logAudit({ organizationId, userId: session.user.id, action: "lead.rename", resource: "Lead", resourceId: lead.id, metadata: { from: lead.name, to: name } });
+  revalidatePath("/portal", "layout");
+  return { success: true };
 }
 
 export async function updateLeadStatus(leadId: string, status: LeadStatus) {
@@ -252,6 +279,12 @@ export async function mergeLeads(primaryLeadId: string, duplicateLeadId: string)
     prisma.conversation.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.followUpLog.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.customer.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    // Tareas y lo de Reventa (interesados, apartados, ventas) también pasan al contacto que se conserva:
+    // si no, «Ver contacto» abría el contacto fusionado (borrado) y daba 404.
+    prisma.task.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleInquiry.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleReservation.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    prisma.resaleSale.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.lead.update({
       where: { id: primaryLeadId },
       data: {

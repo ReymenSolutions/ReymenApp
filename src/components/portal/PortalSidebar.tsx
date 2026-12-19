@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ChevronDown, Home, ListChecks, LayoutDashboard, Users, Zap, BarChart3, Settings, MessageSquare, Calendar, FileText, LogOut, Bot, Upload, GitBranch, Rocket, UtensilsCrossed, CreditCard, Contact, X, Gift, Building2, Wrench,
+  ChevronDown, Home, ListChecks, LayoutDashboard, Users, Zap, BarChart3, Settings, MessageSquare, Calendar, FileText, LogOut, Bot, Upload, GitBranch, Rocket, UtensilsCrossed, CreditCard, Contact, X, Gift, Building2, Wrench, Tag,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import type { PlatformModule } from "@prisma/client";
@@ -49,6 +49,7 @@ function useNavItems() {
     loyalty: t.loyalty,
     realty: t.realty,
     workshop: t.workshop,
+    resale: t.resale,
   };
 }
 
@@ -70,6 +71,7 @@ const NAV_ITEMS: { href: string; key: keyof ReturnType<typeof useNavItems>; icon
   { href: "/portal/loyalty", key: "loyalty", icon: Gift, section: "business", module: "LOYALTY" },
   { href: "/portal/realty", key: "realty", icon: Building2, section: "business", module: "REALTY" },
   { href: "/portal/workshop", key: "workshop", icon: Wrench, section: "business", module: "WORKSHOP" },
+  { href: "/portal/reventa", key: "resale", icon: Tag, section: "business", module: "RESALE" },
 
   // Con el módulo CRM, lo de clientes vive en UNA entrada "CRM" con pestañas (Hoy, Inbox, Leads, Pipeline,
   // Clientes del negocio). Sin CRM se conservan las entradas sueltas que sí aplican.
@@ -83,7 +85,7 @@ const NAV_ITEMS: { href: string; key: keyof ReturnType<typeof useNavItems>; icon
   { href: "/portal/automations", key: "automations", icon: Zap, section: "communication", module: "AUTOMATIONS", alsoActiveFor: ["/portal/templates"] },
 
   { href: "/portal/dashboard", key: "dashboard", icon: LayoutDashboard, section: "results" },
-  { href: "/portal/reports", key: "reports", icon: BarChart3, section: "results", anyModule: ["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY"] },
+  { href: "/portal/reports", key: "reports", icon: BarChart3, section: "results", anyModule: ["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY", "RESALE"] },
 
   { href: "/portal/onboarding", key: "onboarding", icon: Rocket, section: "account" },
   { href: "/portal/requests", key: "requests", icon: FileText, section: "account" },
@@ -117,7 +119,9 @@ export function PortalSidebar({ aiCenterEnabled = false, orgName, orgLogoUrl: in
   const pathname = usePathname();
   const { t, lang } = usePreferences();
   const originalLabels = useNavItems();
-  const labels = { ...originalLabels, ...(aiCenterEnabled ? { whatsapp: lang === "es" ? "Asistentes IA" : "AI Assistants" } : {}) };
+  // Reventa (ronda 6): quien vende por su cuenta no conoce «Dashboard» ni «CRM»; se dicen en palabras simples.
+  const resaleWords = enabledModules.includes("RESALE") && lang === "es" ? { dashboard: "Resumen (Dashboard)", crm: "Clientes (CRM)" } : {};
+  const labels = { ...originalLabels, ...resaleWords, ...(aiCenterEnabled ? { whatsapp: lang === "es" ? "Asistentes IA" : "AI Assistants" } : {}) };
   const visibleNavItems = NAV_ITEMS.filter((item) => (!item.module || enabledModules.includes(item.module)) && (!item.anyModule || item.anyModule.some((m) => enabledModules.includes(m))) && !(item.hiddenWithModule && enabledModules.includes(item.hiddenWithModule)));
 
   // Secciones cerradas por el usuario; se recuerdan en este navegador. Al

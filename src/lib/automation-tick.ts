@@ -10,11 +10,12 @@ import { runClockDetectors } from "@/lib/automation/detectors";
 import { processDomainEvents, purgeProcessedDomainEvents, type OutboxResult } from "@/lib/domain-events";
 import { sendDueTaskReminders } from "@/lib/tasks";
 import { notifyTaskReminder } from "@/lib/push";
+import { expireReservations } from "./resale/inventory";
 
 // Llave del candado del reloj de automatizaciones (cualquier entero fijo; solo debe ser única en la base).
 const TICK_LOCK_KEY = 7_204_001;
 
-export type TickResult = { ran: true; outbox: OutboxResult; dispatch: DispatchResult; purged: number; taskReminders: number } | { ran: false; reason: "locked" };
+export type TickResult = { ran: true; outbox: OutboxResult; dispatch: DispatchResult; purged: number; taskReminders: number; resaleExpired: number } | { ran: false; reason: "locked" };
 
 /**
  * Un "tick" del reloj (lo llama el cron del VPS cada 5 min): procesa la bandeja de eventos, envía a n8n las
@@ -40,7 +41,11 @@ export async function runAutomationTick(now: Date = new Date(), opts: { organiza
       let taskReminders = 0;
       try { taskReminders = (await sendDueTaskReminders(now, { organizationId: opts.organizationId, onReminder: notifyTaskReminder })).sent; }
       catch { console.error("[tasks] reminders failed; the next tick runs them again"); }
-      return { ran: true as const, outbox, dispatch, purged, taskReminders };
+      // Reventa: libera apartados vencidos (cada uno en su propia transacción, con movimiento y auditoría).
+      let resaleExpired = 0;
+      try { resaleExpired = (await expireReservations(now, { organizationId: opts.organizationId })).expired; }
+      catch { console.error("[resale] reservation expiry failed; the next tick retries"); }
+      return { ran: true as const, outbox, dispatch, purged, taskReminders, resaleExpired };
     },
     { timeout: 120_000, maxWait: 5_000 },
   );

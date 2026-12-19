@@ -1,3 +1,4 @@
+import { loyaltyBranding } from "@/lib/loyalty/branding";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getActiveProgram } from "@/lib/loyalty/service";
@@ -33,6 +34,7 @@ export default async function LoyaltyProgramPage({ searchParams }: { searchParam
         rewardHeadline: program.rule.rewardHeadline ?? "",
         scope: program.scope,
         branchId: program.branchId ?? "",
+        cardTemplate: program.cardTemplate === "premium" ? "premium" : program.cardTemplate === "classic" ? "classic" : "",
         cardColor: program.cardColor ?? "",
         cardAccent: program.cardAccent ?? "",
         cardIcon: program.cardIcon ?? "",
@@ -49,10 +51,21 @@ export default async function LoyaltyProgramPage({ searchParams }: { searchParam
         rewardHeadline: "",
         scope: "ORGANIZATION",
         branchId: "",
+        cardTemplate: "",
         cardColor: "",
         cardAccent: "",
         cardIcon: "",
       };
+
+  const brand = loyaltyBranding(ctx.org, initial);
+  if (brand.wolf) {
+    Object.assign(initial, brand.theme);
+    if (!program) {
+      initial.status = "PAUSED";
+      initial.visitGoal = 0;
+      initial.rewardType = "CUSTOM";
+    }
+  }
 
   let links: { main: PublicLink; branches: PublicLink[] } | null = null;
   if (program) {
@@ -93,7 +106,7 @@ export default async function LoyaltyProgramPage({ searchParams }: { searchParam
           {!ctx.canManage && <p className="text-xs text-amber-700">{L.canManageOnly}</p>}
         </CardHeader>
         <CardContent>
-          <ProgramForm key={program?.id ?? "new"} initial={initial} branches={ctx.branches} businessName={ctx.org.name} isNew={!program} readOnly={!ctx.canManage} />
+          <ProgramForm key={program?.id ?? "new"} initial={initial} wolf={brand.wolf} logoUrl={brand.logoUrl} branches={ctx.branches} businessName={ctx.org.name} isNew={!program} readOnly={!ctx.canManage} />
           {program && <p className="mt-4 text-xs text-slate-400">{L.versionNote(program.currentVersion)}</p>}
         </CardContent>
       </Card>

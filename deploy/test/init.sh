@@ -23,8 +23,10 @@ TEST_POS_DOMAIN=postest.reymen.mx
 TEST_PG_IMAGE=$pg_image
 TEST_DB_PASSWORD=$db_pw
 DATABASE_URL=postgresql://reymen_test:$db_pw@reymen-test-postgres:5432/reymen_test
-# Contraseña de TODOS los usuarios después de clonar producción (deploy/test/clone-prod.sh).
+# Contraseña de las cuentas autorizadas después de clonar producción (deploy/test/clone-prod.sh).
 TEST_PASSWORD=$test_pw
+# Correos de cuentas activas autorizadas a entrar a un clon nuevo, separados por coma.
+TEST_CLONE_LOGIN_ALLOWLIST=
 # Correos: en prueba solo se envían a estas direcciones (separadas por coma). Vacío = ninguno.
 TEST_EMAIL_ALLOWLIST=
 

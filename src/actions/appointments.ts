@@ -11,6 +11,7 @@ import { logAudit } from "@/lib/audit";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { AppointmentStatus } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
+import { appointmentOverlaps } from "@/lib/appointments/overlap";
 import { assertOrgLead } from "@/lib/org-guards";
 
 // Only these statuses represent a live, upcoming commitment that occupies a
@@ -84,12 +85,7 @@ async function bookSlot(
           select: { startTime: true, endTime: true, service: { select: { bufferMinutes: true } } },
         });
 
-        const overlapping = candidates.some((existing) => {
-          const existingBufferedEnd = new Date(
-            existing.endTime.getTime() + (existing.service?.bufferMinutes ?? 0) * 60 * 1000
-          );
-          return existing.startTime < bufferedEnd && existingBufferedEnd > data.start;
-        });
+        const overlapping = candidates.some(existing => appointmentOverlaps(existing, data.start, bufferedEnd));
         if (overlapping) throw new UserError("Ese horario ya está ocupado por otra cita.");
 
         if (data.excludeAppointmentId) {

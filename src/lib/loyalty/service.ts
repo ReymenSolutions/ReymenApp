@@ -65,6 +65,7 @@ export interface ProgramInput {
   scope: "ORGANIZATION" | "BRANCH";
   branchId: string | null;
   /** Diseño de la tarjeta (no crea versión nueva de la regla). */
+  cardTemplate?: "classic" | "premium" | null;
   cardColor?: string | null;
   cardAccent?: string | null;
   cardIcon?: string | null;
@@ -102,6 +103,7 @@ export async function saveProgram(organizationId: string, userId: string | null,
           status: input.status,
           scope: input.scope,
           branchId,
+          cardTemplate: input.cardTemplate ?? null,
           cardColor: input.cardColor ?? null,
           cardAccent: input.cardAccent ?? null,
           cardIcon: input.cardIcon ?? null,
@@ -158,6 +160,7 @@ export async function saveProgram(organizationId: string, userId: string | null,
         scope: input.scope,
         branchId,
         currentVersion: version,
+        ...(input.cardTemplate !== undefined ? { cardTemplate: input.cardTemplate } : {}),
         ...(input.cardColor !== undefined ? { cardColor: input.cardColor } : {}),
         ...(input.cardAccent !== undefined ? { cardAccent: input.cardAccent } : {}),
         ...(input.cardIcon !== undefined ? { cardIcon: input.cardIcon } : {}),
@@ -281,7 +284,7 @@ export async function getPublicCard(orgSlug: string, token: string) {
   const member = await prisma.loyaltyMember.findFirst({
     where: { publicToken: token, organizationId: resolved.org.id },
     select: {
-      programId: true, isSelected: true,
+      id: true, programId: true, isSelected: true,
       name: true,
       cycleVisits: true,
       deficitVisits: true,
@@ -303,6 +306,7 @@ export async function getPublicCard(orgSlug: string, token: string) {
     org: resolved.org,
     program,
     member: {
+      reference: member.id.slice(-8).toUpperCase(),
       isSelected: member.isSelected,
       name: member.name.split(/\s+/)[0],
       deficitVisits: member.deficitVisits,

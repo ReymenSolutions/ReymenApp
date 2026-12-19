@@ -54,7 +54,7 @@ export function PortalShell({ aiCenterEnabled = false, orgName, orgLogoUrl, enab
       />
       <div className="flex flex-1 flex-col min-h-0 min-w-0">
         <TopBar onMenuClick={drawer.open} />
-        <main className={`flex-1 min-w-0 overflow-x-hidden ${mobileOpen ? "overflow-y-hidden lg:overflow-y-auto" : "overflow-y-auto"} overscroll-y-contain p-4 sm:p-6`}>
+        <main className={`flex-1 min-w-0 overflow-x-hidden ${mobileOpen ? "overflow-y-hidden lg:overflow-y-auto" : "overflow-y-auto"} overscroll-y-contain p-4 sm:p-6 ${pathname.startsWith("/portal/reventa") ? "max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom)+var(--test-banner-height,0px))]" : ""}`}>
           <ScrollMemory />
           <Suspense fallback={null}>
             <NavigationProgress />
