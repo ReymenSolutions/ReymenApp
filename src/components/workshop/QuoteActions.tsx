@@ -14,7 +14,7 @@ import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { getErrorMessage } from "@/lib/user-error";
 
 export function QuoteActions({
-  scope, id,
+  scope, id, version,
   folio,
   estado,
   lang,
@@ -25,6 +25,7 @@ export function QuoteActions({
   order,
 }: {
   scope: string;
+  version: string;
   id: string;
   folio: string | null;
   estado: string;
@@ -42,6 +43,7 @@ export function QuoteActions({
   } | null;
 }) {
   const refresh = useRefreshSuccess();
+  const [preview,setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [via, setVia] = useState("WhatsApp");
   const [method, setMethod] = useState<
@@ -84,21 +86,21 @@ ${lines.join("\n")}
 Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {estado === "BORRADOR" && !folio && (
-        <button
-          className={primary}
-          disabled={busy}
-          onClick={() =>
-            run(
-              () => issueWorkshopQuote(id),
-              es
-                ? "Folio emitido; ya puedes descargar el PDF"
-                : "Reference number issued; you can now download the PDF",
-            )
-          }
-        >
-          {es ? "Emitir folio" : "Issue reference number"}
-        </button>
+      {estado === "BORRADOR" && !folio && (preview !== version ?
+        <button className={primary} disabled={busy} onClick={() => setPreview(version)}>
+          {es?"Vista previa antes de emitir":"Preview before issuing"}
+        </button> :
+        <section className="w-full min-w-0 space-y-2 break-words rounded-lg border p-3 text-sm">
+          <strong>{es?"Borrador sin folio":"Unnumbered draft"} · {service}</strong>
+          <ul>{lines.map((line,index)=><li key={index}>{line}</li>)}</ul>
+          <p>Total ${total} MXN</p>
+          <p>{es?"Al emitir se asigna un folio y se fijan los precios. Para cambiarlos tendrás que crear otra versión.":"Issuing assigns a number and locks prices. Changes will require another version."}</p>
+          <button className={button} disabled={busy} onClick={() => setPreview("")}>{es?"Volver sin emitir":"Back without issuing"}</button>
+          <button className={primary} disabled={busy} onClick={() => run(() => issueWorkshopQuote(id,preview),
+            es ? "Folio emitido. Ya puedes descargar el PDF." : "Number issued. You can download the PDF.")}>
+            {es?"Emitir folio":"Issue reference number"}
+          </button>
+        </section>
       )}
       {folio && (
         <a

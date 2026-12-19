@@ -199,6 +199,7 @@ describe("workshop tenant integration", () => {
       await expect(completeDraftVehicle(identity)).rejects.toThrow(/identificación/i);
       await completeDraftVehicle({...identity,alternative:"UX-01-A"});
       await expect(completeDraftVehicle({...identity,alternative:"UX-01-B"})).rejects.toThrow(/cambió/i);
+      await expect(issueWorkshopQuote(linked.id,identity.quoteVersion)).rejects.toThrow("vista previa");
       expect((await issueWorkshopQuote(linked.id)).id).toBe(linked.id);
       expect(await prisma.workshopVehicle.findUniqueOrThrow({where:{id:completed.id}})).toMatchObject({placas:null,kilometrajeActual:null,identificacionAlterna:"UX-01-A"});
       expect(await discardWorkshopRequest(optionalRequest.id)).toEqual({updated:false,quoteId:linked.id});

@@ -415,7 +415,7 @@ export async function completeDraftVehicle(raw: z.input<typeof identityInput>) {
 }
 
 /** El folio se asigna solo cuando el PDF puede mostrar todos los datos obligatorios. */
-export async function issueWorkshopQuote(quoteId: string) {
+export async function issueWorkshopQuote(quoteId: string, version?: string) {
   const { orgId, userId } = await requireWorkshopOwner();
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id = ${quoteId} AND "organizationId" = ${orgId} FOR UPDATE`;
@@ -423,6 +423,8 @@ export async function issueWorkshopQuote(quoteId: string) {
     if (!quote) throw new UserError("Cotización no encontrada");
     if (quote.estado !== "BORRADOR") throw new UserError("Solo se puede emitir una cotización en borrador");
     if (quote.folio) return { id: quote.id, folio: quote.folio, created: false };
+    if (version && quote.updatedAt.toISOString() !== version)
+      throw new UserError("La cotización cambió. Revisa la vista previa antes de emitir.");
     // El VIN es opcional: muchos clientes no lo traen. Placas y kilometraje identifican el vehículo en el PDF.
     if (!quote.customer.name?.trim() || !quote.customer.phone.trim() || quote.vehicle.customerId !== quote.customerId || quote.vehicle.organizationId !== orgId ||
       (!quote.vehicle.placas?.trim() && !(quote.sinPlacasMotivo && quote.identificacionSinPlacas)) ||

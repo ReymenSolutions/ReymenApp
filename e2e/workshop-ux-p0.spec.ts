@@ -177,6 +177,11 @@ test("P0-01 · completar placas y km en el mismo borrador", async ({page}) => {
   await page.locator("input[name=mileage]").fill("43987");
   await page.getByRole("button",{name:"Guardar identificación"}).click();
   await expect(page.locator("input[name=plates]")).toHaveCount(0);
+  const preview = page.getByRole("button",{name:"Vista previa antes de emitir"});
+  await preview.click();
+  await page.getByRole("button",{name:"Volver sin emitir"}).click();
+  expect(await db.workshopQuote.count({where:{vehicleId:vehicle.id,folio:{not:null}}})).toBe(0);
+  await preview.click();
   await page.getByRole("button",{name:"Emitir folio"}).click();
   await expect(page.getByRole("link",{name:"Ver PDF"})).toBeVisible();
   expect(await db.workshopQuote.count({where:{vehicleId:vehicle.id,folio:{not:null}}})).toBe(1);
