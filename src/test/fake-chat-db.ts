@@ -66,6 +66,12 @@ export function createFakeChatDb() {
   function read(table: Table, row: Row, args: { select?: Row; include?: Row } = {}): Row {
     const out = { ...row };
     for (const [name, nested] of Object.entries({ ...args.select, ...args.include })) {
+      if (nested && table === "conversation" && name === "messages") {
+        const { where, orderBy, take } = nested as { where?: Row; orderBy?: unknown; take?: number };
+        const list = tables.message.filter((m) => m.conversationId === row.id && matches("message", m, where));
+        out.messages = (JSON.stringify(orderBy ?? "").includes("desc") ? list.reverse() : list).slice(0, take).map((m) => ({ ...m }));
+        continue;
+      }
       if (!nested || !RELATIONS[table]?.[name]) continue;
       const parent = related(table, row, name);
       out[name] = parent.row ? read(parent.other, parent.row, nested === true ? {} : (nested as Row)) : null;
@@ -103,7 +109,7 @@ export function createFakeChatDb() {
       for (const keys of UNIQUE[name] ?? []) {
         if (keys.every((k) => a.data[k] != null) && rows.some((r) => keys.every((k) => r[k] === a.data[k]))) throw new Error(`Llave repetida: ${keys.join(",")}`);
       }
-      const row = apply({ ...DEFAULTS[name], id: `${name}_${++seq}`, createdAt: new Date(seq) }, a.data);
+      const row = apply({ ...DEFAULTS[name], id: `${name}_${String(++seq).padStart(6, "0")}`, createdAt: new Date(seq) }, a.data);
       rows.push(row);
       return { ...row };
     };

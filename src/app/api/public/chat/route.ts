@@ -12,7 +12,7 @@ import { AiBudgetError } from "@/lib/ai/budget";
 import { processConversationEvent } from "@/lib/webhook-processors";
 import { ipLimited, jsonWithCors, originRejected, preflight } from "@/lib/public-api";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
-import { SCHEDULE_REPLY, safeChatReply, touchesSchedule } from "@/lib/workshop/chat-schedule";
+import { catalogIdOf, catalogText, chooseChatReply } from "@/lib/workshop/chat-catalog";
 import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, replyKey, resolvePublicSite, saveAssistantReply, visitorMessageKey } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
@@ -38,9 +38,9 @@ const HANDOFF = "Para atenderte mejor, una persona del equipo te contactará. D�
  * modo Automático; si duda, se agota la IA o el visitante pide a una persona, la conversación pasa a ESCALATED y el
  * visitante recibe `handoff: true`. Nunca depende de n8n: la respuesta se genera y se guarda aquí.
  *
- * Atiende a reymen.mx y a tallerwolf.com; el origen decide la organización. En Wolf la IA solo contesta sola con el canal en
- * Automático, lo relativo a fechas, horario y citas recibe siempre una respuesta fija y el visitante no ocupa cupo de contactos hasta que
- * deja sus datos.
+ * Atiende a reymen.mx y a tallerwolf.com; el origen decide la organización. En Wolf la IA no redacta: con el canal en
+ * Automático elige una respuesta de un catálogo aprobado (chat-catalog.ts) y el servidor entrega ese texto; en cualquier
+ * otro caso atiende una persona. El visitante no ocupa cupo de contactos hasta que deja sus datos.
  */
 export async function POST(req: NextRequest) {
   const rejected = originRejected(req);
@@ -72,7 +72,12 @@ export async function POST(req: NextRequest) {
     return jsonWithCors(req, { error: "Chat unavailable" }, { status: 503 });
   }
 
-  const answer = (reply: string | null) => jsonWithCors(req, reply === null ? { reply: null, handoff: true, notice: HANDOFF } : { reply, handoff: false });
+  // Última puerta: en Wolf solo sale un texto del catálogo aprobado, aunque lo guardado en la conversación dijera otra cosa.
+  const answer = (reply: string | null) => {
+    const topic = wolf && reply !== null ? catalogIdOf(reply) : null;
+    if (reply === null || (wolf && !topic)) return jsonWithCors(req, { reply: null, handoff: true, notice: HANDOFF });
+    return jsonWithCors(req, { reply, handoff: false, ...(topic ? { topic } : {}) });
+  };
   const identity = { organizationId: org.id, channel: "webchat", contactHandle: chatHandle(sessionId) };
 
   // Reintento de un mensaje que sí llegó: se devuelve la misma respuesta, sin gastar cupos ni IA.
@@ -116,12 +121,16 @@ export async function POST(req: NextRequest) {
   };
   const deliver = async (reply: string) => answer(await saveAssistantReply(org.id, conversationId, reply, messageId));
 
-  // Fechas, horario, espacio y citas: respuesta fija, sin IA.
-  if (wolf && !customerNeedsHuman(message) && touchesSchedule(message)) return deliver(SCHEDULE_REPLY[lang]);
   if (wolf && mode !== "AUTO") return escalate("el canal está en modo Sugerir; responde una persona");
+  if (wolf && customerNeedsHuman(message)) return escalate("el cliente pidió a una persona o trae un tema delicado");
 
   const history = await prisma.message.findMany({ where: { conversationId, role: { in: ["USER", "ASSISTANT"] } }, orderBy: { createdAt: "desc" }, take: 20, select: { role: true, content: true } });
   const turns = history.reverse() as { role: "USER" | "ASSISTANT"; content: string }[];
+  if (wolf) {
+    const choice = await chooseChatReply(org.id, conversationId, turns);
+    return choice.action === "reply" ? deliver(catalogText(choice.id, lang)) : escalate(choice.reason);
+  }
+
   let outcome;
   try {
     outcome = await previewAgentReply(org.id, turns, "webchat");
@@ -129,7 +138,7 @@ export async function POST(req: NextRequest) {
     return escalate(err instanceof AiBudgetError ? "el Agente IA está en pausa: se agotó la capacidad de IA del periodo" : "el Agente IA no pudo responder");
   }
   if (outcome.action === "escalate") return escalate(outcome.reason);
-  return deliver(wolf ? safeChatReply(outcome.reply, lang, turns.findLast((turn) => turn.role === "ASSISTANT")?.content) : outcome.reply);
+  return deliver(outcome.reply);
 }
 
 export function GET(req: NextRequest) {

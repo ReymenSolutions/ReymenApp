@@ -27,6 +27,7 @@
       chatError: "No pudimos confirmar el envío. Tu mensaje sigue aquí; revisa tu conexión e intenta otra vez o deja tu WhatsApp.",
       chatSaved: "Recibimos tus datos. Una persona del taller te escribirá por WhatsApp.", chatMore: "Tu mensaje llegó al taller. Una persona te escribirá por WhatsApp.",
       chatPhone: "Escribe un WhatsApp de 10 a 15 dígitos.", chatConsent: "Acepta el uso de tus datos para que podamos contactarte.",
+      chatContactConflict: "No guardamos este número: ya teníamos uno más reciente, terminado en {n}. Si el correcto es el que escribiste, envíalo otra vez.",
       chatContactBad: "Revisa tu nombre y tu WhatsApp e intenta otra vez.", chatContactLimit: "Hay demasiados envíos por ahora. Tus datos siguen aquí; intenta más tarde o llama al 871 107 9931.",
       chatContactError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
       bot: "Intenta de nuevo en unos segundos.", wait: "Espera {s} s para enviar otra cotización.", sending: "Enviando solicitud…", sent: "Solicitud recibida. Taller Wolf se pondrá en contacto contigo.", sendError: "No pudimos recibir tu solicitud. Revisa los datos o escríbenos por WhatsApp.", sendLimited: "Hay un límite temporal de solicitudes. Intenta más tarde o escríbenos por WhatsApp.", sendUnconfirmed: "No pudimos confirmar el envío. Es posible que ya haya llegado; antes de intentarlo otra vez, escríbenos por WhatsApp.",
@@ -46,6 +47,7 @@
       chatError: "We could not confirm delivery. Your message is still here; check your connection and try again, or leave your WhatsApp.",
       chatSaved: "We received your details. Someone from the shop will message you on WhatsApp.", chatMore: "Your message reached the shop. Someone will message you on WhatsApp.",
       chatPhone: "Enter a WhatsApp number with 10 to 15 digits.", chatConsent: "Accept the use of your details so we can contact you.",
+      chatContactConflict: "We did not save this number: we already had a more recent one ending in {n}. If the one you typed is correct, send it again.",
       chatContactBad: "Check your name and WhatsApp number and try again.", chatContactLimit: "There are too many submissions right now. Your details are still here; try later or call 871 107 9931.",
       chatContactError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
       bot: "Please try again in a few seconds.", wait: "Wait {s} s before sending another quote.", sending: "Sending request…", sent: "Request received. Taller Wolf will contact you.", sendError: "We could not receive your request. Check the details or message us on WhatsApp.", sendLimited: "There is a temporary request limit. Try again later or message us on WhatsApp.", sendUnconfirmed: "We could not confirm delivery. Your request may have arrived; please message us on WhatsApp before trying again.",
@@ -649,14 +651,14 @@
       return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     };
     // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
-    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactSeq: 0 };
+    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0 };
     try {
       var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
       if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
         chatState.sid = kept.sid;
         chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
         chatState.contacted = kept.contacted === true;
-        if (Number.isInteger(kept.contactSeq) && kept.contactSeq > 0) chatState.contactSeq = kept.contactSeq;
+        if (Number.isInteger(kept.contactVersion) && kept.contactVersion > 0) chatState.contactVersion = kept.contactVersion;
         if (kept.pending && /^[a-f0-9]{32}$/.test(kept.pending.id) && typeof kept.pending.text === "string") chatState.pending = { id: kept.pending.id, text: kept.pending.text };
         if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
           return i && (i.who === "me" || i.who === "bot") && (typeof i.text === "string" || (typeof i.key === "string" && typeof T.es[i.key] === "string"));
@@ -703,9 +705,10 @@
       alertBox.appendChild(text);
       alertBox.appendChild(leave);
     };
-    var setContactStatus = function (key) {
+    var setContactStatus = function (key, ending) {
       contactStatus.setAttribute("data-key", key || "");
-      contactStatus.textContent = key ? t(key) : "";
+      contactStatus.setAttribute("data-ending", ending || "");
+      contactStatus.textContent = key ? t(key).replace("{n}", ending || "") : "";
     };
     var showContact = function (open) {
       contact.hidden = !open;
@@ -725,7 +728,7 @@
     langListeners.push(function () {
       shown.forEach(function (s) { fillMsg(s.p, s.item); });
       if (!alertBox.hidden) showAlert(alertBox.getAttribute("data-key"));
-      setContactStatus(contactStatus.getAttribute("data-key"));
+      setContactStatus(contactStatus.getAttribute("data-key"), contactStatus.getAttribute("data-ending"));
       $$(".chat-field-error", contact).forEach(function (e) { if (e.getAttribute("data-key")) e.textContent = t(e.getAttribute("data-key")); });
     });
 
@@ -831,16 +834,13 @@
       var okPhone = contactField(phoneInput, "#chat-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
       var okConsent = contactField(chatConsent, "#chat-consent-error", chatConsent.checked ? null : "chatConsent");
       if (!okName || !okPhone || !okConsent) { (!okName ? nameInput : !okPhone ? phoneInput : chatConsent).focus(); return; }
-      // Reintentar los mismos datos repite la operación; cambiarlos es una nueva, con el siguiente número de orden.
+      // Reintentar los mismos datos repite la operación. La versión es la que esta pestaña conoce; la nueva la pone el servidor.
       var signature = JSON.stringify([name, phone, message]);
-      if (!contactOp || contactOp.signature !== signature) {
-        contactOp = { id: newSession(), seq: ++chatState.contactSeq, signature: signature };
-        keepChat();
-      }
+      if (!contactOp || contactOp.signature !== signature) contactOp = { id: newSession(), version: chatState.contactVersion, signature: signature };
       contactBusy = true;
       contactSend.disabled = true;
       setContactStatus("chatSending");
-      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, operationId: contactOp.id, operationSeq: contactOp.seq, website: $("#chat-web").value };
+      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, operationId: contactOp.id, contactVersion: contactOp.version, website: $("#chat-web").value };
       if (message) body.message = message;
       if (message && chatState.pending && chatState.pending.text === message) body.messageId = chatState.pending.id;
       var result = await postJson("/api/public/leads", body);
@@ -852,12 +852,23 @@
         if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; chatState.pending = null; }
         if (message) addMsg({ who: "me", text: message });
         chatState.contacted = true;
+        chatState.contactVersion = result.data.version;
         contactOp = null;
         contact.reset();
         addMsg({ who: "bot", key: "chatSaved" });
         showContact(false);
         if (!panel.hidden) $("#chat-title").focus();
         return;
+      }
+      if (result.status === 409) {
+        // No se guardó: hay un dato más reciente (otra pestaña o un envío atrasado). Volver a enviar es confirmarlo.
+        contactOp = null;
+        if (result.data && Number.isInteger(result.data.version)) {
+          chatState.contactVersion = result.data.version;
+          keepChat();
+          setContactStatus("chatContactConflict", String(result.data.phoneEnding || ""));
+          return;
+        }
       }
       setContactStatus(result.status === 400 ? "chatContactBad" : result.status === 429 ? "chatContactLimit" : "chatContactError");
     });

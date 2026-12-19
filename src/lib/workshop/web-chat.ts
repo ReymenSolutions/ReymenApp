@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -125,12 +124,9 @@ export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadI
   return { id: lead.id, created: true };
 }
 
-type ContactEntry = { conversationId: string; externalId: string | null; seq: number; name: string; phone: string; digest: string; consent: ChatContact["consent"] };
+type ContactEntry = { conversationId: string; externalId: string | null; version: number; name: string; phone: string; consent: ChatContact["consent"] };
 
-/**
- * Todo lo que ha dejado una sesión, del dato vigente al más viejo. Manda el número de orden que puso el navegador al
- * escribirlo, no la llegada: un reintento atrasado nunca le gana a una corrección posterior.
- */
+/** Lo que ha dejado una sesión, del dato vigente al más viejo. La versión la asignó el servidor al guardarlo. */
 async function contactHistory(tx: Tx, organizationId: string, handle: string): Promise<ContactEntry[]> {
   const rows = await tx.message.findMany({
     where: { role: "USER", externalId: { startsWith: "contact:" }, conversation: { organizationId, channel: "webchat", contactHandle: handle } },
@@ -139,8 +135,11 @@ async function contactHistory(tx: Tx, organizationId: string, handle: string): P
   return rows
     .map((row) => ({ conversationId: row.conversationId, externalId: row.externalId, ...(asObject(asObject(row.metadata).chatContact) as Omit<ContactEntry, "conversationId" | "externalId">) }))
     .filter((entry) => entry.name && entry.phone && entry.consent)
-    .sort((a, b) => b.seq - a.seq);
+    .sort((a, b) => b.version - a.version);
 }
+
+/** `conflict`: no se aplicó, porque ya había un dato más reciente que esa pantalla no conocía. La persona debe confirmarlo. */
+export type ContactResult = { status: "saved"; version: number; conversationId: string } | { status: "conflict"; version: number; phoneEnding: string };
 
 /** Con cupo crea el contacto; si el plan está lleno repite la misma transacción sin crearlo. */
 async function withOptionalLead<T>(organizationId: string, work: (tx: Tx, mayCreate: boolean) => Promise<T>): Promise<T> {
@@ -159,40 +158,45 @@ async function withOptionalLead<T>(organizationId: string, work: (tx: Tx, mayCre
  * persona y contacto del CRM. Con el plan lleno la conversación queda como pendiente visible, con su teléfono y un aviso,
  * y reconcileChatContacts crea el contacto cuando haya cupo.
  *
- * Cada envío trae su llave (`operationId`) y su orden (`operationSeq`). Repetirlo no hace nada; uno viejo que llega tarde se
- * anota en la conversación, pero no cambia el contacto.
+ * Cada envío trae su llave (`operationId`) y la versión del contacto que veía esa pantalla. Si ya hay una más nueva con otros
+ * datos (otra pestaña, o un reintento atrasado), no se aplica y responde `conflict`; el número queda anotado para el equipo.
  */
 export async function saveChatContact(
   organizationId: string,
-  input: { sessionId: string; name: string; phone: string; message?: string; messageId?: string; operationId: string; operationSeq: number; privacyVersion: string }
-): Promise<{ conversationId: string }> {
-  const { sessionId, name, phone, message, messageId, operationId, operationSeq, privacyVersion } = input;
+  input: { sessionId: string; name: string; phone: string; message?: string; messageId?: string; operationId: string; contactVersion: number; privacyVersion: string }
+): Promise<ContactResult> {
+  const { sessionId, name, phone, message, messageId, operationId, contactVersion, privacyVersion } = input;
   const handle = chatHandle(sessionId);
-  const digest = createHash("sha256").update(JSON.stringify([name, phone, message ?? ""])).digest("hex").slice(0, 32);
   const consent = { contactForRequest: true as const, privacyVersion, at: new Date().toISOString() };
   const hasCrm = await hasModule(organizationId, "CRM");
 
-  const result = await withOptionalLead(organizationId, async (tx, mayCreate) => {
+  const saved = await withOptionalLead(organizationId, async (tx, mayCreate) => {
     // El mismo candado que usa la entrada del Inbox para esta identidad: no se crean dos conversaciones a la vez.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inbox:${organizationId}:webchat:${handle}`}))`;
     const externalId = `contact:${operationId}`;
     const history = await contactHistory(tx, organizationId, handle);
+    const current = history.at(0);
+    const version = current?.version ?? 0;
+    const isCurrent = current?.name === name && current.phone === phone;
     const repeated = history.find((entry) => entry.externalId === externalId);
-    if (repeated) {
-      if (repeated.digest !== digest) throw new ChatOperationReused();
-      return { conversationId: repeated.conversationId, isNew: false, leadCreated: false };
+    if (repeated && (repeated.name !== name || repeated.phone !== phone)) throw new ChatOperationReused();
+    if (current && isCurrent && (repeated || (contactVersion !== version && !message))) return { result: { status: "saved" as const, version, conversationId: current.conversationId }, isNew: false, leadCreated: false };
+    if (current && !isCurrent && (repeated || contactVersion !== version)) {
+      const note = `unconfirmed:${operationId}`;
+      if (!repeated && !(await tx.message.findFirst({ where: { conversationId: current.conversationId, externalId: note }, select: { id: true } }))) {
+        await tx.message.create({ data: { conversationId: current.conversationId, role: "SYSTEM", externalId: note, content: `El visitante escribió otro WhatsApp sin confirmarlo: ${name}, ${phone}. Sigue vigente ${current.phone}.` } });
+      }
+      return { result: { status: "conflict" as const, version, phoneEnding: current.phone.slice(-4) }, isNew: false, leadCreated: false };
     }
-    const stale = history.some((entry) => entry.seq > operationSeq);
     const found = await tx.conversation.findFirst({ where: { organizationId, channel: "webchat", contactHandle: handle, status: { in: ["OPEN", "ESCALATED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true } });
     const { id: conversationId } = found ?? (await tx.conversation.create({ data: { organizationId, channel: "webchat", contactHandle: handle, contactName: name, subject: CHAT_SUBJECT }, select: { id: true } }));
     const conversation = await lockConversation(tx, organizationId, conversationId);
 
     // Si el chat sí había guardado ese texto y solo se perdió la respuesta, no se escribe otra vez.
     const alreadySaved = !!messageId && !!(await tx.message.findFirst({ where: { conversationId, externalId: visitorMessageKey(messageId) }, select: { id: true } }));
-    const content = `${message && !alreadySaved ? `${message}\n\n` : ""}${stale ? "Dato anterior que llegó tarde; sigue vigente el más reciente." : "Pidió que lo contacten por WhatsApp."} Nombre: ${name}. WhatsApp: ${phone}`;
-    const created = await tx.message.create({ data: { conversationId, role: "USER", externalId, content, metadata: { chatContact: { name, phone, consent, digest, seq: operationSeq } } } });
+    const content = `${message && !alreadySaved ? `${message}\n\n` : ""}Pidió que lo contacten por WhatsApp. Nombre: ${name}. WhatsApp: ${phone}`;
+    const created = await tx.message.create({ data: { conversationId, role: "USER", externalId, content, metadata: { chatContact: { name, phone, consent, version: version + 1 } } } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt, lastMessagePreview: messagePreview(content), lastMessageRole: "USER", unreadCount: { increment: 1 }, archivedAt: null } });
-    if (stale) return { conversationId, isNew: true, leadCreated: false };
 
     const lead = await upsertChatLead(tx, organizationId, conversation.leadId, { sessionId, name, phone, consent }, mayCreate);
     await tx.conversation.update({
@@ -205,15 +209,15 @@ export async function saveChatContact(
     if (!lead && hasCrm && !(await tx.message.findFirst({ where: { conversationId, externalId: PENDING_CONTACT_KEY }, select: { id: true } }))) {
       await tx.message.create({ data: { conversationId, role: "SYSTEM", externalId: PENDING_CONTACT_KEY, content: `Contacto pendiente: ${name}, ${phone}. No se pudo agregar al CRM porque el plan llegó a su límite de contactos. Se agregará solo cuando haya espacio; mientras tanto, atiéndelo desde aquí.` } });
     }
-    return { conversationId, isNew: true, leadCreated: !!lead?.created };
+    return { result: { status: "saved" as const, version: version + 1, conversationId }, isNew: true, leadCreated: !!lead?.created };
   });
 
-  if (result.leadCreated) await recordMetric(organizationId, METRIC_KEYS.LEADS_CAPTURED);
-  if (result.isNew) {
+  if (saved.leadCreated) await recordMetric(organizationId, METRIC_KEYS.LEADS_CAPTURED);
+  if (saved.isNew && saved.result.status === "saved") {
     await recordMetric(organizationId, METRIC_KEYS.MESSAGES_RECEIVED);
-    await notifyInboundMessage(organizationId, result.conversationId);
+    await notifyInboundMessage(organizationId, saved.result.conversationId);
   }
-  return { conversationId: result.conversationId };
+  return saved.result;
 }
 
 /** Crea los contactos que quedaron pendientes por cupo. Lo llama el reloj cada 5 minutos; solo revisa la organización de Wolf. */
@@ -246,7 +250,8 @@ export async function reconcileChatContacts(opts: { organizationId?: string; lim
       }
     } catch (error) {
       if (error instanceof UserError) break; // sigue sin cupo
-      throw error;
+      // Uno que falla no detiene a los demás; se reintenta en el siguiente ciclo.
+      console.error("[workshop] chat contact reconciliation failed for one conversation", { conversationId: id });
     }
   }
   return done;
@@ -263,19 +268,33 @@ export async function escalateUnansweredChats(now = new Date(), opts: { organiza
   const org = await getWolfLandingOrg();
   if (!org || (opts.organizationId && opts.organizationId !== org.id)) return 0;
   const silent = { organizationId: org.id, channel: "webchat", contactHandle: { startsWith: "web:" }, status: "OPEN" as const, aiHandled: true, assignedToId: null, lastMessageRole: "USER" as const, lastMessageAt: { lt: new Date(now.getTime() - UNANSWERED_AFTER_MS) } };
-  const candidates = await prisma.conversation.findMany({ where: silent, orderBy: { lastMessageAt: "asc" }, take: opts.limit ?? 50, select: { id: true } });
+  const limit = opts.limit ?? 50;
   let done = 0;
-  for (const { id } of candidates) {
-    const escalated = await prisma.$transaction(async (tx) => {
-      await lockConversation(tx, org.id, id);
-      if (!(await tx.conversation.findFirst({ where: { ...silent, id }, select: { id: true } }))) return false;
-      const last = await tx.message.findFirst({ where: { conversationId: id, role: "USER" }, orderBy: { createdAt: "desc" }, select: { externalId: true } });
-      if (!last?.externalId?.startsWith("web:")) return false;
-      await tx.conversation.update({ where: { id }, data: { status: "ESCALATED", aiHandled: false, escalatedAt: now } });
-      await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El Agente IA pasó esta conversación a una persona: el último mensaje quedó sin respuesta" } });
-      return true;
+  let after = "";
+  // El límite cuenta las que sí se escalan: las que no aplican (p. ej. lo último fue dejar sus datos) no tapan a las demás.
+  while (done < limit) {
+    const batch = await prisma.conversation.findMany({
+      where: { ...silent, id: { gt: after } }, orderBy: { id: "asc" }, take: 50,
+      select: { id: true, messages: { where: { role: "USER" }, orderBy: { createdAt: "desc" }, take: 1, select: { externalId: true } } },
     });
-    if (escalated) done++;
+    if (!batch.length) break;
+    after = batch[batch.length - 1].id;
+    for (const { id, messages } of batch) {
+      if (done >= limit) break;
+      if (!messages[0]?.externalId?.startsWith("web:")) continue;
+      try {
+        const escalated = await prisma.$transaction(async (tx) => {
+          await lockConversation(tx, org.id, id);
+          if (!(await tx.conversation.findFirst({ where: { ...silent, id }, select: { id: true } }))) return false;
+          await tx.conversation.update({ where: { id }, data: { status: "ESCALATED", aiHandled: false, escalatedAt: now } });
+          await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El Agente IA pasó esta conversación a una persona: el último mensaje quedó sin respuesta" } });
+          return true;
+        });
+        if (escalated) done++;
+      } catch {
+        console.error("[workshop] unanswered chat escalation failed for one conversation", { conversationId: id });
+      }
+    }
   }
   return done;
 }
