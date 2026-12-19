@@ -355,4 +355,4 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 
 2026-12-18 — Diseño de citas pendiente de revisión. Se documentó el riesgo actual de recordatorios y el permiso específico para avisos de estado. Sin cambios de código.
 
-- 19 dic 2026 ? U1 ? [Auditor?a de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisi?n est?tica con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
+- 19 dic 2026 · U1 · [Auditoría de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisión estática con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
