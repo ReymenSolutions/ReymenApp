@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkshopPartPicker } from "./WorkshopPartPicker";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -364,15 +365,8 @@ export function CreateQuoteForm({
                   </select>
                 )}
                 {item.tipo === "REFACCION" && (
-                  <select
-                    aria-label={
-                      es ? "Refacción de inventario" : "Inventory part"
-                    }
-                    className={field}
-                    value={item.partId}
-                    required
-                    onChange={(e) => {
-                      const part = parts.find((p) => p.id === e.target.value);
+                  <WorkshopPartPicker es={es} initial={parts} label={es ? "Refacción de inventario" : "Inventory part"}
+                    value={item.partId} fallback={item.concepto} onSelect={part => {
                       setItems((current) =>
                         current.map((line, i) =>
                           i === index
@@ -390,17 +384,7 @@ export function CreateQuoteForm({
                             : line,
                         ),
                       );
-                    }}
-                  >
-                    <option value="">
-                      {es ? "Seleccionar refacción" : "Select part"}
-                    </option>
-                    {parts.map((part) => (
-                      <option key={part.id} value={part.id}>
-                        {part.sku} · {part.nombre}
-                      </option>
-                    ))}
-                  </select>
+                    }} />
                 )}
                 <input
                   aria-label={es ? "Concepto" : "Description"}

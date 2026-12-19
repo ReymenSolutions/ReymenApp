@@ -16,7 +16,7 @@ export default async function NewWorkshopQuotePage({ searchParams }: { searchPar
   if (requestId && (!request || request.discardedAt || request.quote)) redirect("/portal/workshop?tab=quotes&view=pending");
   const [vehicles, parts, services] = await Promise.all([
     prisma.workshopVehicle.findMany({ where: { organizationId: ctx.organizationId, ...((request?.vehicleId || edit?.vehicleId || vehicleId) ? { id: request?.vehicleId ?? edit?.vehicleId ?? vehicleId } : {}) }, select: { id: true, placas: true, vin: true, kilometrajeActual: true, marca: true, modelo: true, anio: true, customer: { select: { name: true, phone: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
-    prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, precioVentaNeto: true, costoNeto: true }, orderBy: { nombre: "asc" }, take: 200 }),
+    prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, precioVentaNeto: true, costoNeto: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], take: 21 }),
     prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId, active: true }, select: { id: true, nameEs: true, nameEn: true, precioVentaNeto: true, costoNeto: true }, orderBy: { nameEs: "asc" } }),
   ]);
   return <div className="mx-auto max-w-5xl space-y-5">

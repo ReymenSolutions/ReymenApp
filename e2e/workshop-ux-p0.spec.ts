@@ -152,3 +152,16 @@ test("P0-06 · no iniciar reparación con un diagnóstico pendiente", async ({pa
   await expect.poll(async () => db.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id},select:{estado:true,diagnostico:true}}))
     .toEqual({estado:"EN_REPARACION",diagnostico:"Corrección B"});
 });
+
+test("P0-07 · localizar y comprar la pieza 201", async ({page}) => {
+  await db.workshopPart.createMany({data:Array.from({length:201},(_,i)=>({organizationId,sku:"UX07-"+i,nombre:"ZZ "+String(i).padStart(3,"0"),unidad:"pza",costoNeto:10,precioVentaNeto:20}))});
+  const part = await db.workshopPart.findFirstOrThrow({where:{organizationId,sku:"UX07-200"}});
+  await page.goto(root+"?tab=purchases");
+  await page.locator("input[name=proveedor]").fill("Proveedor 201");
+  await page.getByLabel("Buscar por código o nombre").fill(part.sku);
+  await page.getByRole("button",{name:"Buscar pieza"}).click();
+  await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
+  await page.getByRole("button",{name:"Guardar compra"}).click();
+  await expect.poll(() => db.workshopInventoryMovement.count({where:{organizationId,partId:part.id}})).toBe(1);
+  await fits(page);
+});

@@ -735,6 +735,24 @@ describe("workshop tenant integration", () => {
     });
   });
 
+  it("busca con paginación por organización más allá de la pieza 200", async () => {
+    const { searchWorkshopParts } = await import("./workshop");
+    const data = Array.from({length:201},(_,n) => ({organizationId:orgA.id,sku:"UX-"+n,
+      nombre:"Catálogo UX "+String(n).padStart(3,"0"),unidad:"pza",costoNeto:10,precioVentaNeto:20}));
+    await prisma.workshopPart.createMany({data:[...data,{...data[200],organizationId:orgB.id}]});
+    const page = await searchWorkshopParts("catálogo ux",11);
+    expect(page).toHaveLength(1);
+    expect(page[0].sku).toBe("UX-200");
+    expect(await searchWorkshopParts("ux-200",1)).toEqual(page);
+    const partId = page[0].id;
+    await createWorkshopPurchase({requestKey:crypto.randomUUID(),proveedor:"Prueba",paid:false,lines:[{partId,cantidad:"2",costoUnitarioNeto:"10"}]});
+    expect(await getWorkshopPartStock(partId)).toBe("2");
+    const vehicle = await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id}});
+    const quote = await createWorkshopQuote({creationKey:crypto.randomUUID(), vehicleId:vehicle.id, servicioTitulo:"Pieza final",
+      items:[{tipo:"REFACCION",partId,concepto:"Pieza",cantidad:"1",unidad:"pza",precioUnitarioNeto:"20"}]});
+    expect((await prisma.workshopQuoteItem.findFirstOrThrow({where:{quoteId:quote.id}})).partId).toBe(partId);
+  });
+
   it("edits only current drafts, creates independent revisions and closes quotes with a reason", async()=>{
     const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:{not:null},vin:{not:null},kilometrajeActual:{not:null}},orderBy:{createdAt:"asc"}});
     const input={creationKey:crypto.randomUUID(),vehicleId:vehicle.id,servicioTitulo:"Servicio para corregir",incluyeIva:true,items:[{tipo:"SERVICIO" as const,concepto:"Revisión",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100",costoUnitarioNeto:"20"}]};

@@ -577,6 +577,21 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   return purchase;
 }
 
+export async function searchWorkshopParts(query: string, page: number) {
+  const { orgId } = await requireWorkshopOwner();
+  const term = z.string().trim().max(100).parse(query);
+  const skip = z.number().int().min(1).max(1000000).parse(page) - 1;
+  const rows = await prisma.workshopPart.findMany({
+    where: { organizationId: orgId, ...(term ? { OR: [
+      { sku: { contains: term, mode: "insensitive" } },
+      { nombre: { contains: term, mode: "insensitive" } },
+    ] } : {}) },
+    select: { id:true, sku:true, nombre:true, unidad:true, costoNeto:true, precioVentaNeto:true },
+    orderBy: [{nombre:"asc"},{id:"asc"}], skip: skip * 20, take: 21,
+  });
+  return rows.map(row => ({...row,costoNeto:row.costoNeto.toFixed(2),precioVentaNeto:row.precioVentaNeto.toFixed(2)}));
+}
+
 export async function getWorkshopPartStock(partId: string) {
   const { orgId } = await requireWorkshopOwner();
   const part = await prisma.workshopPart.findFirst({ where: { id: partId, organizationId: orgId }, select: { id: true } });

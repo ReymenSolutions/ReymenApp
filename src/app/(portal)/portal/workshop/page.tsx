@@ -123,7 +123,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     }, select: { id: true, placas: true, vin: true, marca: true, modelo: true, createdAt: true }, take: 50, orderBy: { createdAt: "desc" } })
     : [];
   const orderPartsPromise = tab.id === "orders" && ctx.canManageFinancials
-    ? prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true }, orderBy: { nombre: "asc" }, take: 200 })
+    ? prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], take: 21 })
     : [];
   const [rows, orderParts] = await Promise.all([rowsPromise, orderPartsPromise]);
   const balanceByOrder = new Map<string, string>();
@@ -186,11 +186,11 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     ? await prisma.workshopQuote.findMany({ where: quoteWhere, select: quoteSelect, take: 15, skip: (quotePage - 1) * 15, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
     : [];
   const inventoryParts = tab.id === "inventory" && ctx.canManageFinancials
-    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId, ...createdAt, ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" } }, { nombre: { contains: q, mode: "insensitive" } }] } : {}) }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true, stockMinimo: true }, orderBy: { nombre: "asc" }, take: 200 })
+    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId, ...createdAt, ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" } }, { nombre: { contains: q, mode: "insensitive" } }] } : {}) }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true, stockMinimo: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], skip: (requestPage - 1) * 20, take: 21 })
     : [];
   const stock = await workshopStocks(prisma, ctx.organizationId, inventoryParts.map((part) => part.id));
   const purchaseParts = tab.id === "purchases" && ctx.canManageFinancials
-    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, costoNeto: true }, orderBy: { nombre: "asc" }, take: 200 })
+    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, precioVentaNeto:true, costoNeto: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], take: 21 })
     : [];
   const purchases = tab.id === "purchases" && ctx.canManageFinancials
     ? await prisma.workshopPurchase.findMany({ where: { organizationId: ctx.organizationId, ...(Object.keys(dateRange).length ? { fecha: dateRange } : {}), ...(q ? { OR: [{ proveedor: { contains: q, mode: "insensitive" } }, { folioProveedor: { contains: q, mode: "insensitive" } }] } : {}), ...(client ? { workOrder: { customer: { OR: [{ name: { contains: client, mode: "insensitive" } }, { phone: { contains: client } }] } } } : {}), ...(vehicle ? { workOrder: { vehicle: { OR: [{ marca: { contains: vehicle, mode: "insensitive" } }, { modelo: { contains: vehicle, mode: "insensitive" } }, { placas: { contains: vehicle, mode: "insensitive" } }] } } } : {}) }, select: { id: true, proveedor: true, fecha: true, total: true }, orderBy: { fecha: "desc" }, take: 50 })
@@ -253,8 +253,13 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id === "settings" && ctx.canInvoice && <Link className="text-blue-800 underline dark:text-blue-200" href="/portal/workshop/invoices?settings=1">{es ? "Facturación · Configurar emisor sandbox" : "Invoicing · Configure sandbox issuer"}</Link>}
       {tab.id === "settings" && ctx.canManageFinancials && <WorkshopServices lang={ctx.lang} services={services.map((service) => ({ ...service, costoNeto: service.costoNeto?.toFixed(2) ?? "", precioVentaNeto: service.precioVentaNeto?.toFixed(2) ?? "" }))} />}
       {tab.id === "inventory" && ctx.canManageFinancials && <CreatePartForm lang={ctx.lang} />}
-      {tab.id === "inventory" && ctx.canManageFinancials && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); return <li key={part.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{part.sku} · {part.nombre}</span><span className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</span></li>; })}</ul></section>}
-      {tab.id === "purchases" && ctx.canManageFinancials && <div id="new-purchase"><CreatePurchaseForm scope={ctx.attemptScope} key={ctx.attemptScope + query.view} initiallyPaid={query.view === "paid"} lang={ctx.lang} parts={purchaseParts.map((part) => ({ ...part, costoNeto: part.costoNeto.toString() }))} /></div>}
+      {tab.id === "inventory" && ctx.canManageFinancials && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); return <li key={part.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{part.sku} · {part.nombre}</span><span className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</span></li>; })}</ul></section>}
+      {tab.id === "inventory" && ctx.canManageFinancials && <nav className="flex flex-wrap gap-4 p-3">
+        {requestPage > 1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
+        <span>{es?"Página":"Page"} {requestPage}</span>
+        {inventoryParts.length > 20 && <Link href={pageHref(requestPage+1)}>{es?"Siguiente":"Next"}</Link>}
+      </nav>}
+      {tab.id === "purchases" && ctx.canManageFinancials && <div id="new-purchase"><CreatePurchaseForm scope={ctx.attemptScope} key={ctx.attemptScope + query.view} initiallyPaid={query.view === "paid"} lang={ctx.lang} parts={purchaseParts.map((part) => ({ ...part, precioVentaNeto: part.precioVentaNeto.toString(), costoNeto: part.costoNeto.toString() }))} /></div>}
       {purchases.length > 0 && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Compras" : "Purchases"}</h2><ul className="mt-3 divide-y divide-slate-200">{purchases.map((purchase) => <li key={purchase.id} className="flex justify-between gap-2 py-2 text-sm"><span>{purchase.proveedor} · {purchase.fecha.toLocaleDateString(es ? "es-MX" : "en-US")}</span><span>${purchase.total.toFixed(2)} MXN</span></li>)}</ul></section>}
       {incomeReport && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
         <h2 className="font-semibold">{es ? "Reporte de ingresos" : "Income report"}</h2>
