@@ -469,3 +469,25 @@ FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config
 El segundo deploy desde F1 debe agregar solo 20270102090000_workshop_fiscal_simulations y el tercero no debe aplicar nada. La rama cuenta con 131 migraciones. Si la base conserva la migración fiscal de nombre anterior, detenerse antes de deploy y consultar FACTURACION_F1.md. El ensayo histórico con tres bases y 130 migraciones corresponde al commit 146ad0f. No se autoriza llamar a Facturapi en esta fase. Para comprobar la simulación de respuestas del PAC en la nube basta `npx vitest run src/lib/workshop/fiscal/flow.test.ts src/lib/workshop/fiscal/recovery.test.ts`.
 
 PASA localmente en la rama completa. Prisma validate y generate, TypeScript, ESLint sobre los 18 archivos TS/TSX cambiados respecto de 146ad0f y 92 de 92 pruebas sin base en 26 archivos. El resultado incluye el formulario global en inglés y la invalidación de la vista previa. Los comandos Bash de nube se revisaron sintácticamente, sin ejecutar migraciones.
+
+## 19 dic 2026 · Revisión fiscal F1–F3 en codex/wolf-fiscal-completa
+
+Se integró TEST 3d7d821 por merge 7f46889 sin conflictos, conservando las citas y la documentación. Sin cambios propios en Reventa, Loyalty, producción ni servidores. Facturación sigue apagada por defecto. **Primero migrar y comprobar el esquema, después publicar, incluso apagada.** Ver [comandos de la nube y protocolo del PAC](FACTURACION_F3.md) y [decisiones vigentes](DECISIONS.md).
+
+- A y C en 2ec46d1 y 4daa447. Un único cálculo provisional basado en el envío bloquea diferencias antes de emitir y explica ambos importes. Una cancelación sin estado inicial se puede reintentar sin dejarla como solicitada. Se conservan las solicitudes de resultado incierto.
+- B y F3 en 0d5b3bf, 13b2c38, 9250283 y 91e4c1f. Las simulaciones no impiden facturar, cancelar o devolver. Hay anulación auditada sin borrar ejercicios. La global indica plazo, CP, folios afectados y exclusiones. El complemento muestra base, IVA acumulado por diferencias, vencimiento y cobros previos. Los textos en ambos idiomas advierten que los ejercicios carecen de validez fiscal y la vista previa identifica propuestas por concepto.
+- Prisma validate y generate, TypeScript y ESLint de los 17 archivos TS/TSX cambiados pasaron. ESLint completo dio 0 errores y 71 avisos. Vitest sin base pasó 115 de 115 en 28 archivos. Incluye 55 fiscales en 10 archivos. Playwright enumeró ocho casos sin ejecutarlos.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 7f89926 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts --exclude '**/*.integration.test.ts'
+npx vitest run src/lib/workshop/fiscal src/components/workshop/Fiscal*.test.tsx --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts --list
+```
+
+**NO PROBADO (local)** para PostgreSQL, las 132 migraciones, integración, concurrencia real, ejecución de Playwright, Nginx y Facturapi. La suite de recordatorios de citas incorporada desde TEST requiere PostgreSQL pese al nombre route.test.ts. Falló la preparación local y quedaron ocho casos sin ejecutar, fuera del recuento anterior. No se ha demostrado la regla de redondeo del PAC ni se ha autorizado activar el sandbox.
