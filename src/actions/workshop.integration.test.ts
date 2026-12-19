@@ -201,7 +201,7 @@ describe("workshop tenant integration", () => {
       await expect(completeDraftVehicle({...identity,alternative:"UX-01-B"})).rejects.toThrow(/cambió/i);
       expect((await issueWorkshopQuote(linked.id)).id).toBe(linked.id);
       expect(await prisma.workshopVehicle.findUniqueOrThrow({where:{id:completed.id}})).toMatchObject({placas:null,kilometrajeActual:null,identificacionAlterna:"UX-01-A"});
-      expect((await discardWorkshopRequest(optionalRequest.id)).updated).toBe(false);
+      expect(await discardWorkshopRequest(optionalRequest.id)).toEqual({updated:false,quoteId:linked.id});
       auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
       await expect(discardWorkshopRequest(request.id)).rejects.toThrow(/No autorizado/i);
       auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgB.id } });

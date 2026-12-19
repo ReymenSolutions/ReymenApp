@@ -117,13 +117,16 @@ export async function markWorkshopRequestViewed(requestId: string) {
 
 export async function discardWorkshopRequest(requestId: string) {
   const { orgId, userId } = await requireWorkshopOwner();
-  const result = await prisma.workshopLeadRequest.updateMany({
-    where: { id: requestId, organizationId: orgId, discardedAt: null, quote: { is: null } },
-    data: { discardedAt: new Date(), discardedById: userId, viewedAt: new Date(), viewedById: userId },
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "WorkshopLeadRequest" WHERE id=${requestId} AND "organizationId"=${orgId} FOR UPDATE`;
+    const row = await tx.workshopLeadRequest.findFirst({where:{id:requestId,organizationId:orgId},select:{discardedAt:true,quote:{select:{id:true}}}});
+    if (!row || row.discardedAt || row.quote) return { count:0, quoteId:row?.quote?.id };
+    await tx.workshopLeadRequest.update({where:{id:requestId},data:{discardedAt:new Date(),discardedById:userId,viewedAt:new Date(),viewedById:userId}});
+    return { count:1, quoteId:undefined };
   });
   if (result.count) await logAudit({ organizationId: orgId, userId, action: "workshop.inquiry.discard", resource: "WorkshopLeadRequest", resourceId: requestId });
   revalidatePath("/portal/workshop");
-  return { updated: result.count > 0 };
+  return { updated: result.count > 0, quoteId: result.quoteId };
 }
 
 export async function createWorkshopVehicleFromRequest(requestId: string, rawVin: string, confirmedIdentity: boolean, rawPlacas?: string, rawKilometraje?: string) {

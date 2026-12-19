@@ -1,5 +1,6 @@
 "use client";
 
+import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -18,6 +19,7 @@ function relativeTime(date: Date, now: Date, es: boolean) {
 
 export function WorkshopRequests({ lang, requests, canManage, canReview, now }: { lang: string; requests: RequestRow[]; canManage: boolean; canReview: boolean; now: Date }) {
   const router = useRouter();
+  const refresh = useRefreshSuccess();
   const [busyId, setBusyId] = useState<string | null>(null);
   const es = lang === "es";
   async function markViewed(requestId: string) {
@@ -29,7 +31,17 @@ export function WorkshopRequests({ lang, requests, canManage, canReview, now }: 
   async function discard(requestId: string) {
     if (!window.confirm(es ? "¿Descartar esta solicitud? Seguirá en el historial del contacto." : "Discard this request? It will remain in the contact history.")) return;
     setBusyId(requestId);
-    try { await discardWorkshopRequest(requestId); toast.success(es ? "Solicitud descartada" : "Request discarded"); router.refresh(); }
+    try {
+      const result = await discardWorkshopRequest(requestId);
+      if (result.updated) refresh(es ? "Solicitud descartada" : "Request discarded");
+      else {
+        router.refresh();
+        if (result.quoteId) toast.warning(es ? "La solicitud ya tiene cotización." : "This request already has a quote.", {
+          action:{label:es?"Ver cotización":"Open quote",onClick:()=>router.push("/portal/workshop?tab=quotes&view=mine&quoteId="+result.quoteId)}
+        });
+        else toast.warning(es ? "La solicitud ya no está pendiente." : "This request is no longer pending.");
+      }
+    }
     catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo descartar" : "Could not discard request")); }
     finally { setBusyId(null); }
   }
