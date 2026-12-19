@@ -12,7 +12,7 @@ import { normalizeWhatsapp } from "@/lib/public-api";
 import { notifyInboundMessage } from "@/lib/push";
 import { ARRIVAL_NOTICE } from "@/components/appointments/presentation";
 import { ArrivalBookingError, arrivalConfiguration, arrivalContext, arrivalSlotsInTx } from "./arrival-booking";
-import { CHAT_SUBJECT, SESSION_ID_RE, WOLF_PRIVACY_VERSION, chatHandle, upsertChatLead } from "./web-chat";
+import { CHAT_SUBJECT, SESSION_ID_RE, WOLF_PRIVACY_VERSION, chatHandle, contactHistory, upsertChatLead } from "./web-chat";
 
 // Citas que pide el cliente en el chat y autoriza el dueño. Toda la decisión vive aquí, sin saber de pantallas: la usan el
 // portal y el chat, y la usará WhatsApp (C4) con las mismas reglas. El servidor valida horario, versión y organización; ni
@@ -29,9 +29,9 @@ const DEFAULT_REVIEW_HOURS = 2;
 
 export type AppointmentRequestErrorCode =
   | "unavailable" | "not_configured" | "invalid" | "date_invalid" | "slot_unavailable" | "capacity"
-  | "active_request" | "request_conflict" | "not_found" | "stale" | "past";
+  | "active_request" | "request_conflict" | "contact_changed" | "not_found" | "stale" | "past";
 export class AppointmentRequestError extends Error {
-  constructor(public code: AppointmentRequestErrorCode) { super(code); }
+  constructor(public code: AppointmentRequestErrorCode, public details: Record<string, unknown> = {}) { super(code); }
 }
 
 /** Apagado por defecto: se enciende aparte de las citas públicas de agendar.html, que no cambian. */
@@ -46,6 +46,8 @@ export function reviewHours(): number {
 export const appointmentRequestSchema = z.object({
   sessionId: z.string().regex(SESSION_ID_RE),
   requestKey: z.string().regex(SESSION_ID_RE),
+  /** Versión del contacto que conocía esa pantalla, igual que al dejar el WhatsApp (web-chat.ts). */
+  contactVersion: z.number().int().min(0).max(1_000_000),
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(10).max(30),
   startsAt: z.string().datetime({ offset: true }),
@@ -98,6 +100,8 @@ const NOTICE: Record<NoticeKind, { es: (when: string) => string; en: (when: stri
 };
 const formatWhen = (date: Date, timezone: string, lang: string) =>
   new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", { timeZone: timezone, dateStyle: "full", timeStyle: "short" }).format(date);
+/** «9:00 a.m.» ya trae punto: evita «a.m..» al cerrar la frase. */
+const singleDot = (text: string) => text.replace(/\.\.(?=\s|$)/g, ".");
 const timezoneOf = async (tx: Tx, organizationId: string) => (await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } })).timezone;
 
 /** El permiso se revisa en cada aviso. Quien entregue el mensaje (C4) debe volver a revisarlo antes de enviar. */
@@ -111,7 +115,7 @@ async function notifyCustomer(tx: Tx, request: AppointmentRequest, kind: NoticeK
   const lang = request.lang === "en" ? "en" : "es";
   const key = `appt:${request.id}:v${request.version}:${kind}`;
   if (request.conversationId && !(await tx.message.findFirst({ where: { conversationId: request.conversationId, externalId: key }, select: { id: true } }))) {
-    const content = NOTICE[kind][lang](formatWhen(startTime, timezone, lang));
+    const content = singleDot(NOTICE[kind][lang](formatWhen(startTime, timezone, lang)));
     await tx.message.create({ data: { conversationId: request.conversationId, role: "ASSISTANT", externalId: key, content, createdAt: at } });
     // El aviso de recibido no tapa la solicitud: en el Inbox sigue a la vista lo que pidió el cliente.
     if (kind !== "created") await tx.conversation.update({ where: { id: request.conversationId }, data: { lastMessageAt: at, lastMessagePreview: messagePreview(content), lastMessageRole: "ASSISTANT" } });
@@ -129,8 +133,8 @@ async function notifyOwner(tx: Tx, request: AppointmentRequest, kind: "review" |
 const audit = (tx: Tx, request: AppointmentRequest, action: string, userId: string | null, metadata: Record<string, unknown>) =>
   tx.auditLog.create({ data: { organizationId: request.organizationId, userId, action: `appointment_request.${action}`, resource: "AppointmentRequest", resourceId: request.id, metadata: { appointmentId: request.appointmentId, version: request.version, ...metadata } as Prisma.InputJsonValue } });
 
-async function writeFromCustomer(tx: Tx, conversationId: string, externalId: string, content: string, at: Date) {
-  await tx.message.create({ data: { conversationId, role: "USER", externalId, content, createdAt: at } });
+async function writeFromCustomer(tx: Tx, conversationId: string, externalId: string, content: string, at: Date, metadata?: Prisma.InputJsonValue) {
+  await tx.message.create({ data: { conversationId, role: "USER", externalId, content, createdAt: at, metadata } });
   await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, lastMessagePreview: messagePreview(content), lastMessageRole: "USER", unreadCount: { increment: 1 }, archivedAt: null } });
 }
 
@@ -159,28 +163,40 @@ export async function chatBookingContext() {
   return context();
 }
 
+/** Para el chat: si ofrece el formulario de cita o manda a agendar.html. */
+export async function chatBookingAvailable(): Promise<boolean> {
+  try { await chatBookingContext(); return true; } catch { return false; }
+}
+
 // ── Pedir ────────────────────────────────────────────────────────────────────
 
 /** Aparta el horario y deja la solicitud por autorizar. Repetir el mismo envío devuelve la misma solicitud. */
-export async function requestAppointment(raw: AppointmentRequestInput, now = new Date()): Promise<CustomerRequestView> {
+export async function requestAppointment(raw: AppointmentRequestInput, now = new Date()): Promise<{ request: CustomerRequestView; contactVersion: number }> {
   const parsed = appointmentRequestSchema.safeParse(raw);
   const phone = parsed.success ? normalizeWhatsapp(parsed.data.phone) : null;
   if (!parsed.success || !phone) throw new AppointmentRequestError("invalid");
   const data = parsed.data;
   const { orgId, serviceId } = await chatBookingContext();
   const handle = chatHandle(data.sessionId);
-  const payloadHash = createHash("sha256").update(JSON.stringify({ ...data, phone, lang: undefined })).digest("hex");
+  const payloadHash = createHash("sha256").update(JSON.stringify({ ...data, phone, lang: undefined, contactVersion: undefined })).digest("hex");
   const limit = (await getOrgLimits(orgId)).leads;
 
   const result = await serializable(async (tx) => {
     const repeated = await tx.appointmentRequest.findFirst({ where: { organizationId: orgId, requestKey: data.requestKey }, select: { requesterHandle: true, payloadHash: true } });
     if (repeated) {
       if (repeated.requesterHandle !== handle || repeated.payloadHash !== payloadHash) throw new AppointmentRequestError("request_conflict");
-      return { created: false as const };
+      return { created: false as const, contactVersion: (await contactHistory(tx, orgId, handle)).at(0)?.version ?? 0 };
     }
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inbox:${orgId}:webchat:${handle}`}))`;
     // Una a la vez por sesión: nadie aparta varios horarios. Las que ya vencieron no estorban aunque el reloj no las cierre aún.
     if (await tx.appointmentRequest.findFirst({ where: { organizationId: orgId, requesterHandle: handle, status: { in: ACTIVE }, appointment: { startTime: { gt: now } } }, select: { id: true } })) throw new AppointmentRequestError("active_request");
+
+    const current = (await contactHistory(tx, orgId, handle)).at(0);
+    if (current && current.version !== data.contactVersion && (current.name !== data.name || current.phone !== phone)) {
+      throw new AppointmentRequestError("contact_changed", { version: current.version, phoneEnding: current.phone.slice(-4) });
+    }
+    const contactVersion = (current?.version ?? 0) + 1;
+    const consent = { contactForRequest: true as const, privacyVersion: WOLF_PRIVACY_VERSION, at: now.toISOString() };
 
     const config = await arrivalConfiguration(tx, orgId, serviceId);
     const start = new Date(data.startsAt);
@@ -192,7 +208,7 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
 
     if (limit !== null) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plancap:${orgId}:leads`}))`;
     const hasRoom = limit === null || (await tx.lead.count({ where: { organizationId: orgId, deletedAt: null } })) < limit;
-    const lead = await upsertChatLead(tx, orgId, conversation.leadId, { sessionId: data.sessionId, name: data.name, phone, consent: { contactForRequest: true, privacyVersion: WOLF_PRIVACY_VERSION, at: now.toISOString() } }, hasRoom);
+    const lead = await upsertChatLead(tx, orgId, conversation.leadId, { sessionId: data.sessionId, name: data.name, phone, consent }, hasRoom);
     // Sin cupo no se aparta nada; el chat ofrece dejar el WhatsApp, que sí queda como pendiente.
     if (!lead) throw new AppointmentRequestError("capacity");
 
@@ -215,19 +231,19 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
       },
     });
     await tx.conversation.update({ where: { id: conversation.id }, data: { contactName: data.name, contactPhone: phone, phoneKey: phoneKey(phone), leadId: lead.id } });
-    const asked = [`Pidió una cita para el ${formatWhen(start, config.timezone, "es")}. Falta autorizarla en Citas.`, `Nombre: ${data.name}. WhatsApp: ${phone}`, car && `Auto: ${car}`, data.notes && `Motivo: ${data.notes}`].filter(Boolean).join("\n");
-    await writeFromCustomer(tx, conversation.id, `appt:${request.id}:requested`, asked, now);
+    const asked = [`Pidió una cita para el ${formatWhen(start, config.timezone, "es")}. Falta autorizarla en Citas.`, `Nombre: ${data.name}. WhatsApp: ${phone}`, car && `Auto: ${car}`, data.notes && `Motivo: ${data.notes}`].filter(Boolean).join("\n").replace(/^.*$/m, singleDot);
+    await writeFromCustomer(tx, conversation.id, `contact:appt-${data.requestKey}`, asked, now, { chatContact: { name: data.name, phone, consent, version: contactVersion } });
     await notifyCustomer(tx, request, "created", start, config.timezone, new Date(now.getTime() + 1));
     await notifyOwner(tx, request, "review", now);
     await audit(tx, request, "create", null, { startTime: start.toISOString(), whatsappConsent: data.whatsappConsent });
-    return { created: true as const, conversationId: conversation.id, leadCreated: lead.created };
+    return { created: true as const, conversationId: conversation.id, leadCreated: lead.created, contactVersion };
   });
 
   if (result.created) {
     if (result.leadCreated) await recordMetric(orgId, METRIC_KEYS.LEADS_CAPTURED, 1, now);
     await notifyInboundMessage(orgId, result.conversationId);
   }
-  return (await getCustomerRequest(orgId, handle, now))!;
+  return { request: (await getCustomerRequest(orgId, handle, now))!, contactVersion: result.contactVersion };
 }
 
 // ── Decidir ──────────────────────────────────────────────────────────────────
@@ -298,7 +314,7 @@ export async function respondToAppointmentRequest(input: { organizationId: strin
     if (accept && appointment.startTime <= now) throw new AppointmentRequestError("past");
     const updated = await transition(tx, current, target, { status: accept ? "CONFIRMED" : "CANCELLED" });
     const timezone = await timezoneOf(tx, organizationId);
-    if (updated.conversationId) await writeFromCustomer(tx, updated.conversationId, `appt:${updated.id}:v${updated.version}:answer`, `${accept ? "Aceptó la hora propuesta" : "Canceló su solicitud de cita"}: ${formatWhen(appointment.startTime, timezone, "es")}.`, now);
+    if (updated.conversationId) await writeFromCustomer(tx, updated.conversationId, `appt:${updated.id}:v${updated.version}:answer`, `${accept ? "Aceptó la hora propuesta" : "Canceló su solicitud de cita"}: ${formatWhen(appointment.startTime, timezone, "es")}.`.replace(/\.\.$/, "."), now);
     await notifyCustomer(tx, updated, accept ? "approved" : "withdrawn", appointment.startTime, timezone, new Date(now.getTime() + 1));
     await notifyOwner(tx, updated, accept ? "accepted" : "withdrawn", now);
     await audit(tx, updated, accept ? "customer_accept" : "customer_withdraw", null, { startTime: appointment.startTime.toISOString() });

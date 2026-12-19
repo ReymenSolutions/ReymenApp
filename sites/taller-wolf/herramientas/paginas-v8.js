@@ -182,6 +182,10 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <button class="chat-close" id="chat-close" type="button" ${aria("ch.close", "Cerrar chat", "Close chat")}><svg aria-hidden="true"><use href="#i-x"/></svg></button>
       </header>
       ${tag("p", "ch.notice", "Ninguna cita está confirmada hasta que el taller la confirme.", "No appointment is confirmed until the shop confirms it.", 'class="chat-notice" id="chat-notice"')}
+      <section class="chat-appt" id="chat-appt" tabindex="-1" ${aria("cb.card", "Tu cita", "Your appointment")} hidden>
+        <p id="chat-appt-text" role="status"></p>
+        <div class="chat-appt-actions" id="chat-appt-actions"></div>
+      </section>
       <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" ${aria("ch.log", "Conversación", "Conversation")}>
         ${tag("p", "ch.hello", "¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?", "Hi! I’m the Taller Wolf virtual assistant. How can I help you today?", 'class="msg bot"')}
       </div>
@@ -196,6 +200,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <button type="submit" ${aria("ch.send", "Enviar", "Send")}><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
       <div class="chat-foot" id="chat-foot">
+        ${tag("button", "cb.open", "Pedir una cita", "Request an appointment", 'class="chat-person" id="chat-book" type="button" hidden')}
         ${tag("button", "ch.person", "Hablar con una persona", "Talk to a person", 'class="chat-person" id="chat-person" type="button"')}
         ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
       </div>
@@ -217,6 +222,36 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <div class="chat-contact-actions">
           ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-contact-back" type="button"')}
           ${tag("button", "ch.cSend", "Enviar datos", "Send details", 'class="btn btn-red btn-sm" type="submit"')}
+        </div>
+      </form>
+      <form class="chat-contact" id="chat-booking" aria-labelledby="chat-booking-title" novalidate hidden>
+        ${tag("h4", "cb.title", "Pide tu cita", "Request your appointment", 'id="chat-booking-title" tabindex="-1"')}
+        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. Verás la respuesta en esta ventana.", "We hold the time while the shop reviews your request. You will see the answer in this window.")}
+        <label for="chat-b-date">${tag("span", "cb.date", "Día de llegada", "Arrival date")}</label>
+        <input id="chat-b-date" type="date" aria-describedby="chat-b-time-error">
+        <label for="chat-b-time">${tag("span", "cb.time", "Horario de llegada", "Arrival time")}</label>
+        <select id="chat-b-time" aria-describedby="chat-b-time-error" disabled></select>
+        <p class="chat-field-error" id="chat-b-time-error" role="status"></p>
+        <label for="chat-b-name">${tag("span", "ch.cName", "Nombre", "Name")}</label>
+        <input id="chat-b-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-b-name-error">
+        <p class="chat-field-error" id="chat-b-name-error"></p>
+        <label for="chat-b-phone">WhatsApp</label>
+        <input id="chat-b-phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" aria-describedby="chat-b-phone-error">
+        <p class="chat-field-error" id="chat-b-phone-error"></p>
+        <label for="chat-b-make">${tag("span", "cb.make", "Marca (opcional)", "Make (optional)")}</label>
+        <input id="chat-b-make" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-model">${tag("span", "cb.model", "Modelo (opcional)", "Model (optional)")}</label>
+        <input id="chat-b-model" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-notes">${tag("span", "cb.notes", "¿Qué necesita tu auto? (opcional)", "What does your vehicle need? (optional)")}</label>
+        <textarea id="chat-b-notes" maxlength="500" rows="2"></textarea>
+        <div class="chat-trap" aria-hidden="true"><input id="chat-b-web" type="text" tabindex="-1" autocomplete="off"></div>
+        <label class="chat-consent"><input id="chat-b-consent" type="checkbox" aria-describedby="chat-b-consent-error">${tag("span", "cb.consent", 'Acepto el uso de mis datos para gestionar esta cita. <a href="privacidad.html">Aviso de privacidad</a>', 'I consent to using my details to manage this appointment. <a href="privacidad.html">Privacy notice</a>')}</label>
+        <p class="chat-field-error" id="chat-b-consent-error"></p>
+        <label class="chat-consent"><input id="chat-b-whatsapp" type="checkbox">${tag("span", "cb.whatsapp", "Opcional: acepto que el taller me avise por WhatsApp si autoriza esta cita, propone otra hora o no puede atenderla. No incluye publicidad ni recordatorios.", "Optional: the shop may tell me on WhatsApp if it approves this appointment, suggests another time or can’t take it. This does not include advertising or reminders.")}</label>
+        <p class="chat-contact-status" id="chat-booking-status" role="alert"></p>
+        <div class="chat-contact-actions">
+          ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-booking-back" type="button"')}
+          ${tag("button", "cb.send", "Pedir cita", "Request", 'class="btn btn-red btn-sm" type="submit"')}
         </div>
       </form>
     </section>
@@ -587,7 +622,7 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <h2>Resumen</h2>
         <p>Este sitio <strong>no usa cookies propias</strong>, ni de publicidad, ni de analítica. Solo guarda en tu navegador unas preferencias para funcionar bien.</p>
         <h2>Lo que se guarda en tu navegador</h2>
-        <ul><li><strong>tw-theme:</strong> si elegiste modo claro u oscuro.</li><li><strong>tw-lang:</strong> si elegiste español o inglés.</li><li><strong>tw-consent:</strong> tu elección sobre el mapa de Google.</li><li><strong>tw-last-send:</strong> la hora de tu último envío del formulario, para limitar envíos repetidos.</li><li><strong>tw-chat:</strong> la conversación del chat y su identificador, para no perderla al cambiar de página. Se borra al cerrar la pestaña.</li></ul>
+        <ul><li><strong>tw-theme:</strong> si elegiste modo claro u oscuro.</li><li><strong>tw-lang:</strong> si elegiste español o inglés.</li><li><strong>tw-consent:</strong> tu elección sobre el mapa de Google.</li><li><strong>tw-last-send:</strong> la hora de tu último envío del formulario, para limitar envíos repetidos.</li><li><strong>tw-chat:</strong> la conversación del chat y su identificador, para no perderla al cambiar de página. Se borra al cerrar la pestaña.</li><li><strong>tw-appt:</strong> si pediste una cita en el chat, el identificador que permite mostrarte la respuesta del taller cuando vuelvas. Caduca un día después de la cita.</li></ul>
         <p>Esta información se queda en tu dispositivo, excepto los mensajes que envías por el chat y su identificador, que sí recibe el Taller.</p>
         <h2>Servicios externos</h2>
         <ul><li><strong>Google Maps:</strong> el mapa se carga solo si lo permites. Al cargarlo, Google puede usar sus propias cookies.</li><li><strong>Tipografía:</strong> se sirve desde este mismo sitio; no se conecta a servidores de terceros.</li><li><strong>WhatsApp:</strong> al tocar un botón de WhatsApp sales de este sitio y aplican las políticas de WhatsApp.</li></ul>
@@ -597,7 +632,7 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <h2>Summary</h2>
         <p>This site <strong>uses no first-party cookies</strong>, no advertising and no analytics. It only stores a few preferences in your browser so it works properly.</p>
         <h2>What is stored in your browser</h2>
-        <ul><li><strong>tw-theme:</strong> whether you chose light or dark mode.</li><li><strong>tw-lang:</strong> whether you chose Spanish or English.</li><li><strong>tw-consent:</strong> your choice about the Google map.</li><li><strong>tw-last-send:</strong> when you last sent the form, to limit repeated submissions.</li><li><strong>tw-chat:</strong> the chat conversation and its identifier, so you keep it when changing pages. It is deleted when you close the tab.</li></ul>
+        <ul><li><strong>tw-theme:</strong> whether you chose light or dark mode.</li><li><strong>tw-lang:</strong> whether you chose Spanish or English.</li><li><strong>tw-consent:</strong> your choice about the Google map.</li><li><strong>tw-last-send:</strong> when you last sent the form, to limit repeated submissions.</li><li><strong>tw-chat:</strong> the chat conversation and its identifier, so you keep it when changing pages. It is deleted when you close the tab.</li><li><strong>tw-appt:</strong> if you requested an appointment in the chat, the identifier that lets us show you the shop's answer when you come back. It expires one day after the appointment.</li></ul>
         <p>This information stays on your device, except for the messages you send in the chat and its identifier, which the Shop does receive.</p>
         <h2>External services</h2>
         <ul><li><strong>Google Maps:</strong> the map only loads if you allow it. Once loaded, Google may use its own cookies.</li><li><strong>Typeface:</strong> served from this same site; it does not connect to third-party servers.</li><li><strong>WhatsApp:</strong> tapping a WhatsApp button takes you off this site and WhatsApp's policies apply.</li></ul>

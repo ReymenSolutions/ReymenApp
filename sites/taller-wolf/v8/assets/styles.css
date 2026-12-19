@@ -795,6 +795,16 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
 .chat-contact > .chat-field-error { margin: 4px 0 8px; color: var(--fg); font-weight: 600; font-size: .8rem; }
 .chat-contact > .chat-contact-status { margin: 0 0 8px; color: var(--fg); }
 .chat-contact > .chat-contact-status:empty { margin: 0; }
+.chat-appt { flex: none; max-height: 45%; overflow-y: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); outline: none; }
+.chat-appt[hidden], .chat-person[hidden] { display: none; }
+.chat-appt p { margin: 0; font-size: .85rem; font-weight: 600; line-height: 1.4; }
+.chat-appt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-appt-actions .btn { flex: 1 1 130px; min-height: 44px; margin-top: 8px; }
+.chat-foot .chat-person:not([hidden]) + .chat-person { margin-left: 16px; }
+.chat-contact > select { display: block; width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 1rem; background: var(--bg); color: var(--fg); }
+.chat-contact > input[type="date"] { min-width: 0; margin-bottom: 10px; }
+.chat-contact > #chat-b-make, .chat-contact > #chat-b-model { margin-bottom: 10px; }
+.chat-contact > .chat-consent + .chat-consent { margin-top: 10px; }
 .chat-consent { display: flex; gap: 10px; align-items: flex-start; font-size: .8rem; line-height: 1.4; cursor: pointer; }
 .chat-consent input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--red); }
 .chat-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

@@ -41,3 +41,15 @@ Respuestas que Reynol le dio a Lance. Siguen pendientes de confirmar los datos q
 - En el chat de Wolf la IA solo clasifica; el visitante lee textos aprobados. Filtrar texto libre no tenía fin: siempre aparecía otra frase que prometía una cita. A cambio, el chat contesta menos y pasa más conversaciones a una persona. El Rulebook no influye en este chat: para cambiar una respuesta se edita el catálogo, junto con el sitio.
 - Una pestaña o un reintento atrasados no cambian el WhatsApp. La persona ve la terminación del vigente y confirma; el número sin confirmar queda anotado en el Inbox.
 - Tope de 240 mensajes por hora para todo el chat de Wolf y de 40 por visitante (IPv6 agrupado por /64), además de los límites por IP y sesión. Son valores provisionales.
+
+## 19 dic 2026: citas del chat con autorización
+
+- El diseño proponía guardar la solicitud como Agendada. Se agregó un estado propio, `PENDING_APPROVAL`: todo lo que ya filtraba por Agendada o Confirmada la excluye sin cambios, y solo el bloqueo de horarios la incluye de forma explícita. Es más difícil que una pantalla futura la trate como cita en firme.
+- El historial de la solicitud está en la bitácora de auditoría, con la versión y las horas de antes y después. No se creó otra tabla de eventos.
+- Aceptar la hora propuesta confirma la cita. El diseño sugería una segunda autorización; se omitió porque el dueño ya eligió esa hora.
+- Una solicitud rechazada, retirada o vencida no se reactiva: el cliente ya recibió esa respuesta. Se crea una cita nueva.
+- Una solicitud abierta por sesión de chat, para que una persona no aparte varios horarios.
+- Con el plan de contactos lleno no se aparta la cita; el chat ofrece dejar el WhatsApp, que sí queda como pendiente.
+- Para que el cliente vea la respuesta si cierra la pestaña, el navegador guarda el identificador de la sesión (`tw-appt`) hasta un día después de la cita. En un equipo compartido, quien abra el chat puede ver y cancelar esa cita.
+
+Preguntas para Reynol: si `agendar.html` y SmartCard también deben pasar por autorización; si un gerente puede autorizar; el plazo definitivo y si cuenta con el taller cerrado; y si la hora propuesta necesita una segunda autorización.

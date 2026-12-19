@@ -37,10 +37,12 @@ vi.mock("@/lib/ai-draft", () => ({ isDraftProviderConfigured: () => true, genera
 vi.mock("@/lib/ai-auto-reply", () => ({ previewAgentReply: (...a: unknown[]) => preview(...a) }));
 vi.mock("@/lib/webhook-ingest", () => ({ ingestWebhookEvent: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
+const booking = vi.fn();
+vi.mock("@/lib/workshop/appointment-requests", () => ({ chatBookingAvailable: () => booking() }));
 vi.mock("@/lib/workshop/landing", () => ({ getWolfLandingOrg: () => wolfOrg() }));
 
 const { escalateUnansweredChats, reconcileChatContacts } = await import("./web-chat");
-const { catalogIdOf, catalogText } = await import("./chat-catalog");
+const { bookingFormText, catalogIdOf, catalogText } = await import("./chat-catalog");
 const { processConversationEvent } = await import("@/lib/webhook-processors");
 const chat = await import("@/app/api/public/chat/route");
 const leads = await import("@/app/api/public/leads/route");
@@ -71,6 +73,7 @@ beforeEach(() => {
   preview.mockResolvedValue({ action: "reply", reply: "Sí, con gusto." });
   says('{"id":"services"}');
   mode.mockResolvedValue("AUTO");
+  booking.mockResolvedValue(false);
   rateLimit.mockResolvedValue({ allowed: true });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -254,6 +257,15 @@ describe("la IA solo elige; nunca escribe al visitante", () => {
     onlyApproved();
   });
 
+  it("con las citas del chat encendidas, el servidor manda al formulario y el reintento lo repite", async () => {
+    booking.mockResolvedValue(true);
+    says('{"id":"appointment"}');
+    const messageId = "message_0123456789";
+    const expected = { reply: bookingFormText("es"), handoff: false, topic: "appointment" };
+    expect(await (await say({ messageId, message: "Quiero una cita" })).json()).toEqual(expected);
+    expect(await (await say({ messageId, message: "Quiero una cita" })).json()).toEqual(expected);
+  });
+
   it("si lo guardado como respuesta no es un texto aprobado, un reintento no lo entrega", async () => {
     const messageId = "message_0123456789";
     await say({ messageId });
@@ -414,8 +426,8 @@ describe("sitio de Wolf", () => {
     const conf = readFileSync(file, "utf8");
     const targets = [...conf.matchAll(/proxy_pass\s+([^;]+);/g)].map((m) => m[1]);
     expect(new Set(targets)).toEqual(new Set([`http://${upstream}:3000`]));
-    for (const path of ["chat", "leads"]) {
-      const block = conf.match(new RegExp(`location = /api/public/${path} \\{[\\s\\S]*?\\n    \\}`))?.[0] ?? "";
+    for (const path of ["public/chat", "public/leads", "workshop/public/appointment-requests"]) {
+      const block = conf.match(new RegExp(`location = /api/${path} \\{[\\s\\S]*?\\n    \\}`))?.[0] ?? "";
       for (const line of ["limit_except POST { deny all; }", "client_max_body_size 8k;", "limit_req zone=", "proxy_set_header X-Forwarded-Host $host;", `proxy_pass http://${upstream}:3000;`]) expect(block).toContain(line);
     }
     expect(conf).not.toMatch(/location[^{]*\/api\/public\/?\s*\{/);

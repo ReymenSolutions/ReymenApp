@@ -127,7 +127,7 @@ export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadI
 type ContactEntry = { conversationId: string; externalId: string | null; version: number; name: string; phone: string; consent: ChatContact["consent"] };
 
 /** Lo que ha dejado una sesión, del dato vigente al más viejo. La versión la asignó el servidor al guardarlo. */
-async function contactHistory(tx: Tx, organizationId: string, handle: string): Promise<ContactEntry[]> {
+export async function contactHistory(tx: Tx, organizationId: string, handle: string): Promise<ContactEntry[]> {
   const rows = await tx.message.findMany({
     where: { role: "USER", externalId: { startsWith: "contact:" }, conversation: { organizationId, channel: "webchat", contactHandle: handle } },
     orderBy: { createdAt: "desc" }, select: { conversationId: true, externalId: true, metadata: true },

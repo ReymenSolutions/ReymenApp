@@ -389,3 +389,9 @@ Rama `claude/wolf-citas-autorizacion`. Pieza 1: estado `PENDING_APPROVAL` y tabl
 Pieza 2: servicio `src/lib/workshop/appointment-requests.ts` (pedir, autorizar, proponer, rechazar, responder) con versión, doble toque, auditoría y avisos en la conversación y en la bandeja de salida. El reloj de 5 minutos avisa una vez que la solicitud sigue en revisión y cierra las que llegan a su hora sin respuesta. Pruebas en memoria, en `appointment-requests.test.ts`; las carreras están en `appointment-requests.integration.test.ts`, **NO PROBADO (local)**.
 
 Pieza 3: en la ficha de la cita, dueño y administradores ven Autorizar, Proponer otra hora y Rechazar, cada una con confirmación (permiso `appointments:authorize`). Citas avisa cuántas esperan autorización y la campana las muestra primero. Gerentes y agentes ven el estado, sin botones.
+
+Pieza 4: el cliente pide la cita dentro del chat. La IA solo detecta la intención; el servidor entrega el texto aprobado, la ventana abre el formulario y el servidor valida horario, datos y versión (`/api/workshop/public/appointment-requests`). Arriba de la conversación ve el estado, acepta otra hora o cancela. Si cierra la pestaña, al volver en el mismo navegador ve la respuesta.
+
+Está **apagado por defecto** (`WORKSHOP_WOLF_CHAT_BOOKING_ENABLED`). Apagado, el chat manda a «Agendar cita», como antes. La activación está en `APPOINTMENTS.md`.
+
+Probado en local: pruebas en memoria y e2e en Chromium con la API simulada (`e2e/wolf-citas.spec.ts`). **NO PROBADO (local):** la migración, `appointment-requests.integration.test.ts` y las demás pruebas con PostgreSQL, `nginx -t`, el panel del portal en navegador (solo con pruebas de componente), el recorrido con la app real e iPhone/Safari.

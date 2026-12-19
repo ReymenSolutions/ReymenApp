@@ -103,3 +103,31 @@ Tras comprobar que el formulario público y su API funcionan, respalda el enlace
 Destino final: `https://tallerwolf.com/agendar.html?source=smartcard`. La configuración usa datos/IDs de producción; no copia citas, contactos, credenciales o progresos de TEST. Los respaldos quedan en `backups/`; la copia temporal de credenciales se elimina al salir. Solo se muestran IDs públicos y estados de operación, nunca claves.
 
 El despliegue requiere ejecutar el comando en la VPS. El merge a main no implica que el servidor o la SmartCard ya se hayan actualizado.
+
+## Citas desde el chat, con autorización del dueño
+
+Código en `src/lib/workshop/appointment-requests.ts`. Las citas de `agendar.html` y SmartCard no cambian: siguen entrando como Agendada, sin autorización.
+
+| Estado de la solicitud | Cita | Quién sigue |
+|---|---|---|
+| PENDING | Por autorizar, horario apartado | El taller |
+| PROPOSED | Por autorizar, con la hora propuesta apartada y la anterior libre | El cliente |
+| APPROVED | Confirmada | — |
+| REJECTED, WITHDRAWN, EXPIRED | Cancelada, horario libre | — |
+
+- **Por autorizar** (`PENDING_APPROVAL`) ocupa el horario, pero no cuenta como cita en Hoy, inicio, reportes ni recordatorios. No se puede confirmar ni reprogramar con las acciones normales.
+- **Deciden** dueño y administradores (`appointments:authorize`). Cada decisión lleva la versión que se tenía a la vista: si otra persona se adelantó, falla y muestra cómo quedó. Un doble toque no repite nada.
+- **Otra hora:** se confirma cuando el cliente la acepta, sin una segunda autorización.
+- **Sin respuesta:** a las 2 horas (`WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS`) el cliente ve una vez «está en revisión» y la solicitud sigue pendiente. Cuentan también las horas con el taller cerrado.
+- **Si llega la hora** sin respuesta, la solicitud vence, la cita se cancela y el cliente lo ve. Nunca se confirma por silencio.
+- **Permiso de WhatsApp:** opcional, solo para el estado de esa cita (`wolf-appointment-status-v1`). No cubre recordatorios ni publicidad; el contacto conserva `doNotContact` y las citas del chat siguen fuera de recordatorios. La baja (BAJA / STOP) también lo retira.
+- **Avisos:** al dueño, en la campana, en Citas y en el Inbox. Los eventos `appointment_request.owner_notice` y `appointment_request.customer_notice` quedan en la bandeja de salida (`DomainEvent`), sin nombre ni teléfono. **Nadie los envía todavía:** el conector es C4. El reloj los marca como procesados, así que al conectar C4 no salen avisos viejos.
+
+### Activar en TEST
+
+1. Actualizar TEST, para aplicar la migración `20261231090000_appointment_requests`, y tener activas las citas públicas (sección «Activar TEST en la VPS»).
+2. En `.env.test`: `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED=true` y, si se quiere otro plazo, `WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS`. Reiniciar la app.
+3. Recargar el sitio con `deploy/test/refresh-wolf-site.sh`, para aplicar Nginx.
+4. Comprobar que el reloj corre en TEST; a mano se llama con `APP_CONTAINER=reymen-test-app deploy/cron-run.sh tick`. Sin él no hay aviso «en revisión» ni vencimiento, aunque una cita vencida tampoco se puede autorizar.
+
+En producción no se activa sin aprobación de Reynol. `deploy/render-wolf-production.py` no conserva todavía estas dos variables al regenerar el overlay.

@@ -84,11 +84,18 @@ export const CHAT_CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
   ...GENERAL,
   ...Object.fromEntries(SERVICES.map(([id, es, esText, en, enText]) => [`service:${id}`, { when: `A question, symptom or problem that clearly matches this service: ${en}. ${enText}`, es: `${es}: ${esText} ${QUOTE_HINT.es}`, en: `${en}: ${enText} ${QUOTE_HINT.en}` }])),
 });
+/** Lo entrega el servidor en vez de `appointment` cuando el chat puede pedir la cita. La IA no puede elegirlo. */
+const BOOKING_FORM: Entry = {
+  when: "",
+  es: `Elige día y horario de llegada en el formulario de esta ventana. El taller revisa cada solicitud y aquí verás su respuesta. ${CHAT_DISCLAIMER.es}`,
+  en: `Choose a day and arrival time in the form in this window. The shop reviews every request and you will see its answer here. ${CHAT_DISCLAIMER.en}`,
+};
+export const bookingFormText = (lang: Lang): string => BOOKING_FORM[lang];
 const HANDOFF = "handoff";
 
 export const catalogText = (id: string, lang: Lang): string => CHAT_CATALOG[id][lang];
 
-const ID_BY_TEXT = new Map(Object.entries(CHAT_CATALOG).flatMap(([id, entry]) => [[entry.es, id], [entry.en, id]]));
+const ID_BY_TEXT = new Map([...Object.entries(CHAT_CATALOG), ["appointment", BOOKING_FORM] as const].flatMap(([id, entry]) => [[entry.es, id], [entry.en, id]]));
 /** Identificador de un texto aprobado, o null si no lo es. Lo que no esté en el catálogo no se entrega, venga de donde venga. */
 export const catalogIdOf = (text: string): string | null => ID_BY_TEXT.get(text) ?? null;
 

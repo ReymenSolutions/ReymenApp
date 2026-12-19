@@ -17,7 +17,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   let org: { id: string; n8nWebhookSecret: string }, owner: { id: string }, admin: { id: string };
   const now = new Date("2026-12-04T12:00:00Z");
   const NINE = "2026-12-07T15:00:00.000Z", TEN = "2026-12-07T16:00:00.000Z";
-  const ask = (startsAt = NINE, extra: Record<string, unknown> = {}) => ({ sessionId: randomUUID(), requestKey: randomUUID(), name: "Persona Prueba", phone: "8112345678", startsAt, consent: true as const, ...extra });
+  const ask = (startsAt = NINE, extra: Record<string, unknown> = {}) => ({ sessionId: randomUUID(), requestKey: randomUUID(), contactVersion: 0, name: "Persona Prueba", phone: "8112345678", startsAt, consent: true as const, ...extra });
   const row = (id: string) => prisma.appointmentRequest.findUniqueOrThrow({ where: { id }, include: { appointment: true, conversation: { include: { messages: true } } } });
   const codes = (results: PromiseSettledResult<unknown>[]) => results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => (r.reason as { code?: string }).code);
 
@@ -52,7 +52,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   });
 
   it("dos personas deciden a la vez: gana una y el cliente recibe un solo aviso", async () => {
-    const { id } = await requestAppointment(ask(NINE, { whatsappConsent: true }), now);
+    const { request: { id } } = await requestAppointment(ask(NINE, { whatsappConsent: true }), now);
     const base = { organizationId: org.id, requestId: id, expectedVersion: 1, now };
     const results = await Promise.allSettled([
       decideAppointmentRequest({ ...base, userId: owner.id, decision: { type: "approve" } }),
@@ -67,7 +67,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   });
 
   it("doble toque simultáneo de la misma persona: una decisión, sin error", async () => {
-    const { id } = await requestAppointment(ask(), now);
+    const { request: { id } } = await requestAppointment(ask(), now);
     const tap = () => decideAppointmentRequest({ organizationId: org.id, requestId: id, expectedVersion: 1, userId: owner.id, decision: { type: "approve" }, now });
     const results = await Promise.all([tap(), tap()]);
     expect(results.map((r) => r.repeated).sort()).toEqual([false, true]);
@@ -75,7 +75,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   });
 
   it("autorizar justo cuando vence deja un solo resultado coherente", async () => {
-    const { id } = await requestAppointment(ask(), now);
+    const { request: { id } } = await requestAppointment(ask(), now);
     await Promise.allSettled([
       decideAppointmentRequest({ organizationId: org.id, requestId: id, expectedVersion: 1, userId: owner.id, decision: { type: "approve" }, now: new Date("2026-12-07T14:59:59Z") }),
       processAppointmentRequests(new Date(NINE), { organizationId: org.id }),
@@ -85,7 +85,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   });
 
   it("dos relojes a la vez avisan «en revisión» una sola vez", async () => {
-    const { id } = await requestAppointment(ask(), now);
+    const { request: { id } } = await requestAppointment(ask(), now);
     const at = new Date(now.getTime() + 2 * 3_600_000);
     await Promise.all([processAppointmentRequests(at, { organizationId: org.id }), processAppointmentRequests(at, { organizationId: org.id })]);
     const after = await row(id);
@@ -95,7 +95,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
 
   it("la pendiente no se confirma ni se mueve con las acciones normales, y rechazada no se reactiva", async () => {
     authMock.mockResolvedValue({ user: { id: owner.id, organizationId: org.id, role: "OWNER" } });
-    const { id } = await requestAppointment(ask(), now);
+    const { request: { id } } = await requestAppointment(ask(), now);
     const { appointmentId } = await row(id);
     await expect(updateAppointmentStatus(appointmentId, "CONFIRMED")).rejects.toThrow(/espera autorización/);
     await expect(rescheduleAppointment({ appointmentId, startTime: TEN, endTime: "2026-12-07T16:30:00.000Z" })).rejects.toThrow();
@@ -110,7 +110,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
     while (![1, 2, 3, 4, 5].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
     const { slots } = await getArrivalSlots(day.toISOString().slice(0, 10), real);
     const due = async () => (await (await dueReminders(new NextRequest(`http://localhost/api/v1/appointments/due-reminders?orgId=${org.id}`, { headers: { "x-api-key": org.n8nWebhookSecret } }))).json()).data;
-    const { id } = await requestAppointment(ask(slots[0], { whatsappConsent: true }), real);
+    const { request: { id } } = await requestAppointment(ask(slots[0], { whatsappConsent: true }), real);
     expect(await due()).toEqual([]);
     await decideAppointmentRequest({ organizationId: org.id, requestId: id, expectedVersion: 1, userId: owner.id, decision: { type: "approve" } });
     expect(await due()).toEqual([]);
@@ -126,7 +126,7 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
 
   it("proponer y aceptar; borrar la cita borra su solicitud", async () => {
     const data = ask();
-    const { id } = await requestAppointment(data, now);
+    const { request: { id } } = await requestAppointment(data, now);
     await decideAppointmentRequest({ organizationId: org.id, requestId: id, expectedVersion: 1, userId: owner.id, decision: { type: "propose", startsAt: TEN }, now });
     expect(await respondToAppointmentRequest({ organizationId: org.id, requesterHandle: `web:${data.sessionId}`, requestId: id, expectedVersion: 2, accept: true, now })).toMatchObject({ status: "confirmed", startsAt: TEN });
     await prisma.appointment.deleteMany({ where: { organizationId: org.id } });

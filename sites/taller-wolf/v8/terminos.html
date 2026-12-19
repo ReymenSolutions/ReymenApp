@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js?v=0624b3693e"></script>
-  <link rel="stylesheet" href="assets/styles.css?v=79483ec419">
+  <link rel="stylesheet" href="assets/styles.css?v=08393ab41c">
 </head>
 <body class="">
   <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -231,6 +231,10 @@
         <button class="chat-close" id="chat-close" type="button" aria-label="Cerrar chat" data-i18n-aria="ch.close"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
       </header>
       <p data-i18n="ch.notice" class="chat-notice" id="chat-notice">Ninguna cita está confirmada hasta que el taller la confirme.</p>
+      <section class="chat-appt" id="chat-appt" tabindex="-1" aria-label="Tu cita" data-i18n-aria="cb.card" hidden>
+        <p id="chat-appt-text" role="status"></p>
+        <div class="chat-appt-actions" id="chat-appt-actions"></div>
+      </section>
       <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" aria-label="Conversación" data-i18n-aria="ch.log">
         <p data-i18n="ch.hello" class="msg bot">¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?</p>
       </div>
@@ -245,6 +249,7 @@
         <button type="submit" aria-label="Enviar" data-i18n-aria="ch.send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
       <div class="chat-foot" id="chat-foot">
+        <button data-i18n="cb.open" class="chat-person" id="chat-book" type="button" hidden>Pedir una cita</button>
         <button data-i18n="ch.person" class="chat-person" id="chat-person" type="button">Hablar con una persona</button>
         <p data-i18n="ch.note">Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.</p>
       </div>
@@ -268,6 +273,36 @@
           <button data-i18n="ch.cSend" class="btn btn-red btn-sm" type="submit">Enviar datos</button>
         </div>
       </form>
+      <form class="chat-contact" id="chat-booking" aria-labelledby="chat-booking-title" novalidate hidden>
+        <h4 data-i18n="cb.title" id="chat-booking-title" tabindex="-1">Pide tu cita</h4>
+        <p data-i18n="cb.text">Apartamos el horario mientras el taller autoriza tu solicitud. Verás la respuesta en esta ventana.</p>
+        <label for="chat-b-date"><span data-i18n="cb.date">Día de llegada</span></label>
+        <input id="chat-b-date" type="date" aria-describedby="chat-b-time-error">
+        <label for="chat-b-time"><span data-i18n="cb.time">Horario de llegada</span></label>
+        <select id="chat-b-time" aria-describedby="chat-b-time-error" disabled></select>
+        <p class="chat-field-error" id="chat-b-time-error" role="status"></p>
+        <label for="chat-b-name"><span data-i18n="ch.cName">Nombre</span></label>
+        <input id="chat-b-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-b-name-error">
+        <p class="chat-field-error" id="chat-b-name-error"></p>
+        <label for="chat-b-phone">WhatsApp</label>
+        <input id="chat-b-phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" aria-describedby="chat-b-phone-error">
+        <p class="chat-field-error" id="chat-b-phone-error"></p>
+        <label for="chat-b-make"><span data-i18n="cb.make">Marca (opcional)</span></label>
+        <input id="chat-b-make" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-model"><span data-i18n="cb.model">Modelo (opcional)</span></label>
+        <input id="chat-b-model" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-notes"><span data-i18n="cb.notes">¿Qué necesita tu auto? (opcional)</span></label>
+        <textarea id="chat-b-notes" maxlength="500" rows="2"></textarea>
+        <div class="chat-trap" aria-hidden="true"><input id="chat-b-web" type="text" tabindex="-1" autocomplete="off"></div>
+        <label class="chat-consent"><input id="chat-b-consent" type="checkbox" aria-describedby="chat-b-consent-error"><span data-i18n="cb.consent">Acepto el uso de mis datos para gestionar esta cita. <a href="privacidad.html">Aviso de privacidad</a></span></label>
+        <p class="chat-field-error" id="chat-b-consent-error"></p>
+        <label class="chat-consent"><input id="chat-b-whatsapp" type="checkbox"><span data-i18n="cb.whatsapp">Opcional: acepto que el taller me avise por WhatsApp si autoriza esta cita, propone otra hora o no puede atenderla. No incluye publicidad ni recordatorios.</span></label>
+        <p class="chat-contact-status" id="chat-booking-status" role="alert"></p>
+        <div class="chat-contact-actions">
+          <button data-i18n="ch.cBack" class="btn btn-ghost btn-sm" id="chat-booking-back" type="button">Volver</button>
+          <button data-i18n="cb.send" class="btn btn-red btn-sm" type="submit">Pedir cita</button>
+        </div>
+      </form>
     </section>
     <button class="chat-fab" id="chat-fab" type="button" aria-expanded="false" aria-controls="chat-panel" aria-label="Abrir chat" data-i18n-aria="ch.open">
       <svg class="i-open" aria-hidden="true"><use href="#i-chat"/></svg><svg class="i-close" aria-hidden="true"><use href="#i-x"/></svg>
@@ -286,10 +321,10 @@
     </div>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
-  <script src="assets/i18n-en.js?v=6884acd491"></script>
+  <script src="assets/i18n-en.js?v=fa1b65b736"></script>
 
   <script src="assets/service-options.js?v=ae9aab49f0"></script>
-  <script src="assets/app.js?v=ca1a3019b5"></script>
+  <script src="assets/app.js?v=1ab2413311"></script>
 
 </body>
 </html>

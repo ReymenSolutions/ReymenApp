@@ -12,7 +12,8 @@ import { AiBudgetError } from "@/lib/ai/budget";
 import { processConversationEvent } from "@/lib/webhook-processors";
 import { ipLimited, jsonWithCors, originRejected, preflight } from "@/lib/public-api";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
-import { catalogIdOf, catalogText, chooseChatReply } from "@/lib/workshop/chat-catalog";
+import { bookingFormText, catalogIdOf, catalogText, chooseChatReply } from "@/lib/workshop/chat-catalog";
+import { chatBookingAvailable } from "@/lib/workshop/appointment-requests";
 import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, replyKey, resolvePublicSite, saveAssistantReply, visitorMessageKey } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
@@ -128,7 +129,9 @@ export async function POST(req: NextRequest) {
   const turns = history.reverse() as { role: "USER" | "ASSISTANT"; content: string }[];
   if (wolf) {
     const choice = await chooseChatReply(org.id, conversationId, turns);
-    return choice.action === "reply" ? deliver(catalogText(choice.id, lang)) : escalate(choice.reason);
+    if (choice.action === "handoff") return escalate(choice.reason);
+    const form = choice.id === "appointment" && (await chatBookingAvailable());
+    return deliver(form ? bookingFormText(lang) : catalogText(choice.id, lang));
   }
 
   let outcome;

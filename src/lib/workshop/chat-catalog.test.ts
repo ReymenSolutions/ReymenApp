@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHAT_CATALOG, CHAT_DISCLAIMER, catalogIdOf, catalogText, chooseChatReply, parseChoice } from "./chat-catalog";
+import { CHAT_CATALOG, CHAT_DISCLAIMER, bookingFormText, catalogIdOf, catalogText, chooseChatReply, parseChoice } from "./chat-catalog";
 
 const site = (file: string) => readFileSync(`sites/taller-wolf/v8/${file}`, "utf8");
 const PAGES = ["index", "servicios", "proceso", "garantia", "ubicacion", "cotizar", "agendar", "privacidad", "terminos", "cookies"];
@@ -9,7 +9,8 @@ const entries = Object.entries(CHAT_CATALOG);
 
 describe("catálogo del chat", () => {
   it("ningún texto afirma una cita, un espacio, un precio ni un plazo de entrega", () => {
-    for (const [id, entry] of entries) for (const lang of ["es", "en"] as const) {
+    const form = { es: bookingFormText("es"), en: bookingFormText("en") };
+    for (const [id, entry] of [...entries, ["formulario", form] as const]) for (const lang of ["es", "en"] as const) {
       // El aviso fijo es la única mención permitida de una confirmación.
       const text = entry[lang].replace(CHAT_DISCLAIMER[lang], "");
       expect(text, id).not.toMatch(/confirmad|agendad|apartad|reservad|te esperamos|nos vemos|hay (espacio|lugar|cupo)|queda(ste|s)? (listo|apuntad)|calendario/i);
@@ -48,6 +49,10 @@ describe("catálogo del chat", () => {
 
   it("cada texto se reconoce como aprobado y ningún otro", () => {
     for (const [id, entry] of entries) for (const text of [entry.es, entry.en]) expect(catalogIdOf(text)).toBe(id);
+    for (const lang of ["es", "en"] as const) {
+      expect(catalogIdOf(bookingFormText(lang))).toBe("appointment");
+      expect(bookingFormText(lang)).toContain(CHAT_DISCLAIMER[lang]);
+    }
     expect(catalogIdOf("Tu cita está confirmada")).toBeNull();
     expect(catalogIdOf(`${catalogText("hours", "es")} Te esperamos hoy.`)).toBeNull();
   });

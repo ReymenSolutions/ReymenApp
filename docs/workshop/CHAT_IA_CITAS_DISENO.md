@@ -1,6 +1,8 @@
 # Chat web y WhatsApp para citas de llegada
 
-18 de diciembre de 2026 · Propuesta pendiente de revisión para Wolf, desactivada por defecto. NO PROBADO en ejecución. FALTA construir y decidir el plazo de respuesta.
+18 de diciembre de 2026 · Propuesta pendiente de revisión para Wolf, desactivada por defecto. NO PROBADO en ejecución. FALTA decidir el plazo de respuesta.
+
+> 19 dic 2026: la parte web está construida y apagada por defecto. Lo que quedó distinto está en `DECISIONS.md`, y cómo funciona, en `APPOINTMENTS.md`. WhatsApp (C4) sigue pendiente.
 
 ## Recorrido propuesto
 

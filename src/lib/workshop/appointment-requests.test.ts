@@ -22,7 +22,7 @@ const NINE = "2026-12-07T15:00:00.000Z", TEN = "2026-12-07T16:00:00.000Z"; // lu
 const later = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
 const session = (n: number) => `session_${String(n).padStart(16, "0")}`;
 let key = 0;
-const ask = (extra: Record<string, unknown> = {}) => ({ sessionId: session(1), requestKey: `request_${String(++key).padStart(12, "0")}`, name: "Luis Prueba", phone: "81 2345 6789", startsAt: NINE, consent: true as const, marca: "Nissan", modelo: "Sentra", notes: "Ruido al frenar", ...extra });
+const ask = (extra: Record<string, unknown> = {}) => ({ sessionId: session(1), requestKey: `request_${String(++key).padStart(12, "0")}`, contactVersion: db.tables.message.filter((m) => String(m.externalId).startsWith("contact:")).length, name: "Luis Prueba", phone: "81 2345 6789", startsAt: NINE, consent: true as const, marca: "Nissan", modelo: "Sentra", notes: "Ruido al frenar", ...extra });
 const decide = (decision: Parameters<typeof decideAppointmentRequest>[0]["decision"], expectedVersion = 1, extra: Record<string, unknown> = {}) =>
   decideAppointmentRequest({ organizationId: ORG, requestId: String(db.tables.appointmentRequest[0].id), expectedVersion, decision, userId: OWNER, now, ...extra });
 const answer = (accept: boolean, expectedVersion: number, extra: Record<string, unknown> = {}) =>
@@ -46,12 +46,13 @@ afterEach(() => vi.unstubAllEnvs());
 describe("pedir una cita", () => {
   it("aparta el horario como pendiente, avisa al dueño y no la cuenta como cita agendada", async () => {
     expect(await slots()).toContain(NINE);
-    expect(await requestAppointment(ask(), now)).toMatchObject({ status: "pending", version: 1, startsAt: NINE, timezone: "America/Monterrey", inReview: false });
+    expect(await requestAppointment(ask(), now)).toMatchObject({ request: { status: "pending", version: 1, startsAt: NINE, timezone: "America/Monterrey", inReview: false }, contactVersion: 1 });
     expect(appointment()).toMatchObject({ status: "PENDING_APPROVAL", source: "wolf_chat", organizationId: ORG });
     expect(await slots()).not.toContain(NINE);
     expect(db.tables.lead).toMatchObject([{ name: "Luis Prueba", phone: "+528123456789", doNotContact: true }]);
     expect(db.tables.conversation).toMatchObject([{ unreadCount: 1, lastMessageRole: "USER", leadId: db.tables.lead[0].id }]);
     expect(notices()).toEqual([expect.stringContaining("Todavía no está confirmada")]);
+    expect(db.tables.message.map((m) => m.content).join(" ")).not.toContain("..");
     expect(events("owner_notice")).toHaveLength(1);
     expect(recordMetric).not.toHaveBeenCalledWith(ORG, "booked", expect.anything(), expect.anything());
   });
@@ -64,6 +65,16 @@ describe("pedir una cita", () => {
     expect(db.tables.message).toHaveLength(2);
     await expect(requestAppointment({ ...data, startsAt: TEN }, now)).rejects.toMatchObject({ code: "request_conflict" });
     await expect(requestAppointment({ ...data, sessionId: session(2) }, now)).rejects.toMatchObject({ code: "request_conflict" });
+  });
+
+  it("una pestaña atrasada no cambia el WhatsApp sin confirmarlo, ni aparta nada", async () => {
+    await requestAppointment(ask(), now);
+    await decide({ type: "reject" });
+    const late = { phone: "81 9999 0000", startsAt: TEN, contactVersion: 0 };
+    await expect(requestAppointment(ask(late), now)).rejects.toMatchObject({ code: "contact_changed", details: { version: 1, phoneEnding: "6789" } });
+    expect(db.tables.appointment).toHaveLength(1);
+    expect(await requestAppointment(ask({ ...late, contactVersion: 1 }), now)).toMatchObject({ contactVersion: 2 });
+    expect(db.tables.lead).toMatchObject([{ phone: "+528199990000" }]);
   });
 
   it("solo una solicitud abierta por sesión", async () => {
@@ -148,7 +159,7 @@ describe("decidir", () => {
     expect(await slots()).toContain(NINE);
     expect(await getCustomerRequest(ORG, `web:${session(1)}`, now)).toMatchObject({ status: "rejected" });
     // Ya cerrada, el cliente puede pedir otra.
-    expect(await requestAppointment(ask({ startsAt: TEN }), now)).toMatchObject({ status: "pending", startsAt: TEN });
+    expect(await requestAppointment(ask({ startsAt: TEN }), now)).toMatchObject({ request: { status: "pending", startsAt: TEN }, contactVersion: 2 });
   });
 
   it("proponer otra hora mueve el apartado y espera al cliente; al aceptar queda confirmada", async () => {
