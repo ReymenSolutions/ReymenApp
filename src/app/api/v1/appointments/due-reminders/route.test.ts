@@ -84,8 +84,10 @@ describe("GET /api/v1/appointments/due-reminders", () => {
   });
 
   it("excluye doNotContact y las reservas wolf_web / wolf_smartcard, sin perder las citas normales ni las que no tienen origen o contacto", async () => {
+    // Empieza limpio: las pruebas anteriores dejan citas (y registros de recordatorio) en esta organización.
+    await prisma.appointmentReminderLog.deleteMany({ where: { appointment: { organizationId: org.id } } });
+    await prisma.appointment.deleteMany({ where: { organizationId: org.id } });
     await prisma.appointmentReminderRule.deleteMany({ where: { organizationId: org.id } });
-    await prisma.appointment.deleteMany({ where: { organizationId: org.id, reminderLogs: { none: {} } } });
     await prisma.appointmentReminderRule.create({ data: { organizationId: org.id, offsetMinutes: 60, template: "x" } });
     await prisma.appointmentReminderRule.create({ data: { organizationId: otherOrg.id, offsetMinutes: 60, template: "x" } });
 
@@ -117,11 +119,14 @@ describe("GET /api/v1/appointments/due-reminders", () => {
       expect(res.status).toBe(200);
       return ((await res.json()).data as { title: string }[]).map((d) => d.title).sort();
     };
-    expect(await titles(org)).toEqual(["manual", "manual confirmada", "sin contacto", "sin origen", "sin origen ni contacto"]);
-    expect(await titles(otherOrg)).toEqual(["ajena"]);
-
-    await prisma.appointment.deleteMany({ where: { organizationId: otherOrg.id } });
-    await prisma.appointmentReminderRule.deleteMany({ where: { organizationId: otherOrg.id } });
+    try {
+      expect(await titles(org)).toEqual(["manual", "manual confirmada", "sin contacto", "sin origen", "sin origen ni contacto"]);
+      expect(await titles(otherOrg)).toEqual(["ajena"]);
+    } finally {
+      // Siempre se limpia la otra organización, aunque falle una expectativa, para no contaminar la prueba CRITICAL.
+      await prisma.appointment.deleteMany({ where: { organizationId: otherOrg.id } });
+      await prisma.appointmentReminderRule.deleteMany({ where: { organizationId: otherOrg.id } });
+    }
   });
 
   it("CRITICAL: never returns another organization's appointments", async () => {
