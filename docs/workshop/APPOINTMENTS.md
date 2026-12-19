@@ -116,7 +116,7 @@ Código en `src/lib/workshop/appointment-requests.ts`. Las citas de `agendar.htm
 | REJECTED, WITHDRAWN, EXPIRED | Cancelada, horario libre | — |
 
 - **Por autorizar** (`PENDING_APPROVAL`) ocupa el horario, pero no cuenta como cita en Hoy, inicio, reportes ni recordatorios. No se puede confirmar ni reprogramar con las acciones normales.
-- **Deciden** dueño y administradores (`appointments:authorize`). Cada decisión lleva la versión que se tenía a la vista: si otra persona se adelantó, falla y muestra cómo quedó. Un doble toque no repite nada.
+- **Deciden** dueño, administradores y gerente (`appointments:authorize`). Cada decisión lleva la versión que se tenía a la vista: si otra persona se adelantó, falla y muestra cómo quedó. Un doble toque no repite nada.
 - **Otra hora:** se confirma cuando el cliente la acepta, sin una segunda autorización.
 - **Sin respuesta:** a las 2 horas (`WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS`) el cliente ve una vez «está en revisión» y la solicitud sigue pendiente. Cuentan también las horas con el taller cerrado.
 - **Si llega la hora** sin respuesta, la solicitud vence, la cita se cancela y el cliente lo ve. Nunca se confirma por silencio.

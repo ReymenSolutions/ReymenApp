@@ -73,7 +73,7 @@ export function AppointmentRequestPanel({ item, request, timezone, canAuthorize 
       {!waiting && <button className={s.primary} disabled={busy} onClick={() => open('approve')}>{es ? 'Autorizar' : 'Approve'}</button>}
       <button className={s.secondary} disabled={busy} onClick={() => open('propose')}>{es ? 'Proponer otra hora' : 'Suggest another time'}</button>
       <button className={s.secondary} disabled={busy} onClick={() => open('reject')}>{es ? 'Rechazar' : 'Decline'}</button>
-    </div> : <p className={s.muted}>{es ? 'Solo el dueño o un administrador puede decidir.' : 'Only the owner or an administrator can decide.'}</p>}
+    </div> : <p className={s.muted}>{es ? 'Solo el dueño, un administrador o el gerente puede decidir.' : 'Only the owner, an administrator or the manager can decide.'}</p>}
 
     <Dialog open={!!step} onOpenChange={(value) => { if (!value && !locked.current) setStep(null); }}>
       {step && <DialogContent>

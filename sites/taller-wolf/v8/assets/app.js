@@ -631,7 +631,7 @@
         for (var attempt = 0; attempt < 2 && !confirmed && !rejected; attempt++) {
           try {
             var response = await fetch("/api/workshop/public/inquiries", {
-              method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body
+              method: "POST", redirect: "error", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body
             });
             var result = await response.json().catch(function () { return null; });
             confirmed = response.ok && result && result.success === true;
@@ -784,7 +784,7 @@
     var postJson = async function (url, body) {
       var control = new AbortController(), timer = setTimeout(function () { control.abort(); }, CHAT_TIMEOUT_MS);
       try {
-        var res = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: control.signal });
+        var res = await fetch(url, { method: "POST", redirect: "error", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: control.signal });
         return { status: res.status, data: await res.json().catch(function () { return null; }) };
       } catch (e) {
         return { status: 0, data: null };

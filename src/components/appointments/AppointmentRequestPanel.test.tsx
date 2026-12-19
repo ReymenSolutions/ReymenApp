@@ -87,7 +87,7 @@ describe('decidir una cita por autorizar', () => {
   it('sin permiso se ve el estado pero no los botones', () => {
     show({}, false);
     expect(screen.queryByRole('button', { name: 'Autorizar' })).toBeNull();
-    expect(screen.getByText('Solo el dueño o un administrador puede decidir.')).toBeVisible();
+    expect(screen.getByText('Solo el dueño, un administrador o el gerente puede decidir.')).toBeVisible();
   });
 
   it('avisa del plazo vencido y del teléfono repetido, también en inglés', () => {
