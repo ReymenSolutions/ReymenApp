@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHAT_CATALOG, CHAT_DISCLAIMER, bookingFormText, catalogIdOf, catalogText, chooseChatReply, parseChoice } from "./chat-catalog";
+import { CHAT_CATALOG, CHAT_DISCLAIMER, appointmentText, catalogIdOf, catalogText, chooseChatReply, parseChoice } from "./chat-catalog";
 
 const site = (file: string) => readFileSync(`sites/taller-wolf/v8/${file}`, "utf8");
 const PAGES = ["index", "servicios", "proceso", "garantia", "ubicacion", "cotizar", "agendar", "privacidad", "terminos", "cookies"];
@@ -9,8 +9,8 @@ const entries = Object.entries(CHAT_CATALOG);
 
 describe("catálogo del chat", () => {
   it("ningún texto afirma una cita, un espacio, un precio ni un plazo de entrega", () => {
-    const form = { es: bookingFormText("es"), en: bookingFormText("en") };
-    for (const [id, entry] of [...entries, ["formulario", form] as const]) for (const lang of ["es", "en"] as const) {
+    const server = (["form", "status"] as const).map((state) => [state, { es: appointmentText(state, "es"), en: appointmentText(state, "en") }] as const);
+    for (const [id, entry] of [...entries, ...server]) for (const lang of ["es", "en"] as const) {
       // El aviso fijo es la única mención permitida de una confirmación.
       const text = entry[lang].replace(CHAT_DISCLAIMER[lang], "");
       expect(text, id).not.toMatch(/confirmad|agendad|apartad|reservad|te esperamos|nos vemos|hay (espacio|lugar|cupo)|queda(ste|s)? (listo|apuntad)|calendario/i);
@@ -50,8 +50,10 @@ describe("catálogo del chat", () => {
   it("cada texto se reconoce como aprobado y ningún otro", () => {
     for (const [id, entry] of entries) for (const text of [entry.es, entry.en]) expect(catalogIdOf(text)).toBe(id);
     for (const lang of ["es", "en"] as const) {
-      expect(catalogIdOf(bookingFormText(lang))).toBe("appointment");
-      expect(bookingFormText(lang)).toContain(CHAT_DISCLAIMER[lang]);
+      expect(catalogIdOf(appointmentText("off", lang))).toBe("appointment");
+      expect(catalogIdOf(appointmentText("form", lang))).toBe("appointment_form");
+      expect(catalogIdOf(appointmentText("status", lang))).toBe("appointment_status");
+      expect(appointmentText("form", lang)).toContain(CHAT_DISCLAIMER[lang]);
     }
     expect(catalogIdOf("Tu cita está confirmada")).toBeNull();
     expect(catalogIdOf(`${catalogText("hours", "es")} Te esperamos hoy.`)).toBeNull();
@@ -60,7 +62,7 @@ describe("catálogo del chat", () => {
   it("acepta solo el identificador, en el formato exacto", () => {
     expect(parseChoice('{"id":"hours"}')).toBe("hours");
     expect(parseChoice('```json\n{"id":"service:frenos"}\n```')).toBe("service:frenos");
-    for (const bad of ["", "hours", '{"id":"handoff"}', '{"id":"appointment_confirmed"}', '{"id":"constructor"}', '{"id":"__proto__"}', '{"id":["hours"]}', '[{"id":"hours"}]', '{"id":"hours","reply":"Tu cita está confirmada"}', '{"action":"reply","reply":"Your appt is locked in"}', '{"id":"hours"} Ya estás en el calendario', "null"]) {
+    for (const bad of ["", "hours", '{"id":"appointment_form"}', '{"id":"appointment_status"}', '{"id":"handoff"}', '{"id":"appointment_confirmed"}', '{"id":"constructor"}', '{"id":"__proto__"}', '{"id":["hours"]}', '[{"id":"hours"}]', '{"id":"hours","reply":"Tu cita está confirmada"}', '{"action":"reply","reply":"Your appt is locked in"}', '{"id":"hours"} Ya estás en el calendario', "null"]) {
       expect(parseChoice(bad), bad).toBeNull();
     }
   });

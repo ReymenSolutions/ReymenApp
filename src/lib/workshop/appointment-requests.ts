@@ -143,18 +143,33 @@ async function writeFromCustomer(tx: Tx, conversationId: string, externalId: str
 export type CustomerRequestView = {
   id: string; version: number; startsAt: string; timezone: string; inReview: boolean;
   status: "pending" | "proposed" | "confirmed" | "rejected" | "withdrawn" | "expired" | "cancelled";
+  /** Sigue en pie: abierta, o confirmada y todavía por llegar. Mientras la haya no se puede pedir otra. */
+  live: boolean;
 };
 
-/** La última solicitud de esa sesión, con el estado real de su cita: si el equipo la reprogramó o canceló, lo refleja. */
+const liveWhere = (now: Date): Prisma.AppointmentRequestWhereInput => ({
+  OR: [
+    { status: { in: ACTIVE }, appointment: { startTime: { gt: now } } },
+    { status: "APPROVED", appointment: { startTime: { gt: now }, status: { in: ["SCHEDULED", "CONFIRMED"] } } },
+  ],
+});
+
+/**
+ * La solicitud vigente de esa sesión o, si no hay, la última. Lleva el estado real de su cita: si el equipo la reprogramó o
+ * canceló, lo refleja. Funciona aunque las citas del chat estén apagadas.
+ */
 export async function getCustomerRequest(organizationId: string, requesterHandle: string, now = new Date(), db: Tx = prisma): Promise<CustomerRequestView | null> {
-  const request = await db.appointmentRequest.findFirst({ where: { organizationId, requesterHandle }, orderBy: { createdAt: "desc" }, include: { appointment: { select: { startTime: true, status: true } } } });
+  const own = { organizationId, requesterHandle };
+  const query = { orderBy: { createdAt: "desc" as const }, include: { appointment: { select: { startTime: true, status: true } } } };
+  const current = await db.appointmentRequest.findFirst({ where: { ...own, ...liveWhere(now) }, ...query });
+  const request = current ?? (await db.appointmentRequest.findFirst({ where: own, ...query }));
   if (!request) return null;
   const { startTime, status: appointment } = request.appointment;
   const status: CustomerRequestView["status"] =
     ACTIVE.includes(request.status) ? (startTime <= now ? "expired" : request.status === "PENDING" ? "pending" : "proposed")
     : request.status === "APPROVED" ? (["CANCELLED", "NO_SHOW"].includes(appointment) ? "cancelled" : "confirmed")
     : request.status === "REJECTED" ? "rejected" : request.status === "WITHDRAWN" ? "withdrawn" : "expired";
-  return { id: request.id, version: request.version, status, startsAt: startTime.toISOString(), timezone: await timezoneOf(db, organizationId), inReview: !!request.reviewNoticeAt };
+  return { id: request.id, version: request.version, status, startsAt: startTime.toISOString(), timezone: await timezoneOf(db, organizationId), inReview: !!request.reviewNoticeAt, live: !!current };
 }
 
 /** Organización y sesión del chat, o error si las citas del chat no están encendidas y configuradas. */
@@ -163,9 +178,15 @@ export async function chatBookingContext() {
   return context();
 }
 
-/** Para el chat: si ofrece el formulario de cita o manda a agendar.html. */
+/** ¿Se pueden pedir citas nuevas en el chat? Apagarlo no afecta a las que ya existen. */
 export async function chatBookingAvailable(): Promise<boolean> {
   try { await chatBookingContext(); return true; } catch { return false; }
+}
+
+/** Para el texto del chat: ver la que ya tiene, llenar el formulario o ir a agendar.html. */
+export async function chatAppointmentState(organizationId: string, requesterHandle: string): Promise<"status" | "form" | "off"> {
+  if ((await getCustomerRequest(organizationId, requesterHandle))?.live) return "status";
+  return (await chatBookingAvailable()) ? "form" : "off";
 }
 
 // ── Pedir ────────────────────────────────────────────────────────────────────
@@ -188,8 +209,9 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
       return { created: false as const, contactVersion: (await contactHistory(tx, orgId, handle)).at(0)?.version ?? 0 };
     }
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inbox:${orgId}:webchat:${handle}`}))`;
-    // Una a la vez por sesión: nadie aparta varios horarios. Las que ya vencieron no estorban aunque el reloj no las cierre aún.
-    if (await tx.appointmentRequest.findFirst({ where: { organizationId: orgId, requesterHandle: handle, status: { in: ACTIVE }, appointment: { startTime: { gt: now } } }, select: { id: true } })) throw new AppointmentRequestError("active_request");
+    // Una a la vez por sesión: nadie aparta varios horarios, y una nueva no tapa la que ya está confirmada. Las que ya
+    // vencieron no estorban aunque el reloj no las cierre aún.
+    if (await tx.appointmentRequest.findFirst({ where: { organizationId: orgId, requesterHandle: handle, ...liveWhere(now) }, select: { id: true } })) throw new AppointmentRequestError("active_request");
 
     const current = (await contactHistory(tx, orgId, handle)).at(0);
     if (current && current.version !== data.contactVersion && (current.name !== data.name || current.phone !== phone)) {

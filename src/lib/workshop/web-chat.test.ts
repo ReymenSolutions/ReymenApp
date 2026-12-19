@@ -38,11 +38,11 @@ vi.mock("@/lib/ai-auto-reply", () => ({ previewAgentReply: (...a: unknown[]) => 
 vi.mock("@/lib/webhook-ingest", () => ({ ingestWebhookEvent: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 const booking = vi.fn();
-vi.mock("@/lib/workshop/appointment-requests", () => ({ chatBookingAvailable: () => booking() }));
+vi.mock("@/lib/workshop/appointment-requests", () => ({ chatAppointmentState: (...a: unknown[]) => booking(...a) }));
 vi.mock("@/lib/workshop/landing", () => ({ getWolfLandingOrg: () => wolfOrg() }));
 
 const { escalateUnansweredChats, reconcileChatContacts } = await import("./web-chat");
-const { bookingFormText, catalogIdOf, catalogText } = await import("./chat-catalog");
+const { appointmentText, catalogIdOf, catalogText } = await import("./chat-catalog");
 const { processConversationEvent } = await import("@/lib/webhook-processors");
 const chat = await import("@/app/api/public/chat/route");
 const leads = await import("@/app/api/public/leads/route");
@@ -73,7 +73,7 @@ beforeEach(() => {
   preview.mockResolvedValue({ action: "reply", reply: "Sí, con gusto." });
   says('{"id":"services"}');
   mode.mockResolvedValue("AUTO");
-  booking.mockResolvedValue(false);
+  booking.mockResolvedValue("off");
   rateLimit.mockResolvedValue({ allowed: true });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -270,13 +270,14 @@ describe("la IA solo elige; nunca escribe al visitante", () => {
     onlyApproved();
   });
 
-  it("con las citas del chat encendidas, el servidor manda al formulario y el reintento lo repite", async () => {
-    booking.mockResolvedValue(true);
+  it.each([["form", "appointment_form"], ["status", "appointment_status"]] as const)("según lo que esa sesión puede hacer (%s) el servidor elige el texto, y el reintento lo repite", async (state, topic) => {
+    booking.mockResolvedValue(state);
     says('{"id":"appointment"}');
     const messageId = "message_0123456789";
-    const expected = { reply: bookingFormText("es"), handoff: false, topic: "appointment" };
+    const expected = { reply: appointmentText(state, "es"), handoff: false, topic };
     expect(await (await say({ messageId, message: "Quiero una cita" })).json()).toEqual(expected);
     expect(await (await say({ messageId, message: "Quiero una cita" })).json()).toEqual(expected);
+    expect(booking).toHaveBeenCalledWith(WOLF_ORG.id, `web:${sessionId}`);
   });
 
   it("si lo guardado como respuesta no es un texto aprobado, un reintento no lo entrega", async () => {

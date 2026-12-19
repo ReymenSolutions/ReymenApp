@@ -2,13 +2,13 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rate: vi.fn(), context: vi.fn(), status: vi.fn(), create: vi.fn(), answer: vi.fn(), org: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rate: vi.fn(), available: vi.fn(), status: vi.fn(), create: vi.fn(), answer: vi.fn(), org: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { organization: { findFirst: async () => ({ id: "org_reymen", name: "Reymen" }) } } }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => mocks.rate(...a) }));
 vi.mock("@/lib/workshop/landing", () => ({ getWolfLandingOrg: () => mocks.org() }));
 vi.mock("@/lib/workshop/appointment-requests", async (original) => ({
   ...(await original<typeof import("@/lib/workshop/appointment-requests")>()),
-  chatBookingContext: () => mocks.context(), getCustomerRequest: (...a: unknown[]) => mocks.status(...a), requestAppointment: (...a: unknown[]) => mocks.create(...a), respondToAppointmentRequest: (...a: unknown[]) => mocks.answer(...a),
+  chatBookingAvailable: () => mocks.available(), getCustomerRequest: (...a: unknown[]) => mocks.status(...a), requestAppointment: (...a: unknown[]) => mocks.create(...a), respondToAppointmentRequest: (...a: unknown[]) => mocks.answer(...a),
 }));
 const { AppointmentRequestError } = await import("@/lib/workshop/appointment-requests");
 const { POST } = await import("./route");
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", "https://wolf.example");
   mocks.org.mockResolvedValue({ id: "org_wolf", name: "Wolf" });
-  mocks.context.mockResolvedValue({ orgId: "org_wolf", serviceId: "s" });
+  mocks.available.mockResolvedValue(true);
   mocks.rate.mockResolvedValue({ allowed: true });
   mocks.create.mockResolvedValue({ request: { status: "pending" }, contactVersion: 1 });
   mocks.status.mockResolvedValue(null);
@@ -37,7 +37,7 @@ describe("POST /api/workshop/public/appointment-requests", () => {
   });
 
   it("consulta, pide y responde con la organización del servidor y la sesión del chat", async () => {
-    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ request: null });
+    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: true, request: null });
     expect(mocks.status).toHaveBeenCalledWith("org_wolf", `web:${sessionId}`);
     const res = await send(create);
     expect(await res.json()).toEqual({ request: { status: "pending" }, contactVersion: 1 });
@@ -45,6 +45,15 @@ describe("POST /api/workshop/public/appointment-requests", () => {
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("action");
     await send({ action: "answer", sessionId, requestId: "r1", version: 2, accept: true });
     expect(mocks.answer).toHaveBeenCalledWith({ organizationId: "org_wolf", requesterHandle: `web:${sessionId}`, requestId: "r1", expectedVersion: 2, accept: true });
+  });
+
+  it("apagado, se puede seguir viendo y respondiendo; sin organización de Wolf, no", async () => {
+    mocks.available.mockResolvedValue(false);
+    mocks.status.mockResolvedValue({ status: "proposed" });
+    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: false, request: { status: "proposed" } });
+    expect((await send({ action: "answer", sessionId, requestId: "r1", version: 2, accept: false })).status).toBe(200);
+    mocks.org.mockResolvedValue(null);
+    expect((await send({ action: "status", sessionId })).status).toBe(404);
   });
 
   it("rechaza cuerpos inválidos, enormes o con campos que no le tocan al navegador", async () => {

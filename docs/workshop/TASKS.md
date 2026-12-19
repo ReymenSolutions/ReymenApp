@@ -1,6 +1,6 @@
 # Trabajo pendiente
 
-- [ ] C4: entregar por WhatsApp los avisos de citas de la bandeja de salida, revisando de nuevo el permiso antes de cada envío, y permitir decidir con botones usando `decideAppointmentRequest`.
+- [ ] C4: volver a poner en el formulario del chat la casilla del permiso de avisos (hoy `whatsappConsent` va en falso), entregar por WhatsApp los avisos de citas de la bandeja de salida, revisando de nuevo el permiso antes de cada envío, y permitir decidir con botones usando `decideAppointmentRequest`.
 - [ ] Antes de activar las citas del chat en producción: conservar `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` y `WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS` en `deploy/render-wolf-production.py`.
 - [ ] Definir con Reynol cuánto tiempo se conservan solicitudes, chats y fotos, y después construir el borrado. El aviso de privacidad ya no promete plazos (19 dic 2026); hoy nada se borra de forma automática. El reloj de automatizaciones puede hacerlo.
 - [ ] El buzón `ricardo@tallerwolf.com` debe existir antes de publicar el aviso (guía: CORREO-TALLERWOLF.md).

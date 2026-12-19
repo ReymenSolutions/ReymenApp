@@ -27,7 +27,14 @@ describe('decidir una cita por autorizar', () => {
     expect(screen.getByText(/la cita no está confirmada/)).toBeVisible();
     expect(screen.queryByRole('combobox', { name: 'Cambiar estado' })).toBeNull();
     for (const name of ['Confirmar', 'Cancelar', 'Reprogramar']) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull();
+  });
+
+  it.each([['PENDING', /Todavía no está confirmada/, /solicitud de cita/], ['PROPOSED', /Quedará confirmada cuando la aceptes en el chat/, /otra hora/]] as const)('deja escribirle por WhatsApp a mano (%s) sin decir que está confirmada, aunque no pueda decidir', (status, ...texts) => {
+    show({ status } as { status: 'PROPOSED' }, false);
+    const url = new URL(screen.getByRole('link', { name: 'Escribir por WhatsApp' }).getAttribute('href')!);
+    expect(url.pathname).toBe('/528123456789');
+    for (const text of texts) expect(url.searchParams.get('text')).toMatch(text);
+    expect(screen.getByText(/solo.*si vuelve a abrir el chat/)).toBeVisible();
   });
 
   it('autorizar pide confirmación y un doble toque manda una sola decisión con la versión vista', async () => {

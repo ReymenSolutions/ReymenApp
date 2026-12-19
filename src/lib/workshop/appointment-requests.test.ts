@@ -14,7 +14,7 @@ vi.mock("@/lib/push", () => ({ notifyInboundMessage: vi.fn() }));
 
 const { recordMetric } = await import("@/lib/metrics");
 const { getArrivalSlots } = await import("./arrival-booking");
-const { decideAppointmentRequest, getAppointmentBellItems, getCustomerRequest, getProposalSlots, getStaffRequest, processAppointmentRequests, requestAppointment, respondToAppointmentRequest, reviewHours, revokeStatusConsentByPhone } = await import("./appointment-requests");
+const { chatAppointmentState, decideAppointmentRequest, getAppointmentBellItems, getCustomerRequest, getProposalSlots, getStaffRequest, processAppointmentRequests, requestAppointment, respondToAppointmentRequest, reviewHours, revokeStatusConsentByPhone } = await import("./appointment-requests");
 
 const ORG = "org_wolf", OWNER = "user_owner";
 const now = new Date("2026-12-04T12:00:00Z"); // viernes
@@ -137,6 +137,45 @@ describe("decidir", () => {
     expect(await getAppointmentBellItems("org_otra", now)).toEqual([]);
     await decide({ type: "approve" });
     expect(await getAppointmentBellItems(ORG, now)).toEqual([]);
+  });
+
+  it("con una cita confirmada por llegar no se puede pedir otra y siempre se ve la confirmada", async () => {
+    await decide({ type: "approve" });
+    await expect(requestAppointment(ask({ startsAt: TEN }), now)).rejects.toMatchObject({ code: "active_request" });
+    expect(db.tables.appointment).toHaveLength(1);
+    // Aunque exista una posterior ya cerrada, la vigente es la que se muestra.
+    const other = await db.client.appointment.create({ data: { organizationId: ORG, startTime: new Date(TEN), endTime: new Date(TEN), status: "CANCELLED" } });
+    await db.client.appointmentRequest.create({ data: { organizationId: ORG, appointmentId: other.id, requesterHandle: `web:${session(1)}`, requestKey: "posterior", status: "REJECTED", createdAt: later(1) } });
+    expect(await getCustomerRequest(ORG, `web:${session(1)}`, now)).toMatchObject({ status: "confirmed", startsAt: NINE, live: true });
+    // Ya pasada, sí puede pedir otra.
+    const after = new Date("2026-12-07T15:30:00Z");
+    expect(await requestAppointment(ask({ startsAt: TEN }), after)).toMatchObject({ request: { status: "pending", live: true } });
+  });
+
+  it("si el equipo canceló la confirmada, sí se puede pedir otra", async () => {
+    await decide({ type: "approve" });
+    appointment().status = "CANCELLED";
+    expect(await getCustomerRequest(ORG, `web:${session(1)}`, now)).toMatchObject({ status: "cancelled", live: false });
+    expect(await requestAppointment(ask({ startsAt: TEN }), now)).toMatchObject({ request: { status: "pending" } });
+  });
+
+  it("apagar las citas del chat detiene solo las nuevas", async () => {
+    await decide({ type: "propose", startsAt: TEN });
+    vi.stubEnv("WORKSHOP_WOLF_CHAT_BOOKING_ENABLED", "false");
+    await expect(requestAppointment(ask({ sessionId: session(2) }), now)).rejects.toMatchObject({ code: "unavailable" });
+    expect(await getCustomerRequest(ORG, `web:${session(1)}`, now)).toMatchObject({ status: "proposed" });
+    expect(await answer(true, 2)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("el chat ofrece ver la vigente, el formulario o agendar.html", async () => {
+    vi.useFakeTimers({ now });
+    try {
+      expect(await chatAppointmentState(ORG, `web:${session(1)}`)).toBe("status");
+      expect(await chatAppointmentState(ORG, `web:${session(2)}`)).toBe("form");
+      vi.stubEnv("WORKSHOP_WOLF_CHAT_BOOKING_ENABLED", "false");
+      expect(await chatAppointmentState(ORG, `web:${session(1)}`)).toBe("status");
+      expect(await chatAppointmentState(ORG, `web:${session(2)}`)).toBe("off");
+    } finally { vi.useRealTimers(); }
   });
 
   it("un doble toque no repite nada", async () => {

@@ -30,7 +30,8 @@
       bookChoose: "Elige un horario", bookLoading: "Consultando horarios…", bookEmpty: "No hay horarios libres ese día. Prueba otra fecha.", bookDate: "Elige una fecha dentro de los próximos 30 días.",
       bookTimesError: "No pudimos consultar los horarios. Elige la fecha otra vez o deja tu WhatsApp.", bookPick: "Elige día y horario.", bookSending: "Apartando tu horario…",
       bookTaken: "Ese horario acaba de ocuparse. Elige otro; tus datos siguen aquí.", bookError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
-      bookOff: "Por ahora no podemos apartar horarios aquí. Deja tu WhatsApp y el taller te escribirá.", bookDone: "Recibimos tu solicitud de cita. Arriba verás la respuesta del taller; puedes cerrar y volver desde este mismo navegador.",
+      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o deja tu WhatsApp.", bookPage: "Ir a Agendar cita",
+      bookOff: "Por ahora no podemos apartar horarios aquí. Deja tu WhatsApp y el taller te escribirá.", bookDone: "Recibimos tu solicitud de cita. La respuesta del taller saldrá arriba, en este chat: vuelve a abrirlo desde este mismo navegador para verla.",
       appt_pending: "Solicitud para el {w}: falta que el taller la autorice. Todavía no está confirmada.", apptInReview: "Tu solicitud para el {w} está en revisión. Todavía no está confirmada.",
       appt_proposed: "El taller te propone otra hora: {w}. Quedará confirmada cuando la aceptes.", appt_confirmed: "Tu cita está confirmada para el {w}. Es tu horario de llegada; no garantiza atención inmediata.",
       appt_rejected: "El taller no puede recibirte el {w}. Puedes pedir otro horario.", appt_withdrawn: "Cancelaste tu solicitud para el {w}.", appt_expired: "Tu solicitud para el {w} venció sin confirmarse. Puedes pedir otro horario.", appt_cancelled: "El taller canceló la cita del {w}. Puedes pedir otro horario.",
@@ -58,7 +59,8 @@
       bookChoose: "Choose a time", bookLoading: "Loading times…", bookEmpty: "No times are available that day. Try another date.", bookDate: "Choose a date within the next 30 days.",
       bookTimesError: "We could not load the times. Choose the date again or leave your WhatsApp.", bookPick: "Choose a day and time.", bookSending: "Holding your time…",
       bookTaken: "That time was just taken. Choose another; your details are still here.", bookError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
-      bookOff: "We can’t hold times here right now. Leave your WhatsApp and the shop will message you.", bookDone: "We received your appointment request. You will see the shop’s answer above; you can close this and come back from this same browser.",
+      bookUnknown: "We could not open the form. Request your appointment on the booking page or leave your WhatsApp.", bookPage: "Go to Book a visit",
+      bookOff: "We can’t hold times here right now. Leave your WhatsApp and the shop will message you.", bookDone: "We received your appointment request. The shop’s answer will appear above, in this chat: open it again from this same browser to see it.",
       appt_pending: "Request for {w}: the shop still has to approve it. It is not confirmed yet.", apptInReview: "Your request for {w} is under review. It is not confirmed yet.",
       appt_proposed: "The shop suggests another time: {w}. It will be confirmed once you accept it.", appt_confirmed: "Your appointment is confirmed for {w}. This is your arrival time; it does not guarantee immediate service.",
       appt_rejected: "The shop can’t see you on {w}. You can request another time.", appt_withdrawn: "You cancelled your request for {w}.", appt_expired: "Your request for {w} expired without being confirmed. You can request another time.", appt_cancelled: "The shop cancelled the appointment on {w}. You can request another time.",
@@ -723,6 +725,12 @@
       leave.textContent = t("chatLeave");
       leave.addEventListener("click", function () { openContact(false); });
       alertBox.appendChild(text);
+      if (key === "bookUnknown") {
+        var page = document.createElement("a");
+        page.href = "agendar.html";
+        page.textContent = t("bookPage");
+        alertBox.appendChild(page);
+      }
       alertBox.appendChild(leave);
     };
     var setContactStatus = function (key, ending) {
@@ -815,7 +823,7 @@
         chatState.draft = "";
         chatState.pending = null;
         addMsg({ who: "bot", text: data.reply.trim() });
-        if (data.topic === "appointment" && contact.hidden) openBooking(true);
+        followAppt(data.topic);
         return;
       }
       if (ok && data.handoff === true) {
@@ -905,6 +913,8 @@
     var bookingStatus = $("#chat-booking-status"), bookingSend = booking.querySelector('button[type="submit"]');
     var bookingOn = false, appt = null, apptBusy = false, apptAsk = false, bookingOp = null, slotsTurn = 0, slotZone = "America/Monterrey";
     var apptActive = function () { return !!appt && (appt.status === "pending" || appt.status === "proposed"); };
+    /** Vigente según el servidor: abierta, o confirmada y por llegar. Mientras la haya no se pide otra. */
+    var apptLive = function () { return !!appt && appt.live === true; };
     var apptDate = function (iso, options) { return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", Object.assign({ timeZone: appt ? appt.timezone : slotZone }, options)).format(new Date(iso)); };
     var setBookingStatus = function (key, ending) {
       bookingStatus.setAttribute("data-key", key || "");
@@ -925,7 +935,7 @@
       // Un día después de la cita ya no hace falta recordarla.
       var show = !!appt && Date.parse(appt.startsAt) > Date.now() - 86400000;
       card.hidden = !show;
-      bookButton.hidden = !bookingOn || apptActive();
+      bookButton.hidden = !bookingOn || apptLive();
       cardActions.textContent = "";
       if (!show) { cardText.textContent = ""; return; }
       var key = appt.status === "pending" && appt.inReview ? "apptInReview" : "appt_" + appt.status;
@@ -936,20 +946,33 @@
         if (!apptAsk) { apptAsk = true; drawAppt(); cardActions.lastChild.focus(); return; }
         answerAppt(false);
       });
-      else if (bookingOn && appt.status !== "confirmed") apptButton("apptAgain", "btn-ghost", function () { openBooking(false); });
+      else if (bookingOn && !apptLive()) apptButton("apptAgain", "btn-ghost", function () { openBooking(false); });
     };
     var setAppt = function (next) {
       if (!next || !appt || next.version !== appt.version) apptAsk = false;
       appt = next && typeof next.status === "string" && typeof t("appt_" + next.status) === "string" ? next : null;
       // Para volver a ver la respuesta aunque se cierre la pestaña. Caduca con la cita.
-      if (appt && (apptActive() || appt.status === "confirmed")) store.set("tw-appt", JSON.stringify({ sid: chatState.sid, until: Date.parse(appt.startsAt) + 86400000 }));
+      if (appt && (apptLive() || appt.status === "confirmed")) store.set("tw-appt", JSON.stringify({ sid: chatState.sid, until: Date.parse(appt.startsAt) + 86400000 }));
       else if (appt) store.del("tw-appt");
       drawAppt();
     };
+    /** true = se sabe el estado. Si falla, se conserva lo último que se supo. */
     var refreshAppt = async function () {
       var result = await postJson(APPT_URL, { action: "status", sessionId: chatState.sid });
-      if (result.status === 200 && result.data) { bookingOn = true; setAppt(result.data.request); }
-      else if (result.status === 404) { bookingOn = false; drawAppt(); }
+      if (result.status === 404) { bookingOn = false; drawAppt(); return true; }
+      if (result.status !== 200 || !result.data) return false;
+      bookingOn = result.data.enabled === true;
+      setAppt(result.data.request);
+      return true;
+    };
+    // La respuesta del chat remite al formulario o al estado: se comprueba antes, y si no se puede abrir se da otra salida.
+    var followAppt = async function (topic) {
+      if (topic !== "appointment_form" && topic !== "appointment_status") return;
+      var known = await refreshAppt();
+      if (!contact.hidden || !booking.hidden) return;
+      if (known && apptLive()) card.focus();
+      else if (known && bookingOn) openBooking(true);
+      else showAlert("bookUnknown");
     };
     var answerAppt = async function (accept) {
       if (apptBusy || !appt) return;
@@ -990,7 +1013,7 @@
     bDate.addEventListener("change", loadTimes);
     // auto: lo abrió la respuesta del chat, así que se enfoca el título y no el calendario.
     var openBooking = async function (auto) {
-      if (!bookingOn || apptActive()) return;
+      if (!bookingOn || apptLive()) return;
       setBookingStatus(null);
       if (!bName.value) bName.value = nameInput.value;
       if (!bPhone.value) bPhone.value = phoneInput.value;
@@ -1016,7 +1039,8 @@
       var okPhone = contactField(bPhone, "#chat-b-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
       var okConsent = contactField(bConsent, "#chat-b-consent-error", bConsent.checked ? null : "chatConsent");
       if (!okTime || !okName || !okPhone || !okConsent) { (!okTime ? (bTime.disabled ? bDate : bTime) : !okName ? bName : !okPhone ? bPhone : bConsent).focus(); return; }
-      var data = { startsAt: bTime.value, name: name, phone: phone, marca: $("#chat-b-make").value.trim(), modelo: $("#chat-b-model").value.trim(), notes: $("#chat-b-notes").value.trim(), whatsappConsent: $("#chat-b-whatsapp").checked };
+      var data = { startsAt: bTime.value, name: name, phone: phone, marca: $("#chat-b-make").value.trim(), modelo: $("#chat-b-model").value.trim(), notes: $("#chat-b-notes").value.trim(), whatsappConsent: false };
+      // whatsappConsent vuelve a preguntarse cuando algo envíe esos avisos (C4); hoy la respuesta sale solo en este chat.
       // El mismo envío repetido lleva la misma llave: si la respuesta se perdió, no se piden dos citas.
       var signature = JSON.stringify(data);
       if (!bookingOp || bookingOp.signature !== signature) bookingOp = { id: newSession(), version: chatState.contactVersion, signature: signature };
@@ -1065,7 +1089,7 @@
       if (bDate.value) loadTimes();
     });
     // Mientras haya algo por responder y la ventana esté a la vista, se pregunta cada minuto.
-    setInterval(function () { if (!panel.hidden && !document.hidden && apptActive() && !apptBusy) refreshAppt(); }, APPT_POLL_MS);
+    setInterval(function () { if (!panel.hidden && !document.hidden && apptLive() && !apptBusy) refreshAppt(); }, APPT_POLL_MS);
     resetTimes(null);
 
     chatState.items.forEach(draw);

@@ -120,7 +120,9 @@ Código en `src/lib/workshop/appointment-requests.ts`. Las citas de `agendar.htm
 - **Otra hora:** se confirma cuando el cliente la acepta, sin una segunda autorización.
 - **Sin respuesta:** a las 2 horas (`WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS`) el cliente ve una vez «está en revisión» y la solicitud sigue pendiente. Cuentan también las horas con el taller cerrado.
 - **Si llega la hora** sin respuesta, la solicitud vence, la cita se cancela y el cliente lo ve. Nunca se confirma por silencio.
-- **Permiso de WhatsApp:** opcional, solo para el estado de esa cita (`wolf-appointment-status-v1`). No cubre recordatorios ni publicidad; el contacto conserva `doNotContact` y las citas del chat siguen fuera de recordatorios. La baja (BAJA / STOP) también lo retira.
+- **Una a la vez:** mientras haya una solicitud abierta o una cita confirmada por llegar, el chat muestra esa y no deja pedir otra.
+- **WhatsApp:** nadie envía avisos todavía (C4), así que el formulario no pide ese permiso y le dice al cliente que la respuesta sale en el chat. El taller tiene en la ficha un botón para escribirle a mano, también mientras está pendiente y tras proponer otra hora. El servidor ya admite el permiso (`wolf-appointment-status-v1`), solo para el estado de esa cita: no cubre recordatorios ni publicidad, el contacto conserva `doNotContact` y la baja (BAJA / STOP) también lo retira.
+- **Apagar** `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` detiene solo las solicitudes nuevas. Las abiertas se pueden seguir viendo, respondiendo, cancelando y decidiendo.
 - **Avisos:** al dueño, en la campana, en Citas y en el Inbox. Los eventos `appointment_request.owner_notice` y `appointment_request.customer_notice` quedan en la bandeja de salida (`DomainEvent`), sin nombre ni teléfono. **Nadie los envía todavía:** el conector es C4. El reloj los marca como procesados, así que al conectar C4 no salen avisos viejos.
 
 ### Activar en TEST

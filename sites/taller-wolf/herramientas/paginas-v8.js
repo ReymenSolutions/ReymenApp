@@ -226,7 +226,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
       </form>
       <form class="chat-contact" id="chat-booking" aria-labelledby="chat-booking-title" novalidate hidden>
         ${tag("h4", "cb.title", "Pide tu cita", "Request your appointment", 'id="chat-booking-title" tabindex="-1"')}
-        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. Verás la respuesta en esta ventana.", "We hold the time while the shop reviews your request. You will see the answer in this window.")}
+        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. La respuesta sale en este chat: vuelve a abrirlo para verla. Por ahora no mandamos avisos por WhatsApp.", "We hold the time while the shop reviews your request. The answer appears in this chat: open it again to see it. For now we don’t send WhatsApp updates.")}
         <label for="chat-b-date">${tag("span", "cb.date", "Día de llegada", "Arrival date")}</label>
         <input id="chat-b-date" type="date" aria-describedby="chat-b-time-error">
         <label for="chat-b-time">${tag("span", "cb.time", "Horario de llegada", "Arrival time")}</label>
@@ -247,7 +247,6 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <div class="chat-trap" aria-hidden="true"><input id="chat-b-web" type="text" tabindex="-1" autocomplete="off"></div>
         <label class="chat-consent"><input id="chat-b-consent" type="checkbox" aria-describedby="chat-b-consent-error">${tag("span", "cb.consent", 'Acepto el uso de mis datos para gestionar esta cita. <a href="privacidad.html">Aviso de privacidad</a>', 'I consent to using my details to manage this appointment. <a href="privacidad.html">Privacy notice</a>')}</label>
         <p class="chat-field-error" id="chat-b-consent-error"></p>
-        <label class="chat-consent"><input id="chat-b-whatsapp" type="checkbox">${tag("span", "cb.whatsapp", "Opcional: acepto que el taller me avise por WhatsApp si autoriza esta cita, propone otra hora o no puede atenderla. No incluye publicidad ni recordatorios.", "Optional: the shop may tell me on WhatsApp if it approves this appointment, suggests another time or can’t take it. This does not include advertising or reminders.")}</label>
         <p class="chat-contact-status" id="chat-booking-status" role="alert"></p>
         <div class="chat-contact-actions">
           ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-booking-back" type="button"')}

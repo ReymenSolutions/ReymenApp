@@ -8,7 +8,7 @@ import { usePreferences } from '@/context/preferences';
 import { decideAppointment, getAppointmentProposalSlots } from '@/actions/appointment-requests';
 import { getErrorMessage } from '@/lib/user-error';
 import type { StaffRequestView } from '@/lib/workshop/appointment-requests';
-import { clock, dayKey, timeRange, type AgendaItem } from './presentation';
+import { appointmentWhatsapp, clock, dayKey, timeRange, type AgendaItem } from './presentation';
 import s from './appointments.module.css';
 
 type Step = 'approve' | 'reject' | 'propose';
@@ -26,6 +26,7 @@ export function AppointmentRequestPanel({ item, request, timezone, canAuthorize 
   const waiting = request.status === 'PROPOSED';
   const date = (iso: string) => new Intl.DateTimeFormat(es ? 'es-MX' : 'en-US', { timeZone: timezone, dateStyle: 'full' }).format(new Date(iso));
   const when = `${date(item.startTime)}, ${timeRange(item, timezone)}`;
+  const whatsapp = appointmentWhatsapp(item, timezone, es, request.status);
   const who = item.contact?.name || (es ? 'El cliente' : 'The customer');
 
   const open = (next: Step) => { setStep(next); setDay(''); setSlots(null); setSlot(''); setLoadError(''); };
@@ -66,7 +67,8 @@ export function AppointmentRequestPanel({ item, request, timezone, canAuthorize 
     <p>{waiting ? (es ? 'Le propusiste esta hora. Está apartada, pero la cita no está confirmada.' : 'You suggested this time. It is held, but the appointment is not confirmed.') : (es ? 'El cliente pidió este horario. Está apartado, pero la cita no está confirmada.' : 'The customer requested this time. It is held, but the appointment is not confirmed.')}</p>
     {request.inReview && !waiting && <p className={s.warning}>{es ? 'Ya pasó el tiempo de respuesta: al cliente se le avisó que sigue en revisión.' : 'The response time has passed: the customer was told it is still under review.'}</p>}
     {request.samePhone && <p className={s.warning}>{es ? 'Ya hay otro contacto con este teléfono. Revisa si es la misma persona.' : 'Another contact already has this phone number. Check whether it is the same person.'}</p>}
-    <p className={s.muted}>{request.whatsappAllowed ? (es ? 'Verá la respuesta en el chat del sitio. Aceptó avisos de esta cita por WhatsApp, pero todavía no se envían solos.' : 'They will see the answer in the website chat. They accepted WhatsApp updates about this appointment, but those are not sent automatically yet.') : (es ? 'Verá la respuesta en el chat del sitio. No aceptó avisos por WhatsApp.' : 'They will see the answer in the website chat. They did not accept WhatsApp updates.')}</p>
+    <p className={s.warning}>{waiting ? (es ? 'El cliente solo ve la propuesta si vuelve a abrir el chat del sitio. Avísale por WhatsApp para que la acepte ahí.' : 'The customer only sees the suggestion if they open the website chat again. Message them on WhatsApp so they accept it there.') : (es ? 'El cliente verá tu respuesta solo si vuelve a abrir el chat del sitio. Después de decidir, avísale por WhatsApp.' : 'The customer will see your answer only if they open the website chat again. After you decide, message them on WhatsApp.')}</p>
+    {whatsapp ? <a className={s.secondary} href={whatsapp} target="_blank" rel="noopener noreferrer">{es ? 'Escribir por WhatsApp' : 'Message on WhatsApp'}</a> : <p className={s.muted}>{es ? 'No hay un teléfono válido para escribirle.' : 'There is no valid phone number to message.'}</p>}
     {canAuthorize ? <div className={s.requestActions}>
       {!waiting && <button className={s.primary} disabled={busy} onClick={() => open('approve')}>{es ? 'Autorizar' : 'Approve'}</button>}
       <button className={s.secondary} disabled={busy} onClick={() => open('propose')}>{es ? 'Proponer otra hora' : 'Suggest another time'}</button>
