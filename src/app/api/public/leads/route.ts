@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { phoneKey } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/client-ip";
+import { visitorBucket } from "@/lib/workshop/visitor-bucket";
 import { ingestWebhookEvent } from "@/lib/webhook-ingest";
 import { processLeadEvent } from "@/lib/webhook-processors";
 import { sendEmail } from "@/lib/email";
@@ -31,6 +33,8 @@ const schema = z.object({
   source: z.string().trim().max(60).optional(),
   /** Sesión del chat del sitio: liga los datos con su conversación del Inbox. Solo se usa en tallerwolf.com. */
   sessionId: z.string().regex(SESSION_ID_RE).optional(),
+  /** Mensaje del chat cuyo envío quedó en duda: si sí se había guardado, no se repite. */
+  messageId: z.string().regex(SESSION_ID_RE).optional(),
 });
 
 /**
@@ -59,7 +63,7 @@ export async function POST(req: NextRequest) {
   if (!isEmail && !phone) return jsonWithCors(req, { error: "Invalid contact", fields: ["contact"] }, { status: 400 });
 
   const target = await resolvePublicSite(req);
-  if ("rejected" in target) return jsonWithCors(req, { error: "Origin not allowed" }, { status: 403 });
+  if (target.rejected) return jsonWithCors(req, { error: "Origin not allowed" }, { status: 403 });
   const { org, site } = target;
   if (!org) return jsonWithCors(req, { error: "Not configured" }, { status: 503 });
 
@@ -67,15 +71,18 @@ export async function POST(req: NextRequest) {
     // Chat de tallerwolf.com: pide WhatsApp y lo guarda en la conversación del visitante. El Inbox avisa al equipo.
     const invalid = [...(phone ? [] : ["contact"]), ...(d.sessionId ? [] : ["sessionId"])];
     if (!phone || !d.sessionId) return jsonWithCors(req, { error: "Invalid data", fields: invalid }, { status: 400 });
-    const key = phoneKey(phone);
-    const [byPhone, total] = await Promise.all([
-      checkRateLimit(`public:chat-contact:${org.id}:${key}`, { limit: 5, windowMs: 24 * 60 * 60 * 1000 }),
-      checkRateLimit(`public:chat-contact-org:${org.id}`, { limit: 120, windowMs: 60 * 60 * 1000 }),
-    ]);
-    const blocked = [byPhone, total].find((r) => !r.allowed);
-    if (blocked) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(blocked.retryAfterSeconds ?? 60) } });
+    const HOUR = 60 * 60 * 1000;
+    // En orden: lo que un visitante o un número ya no pueden mandar no descuenta del tope de todos.
+    for (const [bucket, limit, windowMs] of [
+      [`visitor:${org.id}:${visitorBucket(clientIp(req))}`, 5, HOUR],
+      [`phone:${org.id}:${phoneKey(phone)}`, 5, 24 * HOUR],
+      [`org:${org.id}`, 120, HOUR],
+    ] as const) {
+      const check = await checkRateLimit(`public:chat-contact-${bucket}`, { limit, windowMs });
+      if (!check.allowed) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(check.retryAfterSeconds ?? 60) } });
+    }
     try {
-      await saveChatContact(org.id, { sessionId: d.sessionId, name: d.name, phone, message: d.message, privacyVersion: WOLF_PRIVACY_VERSION });
+      await saveChatContact(org.id, { sessionId: d.sessionId, name: d.name, phone, message: d.message, messageId: d.messageId, privacyVersion: WOLF_PRIVACY_VERSION });
     } catch (error) {
       console.error("[public/leads] wolf chat contact", error instanceof Error ? error.name : "error");
       return jsonWithCors(req, { error: "Could not save" }, { status: 500 });

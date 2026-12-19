@@ -649,13 +649,14 @@
       return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     };
     // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
-    var chatState = { sid: "", items: [], draft: "", contacted: false };
+    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null };
     try {
       var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
       if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
         chatState.sid = kept.sid;
         chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
         chatState.contacted = kept.contacted === true;
+        if (kept.pending && /^[a-f0-9]{32}$/.test(kept.pending.id) && typeof kept.pending.text === "string") chatState.pending = { id: kept.pending.id, text: kept.pending.text };
         if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
           return i && (i.who === "me" || i.who === "bot") && (typeof i.text === "string" || (typeof i.key === "string" && typeof T.es[i.key] === "string"));
         }).slice(-CHAT_KEEP);
@@ -761,6 +762,8 @@
       quick.hidden = true;
       // Si la página se cierra a medio envío, el texto vuelve a aparecer al regresar.
       chatState.draft = text;
+      // El mismo texto reintentado lleva el mismo identificador: si el primero sí llegó, el servidor no lo repite.
+      if (!chatState.pending || chatState.pending.text !== text) chatState.pending = { id: newSession(), text: text };
       var mine = addMsg({ who: "me", text: text });
       input.value = "";
       input.readOnly = true;
@@ -774,7 +777,7 @@
       log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
 
-      var result = await postJson("/api/public/chat", { sessionId: chatState.sid, message: text }), data = result.data;
+      var result = await postJson("/api/public/chat", { sessionId: chatState.sid, messageId: chatState.pending.id, message: text, lang: lang }), data = result.data;
       typing.remove();
       input.readOnly = false;
       chatSend.disabled = false;
@@ -782,11 +785,13 @@
       var ok = result.status === 200 && data;
       if (ok && typeof data.reply === "string" && data.reply.trim()) {
         chatState.draft = "";
+        chatState.pending = null;
         addMsg({ who: "bot", text: data.reply.trim() });
         return;
       }
       if (ok && data.handoff === true) {
         chatState.draft = "";
+        chatState.pending = null;
         addMsg({ who: "bot", key: chatState.contacted ? "chatMore" : "chatHandoff" });
         if (!chatState.contacted && contact.hidden) openContact(true);
         return;
@@ -796,6 +801,7 @@
       shown = shown.filter(function (s) { return s.p !== mine; });
       chatState.items.pop();
       input.value = text;
+      if (result.status === 409) chatState.pending = null;
       keepChat();
       if (!contact.hidden) { if (!messageInput.value) messageInput.value = text; return; }
       if (result.status === 503) { addMsg({ who: "bot", key: "chatOff" }); openContact(true); return; }
@@ -828,13 +834,14 @@
       setContactStatus("chatSending");
       var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, website: $("#chat-web").value };
       if (message) body.message = message;
+      if (message && chatState.pending && chatState.pending.text === message) body.messageId = chatState.pending.id;
       var result = await postJson("/api/public/leads", body);
       contactBusy = false;
       contactSend.disabled = false;
       if (result.status === 200 && result.data && result.data.success === true) {
         setContactStatus(null);
         // El borrador ya viajó como mensaje; si en el cuadro había otra cosa, se conserva.
-        if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; }
+        if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; chatState.pending = null; }
         if (message) addMsg({ who: "me", text: message });
         chatState.contacted = true;
         contact.reset();

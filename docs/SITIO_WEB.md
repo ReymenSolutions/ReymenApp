@@ -9,7 +9,7 @@ como cliente de su propia plataforma: todo cae en una organización (slug `reyme
 | `POST /api/public/chat` | Chat → canal `webchat` del Inbox. Responde el Agente IA con el Rulebook y los guardarraíles; si duda, pide una persona o se agota la IA, la conversación pasa a *Escalada* y el visitante recibe `handoff: true`. |
 | `GET /api/public/plans` | Precios del catálogo. **Apagado (404)** hasta `PUBLIC_PLANS_ENABLED=true`. |
 
-Protección: origen permitido (CORS), límite por IP (leads 5/h, chat 20/10 min), 15 mensajes/h y 20 por sesión de chat, campo trampa
+Protección: origen obligatorio y permitido (CORS) en leads y chat, límite por IP (leads 5/h, chat 20/10 min), 15 mensajes/h y 20 por sesión de chat, campo trampa
 `website`, consentimiento obligatorio. No usan n8n.
 
 ## Chat de tallerwolf.com

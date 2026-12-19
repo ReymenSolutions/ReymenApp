@@ -192,6 +192,36 @@ describe("API pública del sitio", () => {
       expect(await prisma.lead.findUniqueOrThrow({ where: { id: existing.id } })).toMatchObject({ name: "Cliente anterior", doNotContact: false });
     });
 
+    it("un visitante anónimo no ocupa cupo y dos envíos simultáneos del mismo mensaje dejan uno solo", async () => {
+      await setMode("AUTO");
+      const before = await prisma.lead.count({ where: { organizationId: wolf.id } });
+      const sessionId = "wolf_session_0000005";
+      preview.mockResolvedValue({ action: "reply", reply: "Sí, también Nissan." });
+      const body = { sessionId, message: "¿Trabajan con Nissan?", messageId: "wolf_message_0000001" };
+      const replies = await Promise.all([chat.POST(from("chat", body)), chat.POST(from("chat", body))]);
+      for (const res of replies) expect(await res.json()).toEqual({ reply: "Sí, también Nissan.", handoff: false });
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}` }, include: { messages: { orderBy: { createdAt: "asc" } } } });
+      expect(conversation.messages.map((m) => m.role)).toEqual(["USER", "ASSISTANT"]);
+      expect(conversation.leadId).toBeNull();
+      expect(await prisma.lead.count({ where: { organizationId: wolf.id } })).toBe(before);
+      // Contesta el endpoint: no queda un trabajo que el reloj pueda responder otra vez.
+      expect(await prisma.webhookEvent.count({ where: { organizationId: wolf.id, externalEventId: { startsWith: "auto:" }, payload: { path: ["conversationId"], equals: conversation.id } } })).toBe(0);
+    });
+
+    it("con el plan lleno queda pendiente y se concilia al haber cupo; dos conciliaciones a la vez crean un contacto", async () => {
+      await prisma.organization.update({ where: { id: wolf.id }, data: { customPlan: true, customMaxLeads: await prisma.lead.count({ where: { organizationId: wolf.id } }) } });
+      const sessionId = "wolf_session_0000006";
+      expect((await leads.POST(from("leads", contact(sessionId, { contact: "8155556666" })))).status).toBe(200);
+      const where = { organizationId: wolf.id, contactHandle: `web:${sessionId}` };
+      expect(await prisma.conversation.findFirstOrThrow({ where })).toMatchObject({ leadId: null, contactPhone: "+528155556666", status: "ESCALATED" });
+      await prisma.organization.update({ where: { id: wolf.id }, data: { customMaxLeads: null } });
+      const { reconcileChatContacts } = await import("@/lib/workshop/web-chat");
+      await Promise.all([reconcileChatContacts({ organizationId: wolf.id }), reconcileChatContacts({ organizationId: wolf.id })]);
+      const created = await prisma.lead.findMany({ where: { organizationId: wolf.id, externalId: `webchat:${sessionId}` } });
+      expect(created).toMatchObject([{ phone: "+528155556666", doNotContact: true }]);
+      expect((await prisma.conversation.findFirstOrThrow({ where })).leadId).toBe(created[0].id);
+    });
+
     it("con la IA apagada responde 503 y el WhatsApp sí se guarda", async () => {
       await setMode("OFF");
       const sessionId = "wolf_session_0000003";

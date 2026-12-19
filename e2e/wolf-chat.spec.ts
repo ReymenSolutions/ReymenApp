@@ -68,7 +68,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(lastBot(page)).toContainText(html);
       await expect(page.locator("#chat-log img, #chat-log b")).toHaveCount(0);
       expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-      expect(sent.chat).toEqual([{ message: "¿Qué horario tienen?", sessionId: expect.stringMatching(/^[a-f0-9]{32}$/) }]);
+      expect(sent.chat).toEqual([{ message: "¿Qué horario tienen?", lang: "es", sessionId: expect.stringMatching(/^[a-f0-9]{32}$/), messageId: expect.stringMatching(/^[a-f0-9]{32}$/) }]);
 
       const box = (await page.locator("#chat-panel").boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
@@ -83,6 +83,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await say(page, "Gracias");
       await expect.poll(() => sent.chat.length).toBe(2);
       expect(sent.chat[1].sessionId).toBe(sent.chat[0].sessionId);
+      expect(sent.chat[1].messageId).not.toBe(sent.chat[0].messageId);
       expect(errors).toEqual([]);
     });
 
@@ -125,6 +126,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(lastBot(page)).toContainText("Recibimos tus datos");
       expect(sent.leads[1]).toEqual(sent.leads[0]);
       expect(sent.leads[1].message).toBe("Mi auto no arranca");
+      expect(sent.leads[1].messageId).toBe(sent.chat[0].messageId);
       await expect(page.locator("#chat-input")).toHaveValue("");
     });
   });
@@ -145,6 +147,8 @@ test("red caída y límite: avisa, conserva lo escrito y permite reintentar", as
   await expect(page.locator("#chat-alert")).toBeHidden();
   await expect(page.locator("#chat-log .msg.me")).toHaveCount(1);
   expect(sent.chat).toHaveLength(3);
+  // Los tres intentos son el mismo mensaje para el servidor.
+  expect(new Set(sent.chat.map((m) => m.messageId)).size).toBe(1);
 });
 
 test("un doble Enter no manda el mensaje dos veces", async ({ page }) => {

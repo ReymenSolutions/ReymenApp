@@ -36,6 +36,8 @@ Respuestas que Reynol le dio a Lance. Siguen pendientes de confirmar los datos q
 
 - Se usa el endpoint público existente con la organización decidida por el servidor según el origen. No hay otro servidor de chat ni identificadores de organización en el sitio.
 - En Wolf, Sugerir significa que la IA no contesta al visitante. El endpoint sí contesta en Sugerir para reymen.mx; ese comportamiento se conservó y queda por decidir si se iguala.
-- El teléfono del chat no está verificado. Se guarda en el contacto de esa conversación, sin unir ni modificar clientes existentes; los duplicados se fusionan desde el CRM.
+- El teléfono del chat no está verificado. Se guarda en el contacto de esa sesión (llave `webchat:<sesión>`), sin unir ni modificar clientes existentes; los duplicados se fusionan desde el CRM.
+- El visitante anónimo no crea contacto. `processConversationEvent` recibe dos opciones apagadas por defecto (`anonymous`, `answeredByCaller`); los demás canales y negocios no cambian.
+- No se confía en detectar promesas de cita en el texto de la IA: si el tema aparece, se entrega una respuesta fija. Equivocarse de más solo manda a la agenda.
 - El consentimiento del chat es para responder esa consulta. El contacto queda con `doNotContact=true`.
-- Tope de 240 mensajes por hora para todo el chat de Wolf, además de los límites por IP y sesión, porque cada sesión nueva crea un contacto y puede gastar IA. Es un valor provisional.
+- Tope de 240 mensajes por hora para todo el chat de Wolf y de 40 por visitante (IPv6 agrupado por /64), además de los límites por IP y sesión. Son valores provisionales.
