@@ -1,0 +1,78 @@
+// @vitest-environment node
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { expect, it, vi } from 'vitest';
+import { acceptDocument, cancelInvoice, stampInvoice } from './service';
+import { FiscalProviderError } from './provider';
+import { fiscalSnapshot } from './snapshot';
+
+const d = (v: string) => new Prisma.Decimal(v);
+const actor = { organizationId: 'wolf', userId: 'owner' };
+const doc = { id: 'pac', uuid: 'documento', status: 'valid', cancellationStatus: 'none', total: '232.07', livemode: false };
+function fixture() {
+    const row = { id: 'inv', organizationId: 'wolf', estado: 'ENVIANDO', total: d('232.06'), fiscalConfig: { activo: false },
+        providerId: null as string | null, uuid: null as string | null, leaseUntil: new Date(0), updatedAt: new Date(0) };
+    const events = vi.fn();
+    const db = {
+        $transaction: async (run: (tx: unknown) => unknown) => run(db),
+        $queryRaw: vi.fn(),
+        workshopInvoice: {
+            findFirst: async () => ({ ...row }), findFirstOrThrow: async () => ({ ...row }),
+            updateMany: async ({ data }: { data: object }) => { Object.assign(row, data); return { count: 1 }; },
+        },
+        workshopInvoiceEvent: { create: events },
+    } as unknown as PrismaClient;
+    const provider = { find: vi.fn(), issue: vi.fn(), email: vi.fn(), download: vi.fn(),
+        get: vi.fn(async () => doc), cancel: vi.fn(async () => ({ ...doc, status: 'canceled' })) };
+    return { row, db, events, provider };
+}
+
+it('respeta el redondeo de 100.03 cotizados más 100.03 adicionales y rechaza IVA incorrecto', () => {
+    const item = { tipo: 'SERVICIO' as const, concepto: 'Servicio', cantidad: d('1'), precioUnitarioNeto: d('100.03'),
+        importeNeto: d('100.03'), ivaImporte: d('16'), importeConIva: d('116.03'), claveProdServ: null, claveUnidad: null, objetoImp: null };
+    const extra = { ...item, requestKey: 'extra' };
+    const result = fiscalSnapshot([item, extra], {});
+    expect(result.iva.toFixed(2)).toBe('32.00');
+    expect(result.total.toFixed(2)).toBe('232.06');
+    expect(() => fiscalSnapshot([item, item], {})).toThrow('IVA');
+    expect(() => fiscalSnapshot([item, { ...extra, ivaImporte: d('16.01'), importeConIva: d('116.04') }], {})).toThrow('IVA');
+});
+
+it('guarda la identidad del PAC con total distinto y permite cancelar sin emitir de nuevo', async () => {
+    const { row, db, provider } = fixture();
+    await acceptDocument(db, actor, row.id, doc, provider);
+    expect(row).toMatchObject({ estado: 'INCIERTA', providerId: doc.id, uuid: doc.uuid, errorCode: 'pac_total_mismatch' });
+    await cancelInvoice(db, actor, row.id, '02', undefined, provider);
+    expect(row.estado).toBe('CANCELADA');
+    expect(provider.issue).not.toHaveBeenCalled();
+});
+it('concilia por ID incluso con emisor inactivo y reconoce canceled sin otra emisión', async () => {
+    const { row, db, provider } = fixture();
+    await acceptDocument(db, actor, row.id, doc, provider);
+    provider.get.mockResolvedValueOnce({ ...doc, status: 'canceled' });
+    await stampInvoice(db, actor, row.id, provider);
+    expect(provider.get).toHaveBeenCalledWith(doc.id);
+    expect(row.estado).toBe('CANCELADA');
+    expect(provider.issue).not.toHaveBeenCalled();
+});
+it('un emisor inactivo nunca reenvía si la búsqueda no encuentra resultados', async () => {
+    const { row, db, provider } = fixture();
+    await stampInvoice(db, actor, row.id, provider);
+    expect(provider.issue).not.toHaveBeenCalled();
+    expect(row.estado).toBe('INCIERTA');
+});
+it.each(['400', '422', '409', '500', '503', 'timeout'])('cancelación con respuesta %s', async status => {
+    const { row, db, provider, events } = fixture();
+    Object.assign(row, { estado: 'TIMBRADA', providerId: doc.id, uuid: doc.uuid, total: d(doc.total) });
+    provider.cancel.mockRejectedValueOnce(new FiscalProviderError('UNCERTAIN', 'pac_http_' + status));
+    const result = cancelInvoice(db, actor, row.id, '02', undefined, provider);
+    if (['400', '422'].includes(status)) {
+        await result;
+        expect(provider.get).toHaveBeenCalledTimes(2);
+        expect(row).toMatchObject({ estado: 'TIMBRADA', cancelMotivo: null, sustituyeUuid: null, leaseUntil: null });
+        expect(events).toHaveBeenLastCalledWith({ data: expect.objectContaining({ detalle: { status: 'rejected', motive: '02' } }) });
+    } else {
+        await expect(result).rejects.toThrow();
+        expect(provider.get).toHaveBeenCalledTimes(1);
+        expect(row.estado).toBe('CANCELACION_PENDIENTE');
+    }
+});

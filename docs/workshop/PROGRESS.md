@@ -380,3 +380,24 @@ Se ordenó la migración fiscal después de Reventa sin alterar su SQL. **No eje
 - PASA `npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop/FiscalForms.test.tsx --exclude '**/*.integration.test.ts'`. 65/65 en 16 archivos, 16 fiscales de biblioteca, 3 de formularios, 16 del proxy y 30 adicionales de Talleres.
 - El preflight sin configuración bloqueó las siete condiciones previstas, salida 1. Playwright enumeró 8 casos con `--list`. El workflow fiscal usa PostgreSQL 16 desechable, datos sintéticos y ningún secreto PAC. Playwright fuerza asociaciones PAC vacías. Los scripts de fixtures exigen base local `fiscal_browser_test` y consentimiento explícito. El workflow fiscal corre en PR según rutas o al subir a main. Este push de rama no lo dispara.
 - **NO PROBADO (local)**. PostgreSQL, historial y deploy en los tres escenarios, comparación de esquemas, bloqueo del índice de Customer, cuatro archivos de integración con base y ejecución de Playwright. CI pendiente. Sin llamadas al PAC, timbrado, despliegue ni activación. F2 y F3 fuera de este cambio.
+
+### 2026-12-19 · Correcciones de revisión F1
+
+Se reprodujo el redondeo de 100.03 más 100.03 con IVA 32.00 y total 232.06. Pruebas con dobles cubren discrepancia de total, documento cancelado en el PAC, conciliación inactiva, cancelación 400/422 frente a 409/5xx y pérdida de respuesta, y los dos bloqueos de Caja. Ver DECISIONS. Se corrigió el inventario de Reventa y se documentó el fallo esperado de un deploy sin conciliar la migración anterior.
+
+En la nube, usar PostgreSQL desechable y repetir los comandos de FACTURACION_F1.md desde el commit F1 para el ensayo histórico. Para esta rama usar una base nueva, sin secretos, bajo el mismo aislamiento. Ejecutar en la raíz con las dependencias instaladas y PostgreSQL local desechable configurado como en F1.
+
+```bash
+set -euo pipefail
+createdb -h 127.0.0.1 -U postgres wolf_fiscal_completa
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_completa
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/lib/workshop src/components/workshop src/proxy.test.ts
+```
+
+NO PROBADO (local) PostgreSQL, Nginx, Playwright y Facturapi. Para la configuración de staging, validar en contenedor aislado con el servicio app de pruebas disponible mediante `nginx -t` y comprobar que una descarga con token sintético no figure en access.log.
+
+PASA localmente en la corrección de F1. Prisma validate y generate, TypeScript, ESLint de los archivos TS/TSX modificados y 82 de 82 pruebas en 23 archivos sin PostgreSQL.

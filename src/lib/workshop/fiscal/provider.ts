@@ -77,7 +77,7 @@ export class FacturapiProvider implements FiscalProvider {
     private document(raw: Record<string, unknown>): FiscalDocument {
         if (typeof raw.id !== 'string' || !['valid', 'pending', 'canceled'].includes(String(raw.status)) || raw.livemode !== false || raw.organization !== this.organizationId)
             throw new FiscalProviderError('UNCERTAIN', 'sandbox_response_invalid');
-        return { id: raw.id, uuid: typeof raw.uuid === 'string' ? raw.uuid : null, status: String(raw.status), cancellationStatus: String(raw.cancellation_status ?? 'none'), total: String(raw.total), livemode: false };
+        return { id: raw.id, uuid: typeof raw.uuid === 'string' ? raw.uuid : null, status: String(raw.status), cancellationStatus: String(raw.cancellation_status ?? 'unknown'), total: String(raw.total), livemode: false };
     }
     async find(externalId: string) {
         const result = await this.request('/invoices?external_id=' + encodeURIComponent(externalId));

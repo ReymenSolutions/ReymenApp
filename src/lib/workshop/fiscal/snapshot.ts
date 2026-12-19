@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { calculateNetLines } from '../money';
 export const defaultsSchema = z.object({ serviceProduct: z.string().regex(/^\d{8}$/).default('78181500'), serviceUnit: z.string().regex(/^[A-Z0-9]{2,3}$/).default('E48'), partProduct: z.string().regex(/^\d{8}$/).nullable().default(null), partUnit: z.string().regex(/^[A-Z0-9]{2,3}$/).default('H87'), objetoImp: z.literal('02').default('02'), iva: z.literal('0.16').default('0.16'), cardPaymentForm: z.enum(['04', '28']).nullable().default(null) });
 export type SourceLine = {
+    requestKey?: string | null;
     tipo: WorkshopItemType;
     concepto: string;
     cantidad: Prisma.Decimal;
@@ -26,7 +27,15 @@ export function fiscalSnapshot(lines: SourceLine[], defaults: unknown) {
     const sourceNet = lines.reduce((s, l) => s.plus(l.importeNeto), new Prisma.Decimal(0));
     const sourceIva = lines.reduce((s, l) => s.plus(l.ivaImporte), new Prisma.Decimal(0));
     const sourceTotal = lines.reduce((s, l) => s.plus(l.importeConIva), new Prisma.Decimal(0));
-    if (!totals.subtotalNeto.eq(sourceNet) || !totals.iva.eq(sourceIva) || !totals.total.eq(sourceTotal))
+    // Caja redondea la cotización en bloque y cada adicional autorizado por separado.
+    // La consulta no garantiza el orden de las líneas. Solo una puede absorber el residuo.
+    const roundTax = (net: Prisma.Decimal) => net.mul('0.16').toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const quoted = lines.filter(l => !l.requestKey);
+    const sum = (values: Prisma.Decimal[]) => values.reduce((a, b) => a.plus(b), new Prisma.Decimal(0));
+    const adjusted = lines.filter(l => !l.ivaImporte.eq(roundTax(l.importeNeto)));
+    if (adjusted.length > 1 || adjusted.some(l => l.requestKey || !l.importeNeto.gt(0)) ||
+        !sum(quoted.map(l => l.ivaImporte)).eq(roundTax(sum(quoted.map(l => l.importeNeto)))) ||
+        !totals.subtotalNeto.eq(sourceNet) || !sourceNet.plus(sourceIva).eq(sourceTotal))
         throw Error('Los impuestos o importes de la orden no coinciden con IVA 16%. Revisa la orden antes de facturar.');
     const items = lines.map(l => {
         const claveProdServ = l.claveProdServ ?? l.part?.claveProdServ ?? (l.tipo === 'REFACCION' ? d.partProduct : d.serviceProduct);

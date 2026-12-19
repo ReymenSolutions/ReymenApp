@@ -46,7 +46,7 @@ async function internal_stampFiscalInvoice(id: string, confirmation: boolean, re
     if (confirmation !== true)
         throw Error('Confirma la vista previa.');
     const { actor, row } = await ownedInvoice(id);
-    if (!row.fiscalConfig.activo)
+    if (row.estado === 'BORRADOR' && !row.fiscalConfig.activo)
         throw Error('Emisor desactivado.');
     await stampInvoice(prisma, actor, id, fiscalProvider(row.fiscalConfig), z.number().int().min(1).parse(revision));
     revalidatePath('/portal/workshop');

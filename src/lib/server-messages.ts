@@ -7,6 +7,7 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Hay una factura vigente o pendiente. Concilia o cancela la factura antes de devolver el cobro o cancelar la orden.": "An invoice is active or pending. Reconcile or cancel it before refunding payment or canceling the order.",
   "CSD inválido: comprueba RFC, vigencia, pareja cer/key y contraseña.": "Invalid CSD. Check the RFC, validity dates, certificate and key pair, and password.",
   "Cifrado fiscal inválido.": "Invalid fiscal encryption.",
   "Cobro mixto con importes iguales: valida la forma de pago fiscal antes de continuar.": "Equal payment amounts. Verify the tax payment form before continuing.",
