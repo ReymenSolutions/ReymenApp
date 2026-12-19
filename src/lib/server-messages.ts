@@ -53,6 +53,7 @@ const EN: Record<string, string> = {
   "Pega el enlace de la publicación de Marketplace (facebook.com/marketplace/item/…)": "Paste the Marketplace listing link (facebook.com/marketplace/item/…)",
   "Producto no encontrado": "Product not found",
   "Publicación no encontrada": "Listing not found",
+  "Presiona ¿Qué le digo? para actualizar": "Tap “What do I say?” to refresh",
   "Escribe una nota": "Write a note",
   "Ese borrador ya se borró. Empieza un alta nueva.": "That draft was already deleted. Start a new listing.",
   "La descripción tiene datos que no debe ver el cliente. El precio publicado se agrega automáticamente.": "The description has details the customer must not see. The listed price is added automatically.",
