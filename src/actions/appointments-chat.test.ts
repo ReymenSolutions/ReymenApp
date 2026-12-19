@@ -5,7 +5,8 @@ import { createFakeChatDb } from "@/test/fake-chat-db";
 // Las acciones normales de Citas sobre una cita que se pidió en el chat, con base en memoria.
 const db = createFakeChatDb();
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => db.client[key as keyof typeof db.client] }) }));
-vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { id: "user_1", organizationId: "org_a", role: "AGENT" } }) }));
+let role = "OWNER";
+vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { id: "user_1", organizationId: "org_a", role } }) }));
 vi.mock("@/lib/modules", () => ({ assertModuleEnabled: vi.fn(), hasModule: async () => true }));
 vi.mock("@/lib/availability", () => ({ isWithinAvailability: async () => true }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
@@ -23,6 +24,7 @@ const notices = () => db.tables.message.map((m) => String(m.content));
 const view = () => getCustomerRequest("org_a", "web:s");
 
 beforeEach(async () => {
+  role = "OWNER";
   db.reset();
   await db.client.organization.create({ data: { id: "org_a", timezone: "America/Monterrey" } });
   await db.client.conversation.create({ data: { id: "conv", organizationId: "org_a", channel: "webchat" } });
@@ -56,6 +58,25 @@ describe("cambiar una cita ya autorizada del chat", () => {
     expect(await view()).toMatchObject({ status: "cancelled", live: false });
     expect(await updateAppointmentStatus("cita", "CONFIRMED")).toEqual({ success: true, remindCustomer: true });
     expect(notices()).toEqual([expect.stringContaining("El taller canceló tu cita"), expect.stringContaining("Tu cita quedó confirmada")]);
+  });
+
+  it("reactivarla como Programada no dice que está confirmada, ni en el aviso ni al consultarla", async () => {
+    await fromChat();
+    await updateAppointmentStatus("cita", "CANCELLED");
+    expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: true });
+    expect(notices().at(-1)).toMatch(/^El taller reactivó tu cita: está programada para el .*Todavía no está confirmada\.$/);
+    expect(await view()).toMatchObject({ status: "scheduled", live: true });
+  });
+
+  it("reactivar una que pasó por autorización exige poder autorizar; cancelarla, o reactivar una normal, no", async () => {
+    role = "AGENT";
+    await fromChat();
+    await updateAppointmentStatus("cita", "CANCELLED");
+    for (const status of ["SCHEDULED", "CONFIRMED"] as const) await expect(updateAppointmentStatus("cita", status)).rejects.toThrow("Solo quien autoriza citas puede reactivar esta");
+    expect(db.tables.appointment[0].status).toBe("CANCELLED");
+    expect(notices()).toHaveLength(1);
+    db.tables.appointmentRequest.splice(0);
+    expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: false });
   });
 
   it("«no asistió» no se confunde con una cancelación del taller", async () => {

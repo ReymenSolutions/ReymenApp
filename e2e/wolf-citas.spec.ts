@@ -15,18 +15,19 @@ type Body = Record<string, unknown>;
 
 /** Servidor simulado: guarda una solicitud y aplica la regla de versiones. `taken` simula que ganaron el horario. */
 async function shop(context: BrowserContext, { enabled = true, lang = "es" } = {}) {
-  const state = { enabled, topic: "appointment_form", down: false, request: null as Request | null, slots: [NINE, TEN], taken: false, lost: false, sent: [] as Body[], errors: [] as string[] };
+  const state = { enabled, topic: "appointment_form", down: false, request: null as Request | null, slots: [NINE, TEN], taken: false, lost: false, sent: [] as Body[], chats: [] as Body[], asked: [] as Body[], errors: [] as string[] };
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.origin !== SITE) return route.abort();
-    if (url.pathname === "/api/public/chat") return json(200, { reply: "Texto aprobado sobre citas.", handoff: false, topic: state.topic });
+    if (url.pathname === "/api/public/chat") { state.chats.push(route.request().postDataJSON()); return json(200, { reply: "Texto aprobado sobre citas.", handoff: false, topic: state.topic }); }
+    if (url.pathname === "/api/public/leads") { state.chats.push(route.request().postDataJSON()); return json(200, { success: true, version: 1 }); }
     if (url.pathname === "/api/workshop/public/arrival-slots") return json(200, { timezone: "America/Monterrey", today: new Date().toISOString().slice(0, 10), maxDate: "2099-01-01", slots: url.searchParams.get("date") ? state.slots : [] });
     if (url.pathname === "/api/workshop/public/appointment-requests") {
       if (state.down) return route.abort();
       const body = route.request().postDataJSON() as Body;
-      const view = () => state.request && { ...state.request, live: ["pending", "proposed", "confirmed"].includes(state.request.status) };
-      if (body.action !== "status") state.sent.push(body);
+      const view = () => state.request && { ...state.request, live: ["pending", "proposed", "scheduled", "confirmed"].includes(state.request.status) };
+      (body.action === "status" ? state.asked : state.sent).push(body);
       if (body.action === "create") {
         if (state.taken) { state.taken = false; state.slots = [TEN]; return json(409, { error: "slot_unavailable" }); }
         state.request ??= { id: "r1", version: 1, status: "pending", startsAt: String(body.startsAt), timezone: "America/Monterrey", inReview: false };
@@ -125,6 +126,52 @@ test("si cierra la pestaña, al volver ve la respuesta", async ({ context }) => 
   const back = await visit();
   await expect(card(back)).toContainText("Tu cita está confirmada");
   await expect(card(back).getByRole("button")).toHaveCount(0);
+});
+
+test("otra persona en el mismo navegador: ve la cita guardada, pero conversa y deja sus datos en una sesión nueva", async ({ context }) => {
+  const { state, visit } = await shop(context);
+  const page = await visit();
+  await page.locator("#chat-book").click();
+  await fill(page);
+  await submit(page);
+  await expect(card(page)).toBeVisible();
+  const first = state.sent[0].sessionId;
+  await page.close();
+  Object.assign(state.request!, { version: 2, status: "proposed", startsAt: TEN });
+
+  const back = await visit();
+  await expect(card(back)).toContainText("10:00");
+  expect(state.asked.at(-1)!.sessionId).toBe(first);
+  await back.locator("#chat-input").fill("Quiero una cita");
+  await back.locator("#chat-input").press("Enter");
+  // No se le manda a un formulario que no puede abrir.
+  await expect(back.locator("#chat-alert")).toContainText("ya hay una cita en pie");
+  await expect(back.locator("#chat-alert").getByRole("link", { name: "Ir a Agendar cita" })).toBeVisible();
+  await back.locator("#chat-alert").getByRole("button", { name: "Dejar mi WhatsApp" }).click();
+  await back.locator("#chat-name").fill("Ana Otra");
+  await back.locator("#chat-phone").fill("81 9999 0000");
+  await back.locator("#chat-consent").check();
+  await back.locator("#chat-contact").locator('button[type="submit"]').click();
+  await expect.poll(() => state.chats.length).toBe(2);
+  expect(new Set(state.chats.map((b) => b.sessionId)).size).toBe(1);
+  expect(state.chats[0].sessionId).not.toBe(first);
+  expect(state.chats[1]).toMatchObject({ name: "Ana Otra", contactVersion: 0 });
+  // Cambiar de página no las mezcla, y la cita se responde con la sesión que la pidió.
+  await back.reload();
+  await back.locator("#chat-fab").click();
+  await card(back).getByRole("button", { name: "Aceptar esta hora" }).click();
+  await expect(card(back)).toContainText("Tu cita está confirmada");
+  expect(state.sent.at(-1)).toMatchObject({ action: "answer", sessionId: first });
+  expect(state.errors).toEqual([]);
+});
+
+test("reactivada como Programada: lo dice sin llamarla confirmada", async ({ context }) => {
+  const { state, visit } = await shop(context);
+  state.request = { id: "r1", version: 4, status: "scheduled", startsAt: NINE, timezone: "America/Monterrey", inReview: false };
+  const page = await visit();
+  await expect(card(page)).toContainText("Tu cita está programada");
+  await expect(card(page)).toContainText("Todavía no está confirmada");
+  await expect(page.locator("#chat-book")).toBeHidden();
 });
 
 test("si ganaron el horario lo dice, conserva los datos y deja elegir otro", async ({ context }) => {

@@ -273,6 +273,8 @@ test("dos pestañas: la atrasada ve el conflicto, no un éxito, y al confirmar s
   expect(current.phone).toBe("8122220002");
   await first.getByRole("button", { name: "Enviar datos" }).click();
   await expect.poll(() => current).toEqual({ version: 3, phone: "8133330003" });
+  // La versión nueva se guarda al llegar la respuesta: recargar antes sería otro caso.
+  await expect(first.locator("#chat-contact")).toBeHidden();
 
   await first.reload();
   await leave(first, "81 4444 0004");

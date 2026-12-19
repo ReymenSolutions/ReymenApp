@@ -758,6 +758,8 @@ model AppointmentRequest {
   requesterHandle String
   requestKey      String
   payloadHash     String
+  // Teléfono con el que se pidió, para el tope por número: el del contacto puede cambiar después.
+  phoneKey        String?
   lang            String                   @default("es")
   status          AppointmentRequestStatus @default(PENDING)
   version         Int                      @default(1)
@@ -781,6 +783,7 @@ model AppointmentRequest {
   @@unique([organizationId, requestKey])
   @@index([organizationId, status])
   @@index([organizationId, requesterHandle])
+  @@index([organizationId, phoneKey, createdAt])
   @@index([status, reviewDueAt])
   @@index([conversationId])
 }

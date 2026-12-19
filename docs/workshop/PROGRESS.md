@@ -2,6 +2,18 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## Citas del chat: cuatro correcciones antes de los avisos (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar.
+
+- **Dos personas en el mismo navegador.** La sesión guardada de una cita sirve solo para verla, responderla o cancelarla. Conversar o dejar datos empieza una sesión nueva. Si ahí mismo alguien pide otra cita mientras la primera sigue en pie, la ventana lo dice y manda a Agendar cita o a dejar su WhatsApp.
+- **El contacto con una cita en pie no cambia desde el chat.** Si en esa conversación dejan otro nombre u otro número, el contacto queda igual, el equipo ve una nota con los datos nuevos y recibe el aviso de mensaje. Si lo que dejaron fue otra solicitud de cita, su ficha dice quién la pidió. También aplica a quien solo corrige su propio número: el equipo lo confirma y lo cambia.
+- **Tope por teléfono.** Cada solicitud guarda el teléfono con el que se pidió (`phoneKey`, migración aditiva `20270104090000_appointment_request_phone`). Alternar números ya no reinicia la cuenta.
+- **Lo que corrigió el equipo no se pisa** cuando el visitante vuelve a escribir: la conversación nueva copia los datos actuales del contacto y no los modifica.
+- **Reactivar como Programada** tiene su propio texto, en el aviso y en la tarjeta del chat: dice que todavía no está confirmada. Reactivar una cita que pasó por autorización exige el permiso de autorizar citas; cancelarla, no.
+
+**NO PROBADO (local):** la migración y `appointment-requests.integration.test.ts`, que necesitan PostgreSQL.
+
 ## C1: chat con IA en tallerwolf.com (19 dic 2026)
 
 Rama `claude/wolf-chat-web`, sin publicar. El chat de muestra del ZIP v8 se conectó a `/api/public/chat`; sigue siendo el único del sitio.

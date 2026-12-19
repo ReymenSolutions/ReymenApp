@@ -117,6 +117,30 @@ describe("pedir una cita", () => {
     expect(await requestAppointment(other(31, { startsAt: TEN }), later(24))).toMatchObject({ request: { status: "pending" } });
   });
 
+  it("alternar números en el mismo chat no esquiva el tope de cada número", async () => {
+    const close = () => { db.tables.appointmentRequest.at(-1)!.status = "WITHDRAWN"; db.tables.appointment.at(-1)!.status = "CANCELLED"; };
+    for (let n = 0; n < 5; n++) {
+      await requestAppointment(ask({ startsAt: TEN }), now); close();
+      await requestAppointment(ask({ startsAt: TEN, phone: "81 5555 5555" }), now); close();
+    }
+    expect(db.tables.lead).toHaveLength(1);
+    await expect(requestAppointment(ask({ startsAt: TEN }), now)).rejects.toMatchObject({ code: "phone_limit" });
+    await expect(requestAppointment(ask({ startsAt: TEN, phone: "81 5555 5555" }), now)).rejects.toMatchObject({ code: "phone_limit" });
+  });
+
+  it("si el contacto tiene otra cita en pie, no cambia de nombre ni de teléfono; la ficha dice quién pidió esta", async () => {
+    await requestAppointment(ask(), now);
+    await decide({ type: "reject" });
+    await db.client.appointment.create({ data: { organizationId: ORG, leadId: db.tables.lead[0].id, title: "Del taller", status: "SCHEDULED", startTime: new Date("2026-12-08T15:00:00Z"), endTime: new Date("2026-12-08T15:30:00Z") } });
+    await requestAppointment(ask({ name: "Ana Otra", phone: "81 9999 0000", startsAt: TEN, whatsappConsent: true }), now);
+    expect(db.tables.lead).toMatchObject([{ name: "Luis Prueba", phone: "+528123456789" }]);
+    expect(db.tables.conversation).toMatchObject([{ contactName: "Luis Prueba", contactPhone: "+528123456789", unreadCount: 2 }]);
+    expect(db.tables.message.filter((m) => m.role === "SYSTEM")).toMatchObject([{ content: expect.stringMatching(/Ana Otra, \+528199990000.*otra persona.*Luis Prueba/) }]);
+    expect(db.tables.appointment.at(-1)).toMatchObject({ description: expect.stringContaining("La pidió: Ana Otra, +528199990000") });
+    // El permiso es del número de esta cita, no del contacto.
+    expect(db.tables.appointmentRequest.at(-1)).toMatchObject({ whatsappConsentPhone: "+528199990000", phoneKey: "8199990000" });
+  });
+
   it("exige consentimiento y teléfono, y no acepta organización ni estado del navegador", async () => {
     for (const bad of [{ consent: false }, { phone: "abc1234567x" }, { organizationId: "otra" }, { status: "APPROVED" }]) {
       await expect(requestAppointment(ask(bad) as never, now)).rejects.toMatchObject({ code: "invalid" });

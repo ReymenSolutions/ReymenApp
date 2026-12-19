@@ -30,10 +30,11 @@
       bookChoose: "Elige un horario", bookLoading: "Consultando horarios…", bookEmpty: "No hay horarios libres ese día. Prueba otra fecha.", bookDate: "Elige una fecha dentro de los próximos 30 días.",
       bookTimesError: "No pudimos consultar los horarios. Elige la fecha otra vez o deja tu WhatsApp.", bookPick: "Elige día y horario.", bookSending: "Apartando tu horario…",
       bookTaken: "Ese horario acaba de ocuparse. Elige otro; tus datos siguen aquí.", bookError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
-      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o deja tu WhatsApp.", bookPage: "Ir a Agendar cita",
+      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o deja tu WhatsApp.", bookPage: "Ir a Agendar cita", apptOther: "En este navegador ya hay una cita en pie: es la de arriba. Para pedir otra, usa la página Agendar cita o deja tu WhatsApp.",
       bookOff: "Por ahora no podemos apartar horarios aquí. Deja tu WhatsApp y el taller te escribirá.", bookDone: "Recibimos tu solicitud de cita. La respuesta del taller saldrá arriba, en este chat: vuelve a abrirlo desde este mismo navegador para verla.",
       appt_pending: "Solicitud para el {w}: falta que el taller la autorice. Todavía no está confirmada.", apptInReview: "Tu solicitud para el {w} está en revisión. Todavía no está confirmada.",
       appt_proposed: "El taller te propone otra hora: {w}. Quedará confirmada cuando la aceptes.", appt_confirmed: "Tu cita está confirmada para el {w}. Es tu horario de llegada; no garantiza atención inmediata.",
+      appt_scheduled: "Tu cita está programada para el {w}. Todavía no está confirmada.",
       appt_rejected: "El taller no puede recibirte el {w}. Puedes pedir otro horario.", appt_withdrawn: "Cancelaste tu solicitud para el {w}.", appt_expired: "Tu solicitud para el {w} venció sin confirmarse. Puedes pedir otro horario.", appt_cancelled: "El taller canceló la cita del {w}. Puedes pedir otro horario.",
       apptMoved: "El taller cambió tu cita: ahora es el {w}. Es tu horario de llegada; no garantiza atención inmediata.", appt_no_show: "El taller registró que no llegaste a tu cita del {w}. Puedes pedir otro horario.",
       apptAccept: "Aceptar esta hora", apptCancel: "Cancelar solicitud", apptCancelSure: "Sí, cancelar", apptAgain: "Pedir otro horario", apptChanged: "La solicitud cambió mientras respondías. Revisa arriba cómo quedó.", apptAnswerError: "No pudimos confirmar tu respuesta. Intenta otra vez o llama al 871 107 9931.",
@@ -60,10 +61,11 @@
       bookChoose: "Choose a time", bookLoading: "Loading times…", bookEmpty: "No times are available that day. Try another date.", bookDate: "Choose a date within the next 30 days.",
       bookTimesError: "We could not load the times. Choose the date again or leave your WhatsApp.", bookPick: "Choose a day and time.", bookSending: "Holding your time…",
       bookTaken: "That time was just taken. Choose another; your details are still here.", bookError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
-      bookUnknown: "We could not open the form. Request your appointment on the booking page or leave your WhatsApp.", bookPage: "Go to Book a visit",
+      bookUnknown: "We could not open the form. Request your appointment on the booking page or leave your WhatsApp.", bookPage: "Go to Book a visit", apptOther: "There is already an active appointment in this browser: it is the one above. To request another, use the booking page or leave your WhatsApp.",
       bookOff: "We can’t hold times here right now. Leave your WhatsApp and the shop will message you.", bookDone: "We received your appointment request. The shop’s answer will appear above, in this chat: open it again from this same browser to see it.",
       appt_pending: "Request for {w}: the shop still has to approve it. It is not confirmed yet.", apptInReview: "Your request for {w} is under review. It is not confirmed yet.",
       appt_proposed: "The shop suggests another time: {w}. It will be confirmed once you accept it.", appt_confirmed: "Your appointment is confirmed for {w}. This is your arrival time; it does not guarantee immediate service.",
+      appt_scheduled: "Your appointment is scheduled for {w}. It is not confirmed yet.",
       appt_rejected: "The shop can’t see you on {w}. You can request another time.", appt_withdrawn: "You cancelled your request for {w}.", appt_expired: "Your request for {w} expired without being confirmed. You can request another time.", appt_cancelled: "The shop cancelled the appointment on {w}. You can request another time.",
       apptMoved: "The shop changed your appointment: it is now {w}. This is your arrival time; it does not guarantee immediate service.", appt_no_show: "The shop recorded that you did not arrive for your appointment on {w}. You can request another time.",
       apptAccept: "Accept this time", apptCancel: "Cancel request", apptCancelSure: "Yes, cancel", apptAgain: "Request another time", apptChanged: "The request changed while you were answering. Check its status above.", apptAnswerError: "We could not confirm your answer. Try again or call 871 107 9931.",
@@ -671,11 +673,13 @@
       return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     };
     // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
-    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0, apptSeen: "" };
+    // apptSid: sesión con la que se pidió la cita, si no es la de esta conversación.
+    var chatState = { sid: "", apptSid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0, apptSeen: "" };
     try {
       var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
       if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
         chatState.sid = kept.sid;
+        if (/^[a-f0-9]{32}$/.test(kept.apptSid)) chatState.apptSid = kept.apptSid;
         chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
         chatState.contacted = kept.contacted === true;
         if (typeof kept.apptSeen === "string") chatState.apptSeen = kept.apptSeen;
@@ -687,10 +691,12 @@
       }
     } catch (e) { /* sin almacenamiento, la conversación vive solo en esta página */ }
     if (!chatState.sid) {
-      // Vuelve quien pidió una cita y cerró la pestaña: se recupera su sesión para mostrarle la respuesta.
-      try { var saved = JSON.parse(store.get("tw-appt")); if (saved && /^[a-f0-9]{32}$/.test(saved.sid) && saved.until > Date.now()) chatState.sid = saved.sid; else store.del("tw-appt"); } catch (e) {}
-      if (!chatState.sid) chatState.sid = newSession();
+      // Vuelve quien pidió una cita y cerró la pestaña: su sesión se recupera solo para ver, responder o cancelar esa cita.
+      // Conversar y dejar datos empieza de nuevo: en el mismo navegador puede estar otra persona.
+      try { var saved = JSON.parse(store.get("tw-appt")); if (saved && /^[a-f0-9]{32}$/.test(saved.sid) && saved.until > Date.now()) chatState.apptSid = saved.sid; else store.del("tw-appt"); } catch (e) {}
+      chatState.sid = newSession();
     }
+    var apptSession = function () { return chatState.apptSid || chatState.sid; };
     var keepChat = function () {
       chatState.items = chatState.items.slice(-CHAT_KEEP);
       try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(chatState)); } catch (e) {}
@@ -728,7 +734,7 @@
       leave.textContent = t("chatLeave");
       leave.addEventListener("click", function () { openContact(false); });
       alertBox.appendChild(text);
-      if (key === "bookUnknown") {
+      if (key === "bookUnknown" || key === "apptOther") {
         var page = document.createElement("a");
         page.href = "agendar.html";
         page.textContent = t("bookPage");
@@ -941,7 +947,7 @@
       bookButton.hidden = !bookingOn || apptLive();
       cardActions.textContent = "";
       if (!show) { cardText.textContent = ""; return; }
-      var key = appt.status === "pending" && appt.inReview ? "apptInReview" : appt.status === "confirmed" && appt.moved ? "apptMoved" : "appt_" + appt.status;
+      var key = appt.status === "pending" && appt.inReview ? "apptInReview" : (appt.status === "confirmed" || appt.status === "scheduled") && appt.moved ? "apptMoved" : "appt_" + appt.status;
       var text = (t(key) || "").replace("{w}", apptDate(appt.startsAt, { dateStyle: "full", timeStyle: "short" })).replace(/\.\.(?=\s|$)/g, ".");
       if (cardText.textContent !== text) cardText.textContent = text;
       if (appt.status === "proposed") apptButton("apptAccept", "btn-red", function () { answerAppt(true); });
@@ -956,7 +962,7 @@
       if (!next || !appt || next.version !== appt.version) apptAsk = false;
       appt = next && typeof next.status === "string" && typeof t("appt_" + next.status) === "string" ? next : null;
       // Para volver a ver la respuesta aunque se cierre la pestaña. Caduca con la cita.
-      if (appt && (apptLive() || appt.status === "confirmed")) store.set("tw-appt", JSON.stringify({ sid: chatState.sid, until: Date.parse(appt.startsAt) + 86400000 }));
+      if (appt && (apptLive() || appt.status === "confirmed" || appt.status === "scheduled")) store.set("tw-appt", JSON.stringify({ sid: apptSession(), until: Date.parse(appt.startsAt) + 86400000 }));
       else if (appt) store.del("tw-appt");
       drawAppt();
       var seen = appt ? appt.id + ":" + appt.version : "";
@@ -967,7 +973,7 @@
     };
     /** true = se sabe el estado. Si falla, se conserva lo último que se supo. */
     var refreshAppt = async function () {
-      var result = await postJson(APPT_URL, { action: "status", sessionId: chatState.sid });
+      var result = await postJson(APPT_URL, { action: "status", sessionId: apptSession() });
       if (result.status === 404) { bookingOn = false; drawAppt(); return true; }
       if (result.status !== 200 || !result.data) return false;
       bookingOn = result.data.enabled === true;
@@ -979,7 +985,10 @@
       if (topic !== "appointment_form" && topic !== "appointment_status") return;
       var known = await refreshAppt();
       if (!contact.hidden || !booking.hidden) return;
-      if (known && apptLive()) card.focus();
+      if (known && apptLive()) {
+        if (topic === "appointment_form" && apptSession() !== chatState.sid) showAlert("apptOther");
+        card.focus();
+      }
       else if (known && bookingOn) openBooking(true);
       else showAlert("bookUnknown");
     };
@@ -987,7 +996,7 @@
       if (apptBusy || !appt) return;
       apptBusy = true;
       drawAppt();
-      var result = await postJson(APPT_URL, { action: "answer", sessionId: chatState.sid, requestId: appt.id, version: appt.version, accept: accept });
+      var result = await postJson(APPT_URL, { action: "answer", sessionId: apptSession(), requestId: appt.id, version: appt.version, accept: accept });
       apptBusy = false;
       apptAsk = false;
       if (result.status === 200 && result.data && result.data.request) setAppt(result.data.request);
@@ -1062,6 +1071,7 @@
       var body = result.data || {};
       if (result.status === 200 && body.request) {
         bookingOp = null;
+        chatState.apptSid = chatState.sid;
         if (Number.isInteger(body.contactVersion)) chatState.contactVersion = body.contactVersion;
         chatState.contacted = true;
         addMsg({ who: "bot", key: "bookDone" });
@@ -1082,6 +1092,7 @@
         await loadTimes();
         setBookingStatus("bookTaken");
       } else if (body.error === "active_request") {
+        chatState.apptSid = chatState.sid;
         showView("chat");
         await refreshAppt();
         card.focus();

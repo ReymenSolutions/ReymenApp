@@ -115,6 +115,20 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
     expect(after.conversation!.messages.map((m) => m.externalId)).toEqual(expect.arrayContaining([`appt:${id}:v3:rescheduled`, `appt:${id}:v4:cancelled`]));
   });
 
+  it("el tope por teléfono cuenta el número de cada solicitud, aunque el contacto cambie de número", async () => {
+    const sessionId = randomUUID();
+    const phones = ["8177770001", "8177770002"];
+    const request = async (phone: string, contactVersion: number) => {
+      const data = ask(NINE, { sessionId, phone, contactVersion });
+      const { request: { id } } = await requestAppointment(data, now);
+      await respondToAppointmentRequest({ organizationId: org.id, requesterHandle: `web:${sessionId}`, requestId: id, expectedVersion: 1, accept: false, now });
+      return id;
+    };
+    for (let n = 0; n < 10; n++) await request(phones[n % 2], n);
+    for (const phone of phones) await expect(request(phone, 10)).rejects.toMatchObject({ code: "phone_limit" });
+    expect(await prisma.appointmentRequest.count({ where: { organizationId: org.id, phoneKey: phones[0] } })).toBe(5);
+  });
+
   it("ni pendiente ni autorizada genera recordatorio", async () => {
     await prisma.appointmentReminderRule.create({ data: { organizationId: org.id, offsetMinutes: 60 * 24 * 365, template: "x" } });
     const real = new Date();

@@ -12,7 +12,7 @@ import { normalizeWhatsapp } from "@/lib/public-api";
 import { notifyInboundMessage } from "@/lib/push";
 import { ARRIVAL_NOTICE } from "@/components/appointments/presentation";
 import { ArrivalBookingError, arrivalConfiguration, arrivalContext, arrivalSlotsInTx } from "./arrival-booking";
-import { CHAT_SUBJECT, SESSION_ID_RE, WOLF_PRIVACY_VERSION, chatHandle, contactHistory, upsertChatLead } from "./web-chat";
+import { CHAT_SUBJECT, SESSION_ID_RE, WOLF_PRIVACY_VERSION, chatHandle, contactHistory, noteKeptContact, upsertChatLead } from "./web-chat";
 
 // Citas que pide el cliente en el chat y autoriza el dueño. Toda la decisión vive aquí, sin saber de pantallas: la usan el
 // portal y el chat, y la usará WhatsApp (C4) con las mismas reglas. El servidor valida horario, versión y organización; ni
@@ -90,7 +90,7 @@ async function context(organizationId?: string) {
 
 // ── Avisos ───────────────────────────────────────────────────────────────────
 
-type NoticeKind = "created" | "in_review" | "approved" | "proposed" | "rejected" | "withdrawn" | "expired" | "rescheduled" | "cancelled";
+type NoticeKind = "created" | "in_review" | "approved" | "proposed" | "rejected" | "withdrawn" | "expired" | "rescheduled" | "cancelled" | "restored";
 const noticeKey = (request: Pick<AppointmentRequest, "id" | "version">, kind: NoticeKind) => `appt:${request.id}:v${request.version}:${kind}`;
 const NOTICE: Record<NoticeKind, { es: (when: string) => string; en: (when: string) => string }> = {
   created: { es: (w) => `Recibimos tu solicitud para el ${w}. Todavía no está confirmada: falta que el taller la autorice.`, en: (w) => `We received your request for ${w}. It is not confirmed yet: the shop still has to approve it.` },
@@ -102,6 +102,7 @@ const NOTICE: Record<NoticeKind, { es: (when: string) => string; en: (when: stri
   expired: { es: (w) => `Tu solicitud para el ${w} venció sin confirmarse. Puedes pedir otro horario.`, en: (w) => `Your request for ${w} expired without being confirmed. You can request another time.` },
   rescheduled: { es: (w) => `El taller cambió tu cita: ahora es el ${w}. Es tu horario de llegada; no garantiza atención inmediata.`, en: (w) => `The shop changed your appointment: it is now ${w}. This is your arrival time; it does not guarantee immediate service.` },
   cancelled: { es: (w) => `El taller canceló tu cita del ${w}. Puedes pedir otro horario.`, en: (w) => `The shop cancelled your appointment on ${w}. You can request another time.` },
+  restored: { es: (w) => `El taller reactivó tu cita: está programada para el ${w}. Todavía no está confirmada.`, en: (w) => `The shop reactivated your appointment: it is scheduled for ${w}. It is not confirmed yet.` },
 };
 const formatWhen = (date: Date, timezone: string, lang: string) =>
   new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", { timeZone: timezone, dateStyle: "full", timeStyle: "short" }).format(date);
@@ -147,8 +148,8 @@ async function writeFromCustomer(tx: Tx, conversationId: string, externalId: str
 
 export type CustomerRequestView = {
   id: string; version: number; startsAt: string; timezone: string; inReview: boolean;
-  status: "pending" | "proposed" | "confirmed" | "rejected" | "withdrawn" | "expired" | "cancelled" | "no_show";
-  /** El equipo le cambió la hora después de confirmarla. */
+  status: "pending" | "proposed" | "scheduled" | "confirmed" | "rejected" | "withdrawn" | "expired" | "cancelled" | "no_show";
+  /** El equipo le cambió la hora después de autorizarla. */
   moved: boolean;
   /** Sigue en pie: abierta, o confirmada y todavía por llegar. Mientras la haya no se puede pedir otra. */
   live: boolean;
@@ -174,9 +175,9 @@ export async function getCustomerRequest(organizationId: string, requesterHandle
   const { startTime, status: appointment } = request.appointment;
   const status: CustomerRequestView["status"] =
     ACTIVE.includes(request.status) ? (startTime <= now ? "expired" : request.status === "PENDING" ? "pending" : "proposed")
-    : request.status === "APPROVED" ? (appointment === "CANCELLED" ? "cancelled" : appointment === "NO_SHOW" ? "no_show" : "confirmed")
+    : request.status === "APPROVED" ? (appointment === "CANCELLED" ? "cancelled" : appointment === "NO_SHOW" ? "no_show" : appointment === "SCHEDULED" ? "scheduled" : "confirmed")
     : request.status === "REJECTED" ? "rejected" : request.status === "WITHDRAWN" ? "withdrawn" : "expired";
-  const moved = status === "confirmed" && !!request.conversationId && !!(await db.message.findFirst({ where: { conversationId: request.conversationId, externalId: noticeKey(request, "rescheduled") }, select: { id: true } }));
+  const moved = (status === "confirmed" || status === "scheduled") && !!request.conversationId && !!(await db.message.findFirst({ where: { conversationId: request.conversationId, externalId: noticeKey(request, "rescheduled") }, select: { id: true } }));
   return { id: request.id, version: request.version, status, moved, startsAt: startTime.toISOString(), timezone: await timezoneOf(db, organizationId), inReview: !!request.reviewNoticeAt, live: !!current };
 }
 
@@ -233,7 +234,7 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
     const contactVersion = (current?.version ?? 0) + 1;
     const consent = { contactForRequest: true as const, privacyVersion: WOLF_PRIVACY_VERSION, at: now.toISOString() };
 
-    const recent = await tx.appointmentRequest.count({ where: { organizationId: orgId, createdAt: { gt: new Date(now.getTime() - 24 * HOUR) }, appointment: { lead: { phoneKey: phoneKey(phone) } } } });
+    const recent = await tx.appointmentRequest.count({ where: { organizationId: orgId, createdAt: { gt: new Date(now.getTime() - 24 * HOUR) }, phoneKey: phoneKey(phone) } });
     if (recent >= MAX_REQUESTS_PER_PHONE) throw new AppointmentRequestError("phone_limit");
 
     const config = await arrivalConfiguration(tx, orgId, serviceId);
@@ -246,16 +247,20 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
 
     if (limit !== null) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plancap:${orgId}:leads`}))`;
     const hasRoom = limit === null || (await tx.lead.count({ where: { organizationId: orgId, deletedAt: null } })) < limit;
-    const lead = await upsertChatLead(tx, orgId, conversation.leadId, { sessionId: data.sessionId, name: data.name, phone, consent }, hasRoom);
+    const lead = await upsertChatLead(tx, orgId, conversation.leadId, { sessionId: data.sessionId, name: data.name, phone, consent }, hasRoom, now);
     // Sin cupo no se aparta nada; el chat ofrece dejar el WhatsApp, que sí queda como pendiente.
     if (!lead) throw new AppointmentRequestError("capacity");
+
+    // El contacto tiene otra cita en pie con otros datos: no se tocan, y la ficha dice quién pidió esta.
+    if (lead.kept) await noteKeptContact(tx, conversation.id, `appt-${data.requestKey}`, lead.kept, data.name, phone, now);
+    const shown = lead.kept ?? { name: data.name, phone };
 
     const vehicle = { marca: data.marca || null, modelo: data.modelo || null, placas: null };
     const car = [vehicle.marca, vehicle.modelo].filter(Boolean).join(" · ");
     const appointment = await tx.appointment.create({
       data: {
         organizationId: orgId, leadId: lead.id, serviceId: config.service.id, title: "Visita al taller · recepción",
-        description: [ARRIVAL_NOTICE, data.notes, car].filter(Boolean).join("\n"),
+        description: [ARRIVAL_NOTICE, data.notes, car, lead.kept && `La pidió: ${data.name}, ${phone}`].filter(Boolean).join("\n"),
         startTime: start, endTime: new Date(start.getTime() + config.service.durationMinutes * 60_000),
         status: "PENDING_APPROVAL", source: CHAT_APPOINTMENT_SOURCE, metadata: { vehicle },
       },
@@ -263,12 +268,12 @@ export async function requestAppointment(raw: AppointmentRequestInput, now = new
     });
     const request = await tx.appointmentRequest.create({
       data: {
-        organizationId: orgId, appointmentId: appointment.id, conversationId: conversation.id, requesterHandle: handle, requestKey: data.requestKey, payloadHash, lang: data.lang,
+        organizationId: orgId, appointmentId: appointment.id, conversationId: conversation.id, requesterHandle: handle, requestKey: data.requestKey, payloadHash, phoneKey: phoneKey(phone), lang: data.lang,
         reviewDueAt: new Date(now.getTime() + reviewHours() * HOUR), createdAt: now,
         ...(data.whatsappConsent ? { whatsappConsentAt: now, whatsappConsentVersion: STATUS_CONSENT_VERSION, whatsappConsentPhone: phone } : {}),
       },
     });
-    await tx.conversation.update({ where: { id: conversation.id }, data: { contactName: data.name, contactPhone: phone, phoneKey: phoneKey(phone), leadId: lead.id } });
+    await tx.conversation.update({ where: { id: conversation.id }, data: { contactName: shown.name, contactPhone: shown.phone, phoneKey: phoneKey(shown.phone), leadId: lead.id } });
     const asked = [`Pidió una cita para el ${formatWhen(start, config.timezone, "es")}. Falta autorizarla en Citas.`, `Nombre: ${data.name}. WhatsApp: ${phone}`, car && `Auto: ${car}`, data.notes && `Motivo: ${data.notes}`].filter(Boolean).join("\n").replace(/^.*$/m, singleDot);
     await writeFromCustomer(tx, conversation.id, `contact:appt-${data.requestKey}`, asked, now, { chatContact: { name: data.name, phone, consent, version: contactVersion } });
     await notifyCustomer(tx, request, "created", start, config.timezone, new Date(now.getTime() + 1));
@@ -369,11 +374,12 @@ export async function respondToAppointmentRequest(input: { organizationId: strin
  */
 export async function noteStaffChange(tx: Tx, input: { organizationId: string; appointmentId: string; kind: "rescheduled" | "cancelled" | "restored"; userId: string; now?: Date }): Promise<boolean> {
   const { organizationId, appointmentId, kind, userId, now = new Date() } = input;
-  const request = await tx.appointmentRequest.findFirst({ where: { organizationId, appointmentId, status: "APPROVED" }, include: { appointment: { select: { startTime: true } } } });
+  const request = await tx.appointmentRequest.findFirst({ where: { organizationId, appointmentId, status: "APPROVED" }, include: { appointment: { select: { startTime: true, status: true } } } });
   if (!request) return false;
   // Versión nueva por cada cambio: así cada aviso tiene su llave, aunque la cita vuelva a una hora anterior.
   const updated = await tx.appointmentRequest.update({ where: { id: request.id }, data: { version: { increment: 1 } } });
-  await notifyCustomer(tx, updated, kind === "restored" ? "approved" : kind, request.appointment.startTime, await timezoneOf(tx, organizationId), now);
+  // Reactivada como «Programada» no es lo mismo que confirmada.
+  await notifyCustomer(tx, updated, kind === "restored" && request.appointment.status === "CONFIRMED" ? "approved" : kind, request.appointment.startTime, await timezoneOf(tx, organizationId), now);
   await audit(tx, updated, `staff_${kind}`, userId, { startTime: request.appointment.startTime.toISOString() });
   return true;
 }
