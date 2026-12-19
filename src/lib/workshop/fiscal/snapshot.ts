@@ -97,8 +97,9 @@ export function projectedPacTotal(payload: unknown) {
         return sum.plus(net).plus(net.mul(product.taxes[0].rate));
     }, new D(0)).toDecimalPlaces(2, D.ROUND_HALF_UP);
 }
+export class PacProjectionError extends Error {}
 export function assertPacTotal(payload: unknown, charged: Prisma.Decimal) {
     const expected = projectedPacTotal(payload);
     if (!expected.eq(charged))
-        throw Error(`No se envió la factura. El redondeo previsto da ${expected.toFixed(2)} MXN y Caja registra ${charged.toFixed(2)} MXN. Revisar con contador.`);
+        throw new PacProjectionError(`No se envió la factura. El redondeo previsto da ${expected.toFixed(2)} MXN y Caja registra ${charged.toFixed(2)} MXN. Revisar con contador.`);
 }

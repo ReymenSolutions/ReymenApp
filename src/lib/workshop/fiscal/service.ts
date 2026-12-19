@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { receiverSchema, type Receiver } from './security';
-import { assertPacTotal, fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
+import { PacProjectionError, assertPacTotal, fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
 import { FiscalProviderError, type FiscalProvider, type FiscalDocument } from './provider';
 export type FiscalActor = {
     organizationId: string;
@@ -113,12 +113,16 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
     }
     catch (error) {
         const rejected = error instanceof FiscalProviderError && error.kind === 'REJECTED' && !row.providerId && !row.uuid;
-        const code = error instanceof FiscalProviderError ? error.safeCode : 'pac_result_uncertain';
+        const code = error instanceof PacProjectionError ? 'pac_projection_mismatch'
+            : error instanceof FiscalProviderError ? error.safeCode : 'pac_result_uncertain';
         await db.$transaction(async (tx) => {
             const changed = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease }, data: { estado: rejected ? 'ERROR' : 'INCIERTA', errorCode: code, leaseUntil: new Date(Date.now() + 90000) } });
             if (changed.count)
                 await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'ERROR', { code }) });
         });
+        // Un intento antiguo puede seguir sin conciliar. Explicar por qué se bloquea
+        // el reenvío sin liberar la identidad para otra emisión.
+        if (error instanceof PacProjectionError) throw error;
     }
 }
 export async function acceptDocument(db: PrismaClient, actor: FiscalActor, id: string, doc: FiscalDocument, provider: FiscalProvider, attemptLease?: Date) {
@@ -178,7 +182,7 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
         if (doc.status !== 'valid' && doc.status !== 'canceled' && doc.cancellationStatus === 'none')
             throw Error('No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.');
         const retryable = doc.status === 'valid' && (doc.cancellationStatus === 'none' ||
-            (row.estado === 'TIMBRADA' && ['rejected', 'expired'].includes(doc.cancellationStatus)));
+            (row.estado !== 'CANCELACION_PENDIENTE' && ['rejected', 'expired'].includes(doc.cancellationStatus)));
         let validationRejected = false;
         if (retryable) {
             const now = new Date();

@@ -98,3 +98,33 @@ it('no marca la cancelación como solicitada si falta su estado y permite reinte
     expect(provider.cancel).toHaveBeenCalledTimes(1);
     expect(row.estado).toBe('CANCELADA');
 });
+
+it('conserva la identidad incierta y explica por qué no reenvía un intento anterior desfasado', async () => {
+    const { row, db, provider } = fixture();
+    const item = { quantity: 1, product: { price: 100.03, tax_included: false, taxability: '02', taxes: [{ type: 'IVA', rate: 0.16 }] } };
+    Object.assign(row, { estado: 'INCIERTA', fiscalConfig: { activo: true }, payload: { items: [item, item] } });
+    await expect(stampInvoice(db, actor, row.id, provider)).rejects.toThrow(/232.07.*232.06/);
+    expect(row).toMatchObject({ estado: 'INCIERTA', errorCode: 'pac_projection_mismatch' });
+    expect(provider.find).toHaveBeenCalledOnce();
+    expect(provider.issue).not.toHaveBeenCalled();
+});
+
+it('al perder la respuesta de cancelación no cambia el motivo ni reenvía si falta el estado', async () => {
+    const { db, row, provider } = fixture();
+    Object.assign(row, { estado: 'TIMBRADA', providerId: doc.id, uuid: doc.uuid, total: d(doc.total) });
+    provider.cancel.mockRejectedValueOnce(new FiscalProviderError('UNCERTAIN', 'pac_connection_uncertain'));
+    await expect(cancelInvoice(db, actor, row.id, '02', undefined, provider)).rejects.toThrow();
+    provider.get.mockResolvedValueOnce({ ...doc, cancellationStatus: 'unknown' });
+    await expect(cancelInvoice(db, actor, row.id, '02', undefined, provider)).rejects.toThrow('solicitud anterior');
+    expect(row).toMatchObject({ estado: 'CANCELACION_PENDIENTE', cancelMotivo: '02' });
+    expect(provider.cancel).toHaveBeenCalledTimes(1);
+});
+
+it('admite reintentar la cancelación rechazada de un documento con total distinto', async () => {
+    const { db, row, provider } = fixture();
+    await acceptDocument(db, actor, row.id, doc, provider);
+    provider.get.mockResolvedValueOnce({ ...doc, cancellationStatus: 'rejected' });
+    await cancelInvoice(db, actor, row.id, '02', undefined, provider);
+    expect(provider.cancel).toHaveBeenCalledOnce();
+    expect(row.estado).toBe('CANCELADA');
+});
