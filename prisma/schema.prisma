@@ -1592,6 +1592,10 @@ model WorkshopLeadRequest {
 }
 
 model WorkshopQuote {
+  creationKey String?
+  creationHash String?
+  creadoPorId String?
+  @@unique([organizationId, creationKey])
   cerradaEn DateTime?
   cierreMotivo String?
   id String @id @default(cuid())

@@ -71,3 +71,24 @@ test("P0-03 · recuperar abono y registrar otro deliberadamente", async ({page})
   await expect.poll(balance).toBe("4000");
   await fits(page);
 });
+
+async function fillDraft(page: Page, title: string, price: string) {
+  await page.getByRole("button",{name:"Continuar"}).click();
+  await page.locator("[name=servicioTitulo]").fill(title);
+  await page.getByRole("button",{name:"Continuar"}).click();
+  await page.getByLabel("Concepto",{exact:true}).fill(title);
+  await page.getByLabel("Precio unitario neto",{exact:true}).fill(price);
+}
+test("P0-08 · la recarga recupera el único borrador manual", async ({page}) => {
+  const vehicle = await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  await page.goto(root+"/quotes/new?vehicleId="+vehicle.id);
+  await fillDraft(page,"Servicio UX-08","100");
+  await loseReply(page);
+  await page.getByRole("button",{name:"Guardar borrador"}).click();
+  await expect.poll(() => db.workshopQuote.count({where:{organizationId,servicioTitulo:"Servicio UX-08"}})).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("link",{name:"Abrir cotización"})).toBeVisible();
+  await page.getByRole("button",{name:"Crear otra cotización"}).click();
+  await expect(page.getByRole("button",{name:"Continuar"})).toBeVisible();
+  await fits(page);
+});

@@ -7,6 +7,8 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Este intento ya guardó otra cotización. Revisa el borrador antes de iniciar otra.": "This attempt saved a different quote. Review the draft before starting another one.",
+  "Vuelve a abrir el formulario para crear una cotización.": "Reopen the form to create a quote.",
   "El saldo cambió. Revisa los pagos antes de registrar otro abono.": "The balance changed. Check the payments before recording another one.",
   "Otra pestaña cambió el intento. Recarga para revisar el resultado.": "Another tab changed this attempt. Reload to check the result.",
   "Este intento ya guardó otra compra. Revisa el resultado antes de iniciar una nueva.": "This attempt already saved a different purchase. Check the result before starting another one.",

@@ -186,7 +186,17 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   return { id: result.id, servicioFalla: request.servicioFalla };
 }
 
+export async function recoverManualQuote(scope: string, key: string) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  checkScope(scope, orgId, userId);
+  const row = await prisma.workshopQuote.findFirst({ where: { organizationId: orgId, creadoPorId: userId, requestId: null,
+    creationKey: z.string().uuid().parse(key) }, select: { id: true, servicioTitulo: true, total: true } });
+  return row && { id: row.id, label: row.servicioTitulo + " · $" + row.total.toFixed(2) };
+}
+
 const quoteInput = z.object({
+  scope: z.string().optional(),
+  creationKey: z.string().uuid().optional(),
   vehicleId: z.string().min(1),
   incluyeIva: z.boolean().default(true),
   requestId: z.string().optional(),
@@ -216,6 +226,10 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   const parsed = quoteInput.safeParse(input);
   if (!parsed.success) throw new UserError("Revisa los datos de la cotización");
   const data = parsed.data;
+  checkScope(data.scope, orgId, session.user.id);
+  const manual = !edit && !data.requestId;
+  if (manual && !data.creationKey) throw new UserError("Vuelve a abrir el formulario para crear una cotización.");
+  const creationHash = createHash("sha256").update(JSON.stringify({ ...data, scope: undefined, creationKey: undefined })).digest("hex");
   const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: data.vehicleId, organizationId: orgId }, select: { id: true, customerId: true } });
   if (!vehicle) throw new UserError("Vehículo no encontrado en tu organización");
   const partIds = [...new Set(data.items.filter((item) => item.tipo === "REFACCION").map((item) => item.partId).filter((id): id is string => !!id))];
@@ -230,6 +244,15 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   }
   const settings = await prisma.workshopSettings.findUnique({ where: { organizationId: orgId } });
   const quote = await prisma.$transaction(async (tx) => {
+    if (manual && data.creationKey) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${JSON.stringify([orgId,data.creationKey])}))`;
+      const prior = await tx.workshopQuote.findUnique({ where: { organizationId_creationKey: { organizationId: orgId, creationKey: data.creationKey } } });
+      if (prior) {
+        if (prior.creadoPorId !== session.user.id || prior.creationHash !== creationHash)
+          throw new UserError("Este intento ya guardó otra cotización. Revisa el borrador antes de iniciar otra.");
+        return { id: prior.id, created: false };
+      }
+    }
     if (edit) {
       await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${edit.id} AND "organizationId"=${orgId} FOR UPDATE`;
       const current = await tx.workshopQuote.findFirst({where:{id:edit.id,organizationId:orgId},include:{workOrder:{select:{id:true}}}});
@@ -248,7 +271,7 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       organizationId: orgId,
       customerId: vehicle.customerId,
       vehicleId: vehicle.id,
-      ...(!edit ? {requestId: data.requestId || null} : {}),
+      ...(!edit ? {requestId: data.requestId || null, creationKey: manual ? data.creationKey : null, creationHash, creadoPorId: session.user.id} : {}),
       incluyeIva: data.incluyeIva,
       servicioTitulo: data.servicioTitulo,
       tiempoEstimado: data.tiempoEstimado || null,
@@ -950,7 +973,7 @@ export async function reviseWorkshopQuote(id:string) {
   const {orgId,userId}=await requireWorkshopOwner();
   const source=await prisma.workshopQuote.findFirstOrThrow({where:{id,organizationId:orgId},include:{items:true}});
   const result=await createWorkshopQuote({
-    vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
+    creationKey:crypto.randomUUID(), vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
     items:source.items.map(i=>({claveProdServ:i.claveProdServ??undefined,claveUnidad:i.claveUnidad??undefined,objetoImp:i.objetoImp as "01"|"02"|"03"|"04"|undefined??undefined,tipo:i.tipo,partId:i.partId??undefined,concepto:i.concepto,detalle:i.detalle??"",cantidad:i.cantidad.toString(),unidad:i.unidad,precioUnitarioNeto:i.precioUnitarioNeto.toFixed(2),costoUnitarioNeto:i.costoUnitarioNeto?.toFixed(2)})),
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.quote.revision",resource:"WorkshopQuote",resourceId:result.id,metadata:{sourceId:id}});

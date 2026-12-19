@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createWorkshopQuote } from "@/actions/workshop";
+import { useWorkshopAttempt } from "./useWorkshopAttempt";
+import { createWorkshopQuote, recoverManualQuote } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
 
 type Line = {
@@ -27,7 +28,7 @@ const blankLine = (): Line => ({
 });
 
 export function CreateQuoteForm({
-  lang,
+  scope, lang,
   vehicles,
   parts,
   services,
@@ -36,6 +37,7 @@ export function CreateQuoteForm({
   requestId,
   edit,
 }: {
+  scope: string;
   lang: string;
   vehicles: {
     id: string;
@@ -83,6 +85,8 @@ export function CreateQuoteForm({
     initialVehicleId ?? "",
   );
   const router = useRouter();
+  const manual = !edit && !requestId;
+  const attempt = useWorkshopAttempt(manual ? scope : "", "quote", "", recoverManualQuote);
   const es = lang === "es";
   const field =
     "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500";
@@ -109,6 +113,7 @@ export function CreateQuoteForm({
     setBusy(true);
     try {
       const payload = {
+        scope, creationKey: manual ? await attempt.begin() : undefined,
         vehicleId: String(data.get("vehicleId") ?? ""),
         requestId,
         incluyeIva,
@@ -127,11 +132,7 @@ export function CreateQuoteForm({
             updatedAt: edit.updatedAt,
           })
         : await createWorkshopQuote(payload);
-      toast.success(
-        es ? "Borrador de cotización guardado" : "Quote draft saved",
-      );
-      form.reset();
-      setItems([blankLine()]);
+      if (payload.creationKey) attempt.complete(payload.creationKey, {id: saved.id, label: payload.servicioTitulo});
       router.push("/portal/workshop?tab=quotes&view=mine&quoteId=" + saved.id);
       router.refresh();
     } catch (error) {
@@ -143,6 +144,12 @@ export function CreateQuoteForm({
     }
   }
 
+  if (manual && attempt.failed) return <button onClick={attempt.retry}>{es ? "Volver a consultar el borrador" : "Check the draft again"}</button>;
+  if (manual && attempt.receipt) return <div className="grid gap-4 break-words rounded-lg border p-4">
+    <p role="status">{es ? "Cotización guardada" : "Saved quote"} · {attempt.receipt.label}</p>
+    <a className="underline" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + attempt.receipt.id}>{es ? "Abrir cotización" : "Open quote"}</a>
+    <button className={field} onClick={attempt.another}>{es ? "Crear otra cotización" : "Create another quote"}</button>
+  </div>;
   return (
     <form
       onSubmit={submit}
@@ -480,7 +487,7 @@ export function CreateQuoteForm({
           </button>
         )}
         <button
-          disabled={busy || vehicles.length === 0}
+          disabled={busy || attempt.checking || vehicles.length === 0}
           className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {busy
