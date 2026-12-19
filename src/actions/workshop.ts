@@ -1,5 +1,6 @@
 "use server";
 
+import { parseWorkshopMileage } from "@/lib/workshop/mileage";
 import { createHash } from "node:crypto";
 import { setMaintenanceConsent } from "@/lib/workshop/maintenance-reminders";
 import { revalidatePath } from "next/cache";
@@ -145,10 +146,8 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   const platesResult = platesText ? z.string().min(4).max(12).regex(/^[A-Za-z0-9 -]+$/).safeParse(platesText) : null;
   if (platesResult && !platesResult.success) throw new UserError("Revisa las placas o déjalas vacías");
   const plates = platesResult?.data.toUpperCase().replace(/\s+/g, "") ?? null;
-  const mileageText = (rawKilometraje?.trim() || String(request.kilometraje ?? "")).replace(/[,.\s]/g, "");
-  const mileageResult = mileageText ? z.coerce.number().int().min(0).max(10_000_000).safeParse(mileageText) : null;
-  if (mileageResult && !mileageResult.success) throw new UserError("Revisa el kilometraje o déjalo vacío");
-  const mileage = mileageResult?.data ?? null;
+  const mileage = parseWorkshopMileage(rawKilometraje?.trim() || String(request.kilometraje ?? ""));
+  if (mileage === undefined) throw new UserError("Revisa el kilometraje o déjalo vacío");
   const activeLeads = request.lead.deletedAt ? await prisma.lead.findMany({ where: { organizationId: orgId, phoneKey: request.lead.phoneKey, deletedAt: null }, select: { id: true }, take: 2 }) : [];
   if (request.lead.deletedAt && activeLeads.length !== 1) throw new UserError("El contacto fue fusionado. Revisa su ficha del CRM antes de vincular esta solicitud");
   const leadId = request.lead.deletedAt ? activeLeads[0].id : request.lead.id;
