@@ -10,6 +10,7 @@ import { decideAppointmentRequest, processAppointmentRequests, requestAppointmen
 // Solo con la base desechable de TEST_DATABASE_URL: lo que la base en memoria no puede probar (carreras y llaves reales).
 const authMock = vi.fn();
 vi.mock("@/lib/auth", () => ({ auth: () => authMock() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 const { GET: dueReminders } = await import("@/app/api/v1/appointments/due-reminders/route");
 const { updateAppointmentStatus, rescheduleAppointment } = await import("@/actions/appointments");
 
