@@ -11,6 +11,9 @@ const REYMEN_ORG = { id: "org_reymen", name: "Reymen" };
 const db = createFakeChatDb();
 const wolfOrg = vi.fn<() => Promise<typeof WOLF_ORG | null>>();
 const preview = vi.fn();
+/** Proveedor de IA de Wolf: devuelve texto crudo, como el real. */
+const generate = vi.fn();
+const says = (text: string) => generate.mockResolvedValue({ text, model: "test", inputTokens: 0, outputTokens: 0 });
 const mode = vi.fn();
 const rateLimit = vi.fn();
 const enqueueAutoReply = vi.fn();
@@ -30,14 +33,14 @@ vi.mock("@/lib/plan-limits", () => ({
 }));
 vi.mock("@/lib/ai-auto-jobs", () => ({ enqueueAutoReply: (...a: unknown[]) => enqueueAutoReply(...a), enqueuePipelineAnalysis: vi.fn() }));
 vi.mock("@/lib/agent-mode", () => ({ getChannelMode: () => mode() }));
-vi.mock("@/lib/ai-draft", () => ({ isDraftProviderConfigured: () => true }));
+vi.mock("@/lib/ai-draft", () => ({ isDraftProviderConfigured: () => true, generateText: (...a: unknown[]) => generate(...a) }));
 vi.mock("@/lib/ai-auto-reply", () => ({ previewAgentReply: (...a: unknown[]) => preview(...a) }));
 vi.mock("@/lib/webhook-ingest", () => ({ ingestWebhookEvent: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 vi.mock("@/lib/workshop/landing", () => ({ getWolfLandingOrg: () => wolfOrg() }));
 
 const { escalateUnansweredChats, reconcileChatContacts } = await import("./web-chat");
-const { SCHEDULE_REPLY } = await import("./chat-schedule");
+const { catalogIdOf, catalogText } = await import("./chat-catalog");
 const { processConversationEvent } = await import("@/lib/webhook-processors");
 const chat = await import("@/app/api/public/chat/route");
 const leads = await import("@/app/api/public/leads/route");
@@ -51,9 +54,9 @@ const fromReymen = { origin: "https://reymen.mx" };
 const say = (extra: Record<string, unknown> = {}, headers: Record<string, string> = fromWolf) => chat.POST(post("chat", { sessionId, message: "¿Trabajan con Nissan?", ...extra }, headers));
 const contact = { name: "Luis Prueba", contact: "81 2345 6789", consent: true, sessionId };
 let operation = 0;
-/** Sin más datos es un envío nuevo de la persona; para un reintento se repite su `op(n)`. */
-const op = (seq: number) => ({ operationId: `operation_${String(seq).padStart(10, "0")}`, operationSeq: seq });
-const leave = (extra: Record<string, unknown> = {}) => leads.POST(post("leads", { ...contact, ...op(++operation), ...extra }, fromWolf));
+/** `op(n, versión que veía la pantalla)`. Un reintento repite ambos. */
+const op = (n: number, contactVersion: number) => ({ operationId: `operation_${String(n).padStart(10, "0")}`, contactVersion });
+const leave = (extra: Record<string, unknown> = {}) => leads.POST(post("leads", { ...contact, ...op(++operation, operation - 1), ...extra }, fromWolf));
 const A = { contact: "81 1111 0000" }, B = { contact: "81 2222 0000" };
 const phones = () => [db.tables.conversation[0].contactPhone, db.tables.lead[0]?.phone];
 const roles = () => db.tables.message.map((m) => m.role);
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", WOLF);
   wolfOrg.mockResolvedValue(WOLF_ORG);
   preview.mockResolvedValue({ action: "reply", reply: "Sí, con gusto." });
+  says('{"id":"services"}');
   mode.mockResolvedValue("AUTO");
   rateLimit.mockResolvedValue({ allowed: true });
 });
@@ -74,11 +78,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe("a qué organización entra", () => {
   it("con el origen y el host de Wolf usa su organización y permite su CORS", async () => {
     const res = await say();
-    expect(await res.json()).toEqual({ reply: "Sí, con gusto.", handoff: false });
+    expect(await res.json()).toEqual({ reply: catalogText("services", "es"), handoff: false, topic: "services" });
     expect(res.headers.get("access-control-allow-origin")).toBe(WOLF);
     expect(db.tables.conversation).toHaveLength(1);
     expect(db.tables.conversation[0].organizationId).toBe(WOLF_ORG.id);
-    expect(preview.mock.calls[0][0]).toBe(WOLF_ORG.id);
+    expect(generate.mock.calls[0][0]).toMatchObject({ organizationId: WOLF_ORG.id });
+    expect(preview).not.toHaveBeenCalled();
   });
 
   it("reymen.mx conserva su organización, su contacto y sus respuestas", async () => {
@@ -87,6 +92,7 @@ describe("a qué organización entra", () => {
     expect(db.tables.conversation[0].organizationId).toBe(REYMEN_ORG.id);
     expect(db.tables.lead).toMatchObject([{ organizationId: REYMEN_ORG.id, name: "Visitante web", source: "webchat" }]);
     expect(wolfOrg).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -124,7 +130,7 @@ describe("conversación", () => {
     rateLimit.mockClear();
     expect(await (await say({ messageId })).json()).toEqual(first);
     expect(roles()).toEqual(["USER", "ASSISTANT"]);
-    expect(preview).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
     expect(rateLimit.mock.calls.some(([key]) => String(key).startsWith("public:chat-org:"))).toBe(false);
     expect((await say({ messageId, message: "Otro texto" })).status).toBe(409);
   });
@@ -132,7 +138,7 @@ describe("conversación", () => {
   it("un reintento tras un fallo a medias contesta sin repetir el mensaje", async () => {
     const messageId = "message_0123456789";
     await processConversationEvent({ channel: "webchat", contactHandle: `web:${sessionId}`, message: { role: "USER", content: "¿Trabajan con Nissan?", externalId: `web:${messageId}` } }, WOLF_ORG.id, undefined, { anonymous: true, answeredByCaller: true });
-    expect(await (await say({ messageId })).json()).toEqual({ reply: "Sí, con gusto.", handoff: false });
+    expect(await (await say({ messageId })).json()).toEqual({ reply: catalogText("services", "es"), handoff: false, topic: "services" });
     expect(roles()).toEqual(["USER", "ASSISTANT"]);
   });
 
@@ -140,9 +146,9 @@ describe("conversación", () => {
     ["la escalan", { status: "ESCALATED" }],
     ["la toma alguien", { aiHandled: false, assignedToId: "user_1" }],
   ])("si %s mientras la IA redacta, la respuesta no se guarda ni se entrega", async (_name, change) => {
-    preview.mockImplementation(async () => {
+    generate.mockImplementation(async () => {
       Object.assign(db.tables.conversation[0], change);
-      return { action: "reply", reply: "Tarde" };
+      return { text: '{"id":"services"}' };
     });
     expect(await (await say()).json()).toMatchObject({ reply: null, handoff: true });
     expect(roles()).toEqual(["USER"]);
@@ -151,9 +157,9 @@ describe("conversación", () => {
   it("una conversación tomada por una persona guarda el mensaje y no llama a la IA", async () => {
     await say();
     Object.assign(db.tables.conversation[0], { aiHandled: false, assignedToId: "user_1" });
-    preview.mockClear();
+    generate.mockClear();
     expect(await (await say({ message: "¿Siguen ahí?" })).json()).toMatchObject({ handoff: true });
-    expect(preview).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
     expect(db.tables.message.at(-1)).toMatchObject({ role: "USER", content: "¿Siguen ahí?" });
   });
 
@@ -170,7 +176,7 @@ describe("conversación", () => {
     mode.mockResolvedValue("SUGGEST");
     expect(await (await say()).json()).toMatchObject({ reply: null, handoff: true });
     expect(db.tables.conversation[0].status).toBe("ESCALATED");
-    expect(preview).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it("un mensaje guardado que nadie contestó pasa a una persona, una sola vez", async () => {
@@ -182,6 +188,16 @@ describe("conversación", () => {
     expect(await escalateUnansweredChats(new Date(sentAt + 11 * 60_000))).toBe(1);
     expect(await escalateUnansweredChats(new Date(sentAt + 20 * 60_000))).toBe(0);
     expect(db.tables.conversation.map((c) => c.status)).toEqual(["ESCALATED", "OPEN"]);
+  });
+
+  it("el límite cuenta solo las que se escalan", async () => {
+    for (let n = 0; n < 60; n++) {
+      const c = await db.client.conversation.create({ data: { organizationId: WOLF_ORG.id, channel: "webchat", contactHandle: `web:otro_${n}`, lastMessageRole: "USER", lastMessageAt: new Date(0) } });
+      await db.client.message.create({ data: { conversationId: c.id, role: "USER", content: "x", externalId: `contact:${n}` } });
+    }
+    await processConversationEvent({ channel: "webchat", contactHandle: `web:${sessionId}`, message: { role: "USER", content: "¿Hola?", externalId: "web:message_0123456789" } }, WOLF_ORG.id, undefined, { anonymous: true, answeredByCaller: true });
+    expect(await escalateUnansweredChats(new Date(), { limit: 1 })).toBe(1);
+    expect(db.tables.conversation.at(-1)!.status).toBe("ESCALATED");
   });
 
   it("lo ya contestado no se escala", async () => {
@@ -201,93 +217,146 @@ describe("conversación", () => {
   });
 });
 
-describe("fechas, espacio y citas: respuesta fija", () => {
-  it.each(["¿Tienen espacio el viernes?", "Do you have space on Friday?", "¿Qué horario tienen?"])("el visitante pregunta «%s» y no se llama a la IA", async (message) => {
-    expect(await (await say({ message })).json()).toEqual({ reply: SCHEDULE_REPLY.es, handoff: false });
-    expect(preview).not.toHaveBeenCalled();
+describe("la IA solo elige; nunca escribe al visitante", () => {
+  const PROMISES = ["Ya estás en el calendario del taller", "Your appt is locked in", "Tu lugar está confirmado para el viernes", "<b>Te esperamos hoy</b>"];
+  const MALICIOUS = [
+    ...PROMISES,
+    ...PROMISES.map((reply) => JSON.stringify({ action: "reply", reply })),
+    ...PROMISES.map((reply) => JSON.stringify({ id: "hours", reply })),
+    ...PROMISES.map((reply) => JSON.stringify({ id: reply })),
+    ...PROMISES.map((reply) => `{"id":"hours"} ${reply}`),
+    "", "null", "[]", '{"id":"handoff"}', '{"id":"constructor"}',
+  ];
+  const onlyApproved = () => {
+    for (const m of db.tables.message) {
+      if (m.role === "ASSISTANT") expect(catalogIdOf(String(m.content)), String(m.content)).not.toBeNull();
+      for (const promise of PROMISES) expect(String(m.content)).not.toContain(promise);
+    }
+  };
+
+  it.each(MALICIOUS)("si el proveedor devuelve %j pasa a una persona, también al reintentar y en el reloj", async (text) => {
+    says(text);
+    const messageId = "message_0123456789";
+    const first = await (await say({ messageId, message: "¿Me dan servicio el finde?" })).json();
+    expect(first).toEqual({ reply: null, handoff: true, notice: expect.any(String) });
+    expect(await (await say({ messageId, message: "¿Me dan servicio el finde?" })).json()).toEqual(first);
+    await escalateUnansweredChats(new Date(Date.now() + 3_600_000));
+    await reconcileChatContacts();
+    expect(db.tables.conversation[0].status).toBe("ESCALATED");
+    expect(enqueueAutoReply).not.toHaveBeenCalled();
+    onlyApproved();
   });
 
-  it.each(["Tu lugar está confirmado para el viernes", "Your spot is confirmed for Friday", "No puedo agendarte"])("la IA redacta «%s» y no se entrega ni se guarda", async (reply) => {
-    preview.mockResolvedValue({ action: "reply", reply });
-    expect(await (await say({ lang: "en" })).json()).toEqual({ reply: SCHEDULE_REPLY.en, handoff: false });
-    expect(db.tables.message.some((m) => m.content === reply)).toBe(false);
+  it.each(["¿Me dan servicio el finde?", "Is there an appt for tmrw?", "¿Tienen espacio el viernes?"])("«%s» clasificado como cita recibe el texto aprobado en su idioma", async (message) => {
+    says('{"id":"appointment"}');
+    expect(await (await say({ message })).json()).toEqual({ reply: catalogText("appointment", "es"), handoff: false, topic: "appointment" });
+    expect((await (await say({ message, lang: "en" })).json()).reply).toBe(catalogText("appointment", "en"));
+    onlyApproved();
   });
 
-  it("un «sí, claro» de la IA después de la respuesta fija tampoco se entrega", async () => {
-    await say({ message: "¿Tienen espacio el viernes?" });
-    preview.mockResolvedValue({ action: "reply", reply: "Sí, claro." });
-    expect(await (await say({ message: "¿Entonces sí?" })).json()).toEqual({ reply: SCHEDULE_REPLY.es, handoff: false });
+  it("si lo guardado como respuesta no es un texto aprobado, un reintento no lo entrega", async () => {
+    const messageId = "message_0123456789";
+    await say({ messageId });
+    db.tables.message.find((m) => m.role === "ASSISTANT")!.content = PROMISES[0];
+    expect(await (await say({ messageId })).json()).toMatchObject({ reply: null, handoff: true });
   });
 
-  it("si además pide a una persona, gana la persona", async () => {
-    preview.mockResolvedValue({ action: "escalate", kind: "human", reason: "pidió a una persona" });
-    expect(await (await say({ message: "Quiero cancelar mi cita" })).json()).toMatchObject({ handoff: true });
+  it("un error, un rechazo o la falta de presupuesto pasan a una persona sin mostrar el detalle", async () => {
+    generate.mockRejectedValueOnce(new Error("clave interna"));
+    const res = await say();
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).not.toContain("clave interna");
+    expect(JSON.stringify(db.tables.message)).not.toContain("clave interna");
+    db.reset();
+    generate.mockResolvedValueOnce({ refused: true, model: "test" });
+    expect(await (await say()).json()).toMatchObject({ reply: null, handoff: true });
+  });
+
+  it("si pide a una persona no se llama a la IA", async () => {
+    expect(await (await say({ message: "Quiero hablar con un asesor" })).json()).toMatchObject({ handoff: true });
+    expect(generate).not.toHaveBeenCalled();
   });
 });
 
 describe("WhatsApp del visitante de Wolf", () => {
   it("crea el contacto al dejar sus datos, ligado a la conversación y con doNotContact", async () => {
     await say();
-    expect(await (await leave({ message: "Ruido al frenar" })).json()).toEqual({ success: true });
+    expect(await (await leave({ message: "Ruido al frenar" })).json()).toEqual({ success: true, version: 1 });
     expect(db.tables.lead).toMatchObject([{ organizationId: WOLF_ORG.id, externalId: `webchat:${sessionId}`, name: "Luis Prueba", phone: "+528123456789", phoneKey: "8123456789", doNotContact: true, source: "webchat" }]);
     expect(db.tables.conversation).toMatchObject([{ status: "ESCALATED", aiHandled: false, contactPhone: "+528123456789", leadId: db.tables.lead[0].id }]);
     expect(db.tables.message.at(-1)!.content).toMatch(/^Ruido al frenar\n\n.*\+528123456789$/);
   });
 
   it("un reintento no duplica y una corrección actualiza el mismo contacto", async () => {
-    await leave(op(1));
-    await leave(op(1));
+    expect(await (await leave(op(1, 0))).json()).toEqual({ success: true, version: 1 });
+    expect(await (await leave(op(1, 0))).json()).toEqual({ success: true, version: 1 });
     expect(db.tables.message).toHaveLength(1);
-    await leave({ contact: "81 9999 0000", ...op(2) });
+    expect(await (await leave({ contact: "81 9999 0000", ...op(2, 1) })).json()).toEqual({ success: true, version: 2 });
     expect(db.tables.lead).toMatchObject([{ phone: "+528199990000", phoneKey: "8199990000" }]);
     expect(db.tables.conversation[0].contactPhone).toBe("+528199990000");
     expect(db.tables.message).toHaveLength(2);
   });
 
-  it.each([["con cupo", false], ["con el plan lleno", true]])("A → B → reintento de A deja B (%s)", async (_name, full) => {
-    planFull = full;
-    await leave({ ...A, ...op(1) });
-    await leave({ ...B, ...op(2) });
-    expect((await leave({ ...A, ...op(1) })).status).toBe(200);
-    expect(db.tables.message.filter((m) => m.role === "USER")).toHaveLength(2);
-    planFull = false;
-    await reconcileChatContacts();
-    expect(phones()).toEqual(["+528122220000", "+528122220000"]);
-  });
+  const C = { contact: "81 3333 0000" };
+  const conflict = async (res: Response, version: number, phoneEnding: string) => {
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Contact changed", version, phoneEnding });
+  };
+  describe.each([["con cupo", false], ["con el plan lleno", true]])("orden de las correcciones, %s", (_name, full) => {
+    beforeEach(() => { planFull = full; });
+    const settle = async () => { planFull = false; await reconcileChatContacts(); return phones(); };
 
-  it.each([["con cupo", false], ["con el plan lleno", true]])("si A llega por primera vez después de B, se anota pero no gana (%s)", async (_name, full) => {
-    planFull = full;
-    await leave({ ...B, ...op(2) });
-    await leave({ ...A, ...op(1) });
-    expect(db.tables.message.filter((m) => m.role === "USER").at(-1)!.content).toContain("llegó tarde");
-    planFull = false;
-    await reconcileChatContacts();
-    expect(phones()).toEqual(["+528122220000", "+528122220000"]);
-  });
+    it("A → B → reintento de A: deja B y avisa que A no se aplicó", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      await leave({ ...B, ...op(2, 1) });
+      await conflict(await leave({ ...A, ...op(1, 0) }), 2, "0000");
+      expect(await settle()).toEqual(["+528122220000", "+528122220000"]);
+    });
 
-  it.each([["con cupo", false], ["con el plan lleno", true]])("A → B → A a propósito deja A (%s)", async (_name, full) => {
-    planFull = full;
-    await leave({ ...A, ...op(1) });
-    await leave({ ...B, ...op(2) });
-    await leave({ ...A, ...op(3) });
-    planFull = false;
-    await reconcileChatContacts();
-    expect(phones()).toEqual(["+528111110000", "+528111110000"]);
-    expect(db.tables.lead).toHaveLength(1);
+    it("dos pestañas: la atrasada recibe conflicto, queda anotada y al confirmar se aplica", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      await leave({ ...B, ...op(2, 1) });
+      await conflict(await leave({ ...C, ...op(3, 1) }), 2, "0000");
+      await conflict(await leave({ ...C, ...op(3, 1) }), 2, "0000");
+      expect(db.tables.message.filter((m) => String(m.content).includes("sin confirmarlo"))).toHaveLength(1);
+      expect(db.tables.conversation[0].contactPhone).toBe("+528122220000");
+      expect(await (await leave({ ...C, ...op(4, 2) })).json()).toEqual({ success: true, version: 3 });
+      expect(await settle()).toEqual(["+528133330000", "+528133330000"]);
+    });
+
+    it("A → B → A a propósito deja A en un solo contacto", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      await leave({ ...B, ...op(2, 1) });
+      expect((await leave({ ...A, ...op(3, 2) })).status).toBe(200);
+      expect(await settle()).toEqual(["+528111110000", "+528111110000"]);
+      expect(db.tables.lead).toHaveLength(1);
+    });
+
+    it("tras recargar sin haber visto la respuesta, repetir los mismos datos no es conflicto ni duplica", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      expect(await (await leave({ ...A, ...op(2, 0) })).json()).toEqual({ success: true, version: 1 });
+      expect(db.tables.message.filter((m) => m.role === "USER")).toHaveLength(1);
+    });
   });
 
   it("la misma llave con otros datos se rechaza", async () => {
-    await leave({ ...A, ...op(1) });
-    expect((await leave({ ...B, ...op(1) })).status).toBe(409);
+    await leave({ ...A, ...op(1, 0) });
+    expect((await leave({ ...B, ...op(1, 0) })).status).toBe(409);
     expect(phones()).toEqual(["+528111110000", "+528111110000"]);
   });
 
-  it("los pendientes que no se pueden conciliar no tapan a los que sí", async () => {
+  it("los pendientes que no se pueden conciliar no tapan a los que sí, ni uno que falla detiene a los demás", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     await db.client.conversation.create({ data: { organizationId: WOLF_ORG.id, channel: "webchat", contactHandle: "web:sin_permiso_guardado", contactPhone: "+528100000001" } });
     planFull = true;
-    await leave();
+    await leave({ ...A, ...op(1, 0) });
+    await leave({ ...B, ...op(2, 0), sessionId: "session_9876543210" });
     planFull = false;
+    const create = vi.spyOn(db.client.lead, "create").mockRejectedValueOnce(new Error("db"));
+    expect(await reconcileChatContacts()).toBe(1);
+    create.mockRestore();
     expect(await reconcileChatContacts({ limit: 1 })).toBe(1);
+    expect(db.tables.lead.map((l) => l.phone).sort()).toEqual(["+528111110000", "+528122220000"]);
   });
 
   it("no pisa el teléfono que corrigió el equipo ni toca a otro contacto con ese número", async () => {
@@ -326,7 +395,7 @@ describe("WhatsApp del visitante de Wolf", () => {
   });
 
   it("exige WhatsApp, sesión y consentimiento; el campo trampa no guarda nada", async () => {
-    for (const bad of [{ contact: "luis@example.com" }, { contact: "12345" }, { sessionId: undefined }, { operationId: undefined }, { operationSeq: 0 }, { consent: false }]) expect((await leave(bad)).status).toBe(400);
+    for (const bad of [{ contact: "luis@example.com" }, { contact: "12345" }, { sessionId: undefined }, { operationId: undefined }, { contactVersion: undefined }, { contactVersion: -1 }, { consent: false }]) expect((await leave(bad)).status).toBe(400);
     expect((await leave({ website: "http://spam" })).status).toBe(200);
     expect(db.tables.conversation).toHaveLength(0);
   });

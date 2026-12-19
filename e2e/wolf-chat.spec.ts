@@ -89,7 +89,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     });
 
     test("si pasa a una persona, pide el WhatsApp y lo envía ligado a la conversación", async ({ page }) => {
-      const { sent } = await openSite(page, { chat: () => ({ body: { reply: null, handoff: true, notice: "x" } }), leads: () => ({ body: { success: true } }) });
+      let version = 0;
+      const { sent } = await openSite(page, { chat: () => ({ body: { reply: null, handoff: true, notice: "x" } }), leads: () => ({ body: { success: true, version: ++version } }) });
       await openChat(page);
       await say(page, "Quiero hablar con una persona");
       const form = page.getByRole("form", { name: "Deja tu WhatsApp" });
@@ -105,15 +106,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await form.getByRole("button", { name: "Enviar datos" }).click();
       await expect(page.locator("#chat-contact")).toBeHidden();
       await expect(lastBot(page)).toContainText("Recibimos tus datos");
-      expect(sent.leads).toEqual([{ name: "Luis Prueba", contact: "81 2345 6789", consent: true, source: "webchat", website: "", sessionId: sent.chat[0].sessionId, operationId: expect.stringMatching(/^[a-f0-9]{32}$/), operationSeq: 1 }]);
+      expect(sent.leads).toEqual([{ name: "Luis Prueba", contact: "81 2345 6789", consent: true, source: "webchat", website: "", sessionId: sent.chat[0].sessionId, operationId: expect.stringMatching(/^[a-f0-9]{32}$/), contactVersion: 0 }]);
 
-      // Corregir el teléfono es otra operación, con el siguiente número de orden.
+      // Corregir el teléfono es otra operación, sobre la versión que devolvió el servidor.
       await page.locator("#chat-person").click();
       await fillContact(page);
       await page.locator("#chat-phone").fill("81 9999 0000");
       await form.getByRole("button", { name: "Enviar datos" }).click();
       await expect.poll(() => sent.leads.length).toBe(2);
-      expect(sent.leads[1]).toMatchObject({ contact: "81 9999 0000", operationSeq: 2 });
+      expect(sent.leads[1]).toMatchObject({ contact: "81 9999 0000", contactVersion: 1 });
       expect(sent.leads[1].operationId).not.toBe(sent.leads[0].operationId);
 
       await say(page, "Es un Civic");
@@ -123,7 +124,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
     test("con la IA apagada conserva el mensaje y lo manda con el WhatsApp", async ({ page }) => {
       let attempts = 0;
-      const { sent } = await openSite(page, { chat: () => ({ status: 503 }), leads: () => (++attempts === 1 ? "abort" : { body: { success: true } }) });
+      const { sent } = await openSite(page, { chat: () => ({ status: 503 }), leads: () => (++attempts === 1 ? "abort" : { body: { success: true, version: 1 } }) });
       await openChat(page);
       await say(page, "Mi auto no arranca");
       await expect(lastBot(page)).toContainText("no está disponible");
@@ -220,4 +221,47 @@ test("todas las páginas tienen un solo chat", async ({ page }) => {
     await expect(page.locator(".chat-panel"), file).toHaveCount(1);
   }
   expect(errors).toEqual([]);
+});
+
+test("dos pestañas: la atrasada ve el conflicto, no un éxito, y al confirmar sí se guarda; la recarga conserva la versión", async ({ context }) => {
+  // Servidor simulado con la misma regla que el real.
+  const current = { version: 0, phone: "" };
+  const leads = (body: Sent): Reply => {
+    if (body.contactVersion !== current.version) return { status: 409, body: { error: "Contact changed", version: current.version, phoneEnding: current.phone.slice(-4) } };
+    Object.assign(current, { version: current.version + 1, phone: String(body.contact).replace(/\D/g, "") });
+    return { body: { success: true, version: current.version } };
+  };
+  const leave = async (page: Page, phone: string) => {
+    if (await page.locator("#chat-panel").isHidden()) await openChat(page);
+    if (await page.locator("#chat-contact").isHidden()) await page.locator("#chat-person").click();
+    await page.locator("#chat-name").fill("Luis Prueba");
+    await page.locator("#chat-phone").fill(phone);
+    await page.locator("#chat-consent").check();
+    await page.getByRole("button", { name: "Enviar datos" }).click();
+  };
+  const first = await context.newPage();
+  await openSite(first, { leads });
+  await leave(first, "81 1111 0001");
+  await expect(lastBot(first)).toContainText("Recibimos tus datos");
+
+  // «Duplicar pestaña» copia la sesión.
+  const copy = await first.evaluate(() => sessionStorage.getItem("tw-chat")!);
+  const second = await context.newPage();
+  await second.addInitScript((state) => { if (!sessionStorage.getItem("tw-chat")) sessionStorage.setItem("tw-chat", state); }, copy);
+  await openSite(second, { leads });
+  await leave(second, "81 2222 0002");
+  await expect.poll(() => current).toEqual({ version: 2, phone: "8122220002" });
+
+  const thanks = await first.locator("#chat-log .msg.bot").count();
+  await leave(first, "81 3333 0003");
+  await expect(first.locator("#chat-contact-status")).toContainText("terminado en 0002");
+  await expect(first.locator("#chat-phone")).toHaveValue("81 3333 0003");
+  await expect(first.locator("#chat-log .msg.bot")).toHaveCount(thanks);
+  expect(current.phone).toBe("8122220002");
+  await first.getByRole("button", { name: "Enviar datos" }).click();
+  await expect.poll(() => current).toEqual({ version: 3, phone: "8133330003" });
+
+  await first.reload();
+  await leave(first, "81 4444 0004");
+  await expect.poll(() => current).toEqual({ version: 4, phone: "8144440004" });
 });
