@@ -2,7 +2,7 @@
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { simulate } from './simulation';
+import { simulate, voidSimulation } from './simulation';
 import { prepareInvoice, stampInvoice, cancelInvoice } from './service';
 import { saveIssuerConfiguration } from './config';
 import { FiscalProviderError, type FiscalDocument } from './provider';
@@ -192,7 +192,7 @@ it('allows correcting a draft-only PAC association while preserving reserved fol
     await db.workshopInvoice.update({where:{id},data:{estado:'BORRADOR',providerId:null}});await db.workshopInvoiceEvent.create({data:{organizationId:a,invoiceId:id,tipo:'ERROR',creadoPorId:user.id,detalle:{code:'synthetic_prior_attempt'}}});await expect(saveIssuerConfiguration(db,actor,{...data,folioSiguiente:next})).rejects.toThrow('identidad PAC');
 });
 
-it('vincula PPD con dos pagos sin duplicarlos y excluye PUE y otra organización', async () => {
+it('vincula PPD con dos pagos sin duplicarlos y aísla otra organización', async () => {
     const actor = { organizationId: a, userId: 'owner-test' };
     const source = await newPaidOrder();
     const first = await db.workshopCashMovement.findFirstOrThrow({ where: { organizationId: a, workOrderId: source } });
@@ -205,7 +205,7 @@ it('vincula PPD con dos pagos sin duplicarlos y excluye PUE y otra organización
     const [one, two] = await Promise.all([simulate(db, actor, input, preview.revision), simulate(db, actor, input, preview.revision)]);
     expect(one.id).toBeTruthy();
     expect(one.id).toBe(two.id);
-    await expect(prepareInvoice(db, actor, source, configId, receiver)).rejects.toThrow('simulado');
+    await expect(prepareInvoice(db, actor, source, configId, receiver)).rejects.toThrow('totalmente pagada');
     const payment = { kind: 'PAGO', orders: [source], configId, movement: first.id };
     const part = await simulate(db, actor, payment);
     const paid = await simulate(db, actor, payment, part.revision);
@@ -218,7 +218,7 @@ it('vincula PPD con dos pagos sin duplicarlos y excluye PUE y otra organización
     expect(JSON.parse(saved.summary).documento).toMatchObject({ uuidSimulado: one.id, parcialidad: 2, saldoAnterior: '3400.00', pagado: '3400.00', insoluto: '0.00' });
 }, 30000);
 
-it('congela dos órdenes en una global, excluye solicitud individual y evita otro ingreso', async () => {
+it('congela dos órdenes en una global, excluye solicitud individual y permite facturar sin depender de la simulación', async () => {
     const actor = { organizationId: a, userId: 'owner-test' };
     const ids = [await newPaidOrder(), await newPaidOrder(), await newPaidOrder()];
     await db.workshopWorkOrder.updateMany({ where: { organizationId: a, id: { in: ids } },
@@ -234,8 +234,15 @@ it('congela dos órdenes en una global, excluye solicitud individual y evita otr
     expect(JSON.parse(one.summary).total).toBe('8800.00');
     const links = await db.workshopFiscalLink.findMany({ where: { organizationId: a, simulationId: one.id } });
     expect(links.map(l => l.workOrderId).sort()).toEqual(ids.slice(0, 2).sort());
-    await expect(prepareInvoice(db, actor, ids[0], configId, receiver)).rejects.toThrow('simulado');
+    await expect(prepareInvoice(db, actor, ids[0], configId, receiver)).resolves.toBeTruthy();
     await expect(simulate(db, actor, input)).rejects.toThrow('historial');
+    await expect(voidSimulation(db, { ...actor, organizationId: b }, one.id!, 'Prueba de otra organización')).rejects.toThrow();
+    await voidSimulation(db, actor, one.id!, 'Revisión del corte global');
+    const archived = await db.workshopFiscalSimulation.findUniqueOrThrow({ where: { id: one.id! }, include: { links: true } });
+    expect(archived.voidedById).toBe(actor.userId);
+    expect(archived.links).toHaveLength(2);
+    const replacement = await simulate(db, actor, input);
+    expect(JSON.parse(replacement.summary).total).toBe('4400.00');
 }, 30000);
 
 it('reserva un anticipo y serializa dos aplicaciones iguales', async () => {
@@ -253,7 +260,7 @@ it('reserva un anticipo y serializa dos aplicaciones iguales', async () => {
     await expect(simulate(db, actor, apply)).rejects.toThrow('disponible');
 }, 30000);
 
-it('serializa notas y bloquea la cancelación del ingreso relacionado', async () => {
+it('serializa notas y permite la cancelación del ingreso relacionado', async () => {
     const actor = { organizationId: a, userId: 'owner-test' }, source = await newPaidOrder();
     const id = await prepareInvoice(db, actor, source, configId, receiver);
     await db.workshopInvoice.update({ where: { id }, data: { estado: 'TIMBRADA', providerId: randomUUID(), uuid: randomUUID() } });
@@ -264,6 +271,10 @@ it('serializa notas y bloquea la cancelación del ingreso relacionado', async ()
     expect(one.id).toBe(two.id);
     await expect(simulate(db, actor, input)).rejects.toThrow('saldo');
     const pac = provider();
-    await expect(cancelInvoice(db, actor, id, '02', undefined, pac)).rejects.toThrow('notas de crédito');
-    expect(pac.cancel).not.toHaveBeenCalled();
+    const original = await db.workshopInvoice.findUniqueOrThrow({ where: { id } });
+    const owned = { ...doc, id: original.providerId!, uuid: original.uuid! };
+    pac.get.mockResolvedValue(owned);
+    pac.cancel.mockResolvedValue({ ...owned, cancellationStatus: 'accepted' });
+    await cancelInvoice(db, actor, id, '02', undefined, pac);
+    expect(pac.cancel).toHaveBeenCalledTimes(1);
 }, 30000);

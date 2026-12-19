@@ -4943,6 +4943,9 @@ model WorkshopInvoiceEvent {
 
 // Simulaciones locales, sin folios PAC ni salida al proveedor.
 model WorkshopFiscalSimulation {
+  voidedAt DateTime?
+  voidedById String?
+  voidReason String?
   id String @id @default(uuid())
   organizationId String
   fiscalConfigId String

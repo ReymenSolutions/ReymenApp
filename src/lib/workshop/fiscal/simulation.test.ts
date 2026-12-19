@@ -11,7 +11,7 @@ it('calcula parcialidades y saldo insoluto al centavo sin permitir excedentes', 
 });
 
 import type { PrismaClient, WorkshopFiscalSimulation } from '@prisma/client';
-import { simulate, type SimulationInput } from './simulation';
+import { simulate, voidSimulation, paymentTax, paymentDeadline, type SimulationInput } from './simulation';
 
 const actor = { organizationId: 'wolf', userId: 'owner' };
 const receiver = { rfc: 'AAA010101AAA', nombre: 'CLIENTE DE PRUEBA', regimenFiscal: '601', cpFiscal: '64000', usoCfdiDefault: 'G03' };
@@ -26,12 +26,19 @@ function fixture() {
         $transaction: (run: (tx: unknown) => unknown) => run(db),
         $queryRaw: () => [order], $executeRaw: () => 1,
         organization: { findUniqueOrThrow: () => ({ timezone: 'America/Mexico_City' }) },
-        organizationFiscalConfig: { findFirst: () => ({ id: 'issuer', defaults: {} }) },
+        organizationFiscalConfig: { findFirst: () => ({ id: 'issuer', cpFiscal: '64000', defaults: {} }) },
         workshopWorkOrder: { findMany: () => [order] },
         workshopFiscalSimulation: {
-            findUnique: () => order.fiscalLinks.find(link => link.simulation.tipo === 'GLOBAL')?.simulation,
+            findUnique: () => order.fiscalLinks.find(link => link.simulation.tipo === 'GLOBAL' && !link.simulation.voidedAt)?.simulation,
+            findFirst: ({ where }: { where: { id: string; organizationId: string } }) => {
+                const found = order.fiscalLinks.find(l => l.simulation.id === where.id && l.simulation.organizationId === where.organizationId);
+                return found && { ...found.simulation, links: [{ workOrderId: order.id }] };
+            },
+            findMany: () => order.fiscalLinks.map(l => l.simulation).filter(s => !s.voidedAt),
+            updateMany: ({ where, data }: { where: { id: string }; data: object }) =>
+                Object.assign(order.fiscalLinks.find(l => l.simulation.id === where.id)!.simulation, data),
             create: ({ data }: { data: WorkshopFiscalSimulation }) => {
-            const simulation = { ...data, id: crypto.randomUUID() };
+            const simulation = { ...data, createdAt: new Date(), id: crypto.randomUUID() };
             order.fiscalLinks.push({ simulation });
             return simulation;
         } },
@@ -110,4 +117,44 @@ it('excluye solicitudes individuales y fechas ajenas y evita repetir el corte gl
     expect((await simulate(db, actor, request, saved.revision)).id).toBe(saved.id);
     await expect(confirm(request)).rejects.toThrow('historial');
     expect(order.fiscalLinks).toHaveLength(1);
+});
+
+it('anula sin borrar, exige orden inverso y rechaza una confirmación anterior a la anulación', async () => {
+    const { db, order, confirm } = fixture();
+    const request = { ...input, kind: 'PPD', receiver } as const;
+    const ppd = await confirm(request);
+    const payment = await confirm({ ...input, kind: 'PAGO', movement: 'first' });
+    const reason = 'Corrección del ejercicio';
+    await expect(voidSimulation(db, { ...actor, organizationId: 'other' }, payment.id!, reason)).rejects.toThrow();
+    await expect(voidSimulation(db, actor, ppd.id!, reason)).rejects.toThrow('dependientes');
+    await voidSimulation(db, actor, payment.id!, reason);
+    await voidSimulation(db, actor, ppd.id!, reason);
+    await voidSimulation(db, actor, ppd.id!, 'Intento posterior');
+    expect(order.fiscalLinks[0].simulation).toMatchObject({ voidReason: reason, voidedById: 'owner', voidedAt: expect.any(Date) });
+    await expect(simulate(db, actor, request, ppd.revision)).rejects.toThrow('vista previa');
+    expect((await confirm(request)).id).not.toBe(ppd.id);
+    expect(order.fiscalLinks).toHaveLength(3);
+});
+
+it('excluye público general de PPD individual', async () => {
+    const { confirm } = fixture();
+    await expect(confirm({ ...input, kind: 'PPD', receiver: { ...receiver, rfc: 'XAXX010101000' } })).rejects.toThrow('público');
+});
+
+it('acumula centavos de IVA y calcula el quinto día en el mes local del cobro', () => {
+    const portions = ['33.33', '33.33', '33.34'].map((n, i) => paymentTax(d('100'), d('13.79'), d('33.33').mul(i), d(n)));
+    expect(portions.reduce((s, p) => s.plus(p.ivaDR), d('0')).toFixed(2)).toBe('13.79');
+    expect(portions.reduce((s, p) => s.plus(p.baseDR), d('0')).toFixed(2)).toBe('86.21');
+    expect(paymentDeadline(new Date('2027-01-01T05:30Z'), 'America/Mexico_City')).toBe('2027-01-05');
+});
+
+it('da prioridad al CP del emisor, avisa del plazo y señala el folio que impide la global', async () => {
+    const { order, db } = fixture();
+    Object.assign(order, { estado: 'ENTREGADA', entregadaEn: new Date('2026-01-02T18:00:00Z'), saldo: d('0'), creditoAutorizadoEn: null });
+    order.cashMovements[0].monto = d('116');
+    const request = { kind: 'GLOBAL', configId: 'issuer', orders: [], day: '2026-01-02', receiver: { ...receiver, cpFiscal: '99999' } };
+    const result = await simulate(db, actor, request);
+    expect(JSON.parse(result.summary).documento).toMatchObject({ fueraDePlazo: true, receptor: { cpFiscal: '64000', regimenFiscal: '616', usoCfdiDefault: 'S01' } });
+    order.items[0].tipo = 'REFACCION';
+    await expect(simulate(db, actor, request)).rejects.toMatchObject({ issues: [{ folio: 'A', reason: expect.stringContaining('SAT') }] });
 });

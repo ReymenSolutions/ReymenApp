@@ -930,7 +930,7 @@ async function assertOrderFiscalClear(tx: Prisma.TransactionClient, organization
     where: { organizationId, workOrderId, estado: { in: ["ENVIANDO", "INCIERTA", "TIMBRADA", "CANCELACION_PENDIENTE"] } },
     select: { id: true },
   });
-  if (active || await tx.workshopFiscalLink.findFirst({ where: { organizationId, workOrderId } })) throw new UserError("Hay una factura vigente o pendiente. Concilia o cancela la factura antes de devolver el cobro o cancelar la orden.");
+  if (active) throw new UserError("Hay una factura vigente o pendiente. Concilia o cancela la factura antes de devolver el cobro o cancelar la orden.");
 }
 
 export async function refundWorkshopOrder(id:string, input:z.input<typeof correctionInput>) {
