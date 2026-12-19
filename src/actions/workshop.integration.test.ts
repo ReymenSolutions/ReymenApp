@@ -217,6 +217,19 @@ describe("workshop tenant integration", () => {
     }
   });
 
+  it("rechaza placas cruzadas y pide confirmar el kilometraje antes de reutilizar", async () => {
+    const original = await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id,placas:"WOLF9"},include:{customer:true}});
+    const vin = "1HGCM82633A004910";
+    await prisma.workshopVehicle.create({data:{organizationId:orgA.id,customerId:original.customerId,vin,placas:"OTRO911"}});
+    const request = await prisma.workshopLeadRequest.create({data:{organizationId:orgA.id,leadId:original.customer.leadId!,marca:"Auto",modelo:"Prueba",anio:2020,requestKey:crypto.randomUUID(),servicioFalla:"Cambio"}});
+    await expect(createWorkshopVehicleFromRequest(request.id,vin,true,"WOLF9")).rejects.toThrow("no coinciden");
+    const check = await createWorkshopVehicleFromRequest(request.id,"",true,"WOLF9","43,000");
+    expect(check.review?.newMileage).toBe(43000);
+    expect((await prisma.workshopLeadRequest.findUniqueOrThrow({where:{id:request.id}})).vehicleId).toBeNull();
+    await createWorkshopVehicleFromRequest(request.id,"",true,"WOLF9","43,000",check.review?.version);
+    expect((await prisma.workshopVehicle.findUniqueOrThrow({where:{id:original.id}})).kilometrajeActual).toBe(43000);
+  });
+
   it("limits landing submissions per visitor without using another visitor's quota", async () => {
     vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", "https://wolftest.example");
     vi.stubEnv("WORKSHOP_WOLF_LANDING_ENABLED", "true");

@@ -130,7 +130,7 @@ export async function discardWorkshopRequest(requestId: string) {
   return { updated: result.count > 0, quoteId: result.quoteId };
 }
 
-export async function createWorkshopVehicleFromRequest(requestId: string, rawVin: string, confirmedIdentity: boolean, rawPlacas?: string, rawKilometraje?: string) {
+export async function createWorkshopVehicleFromRequest(requestId: string, rawVin: string, confirmedIdentity: boolean, rawPlacas?: string, rawKilometraje?: string, approvedVersion?: string) {
   const { orgId, userId } = await requireWorkshopOwner();
   if (confirmedIdentity !== true) throw new UserError("Verifica la identidad del cliente antes de vincular la solicitud");
   const vinText = rawVin.trim().toUpperCase().replace(/\s+/g, "");
@@ -139,15 +139,31 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   const vin = vinResult?.data ?? null;
   const request = await prisma.workshopLeadRequest.findFirst({
     where: { id: requestId, organizationId: orgId },
-    select: { id: true, leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true, metadata: true } } },
+    select: { id: true, vehicleId:true,leadId: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true, phoneKey: true, deletedAt: true, metadata: true } } },
   });
   if (!request || !request.lead.phone || !request.lead.phoneKey) throw new UserError("Solicitud del taller no disponible");
+  if (request.vehicleId) return {id:request.vehicleId,servicioFalla:request.servicioFalla};
   const platesText = rawPlacas?.trim() || request.placas?.trim() || "";
   const platesResult = platesText ? z.string().min(4).max(12).regex(/^[A-Za-z0-9 -]+$/).safeParse(platesText) : null;
   if (platesResult && !platesResult.success) throw new UserError("Revisa las placas o déjalas vacías");
   const plates = platesResult?.data.toUpperCase().replace(/\s+/g, "") ?? null;
   const mileage = parseWorkshopMileage(rawKilometraje?.trim() || String(request.kilometraje ?? ""));
   if (mileage === undefined) throw new UserError("Revisa el kilometraje o déjalo vacío");
+  const identifiers = [...(plates ? [{ placas: plates }] : []), ...(vin ? [{ vin }] : [])];
+  const matches = identifiers.length ? await prisma.workshopVehicle.findMany({
+    where:{organizationId:orgId,OR:identifiers},include:{customer:{select:{phoneKey:true}}},take:2,
+  }) : [];
+  const match = matches[0];
+  if (matches.length > 1 || (match && ((match.placas && plates && match.placas !== plates) || (match.vin && vin && match.vin !== vin))))
+    throw new UserError("Placas y VIN no coinciden con el mismo vehículo. Revisa ambos.");
+  if (match && match.customer.phoneKey !== request.lead.phoneKey)
+    throw new UserError("Las placas o el VIN pertenecen a otro cliente; revisa el vehículo existente");
+  if (match && mileage !== null && match.kilometrajeActual !== null && mileage < match.kilometrajeActual)
+    throw new UserError("La lectura es menor que la registrada. Revisa el kilometraje.");
+  const confirmation = match && createHash("sha256").update(JSON.stringify([orgId,userId,requestId,match.id,match.updatedAt,plates,vin,mileage])).digest("hex");
+  if (match && confirmation !== approvedVersion) return {id:match.id,servicioFalla:request.servicioFalla,
+    review:{version:confirmation, name:[match.marca,match.modelo,match.anio].filter(Boolean).join(" "),
+      plates:match.placas,vin:match.vin,mileage:match.kilometrajeActual, newPlates:plates,newVin:vin,newMileage:mileage}};
   const activeLeads = request.lead.deletedAt ? await prisma.lead.findMany({ where: { organizationId: orgId, phoneKey: request.lead.phoneKey, deletedAt: null }, select: { id: true }, take: 2 }) : [];
   if (request.lead.deletedAt && activeLeads.length !== 1) throw new UserError("El contacto fue fusionado. Revisa su ficha del CRM antes de vincular esta solicitud");
   const leadId = request.lead.deletedAt ? activeLeads[0].id : request.lead.id;
@@ -169,12 +185,12 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
       await setMaintenanceConsent(tx, orgId, customer.id, true, "web", null, at);
     }
     if (request.leadId !== leadId) await tx.workshopLeadRequest.update({ where: { id: requestId }, data: { leadId } });
-    const identifiers = [...(plates ? [{ placas: plates }] : []), ...(vin ? [{ vin }] : [])];
-    const existing = identifiers.length ? await tx.workshopVehicle.findFirst({ where: { organizationId: orgId, OR: identifiers }, select: { id: true, customerId: true } }) : null;
-    if (existing) {
-      if (existing.customerId !== customer.id) throw new UserError("Las placas o el VIN pertenecen a otro cliente; revisa el vehículo existente");
-      await tx.workshopLeadRequest.update({ where: { id: request.id }, data: { vehicleId: existing.id } });
-      return { id: existing.id, created: false };
+    if (match) {
+      const changed = await tx.workshopVehicle.updateMany({where:{id:match.id,customerId:customer.id,organizationId:orgId,updatedAt:match.updatedAt},
+        data:{placas:match.placas || plates,vin:match.vin || vin,kilometrajeActual:mileage ?? match.kilometrajeActual}});
+      if (!changed.count) throw new UserError("El vehículo cambió. Vuelve a comprobar la ficha.");
+      await tx.workshopLeadRequest.update({where:{id:request.id},data:{vehicleId:match.id}});
+      return {id:match.id,created:false};
     }
     const vehicle = await tx.workshopVehicle.create({ data: {
       organizationId: orgId, customerId: customer.id, placas: plates, vin,

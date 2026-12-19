@@ -7,6 +7,9 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Placas y VIN no coinciden con el mismo vehículo. Revisa ambos.": "The plates and VIN do not match the same vehicle. Check both.",
+  "El vehículo cambió. Vuelve a comprobar la ficha.": "Vehicle details changed. Review them again.",
+  "La lectura es menor que la registrada. Revisa el kilometraje.": "Mileage is below the previous reading. Check it again.",
   "Esa placa o identificación ya pertenece a otro vehículo.": "These plates or ID already belong to another vehicle.",
   "El vehículo o el borrador cambió. Compara los datos antes de guardar.": "The vehicle or draft changed. Compare the details before saving.",
   "Revisa la identificación y los motivos del vehículo.": "Check vehicle identification and reasons for missing details.",
