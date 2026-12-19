@@ -69,3 +69,15 @@ El campo anticipo de una orden agrega cobros y no acredita por sí solo un antic
 ### 19 dic 2026 · F3d, nota de crédito
 
 La simulación exige factura de ingreso timbrada en sandbox, emisor y UUID correspondientes, motivo e importe. Hereda receptor y prorratea el IVA acumulado sobre el total de origen, sin excederlo. No devuelve dinero ni cambia el estado de la factura. Se bloquea cancelar el ingreso mientras exista una nota simulada. Revisar con contador la procedencia, relación SAT, impuestos por concepto y notas sobre PPD. Fuente consultada, [SAT, esquema de cancelación y nota de crédito, página 31](https://www.sat.gob.mx/minisitio/Factura/documentos/Esquema_de_cancelacion_de_CFDI_2026.pdf#page=31).
+
+### 19 dic 2026 · F3e, global al público en general
+
+El ejercicio usa un día de entrega ya cerrado según la zona horaria de la organización y una sola global por organización y día. Toma de una a cien órdenes entregadas, pagadas, sin crédito, solicitud individual, factura, simulación anterior, devolución ni aviso pendiente. No trunca el corte si hay más. Una segunda tarjeta sin clasificar detiene la agrupación. Las órdenes y sus importes se vuelven a verificar bajo bloqueo al confirmar la revisión. La global muestra folios e importes por operación y omite la identidad de los clientes individuales.
+
+El nombre y RFC genéricos identifican el escenario de público general. Régimen 616 y uso S01 son propuestas editables del ejemplo del SAT, **revisar con contador**. No se supone CP de expedición. El ejemplo es de otro giro y no acredita la configuración del taller. Fuentes consultadas, [SAT, comprobantes de operaciones con el público en general](https://wwwmat.sat.gob.mx/cs/Satellite?c=Articulo&childpagename=SatTyR%2FArticulo%2FSAT_LandingArticulo&cid=1462228890959&packedargs=d%3DTouch&pagename=TySWrapper) y [ejemplo del receptor genérico del SAT, página 15](https://wwwmat.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461176320290&ssbinary=true#page=15).
+
+Preguntas para Reynol y el contador antes de ampliar el piloto
+
+- ¿Qué periodicidad, fecha de operación, zona de corte y emisor corresponden al taller? ¿Cómo atender una solicitud individual posterior al cierre?
+- ¿Qué datos del receptor, claves por concepto, impuestos y forma de pago se validan? ¿Cómo conciliar diferencias de centavos con el PAC y clasificar varias tarjetas sin evidencia histórica?
+- ¿Cómo se distinguen abonos, anticipos y pagos de crédito? ¿Qué documentos y relaciones respaldan aplicaciones, notas, cancelaciones o sustituciones? ¿Cómo se corrigen los ejercicios sin perder su historial?

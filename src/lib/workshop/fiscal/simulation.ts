@@ -2,14 +2,16 @@ import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { fiscalSnapshot, paymentForm } from './snapshot';
+import { workshopDateFilter } from '../date-filters';
 import { receiverSchema } from './security';
 import type { FiscalActor } from './service';
 
 const D = Prisma.Decimal;
 const inputSchema = z.object({
-    kind: z.enum(['PPD', 'PAGO', 'ANTICIPO', 'APLICACION', 'NOTA']),
+    kind: z.enum(['PPD', 'PAGO', 'ANTICIPO', 'APLICACION', 'NOTA', 'GLOBAL']),
     configId: z.string().min(1),
-    orders: z.array(z.string().min(1)).min(1).max(100),
+    orders: z.array(z.string().min(1)).max(1),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     reason: z.string().trim().min(10).max(500).optional(),
     amount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/).optional(),
     unpriced: z.literal(true).optional(),
@@ -36,10 +38,35 @@ export function installment(total: Prisma.Decimal, amounts: Prisma.Decimal[], pa
 export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknown, revision?: string): Promise<SimulationResult> {
     const input = inputSchema.parse(raw);
     const { organizationId, userId } = actor;
-    const ids = [...new Set(input.orders)].sort();
-    requireValid(ids.length === input.orders.length && ids.length === 1);
+
     const { kind, configId, card } = input;
     return db.$transaction(async tx => {
+        let ids = input.orders;
+        let range: ReturnType<typeof workshopDateFilter> | undefined;
+        if (kind === 'GLOBAL') {
+            requireValid(input.day && !ids.length && input.receiver?.rfc === 'XAXX010101000' && input.receiver.nombre === 'PUBLICO EN GENERAL');
+            const { timezone } = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
+            range = workshopDateFilter(input.day, input.day, timezone);
+            requireValid(range.gte && range.lt && range.lt <= new Date(), 'Selecciona un día cerrado del taller.');
+            const key = 'GLOBAL:' + input.day;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId + ':' + key}))`;
+            const previous = await tx.workshopFiscalSimulation.findUnique({
+                where: { organizationId_operationKey: { organizationId, operationKey: key } },
+            });
+            if (previous) {
+                requireValid(previous.revision === revision && (previous.snapshot as Prisma.JsonObject).request === hash(input),
+                    'El día ya tiene una factura global simulada. Revisa el historial.');
+                return { revision: previous.revision, id: previous.id, summary: JSON.stringify(previous.snapshot, null, 2) };
+            }
+            const candidates = await tx.workshopWorkOrder.findMany({
+                where: { organizationId, estado: 'ENTREGADA', entregadaEn: range, saldo: 0, facturaSolicitada: false,
+                    creditoAutorizadoEn: null, invoices: { none: {} }, fiscalLinks: { none: {} },
+                    paymentNotices: { none: { reviewedAt: null } }, cashMovements: { none: { tipo: 'EGRESO' } } },
+                select: { id: true }, orderBy: { id: 'asc' }, take: 101,
+            });
+            requireValid(candidates.length && candidates.length <= 100, 'Se requieren de 1 a 100 órdenes elegibles en el día.');
+            ids = candidates.map(c => c.id);
+        } else requireValid(ids.length === 1);
         // El mismo bloqueo que PUE y Caja, siempre por ID ascendente.
         const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "WorkshopWorkOrder"
             WHERE "organizationId" = ${organizationId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
@@ -78,7 +105,24 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         let operationKey: string;
         let amount: Prisma.Decimal;
         let document: object;
-        if (kind === 'NOTA') {
+        if (kind === 'GLOBAL') {
+            requireValid(orders.every(o => o.estado === 'ENTREGADA' && o.saldo.eq(0) && !o.facturaSolicitada &&
+                !o.creditoAutorizadoEn && !o.fiscalLinks.length && o.entregadaEn && range?.gte && range.lt &&
+                o.entregadaEn >= range.gte && o.entregadaEn < range.lt));
+            operationKey = 'GLOBAL:' + input.day;
+            amount = details.reduce((sum, d) => sum.plus(d.total), new D(0));
+            const movements = orders.flatMap(o => o.cashMovements);
+            requireValid(movements.filter(m => m.metodo === 'TARJETA').length <= 1,
+                'Hay varias tarjetas sin clasificar. Revisar con contador antes de agrupar.');
+            requireValid(!movements.some(m => m.metodo === 'TARJETA') || card,
+                'Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.');
+            document = { periodo: input.day, periodicidad: 'DIARIA', receptor: input.receiver,
+                forma: paymentForm(movements, amount, card ?? null),
+                tarjeta: movements.some(m => m.metodo === 'TARJETA') ? card : null,
+                neto: money(details.reduce((sum, d) => sum.plus(d.subtotalNeto), new D(0))),
+                iva: money(details.reduce((sum, d) => sum.plus(d.iva), new D(0))),
+                operaciones: details.map(({ folio, subtotalNeto, iva, total }) => ({ folio, subtotalNeto, iva, total })) };
+        } else if (kind === 'NOTA') {
             const original = order.invoices[0];
             requireValid(order.invoices.length === 1 && original.estado === 'TIMBRADA' && original.uuid &&
                 original.fiscalConfigId === configId && original.total.eq(base.total) && input.reason && input.amount &&

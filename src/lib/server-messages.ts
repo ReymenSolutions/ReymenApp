@@ -7,6 +7,10 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Hay varias tarjetas sin clasificar. Revisar con contador antes de agrupar.": "Multiple card payments need classification. Review with your accountant before grouping.",
+  "Selecciona un día cerrado del taller.": "Choose a completed business day.",
+  "El día ya tiene una factura global simulada. Revisa el historial.": "A simulated global invoice already exists for this date. Check the history.",
+  "Se requieren de 1 a 100 órdenes elegibles en el día.": "The day must have between 1 and 100 eligible orders.",
   "La factura tiene notas de crédito simuladas. Revisar con contador.": "The invoice has simulated credit notes. Review with your accountant.",
   "Selecciona una factura timbrada del mismo emisor e indica el motivo.": "Choose a stamped invoice from the same issuer and enter the reason.",
   "El importe supera el saldo acreditable de la factura.": "The amount exceeds the remaining credit on the invoice.",

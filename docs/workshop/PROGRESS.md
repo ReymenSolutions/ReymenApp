@@ -421,3 +421,43 @@ La orden permite identificar un cobro histórico como anticipo de prueba, confir
 ### 2026-12-19 · F3d
 
 Nota de crédito simulada desde la orden. Se comprueba UUID, motivo, saldo acreditable, desglose neto e IVA y reintento. Pasan 90 pruebas locales en 25 archivos. NO PROBADO (local) concurrencia de PostgreSQL, navegador y PAC.
+
+### 2026-12-19 · F3e y verificación de la rama completa
+
+En Facturación, abrir la simulación global, elegir un día cerrado y un emisor, comprobar las propuestas del receptor y capturar el CP. La vista previa bilingüe muestra los importes por ticket y se invalida al editar. La confirmación reserva esas órdenes de prueba. Las simulaciones de F3b a F3e no llaman al proveedor, no producen CFDI válidos, archivos PAC ni efectos en Caja y no tienen reversión automática. Usar únicamente datos desechables. Las preguntas fiscales y referencias oficiales están en DECISIONS.
+
+Verificación reproducible desde la raíz de esta rama con Node 22 y sin datos del taller
+
+```bash
+set -euo pipefail
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 146ad0f HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop --exclude '**/*.integration.test.ts'
+```
+
+**NO PROBADO (local)**. Migraciones, pruebas de integración con PostgreSQL, Nginx, navegador y proveedor externo. Se enumeraron ocho casos Playwright sin ejecutarlos. En nube usar el bloque anterior de «Correcciones de revisión F1» para una base nueva, incluida la suite fiscal de PostgreSQL que ahora prueba concurrencia de PPD, global, anticipo y nota. Para verificar la actualización desde F1 y el navegador con bases independientes, en un clúster local de pruebas desechable con rol postgres ya configurado y sin credenciales externas, ejecutar lo siguiente. Instalar el navegador antes de bloquear salidas externas y dejar únicamente loopback para las pruebas.
+
+```bash
+set -euo pipefail
+npx playwright install --with-deps chromium
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres NEXT_TELEMETRY_DISABLED=1
+createdb wolf_fiscal_desde_f1
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_desde_f1
+tmp=$(mktemp -d)
+git archive 146ad0f prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+npx prisma migrate deploy
+npx prisma migrate status
+npx prisma migrate deploy
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+npx prisma migrate deploy
+FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts
+```
+
+El segundo deploy desde F1 debe agregar solo 20270102090000_workshop_fiscal_simulations y el tercero no debe aplicar nada. La rama cuenta con 131 migraciones. Si la base conserva la migración fiscal de nombre anterior, detenerse antes de deploy y consultar FACTURACION_F1.md. El ensayo histórico con tres bases y 130 migraciones corresponde al commit 146ad0f. No se autoriza llamar a Facturapi en esta fase. Para comprobar la simulación de respuestas del PAC en la nube basta `npx vitest run src/lib/workshop/fiscal/flow.test.ts src/lib/workshop/fiscal/recovery.test.ts`.
+
+PASA localmente en la rama completa. Prisma validate y generate, TypeScript, ESLint sobre los 18 archivos TS/TSX cambiados respecto de 146ad0f y 92 de 92 pruebas sin base en 26 archivos. El resultado incluye el formulario global en inglés y la invalidación de la vista previa. Los comandos Bash de nube se revisaron sintácticamente, sin ejecutar migraciones.

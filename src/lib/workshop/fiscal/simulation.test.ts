@@ -24,10 +24,13 @@ function fixture() {
         cashMovements: [{ id: 'first', tipo: 'INGRESO', metodo: 'EFECTIVO', monto: d('50'), fecha: new Date(0) }] };
     const db = {
         $transaction: (run: (tx: unknown) => unknown) => run(db),
-        $queryRaw: () => [order],
+        $queryRaw: () => [order], $executeRaw: () => 1,
+        organization: { findUniqueOrThrow: () => ({ timezone: 'America/Mexico_City' }) },
         organizationFiscalConfig: { findFirst: () => ({ id: 'issuer', defaults: {} }) },
         workshopWorkOrder: { findMany: () => [order] },
-        workshopFiscalSimulation: { create: ({ data }: { data: WorkshopFiscalSimulation }) => {
+        workshopFiscalSimulation: {
+            findUnique: () => order.fiscalLinks.find(link => link.simulation.tipo === 'GLOBAL')?.simulation,
+            create: ({ data }: { data: WorkshopFiscalSimulation }) => {
             const simulation = { ...data, id: crypto.randomUUID() };
             order.fiscalLinks.push({ simulation });
             return simulation;
@@ -87,4 +90,24 @@ it('vincula la nota al UUID original y limita el egreso acumulado con IVA', asyn
     expect((await simulate(db, actor, note, first.revision)).id).toBe(first.id);
     await expect(confirm({ ...note, amount: '58.01' })).rejects.toThrow('saldo');
     expect(JSON.parse((await confirm(note)).summary).documento.disponible).toBe('0.00');
+});
+
+it('excluye solicitudes individuales y fechas ajenas y evita repetir el corte global', async () => {
+    const { db, order, confirm } = fixture();
+    const global = { configId: 'issuer', orders: [], kind: 'GLOBAL', day: '2026-01-02',
+        receiver: { ...receiver, rfc: 'XAXX010101000', nombre: 'PUBLICO EN GENERAL', regimenFiscal: '616', usoCfdiDefault: 'S01' } } as const;
+    Object.assign(order, { estado: 'ENTREGADA', entregadaEn: new Date('2026-01-03T05:30:00Z'), facturaSolicitada: true,
+        creditoAutorizadoEn: null, saldo: d('0') });
+    order.cashMovements[0].monto = d('116');
+    const request: SimulationInput = { ...global, orders: [] };
+    await expect(confirm(request)).rejects.toThrow();
+    Object.assign(order, { facturaSolicitada: false });
+    await expect(confirm({ ...request, day: '2026-01-03' })).rejects.toThrow();
+    await expect(confirm({ ...request, day: '2026-02-30' })).rejects.toThrow();
+    const saved = await confirm(request);
+    expect(JSON.parse(saved.summary).documento).toMatchObject({ periodo: request.day, neto: '100.00', iva: '16.00' });
+    expect(saved.summary).not.toContain('customerId');
+    expect((await simulate(db, actor, request, saved.revision)).id).toBe(saved.id);
+    await expect(confirm(request)).rejects.toThrow('historial');
+    expect(order.fiscalLinks).toHaveLength(1);
 });
