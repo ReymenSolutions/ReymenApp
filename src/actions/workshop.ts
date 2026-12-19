@@ -640,7 +640,7 @@ const workshopPreviousState: Record<WorkshopAdvanceState, WorkshopOrderStatus> =
   LISTA_PARA_ENTREGA: "EN_REPARACION",
 };
 
-export async function advanceWorkshopOrder(orderId: string, requestedState: WorkshopAdvanceState) {
+export async function advanceWorkshopOrder(orderId: string, requestedState: WorkshopAdvanceState, version?: string) {
   const { orgId, userId, assignment } = await requireWorkshopOperator();
   const parsed = workshopAdvanceState.safeParse(requestedState);
   if (!parsed.success) throw new UserError("Transición de estado no permitida");
@@ -650,6 +650,8 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
     const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!order) throw new UserError("Orden no encontrada");
     if (order.estado !== workshopPreviousState[next]) throw new UserError("Transición de estado no permitida");
+    if (next !== "LISTA_PARA_ENTREGA" && order.updatedAt.toISOString() !== version)
+      throw new UserError("La orden cambió. Revisa la recepción y el diagnóstico antes de avanzar.");
     if (next === "DIAGNOSTICO") {
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "RECEPCION" } });
       if (!photos || !order.checklistRecepcion || !order.nivelCombustible || !order.fallaReportada || !order.vehicle.placas) throw new UserError("Completa recepción, checklist y fotos antes del diagnóstico");

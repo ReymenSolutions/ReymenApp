@@ -7,6 +7,7 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "La orden cambió. Revisa la recepción y el diagnóstico antes de avanzar.": "The order changed. Review reception and diagnosis before continuing.",
   "La solicitud cambió. Abre otra pestaña para comparar antes de guardar.": "The request changed. Open another tab to compare before saving.",
   "Este intento ya guardó otra cotización. Revisa el borrador antes de iniciar otra.": "This attempt saved a different quote. Review the draft before starting another one.",
   "Vuelve a abrir el formulario para crear una cotización.": "Reopen the form to create a quote.",

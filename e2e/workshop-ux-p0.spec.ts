@@ -139,3 +139,16 @@ test("P0-05 · combinar los cambios de recepción en dos pestañas", async ({pag
   await expect.poll(async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id}})).nivelCombustible).toBe("lleno");
   await fits(tab);
 });
+
+test("P0-06 · no iniciar reparación con un diagnóstico pendiente", async ({page}) => {
+  const order = await makeOrder("UX-06","DIAGNOSTICO");
+  await page.goto(root+"?tab=orders&orderId="+order.id);
+  await page.getByLabel(/Qué encontraste/).fill("Corrección B");
+  const start = page.getByRole("button",{name:"Iniciar reparación"});
+  await expect(start).toBeDisabled();
+  await page.getByRole("button",{name:"Guardar datos del vehículo"}).click();
+  await expect(page.getByText("Recepción guardada",{exact:true})).toBeVisible();
+  await start.click();
+  await expect.poll(async () => db.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id},select:{estado:true,diagnostico:true}}))
+    .toEqual({estado:"EN_REPARACION",diagnostico:"Corrección B"});
+});
