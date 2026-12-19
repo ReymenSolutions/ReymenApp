@@ -20,7 +20,15 @@
       copied: "Dirección copiada", saved: "Preferencia guardada", savedMap: "Preferencia guardada: mapa permitido", cleared: "Preferencias borradas",
       req: "Este dato es necesario.", name: "Escribe tu nombre.", phone: "Escribe un teléfono de 10 dígitos.", year: "Escribe el año con 4 dígitos (2018).",
       km: "Escribe solo números (85000).", plates: "Escribe las placas sin símbolos.", issue: "Describe el servicio o la falla con al menos 5 caracteres.", consent: "Necesitas aceptar el aviso de privacidad para continuar.",
-      chatSoon: "¡Gracias por escribir! Muy pronto podré responderte aquí. Mientras tanto, escríbenos por WhatsApp y te atendemos en minutos.",
+      chatYou: "Tú: ", chatBot: "Asistente: ", chatTyping: "El asistente está escribiendo", chatLeave: "Dejar mi WhatsApp", chatSending: "Enviando datos…",
+      chatHandoff: "Esta consulta la atiende mejor una persona del taller. Deja tu WhatsApp para que te escriban.",
+      chatOff: "El asistente no está disponible en este momento. Deja tu WhatsApp y tu mensaje llegará al taller.",
+      chatLimit: "Llegaste al límite de mensajes por ahora. Tu texto sigue aquí; intenta más tarde o deja tu WhatsApp.",
+      chatError: "No pudimos confirmar el envío. Tu mensaje sigue aquí; revisa tu conexión e intenta otra vez o deja tu WhatsApp.",
+      chatSaved: "Recibimos tus datos. Una persona del taller te escribirá por WhatsApp.", chatMore: "Tu mensaje llegó al taller. Una persona te escribirá por WhatsApp.",
+      chatPhone: "Escribe un WhatsApp de 10 a 15 dígitos.", chatConsent: "Acepta el uso de tus datos para que podamos contactarte.",
+      chatContactBad: "Revisa tu nombre y tu WhatsApp e intenta otra vez.", chatContactLimit: "Hay demasiados envíos por ahora. Tus datos siguen aquí; intenta más tarde o llama al 871 107 9931.",
+      chatContactError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
       bot: "Intenta de nuevo en unos segundos.", wait: "Espera {s} s para enviar otra cotización.", sending: "Enviando solicitud…", sent: "Solicitud recibida. Taller Wolf se pondrá en contacto contigo.", sendError: "No pudimos recibir tu solicitud. Revisa los datos o escríbenos por WhatsApp.", sendLimited: "Hay un límite temporal de solicitudes. Intenta más tarde o escríbenos por WhatsApp.", sendUnconfirmed: "No pudimos confirmar el envío. Es posible que ya haya llegado; antes de intentarlo otra vez, escríbenos por WhatsApp.",
       mapTitle: "Mapa: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     },
@@ -31,7 +39,15 @@
       copied: "Address copied", saved: "Preference saved", savedMap: "Preference saved: map allowed", cleared: "Preferences cleared",
       req: "This field is required.", name: "Enter your name.", phone: "Enter a 10-digit phone number.", year: "Enter the year with 4 digits (2018).",
       km: "Numbers only (85000).", plates: "Enter the plate without symbols.", issue: "Describe the service or issue using at least 5 characters.", consent: "You need to accept the privacy notice to continue.",
-      chatSoon: "Thanks for writing! I’ll be able to answer here very soon. In the meantime, message us on WhatsApp and we’ll help you in minutes.",
+      chatYou: "You: ", chatBot: "Assistant: ", chatTyping: "The assistant is typing", chatLeave: "Leave my WhatsApp", chatSending: "Sending details…",
+      chatHandoff: "Someone from the shop can help you better with this. Leave your WhatsApp and they will message you.",
+      chatOff: "The assistant is not available right now. Leave your WhatsApp and your message will reach the shop.",
+      chatLimit: "You have reached the message limit for now. Your text is still here; try later or leave your WhatsApp.",
+      chatError: "We could not confirm delivery. Your message is still here; check your connection and try again, or leave your WhatsApp.",
+      chatSaved: "We received your details. Someone from the shop will message you on WhatsApp.", chatMore: "Your message reached the shop. Someone will message you on WhatsApp.",
+      chatPhone: "Enter a WhatsApp number with 10 to 15 digits.", chatConsent: "Accept the use of your details so we can contact you.",
+      chatContactBad: "Check your name and WhatsApp number and try again.", chatContactLimit: "There are too many submissions right now. Your details are still here; try later or call 871 107 9931.",
+      chatContactError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
       bot: "Please try again in a few seconds.", wait: "Wait {s} s before sending another quote.", sending: "Sending request…", sent: "Request received. Taller Wolf will contact you.", sendError: "We could not receive your request. Check the details or message us on WhatsApp.", sendLimited: "There is a temporary request limit. Try again later or message us on WhatsApp.", sendUnconfirmed: "We could not confirm delivery. Your request may have arrived; please message us on WhatsApp before trying again.",
       mapTitle: "Map: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     }
@@ -620,39 +636,219 @@
     });
   }
 
-  /* ---------- Chatbot (por ahora solo la interfaz; se conecta después) ---------- */
+  /* ---------- Chat: conversa con /api/public/chat y deja el WhatsApp en /api/public/leads ---------- */
   var chat = $("#chat");
   if (chat) {
-    var fab = $("#chat-fab"), panel = $("#chat-panel"), log = $("#chat-log"), chatForm = $("#chat-form"), input = $("#chat-input");
+    var fab = $("#chat-fab"), panel = $("#chat-panel"), log = $("#chat-log"), quick = $("#chat-quick"), foot = $("#chat-foot");
+    var chatForm = $("#chat-form"), input = $("#chat-input"), chatSend = chatForm.querySelector("button"), alertBox = $("#chat-alert");
+    var contact = $("#chat-contact"), contactSend = contact.querySelector('button[type="submit"]'), contactStatus = $("#chat-contact-status");
+    var nameInput = $("#chat-name"), phoneInput = $("#chat-phone"), messageInput = $("#chat-message"), chatConsent = $("#chat-consent");
+    var CHAT_KEY = "tw-chat", CHAT_TIMEOUT_MS = 45000, CHAT_KEEP = 60, chatBusy = false, contactBusy = false;
+
+    var newSession = function () {
+      return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    };
+    // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
+    var chatState = { sid: "", items: [], draft: "", contacted: false };
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
+      if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
+        chatState.sid = kept.sid;
+        chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
+        chatState.contacted = kept.contacted === true;
+        if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
+          return i && (i.who === "me" || i.who === "bot") && (typeof i.text === "string" || (typeof i.key === "string" && typeof T.es[i.key] === "string"));
+        }).slice(-CHAT_KEEP);
+      }
+    } catch (e) { /* sin almacenamiento, la conversación vive solo en esta página */ }
+    if (!chatState.sid) chatState.sid = newSession();
+    var keepChat = function () {
+      chatState.items = chatState.items.slice(-CHAT_KEEP);
+      try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(chatState)); } catch (e) {}
+    };
+
+    // Todo mensaje entra como nodo de texto: lo que mande el servidor nunca se interpreta como HTML.
+    var fillMsg = function (p, item) {
+      var who = document.createElement("span");
+      who.className = "chat-sr";
+      who.textContent = t(item.who === "me" ? "chatYou" : "chatBot");
+      p.textContent = "";
+      p.appendChild(who);
+      p.appendChild(document.createTextNode(item.key ? t(item.key) : item.text));
+    };
+    var shown = [];
+    var draw = function (item) {
+      var p = document.createElement("p");
+      p.className = "msg " + item.who;
+      fillMsg(p, item);
+      log.appendChild(p);
+      shown.push({ p: p, item: item });
+      log.scrollTop = log.scrollHeight;
+      return p;
+    };
+    var addMsg = function (item) { chatState.items.push(item); keepChat(); return draw(item); };
+
+    var showAlert = function (key) {
+      alertBox.textContent = "";
+      alertBox.hidden = !key;
+      if (!key) return;
+      alertBox.setAttribute("data-key", key);
+      var text = document.createElement("span"), leave = document.createElement("button");
+      text.textContent = t(key);
+      leave.type = "button";
+      leave.textContent = t("chatLeave");
+      leave.addEventListener("click", function () { openContact(false); });
+      alertBox.appendChild(text);
+      alertBox.appendChild(leave);
+    };
+    var setContactStatus = function (key) {
+      contactStatus.setAttribute("data-key", key || "");
+      contactStatus.textContent = key ? t(key) : "";
+    };
+    var showContact = function (open) {
+      contact.hidden = !open;
+      chatForm.hidden = foot.hidden = open;
+      if (open) showAlert(null);
+      quick.hidden = open || chatState.items.length > 0;
+      log.scrollTop = log.scrollHeight;
+    };
+    // auto: lo abrió el chat y no la persona, así que se enfoca el título (no abre el teclado del celular).
+    var openContact = function (auto) {
+      if (input.value.trim() && !messageInput.value) messageInput.value = input.value;
+      setContactStatus(null);
+      showContact(true);
+      if (!panel.hidden) (auto ? $("#chat-contact-title") : nameInput).focus();
+    };
+    // Los avisos ya visibles cambian con el idioma.
+    langListeners.push(function () {
+      shown.forEach(function (s) { fillMsg(s.p, s.item); });
+      if (!alertBox.hidden) showAlert(alertBox.getAttribute("data-key"));
+      setContactStatus(contactStatus.getAttribute("data-key"));
+      $$(".chat-field-error", contact).forEach(function (e) { if (e.getAttribute("data-key")) e.textContent = t(e.getAttribute("data-key")); });
+    });
+
     var setChat = function (open) {
       chat.classList.toggle("open", open);
       panel.hidden = !open;
       fab.setAttribute("aria-expanded", String(open));
-      if (open) setTimeout(function () { input.focus(); }, 60);
+      if (!open) { fab.focus(); return; }
+      log.scrollTop = log.scrollHeight;
+      var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+      (!contact.hidden ? $("#chat-contact-title") : touch ? $("#chat-title") : input).focus();
     };
     fab.addEventListener("click", function () { setChat(panel.hidden); });
-    $("#chat-close").addEventListener("click", function () { setChat(false); fab.focus(); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { setChat(false); fab.focus(); } });
-    var add = function (cls, text) {
-      var p = document.createElement("p");
-      p.className = "msg " + cls;
-      if (text != null) p.textContent = text;
-      log.appendChild(p);
+    $("#chat-close").addEventListener("click", function () { setChat(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) setChat(false); });
+
+    // status 0: sin respuesta (red caída o tiempo agotado).
+    var postJson = async function (url, body) {
+      var control = new AbortController(), timer = setTimeout(function () { control.abort(); }, CHAT_TIMEOUT_MS);
+      try {
+        var res = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: control.signal });
+        return { status: res.status, data: await res.json().catch(function () { return null; }) };
+      } catch (e) {
+        return { status: 0, data: null };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    var send = async function (raw) {
+      var text = (raw || "").trim().slice(0, 500);
+      if (!text || chatBusy) return;
+      chatBusy = true;
+      showAlert(null);
+      quick.hidden = true;
+      // Si la página se cierra a medio envío, el texto vuelve a aparecer al regresar.
+      chatState.draft = text;
+      var mine = addMsg({ who: "me", text: text });
+      input.value = "";
+      input.readOnly = true;
+      chatSend.disabled = true;
+      var typing = document.createElement("p"), typingLabel = document.createElement("span");
+      typing.className = "msg bot typing";
+      typingLabel.className = "chat-sr";
+      typingLabel.textContent = t("chatTyping");
+      typing.appendChild(typingLabel);
+      for (var i = 0; i < 3; i++) typing.appendChild(document.createElement("i"));
+      log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
-      return p;
+
+      var result = await postJson("/api/public/chat", { sessionId: chatState.sid, message: text }), data = result.data;
+      typing.remove();
+      input.readOnly = false;
+      chatSend.disabled = false;
+      chatBusy = false;
+      var ok = result.status === 200 && data;
+      if (ok && typeof data.reply === "string" && data.reply.trim()) {
+        chatState.draft = "";
+        addMsg({ who: "bot", text: data.reply.trim() });
+        return;
+      }
+      if (ok && data.handoff === true) {
+        chatState.draft = "";
+        addMsg({ who: "bot", key: chatState.contacted ? "chatMore" : "chatHandoff" });
+        if (!chatState.contacted && contact.hidden) openContact(true);
+        return;
+      }
+      // No se entregó (o no se sabe): el texto regresa al cuadro para no perderlo.
+      mine.remove();
+      shown = shown.filter(function (s) { return s.p !== mine; });
+      chatState.items.pop();
+      input.value = text;
+      keepChat();
+      if (!contact.hidden) { if (!messageInput.value) messageInput.value = text; return; }
+      if (result.status === 503) { addMsg({ who: "bot", key: "chatOff" }); openContact(true); return; }
+      showAlert(result.status === 429 ? "chatLimit" : "chatError");
     };
-    var send = function (text) {
-      text = (text || "").trim();
-      if (!text) return;
-      add("me", text);
-      var quick = $("#chat-quick"); if (quick) quick.hidden = true;
-      var typing = add("bot typing");
-      typing.innerHTML = "<i></i><i></i><i></i>";
-      // Aquí se conectará el asistente. Por ahora responde con un aviso.
-      setTimeout(function () { typing.remove(); add("bot", t("chatSoon")); }, 900);
+    chatForm.addEventListener("submit", function (e) { e.preventDefault(); send(input.value); });
+    input.addEventListener("input", function () { chatState.draft = input.value; keepChat(); });
+    $$("button", quick).forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); input.focus(); }); });
+
+    $("#chat-person").addEventListener("click", function () { openContact(false); });
+    $("#chat-contact-back").addEventListener("click", function () { showContact(false); input.focus(); });
+    var contactField = function (el, errorId, key) {
+      var error = $(errorId);
+      el.setAttribute("aria-invalid", key ? "true" : "false");
+      error.setAttribute("data-key", key || "");
+      error.textContent = key ? t(key) : "";
+      return !key;
     };
-    chatForm.addEventListener("submit", function (e) { e.preventDefault(); send(input.value); input.value = ""; });
-    $$("#chat-quick button").forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); }); });
+    contact.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (contactBusy) return;
+      setContactStatus(null);
+      var name = nameInput.value.trim(), phone = phoneInput.value.trim(), digits = phone.replace(/\D/g, "").length, message = messageInput.value.trim();
+      var okName = contactField(nameInput, "#chat-name-error", name.length < 2 ? "name" : null);
+      var okPhone = contactField(phoneInput, "#chat-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
+      var okConsent = contactField(chatConsent, "#chat-consent-error", chatConsent.checked ? null : "chatConsent");
+      if (!okName || !okPhone || !okConsent) { (!okName ? nameInput : !okPhone ? phoneInput : chatConsent).focus(); return; }
+      contactBusy = true;
+      contactSend.disabled = true;
+      setContactStatus("chatSending");
+      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, website: $("#chat-web").value };
+      if (message) body.message = message;
+      var result = await postJson("/api/public/leads", body);
+      contactBusy = false;
+      contactSend.disabled = false;
+      if (result.status === 200 && result.data && result.data.success === true) {
+        setContactStatus(null);
+        // El borrador ya viajó como mensaje; si en el cuadro había otra cosa, se conserva.
+        if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; }
+        if (message) addMsg({ who: "me", text: message });
+        chatState.contacted = true;
+        contact.reset();
+        addMsg({ who: "bot", key: "chatSaved" });
+        showContact(false);
+        if (!panel.hidden) $("#chat-title").focus();
+        return;
+      }
+      setContactStatus(result.status === 400 ? "chatContactBad" : result.status === 429 ? "chatContactLimit" : "chatContactError");
+    });
+
+    chatState.items.forEach(draw);
+    input.value = chatState.draft;
+    quick.hidden = chatState.items.length > 0;
   }
 
   applyLang(lang);

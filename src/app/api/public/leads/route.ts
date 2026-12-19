@@ -1,17 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { phoneKey } from "@/lib/phone";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { ingestWebhookEvent } from "@/lib/webhook-ingest";
 import { processLeadEvent } from "@/lib/webhook-processors";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/app-url";
 import { renderBrandedEmail } from "@/lib/email-template";
-import { EMAIL_RE, ipLimited, jsonWithCors, normalizeWhatsapp, originRejected, preflight, webOrg } from "@/lib/public-api";
+import { EMAIL_RE, ipLimited, jsonWithCors, normalizeWhatsapp, originRejected, preflight } from "@/lib/public-api";
+import { SESSION_ID_RE, resolvePublicSite, saveChatContact } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
 /** Versión del texto de privacidad aceptado (se guarda con el lead). */
 const PRIVACY_VERSION = "2026-10";
+/** Lo mismo para el aviso de tallerwolf.com con la sección del chat. */
+const WOLF_PRIVACY_VERSION = "wolf-2026-12";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -24,6 +29,8 @@ const schema = z.object({
   /** Campo trampa: las personas no lo ven ni lo llenan; los bots sí. */
   website: z.string().max(200).optional(),
   source: z.string().trim().max(60).optional(),
+  /** Sesión del chat del sitio: liga los datos con su conversación del Inbox. Solo se usa en tallerwolf.com. */
+  sessionId: z.string().regex(SESSION_ID_RE).optional(),
 });
 
 /**
@@ -51,8 +58,30 @@ export async function POST(req: NextRequest) {
   const phone = isEmail ? null : normalizeWhatsapp(d.contact);
   if (!isEmail && !phone) return jsonWithCors(req, { error: "Invalid contact", fields: ["contact"] }, { status: 400 });
 
-  const org = await webOrg();
+  const target = await resolvePublicSite(req);
+  if ("rejected" in target) return jsonWithCors(req, { error: "Origin not allowed" }, { status: 403 });
+  const { org, site } = target;
   if (!org) return jsonWithCors(req, { error: "Not configured" }, { status: 503 });
+
+  if (site === "wolf") {
+    // Chat de tallerwolf.com: pide WhatsApp y lo guarda en la conversación del visitante. El Inbox avisa al equipo.
+    const invalid = [...(phone ? [] : ["contact"]), ...(d.sessionId ? [] : ["sessionId"])];
+    if (!phone || !d.sessionId) return jsonWithCors(req, { error: "Invalid data", fields: invalid }, { status: 400 });
+    const key = phoneKey(phone);
+    const [byPhone, total] = await Promise.all([
+      checkRateLimit(`public:chat-contact:${org.id}:${key}`, { limit: 5, windowMs: 24 * 60 * 60 * 1000 }),
+      checkRateLimit(`public:chat-contact-org:${org.id}`, { limit: 120, windowMs: 60 * 60 * 1000 }),
+    ]);
+    const blocked = [byPhone, total].find((r) => !r.allowed);
+    if (blocked) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(blocked.retryAfterSeconds ?? 60) } });
+    try {
+      await saveChatContact(org.id, { sessionId: d.sessionId, name: d.name, phone, message: d.message, privacyVersion: WOLF_PRIVACY_VERSION });
+    } catch (error) {
+      console.error("[public/leads] wolf chat contact", error instanceof Error ? error.name : "error");
+      return jsonWithCors(req, { error: "Could not save" }, { status: 500 });
+    }
+    return jsonWithCors(req, { success: true });
+  }
 
   const payload = {
     name: d.name,

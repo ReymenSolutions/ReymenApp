@@ -8,14 +8,17 @@ import { isDraftProviderConfigured } from "@/lib/ai-draft";
 import { previewAgentReply } from "@/lib/ai-auto-reply";
 import { AiBudgetError } from "@/lib/ai/budget";
 import { processConversationEvent } from "@/lib/webhook-processors";
-import { ipLimited, jsonWithCors, originRejected, preflight, webOrg } from "@/lib/public-api";
+import { ipLimited, jsonWithCors, originRejected, preflight } from "@/lib/public-api";
+import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, promisesAppointment, resolvePublicSite } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
 const MAX_MESSAGES_PER_SESSION = 20;
+/** Tope por hora de todo el chat de Wolf: cada sesión nueva crea un contacto y puede gastar IA. */
+const WOLF_MESSAGES_PER_HOUR = 240;
 
 const schema = z.object({
-  sessionId: z.string().trim().regex(/^[A-Za-z0-9_-]{16,64}$/),
+  sessionId: z.string().trim().regex(SESSION_ID_RE),
   message: z.string().trim().min(1).max(500),
 });
 
@@ -25,6 +28,9 @@ const HANDOFF = "Para atenderte mejor, una persona del equipo te contactará. D�
  * Chat del sitio → canal "webchat" del Inbox de Reymen. Responde el Agente IA con las mismas reglas y guardarraíles del
  * modo Automático; si duda, se agota la IA o el visitante pide a una persona, la conversación pasa a ESCALATED y el
  * visitante recibe `handoff: true`. Nunca depende de n8n: la respuesta se genera y se guarda aquí.
+ *
+ * Atiende a reymen.mx y a tallerwolf.com; el origen decide la organización. En Wolf la IA solo contesta sola con el canal en
+ * Automático: en Sugerir se guarda el mensaje y lo atiende una persona.
  */
 export async function POST(req: NextRequest) {
   const rejected = originRejected(req);
@@ -45,13 +51,20 @@ export async function POST(req: NextRequest) {
   const bySession = await checkRateLimit(`public:chat-session:${sessionId}`, { limit: 15, windowMs: 60 * 60 * 1000 });
   if (!bySession.allowed) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(bySession.retryAfterSeconds ?? 60) } });
 
-  const org = await webOrg();
+  const target = await resolvePublicSite(req);
+  if ("rejected" in target) return jsonWithCors(req, { error: "Origin not allowed" }, { status: 403 });
+  const { org, site } = target;
   if (!org) return jsonWithCors(req, { error: "Not configured" }, { status: 503 });
-  if (!(await hasModule(org.id, "AI_WHATSAPP")) || (await getChannelMode(org.id, "webchat")) === "OFF" || !isDraftProviderConfigured()) {
+  const mode = await getChannelMode(org.id, "webchat");
+  if (!(await hasModule(org.id, "AI_WHATSAPP")) || mode === "OFF" || !isDraftProviderConfigured()) {
     return jsonWithCors(req, { error: "Chat unavailable" }, { status: 503 });
   }
+  if (site === "wolf") {
+    const total = await checkRateLimit(`public:chat-org:${org.id}`, { limit: WOLF_MESSAGES_PER_HOUR, windowMs: 60 * 60 * 1000 });
+    if (!total.allowed) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(total.retryAfterSeconds ?? 60) } });
+  }
 
-  const handle = `web:${sessionId}`;
+  const handle = chatHandle(sessionId);
   const existing = await prisma.conversation.findFirst({ where: { organizationId: org.id, channel: "webchat", contactHandle: handle, status: { in: ["OPEN", "ESCALATED"] } }, select: { id: true, status: true } });
   if (existing?.status === "ESCALATED") {
     // Ya lo atiende una persona: se guarda el mensaje y no responde la IA.
@@ -63,7 +76,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { conversationId } = await processConversationEvent(
-    { conversationId: existing?.id, channel: "webchat", contactHandle: handle, contactName: "Visitante web", subject: "Chat del sitio", message: { role: "USER", content: message } },
+    { conversationId: existing?.id, channel: "webchat", contactHandle: handle, contactName: ANONYMOUS_VISITOR, subject: CHAT_SUBJECT, message: { role: "USER", content: message } },
     org.id
   );
 
@@ -76,6 +89,8 @@ export async function POST(req: NextRequest) {
     return jsonWithCors(req, { reply: null, handoff: true, notice: HANDOFF });
   };
 
+  if (site === "wolf" && mode !== "AUTO") return escalate("el canal está en modo Sugerir; responde una persona");
+
   let outcome;
   try {
     outcome = await previewAgentReply(org.id, turns, "webchat");
@@ -83,6 +98,7 @@ export async function POST(req: NextRequest) {
     return escalate(err instanceof AiBudgetError ? "el Agente IA está en pausa: se agotó la capacidad de IA del periodo" : "el Agente IA no pudo responder");
   }
   if (outcome.action === "escalate") return escalate(outcome.reason);
+  if (site === "wolf" && promisesAppointment(outcome.reply)) return escalate("la respuesta daba una cita por hecha y el chat no puede confirmar citas");
 
   await processConversationEvent({ conversationId, channel: "webchat", message: { role: "ASSISTANT", content: outcome.reply } }, org.id);
   return jsonWithCors(req, { reply: outcome.reply, handoff: false });

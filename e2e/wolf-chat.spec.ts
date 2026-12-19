@@ -1,0 +1,206 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Chat de tallerwolf.com con la API simulada. Los archivos del sitio se sirven desde el repositorio, así que no necesita
+// servidor, base de datos ni clave de IA. Para correrlo solo:
+//   E2E_BASE_URL=https://wolf.test npx playwright test e2e/wolf-chat.spec.ts
+const ROOT = path.resolve(__dirname, "../sites/taller-wolf/v8");
+const SITE = "https://wolf.test";
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
+
+type Sent = Record<string, unknown>;
+type Reply = { status?: number; body?: unknown } | "abort";
+
+async function openSite(page: Page, api: { chat?: (body: Sent) => Reply | Promise<Reply>; leads?: (body: Sent) => Reply }, file = "servicios.html") {
+  const sent = { chat: [] as Sent[], leads: [] as Sent[] };
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const answer = async (route: Route, kind: "chat" | "leads") => {
+    const body = route.request().postDataJSON() as Sent;
+    sent[kind].push(body);
+    const reply = (await api[kind]?.(body)) ?? { status: 500 };
+    if (reply === "abort") return route.abort();
+    return route.fulfill({ status: reply.status ?? 200, contentType: "application/json", body: JSON.stringify(reply.body ?? {}) });
+  };
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== SITE) return route.abort();
+    if (url.pathname === "/api/public/chat") return answer(route, "chat");
+    if (url.pathname === "/api/public/leads") return answer(route, "leads");
+    try {
+      const body = await readFile(path.join(ROOT, path.normalize(url.pathname)));
+      return await route.fulfill({ contentType: TYPES[path.extname(url.pathname)] ?? "application/octet-stream", body });
+    } catch {
+      return route.fulfill({ status: 404, body: "" });
+    }
+  });
+  await page.addInitScript(() => localStorage.setItem("tw-consent", "essential"));
+  await page.goto(`${SITE}/${file}`);
+  return { sent, errors };
+}
+
+const lastBot = (page: Page) => page.locator("#chat-log .msg.bot").last();
+const openChat = async (page: Page) => {
+  await page.locator("#chat-fab").click();
+  await expect(page.getByRole("dialog", { name: "Asistente Wolf" })).toBeVisible();
+};
+const say = async (page: Page, text: string) => {
+  await page.getByRole("textbox", { name: "Mensaje", exact: true }).fill(text);
+  await page.locator("#chat-input").press("Enter");
+};
+const fillContact = async (page: Page) => {
+  await page.locator("#chat-name").fill("Luis Prueba");
+  await page.locator("#chat-phone").fill("81 2345 6789");
+  await page.locator("#chat-consent").check();
+};
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test.describe(`chat de Taller Wolf a ${viewport.width} px`, () => {
+    test.use({ viewport });
+
+    test("conversa, no interpreta HTML del servidor y conserva la charla al cambiar de página", async ({ page }) => {
+      const html = '<img src=x onerror="window.__xss=1"><b>Hola</b>';
+      const { sent, errors } = await openSite(page, { chat: () => ({ body: { reply: html, handoff: false } }) });
+      await openChat(page);
+      await expect(page.locator("#chat-foot")).toContainText("Aviso de privacidad");
+      await say(page, "¿Qué horario tienen?");
+      await expect(lastBot(page)).toContainText(html);
+      await expect(page.locator("#chat-log img, #chat-log b")).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+      expect(sent.chat).toEqual([{ message: "¿Qué horario tienen?", sessionId: expect.stringMatching(/^[a-f0-9]{32}$/) }]);
+
+      const box = (await page.locator("#chat-panel").boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+      await page.goto(`${SITE}/ubicacion.html`);
+      await openChat(page);
+      await expect(page.locator("#chat-log")).toContainText("¿Qué horario tienen?");
+      await say(page, "Gracias");
+      await expect.poll(() => sent.chat.length).toBe(2);
+      expect(sent.chat[1].sessionId).toBe(sent.chat[0].sessionId);
+      expect(errors).toEqual([]);
+    });
+
+    test("si pasa a una persona, pide el WhatsApp y lo envía ligado a la conversación", async ({ page }) => {
+      const { sent } = await openSite(page, { chat: () => ({ body: { reply: null, handoff: true, notice: "x" } }), leads: () => ({ body: { success: true } }) });
+      await openChat(page);
+      await say(page, "Quiero hablar con una persona");
+      const form = page.getByRole("form", { name: "Deja tu WhatsApp" });
+      await expect(form).toBeVisible();
+      await expect(page.locator("#chat-contact-title")).toBeFocused();
+      await form.getByRole("button", { name: "Enviar datos" }).click();
+      await expect(page.locator("#chat-name")).toBeFocused();
+      await expect(page.locator("#chat-phone-error")).not.toBeEmpty();
+      await expect(page.locator("#chat-consent-error")).not.toBeEmpty();
+      expect(sent.leads).toHaveLength(0);
+
+      await fillContact(page);
+      await form.getByRole("button", { name: "Enviar datos" }).click();
+      await expect(page.locator("#chat-contact")).toBeHidden();
+      await expect(lastBot(page)).toContainText("Recibimos tus datos");
+      expect(sent.leads).toEqual([{ name: "Luis Prueba", contact: "81 2345 6789", consent: true, source: "webchat", website: "", sessionId: sent.chat[0].sessionId }]);
+
+      await say(page, "Es un Civic");
+      await expect(lastBot(page)).toContainText("Tu mensaje llegó al taller");
+      await expect(page.locator("#chat-contact")).toBeHidden();
+    });
+
+    test("con la IA apagada conserva el mensaje y lo manda con el WhatsApp", async ({ page }) => {
+      let attempts = 0;
+      const { sent } = await openSite(page, { chat: () => ({ status: 503 }), leads: () => (++attempts === 1 ? "abort" : { body: { success: true } }) });
+      await openChat(page);
+      await say(page, "Mi auto no arranca");
+      await expect(lastBot(page)).toContainText("no está disponible");
+      await expect(page.locator("#chat-message")).toHaveValue("Mi auto no arranca");
+      await fillContact(page);
+      await page.getByRole("button", { name: "Enviar datos" }).click();
+      await expect(page.locator("#chat-contact-status")).toContainText("Tus datos siguen aquí");
+      await expect(page.locator("#chat-phone")).toHaveValue("81 2345 6789");
+      await page.getByRole("button", { name: "Enviar datos" }).click();
+      await expect(lastBot(page)).toContainText("Recibimos tus datos");
+      expect(sent.leads[1]).toEqual(sent.leads[0]);
+      expect(sent.leads[1].message).toBe("Mi auto no arranca");
+      await expect(page.locator("#chat-input")).toHaveValue("");
+    });
+  });
+}
+
+test("red caída y límite: avisa, conserva lo escrito y permite reintentar", async ({ page }) => {
+  const replies: Reply[] = ["abort", { status: 429 }, { body: { reply: "Aquí estamos.", handoff: false } }];
+  const { sent } = await openSite(page, { chat: () => replies.shift()! });
+  await openChat(page);
+  await say(page, "Hola, ¿siguen abiertos?");
+  await expect(page.locator("#chat-alert")).toContainText("No pudimos confirmar el envío");
+  await expect(page.locator("#chat-input")).toHaveValue("Hola, ¿siguen abiertos?");
+  await page.locator("#chat-input").press("Enter");
+  await expect(page.locator("#chat-alert")).toContainText("límite de mensajes");
+  await expect(page.locator("#chat-input")).toHaveValue("Hola, ¿siguen abiertos?");
+  await page.locator("#chat-input").press("Enter");
+  await expect(lastBot(page)).toContainText("Aquí estamos.");
+  await expect(page.locator("#chat-alert")).toBeHidden();
+  await expect(page.locator("#chat-log .msg.me")).toHaveCount(1);
+  expect(sent.chat).toHaveLength(3);
+});
+
+test("un doble Enter no manda el mensaje dos veces", async ({ page }) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const { sent } = await openSite(page, { chat: async () => { await gate; return { body: { reply: "Listo.", handoff: false } }; } });
+  await openChat(page);
+  await say(page, "Hola");
+  await page.locator("#chat-input").press("Enter");
+  await expect(page.locator("#chat-log .typing")).toBeVisible();
+  release();
+  await expect(lastBot(page)).toContainText("Listo.");
+  expect(sent.chat).toHaveLength(1);
+});
+
+test("se usa solo con teclado y Escape devuelve el foco al botón", async ({ page }) => {
+  await openSite(page, { chat: () => ({ body: { reply: "Con gusto.", handoff: false } }) });
+  const fab = page.locator("#chat-fab");
+  await fab.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#chat-input")).toBeFocused();
+  await expect(fab).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.type("Hola");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("log", { name: "Conversación" })).toContainText("Con gusto.");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#chat-person")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#chat-name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#chat-panel")).toBeHidden();
+  await expect(fab).toBeFocused();
+  await expect(fab).toHaveAttribute("aria-expanded", "false");
+});
+
+test("en inglés traduce la ventana, los avisos y el formulario", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("tw-lang", "en"));
+  await openSite(page, { chat: () => ({ body: { reply: null, handoff: true } }) });
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await expect(page.getByRole("dialog", { name: "Wolf Assistant" })).toBeVisible();
+  await page.getByRole("button", { name: "Hours and location" }).click();
+  await expect(lastBot(page)).toContainText("Leave your WhatsApp");
+  await page.getByRole("button", { name: "Send details" }).click();
+  await expect(page.locator("#chat-phone-error")).toContainText("10 to 15 digits");
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-lang-toggle]")!.click());
+  await expect(page.locator("#chat-phone-error")).toContainText("10 a 15 dígitos");
+  await expect(lastBot(page)).toContainText("Deja tu WhatsApp");
+});
+
+test("todas las páginas tienen un solo chat", async ({ page }) => {
+  const { errors } = await openSite(page, {});
+  for (const file of ["index", "servicios", "proceso", "garantia", "ubicacion", "cotizar", "agendar", "privacidad", "terminos", "cookies"]) {
+    await page.goto(`${SITE}/${file}.html`);
+    await expect(page.locator("#chat-fab"), file).toHaveCount(1);
+    await expect(page.locator(".chat-panel"), file).toHaveCount(1);
+  }
+  expect(errors).toEqual([]);
+});

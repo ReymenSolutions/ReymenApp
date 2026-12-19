@@ -31,3 +31,11 @@ Respuestas que Reynol le dio a Lance. Siguen pendientes de confirmar los datos q
 - **Modelo de IA:** según Reynol, en producción se usa un modelo Sonnet por API, con la clave en el `.env` del servidor. No son modelos gratuitos: lo paga la cuenta de la empresa. En TEST, `AI_DRAFT_PROVIDER=mock` y `ANTHROPIC_API_KEY` vacía. Probar el agente real en TEST necesita que Reynol decida si TEST lleva una clave (con un límite de gasto) o si se prueba con el modo simulado.
 - **Mensualidades:** Reynol confirma que **producción ya genera las mensualidades**. Lance tiene luz verde para dejar configurados los precios de los planes también en producción. Hacerlo implica precios **live** en Stripe y ligarlos en `app.reymen.mx` → Admin → Planes. Es un cambio en producción: va paso a paso, sin mezclar claves test/live y sin tocar a Wolf hasta definir qué paga.
 - Sin respuesta todavía: lo de subir la INE a Stripe (verificación de la cuenta live), el número de WhatsApp y el teléfono del dueño, qué paga Wolf, los datos fiscales, el aviso de privacidad, los borradores sin precio y el logotipo.
+
+## 19 dic 2026: chat de tallerwolf.com
+
+- Se usa el endpoint público existente con la organización decidida por el servidor según el origen. No hay otro servidor de chat ni identificadores de organización en el sitio.
+- En Wolf, Sugerir significa que la IA no contesta al visitante. El endpoint sí contesta en Sugerir para reymen.mx; ese comportamiento se conservó y queda por decidir si se iguala.
+- El teléfono del chat no está verificado. Se guarda en el contacto de esa conversación, sin unir ni modificar clientes existentes; los duplicados se fusionan desde el CRM.
+- El consentimiento del chat es para responder esa consulta. El contacto queda con `doNotContact=true`.
+- Tope de 240 mensajes por hora para todo el chat de Wolf, además de los límites por IP y sesión, porque cada sesión nueva crea un contacto y puede gastar IA. Es un valor provisional.

@@ -140,4 +140,72 @@ describe("API pública del sitio", () => {
       expect((await chat.POST(req("chat", { sessionId: sid, message: "hola" }, { origin: "https://malo.example" }))).status).toBe(403);
     });
   });
+
+  describe("chat de tallerwolf.com", () => {
+    const WOLF = "https://wolf.example";
+    const from = (path: string, body: unknown, headers: Record<string, string> = {}) => req(path, body, { origin: WOLF, "x-forwarded-host": "wolf.example", ...headers });
+    const contact = (sessionId: string, extra: Record<string, unknown> = {}) => ({ name: "Luis Prueba", contact: "81 2345 6789", consent: true, sessionId, ...extra });
+    let wolf: { id: string };
+
+    beforeAll(async () => {
+      wolf = await createTestOrg("Wolf Chat Org");
+      for (const name of ["WORKSHOP", "CRM", "AI_WHATSAPP"] as const) {
+        await prisma.organizationModule.upsert({ where: { organizationId_module: { organizationId: wolf.id, module: name } }, create: { organizationId: wolf.id, module: name }, update: { status: "ACTIVE" } });
+      }
+      vi.stubEnv("WORKSHOP_WOLF_LANDING_ENABLED", "true");
+      vi.stubEnv("WORKSHOP_WOLF_ORG_ID", wolf.id);
+      vi.stubEnv("WORKSHOP_WOLF_SITE_ORIGIN", WOLF);
+    });
+    afterAll(async () => {
+      vi.unstubAllEnvs();
+      await cleanupOrg(wolf.id);
+    });
+    const setMode = (mode: "AUTO" | "SUGGEST" | "OFF") =>
+      prisma.agentChannelSetting.upsert({ where: { organizationId_channel: { organizationId: wolf.id, channel: "webchat" } }, create: { organizationId: wolf.id, channel: "webchat", mode }, update: { mode } });
+
+    it("la conversación y el WhatsApp entran a Wolf, nunca a la organización de Reymen", async () => {
+      await setMode("AUTO");
+      const sessionId = "wolf_session_0000001";
+      preview.mockResolvedValue({ action: "reply", reply: "Abrimos de lunes a sábado." });
+      expect(await (await chat.POST(from("chat", { sessionId, message: "¿Horario?" }))).json()).toEqual({ reply: "Abrimos de lunes a sábado.", handoff: false });
+      expect(preview.mock.calls[0][0]).toBe(wolf.id);
+      expect((await leads.POST(from("leads", contact(sessionId)))).status).toBe(200);
+
+      const conversations = await prisma.conversation.findMany({ where: { contactHandle: `web:${sessionId}` }, include: { lead: true, messages: true } });
+      expect(conversations).toHaveLength(1);
+      expect(conversations[0]).toMatchObject({ organizationId: wolf.id, status: "ESCALATED", contactName: "Luis Prueba", contactPhone: "+528123456789" });
+      expect(conversations[0].lead).toMatchObject({ organizationId: wolf.id, name: "Luis Prueba", phone: "+528123456789", doNotContact: true });
+      expect(conversations[0].messages.some((m) => m.content.includes("+528123456789"))).toBe(true);
+      expect(await prisma.lead.count({ where: { organizationId: org.id, phoneKey: "8123456789" } })).toBe(0);
+    });
+
+    it("un reintento no duplica el mensaje y no toca a un contacto que ya tenía ese teléfono", async () => {
+      const existing = await prisma.lead.create({ data: { organizationId: wolf.id, name: "Cliente anterior", phone: "+528111112222", phoneKey: "8111112222" } });
+      const sessionId = "wolf_session_0000002";
+      const body = contact(sessionId, { contact: "8111112222", message: "Hace ruido al frenar" });
+      expect((await leads.POST(from("leads", body))).status).toBe(200);
+      expect((await leads.POST(from("leads", body))).status).toBe(200);
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}` }, include: { messages: true } });
+      expect(conversation.messages).toHaveLength(1);
+      expect(conversation.messages[0].content).toContain("Hace ruido al frenar");
+      expect(conversation.leadId).not.toBe(existing.id);
+      expect(await prisma.lead.findUniqueOrThrow({ where: { id: existing.id } })).toMatchObject({ name: "Cliente anterior", doNotContact: false });
+    });
+
+    it("con la IA apagada responde 503 y el WhatsApp sí se guarda", async () => {
+      await setMode("OFF");
+      const sessionId = "wolf_session_0000003";
+      expect((await chat.POST(from("chat", { sessionId, message: "Hola" }))).status).toBe(503);
+      expect((await leads.POST(from("leads", contact(sessionId, { contact: "8133334444", message: "Hola" })))).status).toBe(200);
+      expect(await prisma.conversation.count({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}`, status: "ESCALATED" } })).toBe(1);
+    });
+
+    it("en Sugerir guarda el mensaje y lo deja a una persona sin llamar a la IA", async () => {
+      await setMode("SUGGEST");
+      const sessionId = "wolf_session_0000004";
+      expect(await (await chat.POST(from("chat", { sessionId, message: "Hola" }))).json()).toMatchObject({ reply: null, handoff: true });
+      expect(preview).not.toHaveBeenCalled();
+      expect(await prisma.conversation.count({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}`, status: "ESCALATED" } })).toBe(1);
+    });
+  });
 });

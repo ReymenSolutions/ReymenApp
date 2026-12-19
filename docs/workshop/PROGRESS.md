@@ -2,6 +2,23 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## C1: chat con IA en tallerwolf.com (19 dic 2026)
+
+Rama `claude/wolf-chat-web`, sin publicar. El chat de muestra del ZIP v8 se conectó a `/api/public/chat`; sigue siendo el único del sitio.
+
+- **Destino:** el endpoint mandaba todo a la organización de Reymen. Ahora lo que llega de `WORKSHOP_WOLF_SITE_ORIGIN` entra a `WORKSHOP_WOLF_ORG_ID`; si Wolf no está disponible responde 503 y nunca cae en la de Reymen. El comportamiento de reymen.mx no cambia.
+- **Cuándo contesta la IA en Wolf:** solo con el canal «Chat web» en Automático. En Sugerir guarda el mensaje y lo deja a una persona. En Apagado responde 503 y la ventana pide el WhatsApp.
+- **WhatsApp del cliente:** entra por `/api/public/leads`, queda en la misma conversación del Inbox (Escalada, con aviso al equipo) y completa el contacto anónimo con `doNotContact`. No modifica contactos existentes con ese teléfono.
+- **Citas:** si la respuesta da una cita por hecha, no se entrega y pasa a una persona.
+- **Ventana:** celular y escritorio, teclado, lector de pantalla, español e inglés. El texto del servidor se muestra como texto. Si algo falla, el mensaje regresa al cuadro. La conversación se conserva al cambiar de página y se borra al cerrar la pestaña.
+- **Nginx:** rutas exactas para `chat` y `leads`; TEST apunta a `reymen-test-app`.
+
+**Para verlo en TEST:** Wolf necesita los módulos CRM y Agente IA, el canal «Chat web» en Automático, `AI_DRAFT_PROVIDER=mock` y recargar el sitio con `deploy/test/refresh-wolf-site.sh` para aplicar Nginx. La respuesta simulada siempre es la misma.
+
+Probado en local: pruebas unitarias sin base de datos y `e2e/wolf-chat.spec.ts` en Chromium con la API simulada. **NO PROBADO (local):** las pruebas de `src/app/api/public/public-api.test.ts` (requieren PostgreSQL), `nginx -t`, el recorrido con la app real, iPhone/Safari y un lector de pantalla real.
+
+**Pendiente:** revisar con el taller el texto del aviso de privacidad sobre el chat. El tiempo de conservación de los chats no está definido y el aviso no lo menciona.
+
 Incremento de organización de Workshop (27 nov 2026): la pestaña Cotizaciones ahora separa «Nueva cotización» (captura de precios por Owner/Admin) de «Solicitudes recibidas» (bandeja accesible al personal operativo). Las solicitudes web se paginan de 10 en 10 y permanecen consultables tras abrirlas. Abrir el detalle de una solicitud nueva registra `viewedAt` una sola vez; el contador de pendientes baja al actualizar y se consulta cada 30 segundos mientras la pestaña está visible. Owner/Admin/Manager/Agent pueden marcar vista, sin recibir permisos sobre costos ni precios. El estado «Nueva/New» conserva verde; la navegación y las acciones del taller usan rojo. Contactos muestra una tabla con ficha, tipo, origen, vehículo, detalle de solicitudes y enlace al flujo de duplicados/fusión existente en el CRM. Un Lead ya vinculado a Customer se muestra una sola vez como cliente, conservando sus solicitudes web en esa fila. No se modificó la lógica de fusión. Typecheck, lint focalizado y build pasaron; dos pruebas de navegación y conteo pasaron en Vitest. Las pruebas de integración de duplicados no pudieron ejecutarse porque este entorno no tiene PostgreSQL en `localhost:5432`. Falta validar la nueva interacción en TEST real. Pendiente: decidir si el mecánico puede crear un borrador de cotización sin precios; el flujo actual de cotización con precios sigue restringido al administrador por la regla de permisos del piloto.
 
 Incremento posterior a la prueba de formulario del 26 nov 2026: los `datalist` de marca/modelo no abrían un menú utilizable en el navegador móvil del cliente. Se sustituyeron por listas explícitas con buscador en la web v8 y en el formulario de vehículos del portal; se mantiene la opción de escribir una marca/modelo nuevo. El envío confirmado de la web ahora reemplaza el formulario con una tarjeta bilingüe «Solicitud enviada» y botón «Cotizar de nuevo». Se probó localmente en Chromium móvil el despliegue de 27 marcas, 10 modelos de Nissan, ausencia de scroll horizontal y el estado de éxito con reenvío disponible.

@@ -10,10 +10,20 @@ import { prisma } from "@/lib/prisma";
 
 const DEFAULT_ORIGINS = ["https://reymen.mx", "https://www.reymen.mx"];
 
+/** Origen de tallerwolf.com (o su sitio de prueba), o null si no está configurado o es inválido. */
+export function wolfSiteOrigin(): string | null {
+  try {
+    return process.env.WORKSHOP_WOLF_SITE_ORIGIN ? new URL(process.env.WORKSHOP_WOLF_SITE_ORIGIN).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 export function allowedOrigins(): string[] {
   const extra = (process.env.WEB_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
   const dev = process.env.NODE_ENV === "production" ? [] : ["http://localhost:4321", "http://localhost:3000", "http://127.0.0.1:4321"];
-  return [...new Set([...DEFAULT_ORIGINS, ...extra, ...dev])];
+  const wolf = wolfSiteOrigin();
+  return [...new Set([...DEFAULT_ORIGINS, ...(wolf ? [wolf] : []), ...extra, ...dev])];
 }
 
 /** El origen del navegador, si está permitido (null = no permitido o sin origen). */

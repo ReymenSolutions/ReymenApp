@@ -12,6 +12,10 @@ como cliente de su propia plataforma: todo cae en una organización (slug `reyme
 Protección: origen permitido (CORS), límite por IP (leads 5/h, chat 20/10 min), 15 mensajes/h y 20 por sesión de chat, campo trampa
 `website`, consentimiento obligatorio. No usan n8n.
 
+## Chat de tallerwolf.com
+
+`/api/public/chat` y `/api/public/leads` también atienden el sitio de Taller Wolf. El origen `WORKSHOP_WOLF_SITE_ORIGIN` se permite sin agregarlo a `WEB_ALLOWED_ORIGINS` y sus datos entran a `WORKSHOP_WOLF_ORG_ID`, no a `WEB_LEADS_ORG_SLUG`. Ahí la IA solo contesta con el canal en Automático, y `leads` exige WhatsApp y `sessionId`. Detalle en `docs/workshop/PROGRESS.md`.
+
 ## Configuración manual (una vez)
 
 1. Admin → crear la organización **Reymen Solutions** (slug `reymen-solutions`) con módulos CRM y AI_WHATSAPP.
