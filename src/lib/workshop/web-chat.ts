@@ -46,27 +46,6 @@ export async function resolvePublicSite(req: NextRequest): Promise<PublicSite> {
   return { rejected: false, site: "reymen", org: await webOrg() };
 }
 
-// ── Citas: respuesta fija ────────────────────────────────────────────────────
-// Los límites de palabra de JavaScript no reconocen acentos: se comprueban las letras vecinas.
-const words = (alternatives: string) => new RegExp(`(?<!\\p{L})(?:${alternatives})(?!\\p{L})`, "iu");
-const BOOKING = "citas?|agend\\p{L}*|reserv\\p{L}*|apart(?:ar\\p{L}*|ad[oa]s?|é|amos|ame|aste)|appointments?|book(?:ed|ing|ings)?|(?:re)?schedul\\p{L}*";
-const VISITOR_ASKS = words(`${BOOKING}|(?:puedo|podr[ií]a|quiero|quisiera) (?:ir|pasar|llevar\\p{L}*|dejar\\p{L}*)|(?:me|nos) (?:atienden|reciben)|(?:can|could|may) i (?:come|bring|drop|stop)|fit me in`);
-const AGENT_COMMITS = words(`${BOOKING}|(?:te|le|los|las) (?:espero|esperamos|atiendo|atendemos|recibo|recibimos|veo|vemos)|nos vemos|see you|expect(?:ing)? you|(?:you(?:'|’)?re|you are|all) set`);
-const WHEN = "hoy|mañana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|a las? \\d|\\d{1,2}(?::\\d{2})? ?[ap]\\.?m|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-const AGENT_INVITES = new RegExp(`(?<!\\p{L})(?:ven|vente|pasa|tr[aá]e\\p{L}*|(?:puedes|puede) (?:pasar|venir|traer\\p{L}*|llegar)|come|bring|stop by|drop)(?!\\p{L})[^.!?\\n]{0,60}(?:${WHEN})`, "iu");
-
-/**
- * ¿Trata de citas? Ni agendar, ni negarse, ni decir si hay lugar le toca a la IA: en cuanto el tema aparece, en lo que
- * escribe el visitante o en lo que redactó la IA, se entrega APPOINTMENT_REPLY. Equivocarse de más solo manda a la agenda.
- */
-export function isAboutAppointments(text: string, author: "visitor" | "agent"): boolean {
-  return author === "visitor" ? VISITOR_ASKS.test(text) : AGENT_COMMITS.test(text) || AGENT_INVITES.test(text);
-}
-export const APPOINTMENT_REPLY = {
-  es: "Para pedir una cita entra a «Agendar cita» en el menú de este sitio y elige día y hora. Por este chat no puedo agendar, cambiar ni confirmar citas: el taller confirma cada visita. Si es sobre una cita que ya pediste, toca «Hablar con una persona».",
-  en: "To request an appointment, open “Book a visit” in this site’s menu and choose a day and time. I can’t book, change or confirm appointments in this chat: the shop confirms every visit. If this is about an appointment you already requested, tap “Talk to a person”.",
-} as const;
-
 // ── Conversación ─────────────────────────────────────────────────────────────
 
 type Holder = { status: string; aiHandled: boolean; assignedToId: string | null };
@@ -109,6 +88,9 @@ export async function escalateChat(organizationId: string, conversationId: strin
 
 // ── WhatsApp que deja el visitante ───────────────────────────────────────────
 
+/** El navegador reutilizó el identificador de un envío con datos distintos. */
+export class ChatOperationReused extends Error {}
+
 type ChatContact = { sessionId: string; name: string; phone: string; consent: { contactForRequest: true; privacyVersion: string; at: string } };
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const PENDING_CONTACT_KEY = "contact-pending";
@@ -141,6 +123,23 @@ async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: stri
   return { id: lead.id, created: true };
 }
 
+type ContactEntry = { conversationId: string; externalId: string | null; seq: number; name: string; phone: string; digest: string; consent: ChatContact["consent"] };
+
+/**
+ * Todo lo que ha dejado una sesión, del dato vigente al más viejo. Manda el número de orden que puso el navegador al
+ * escribirlo, no la llegada: un reintento atrasado nunca le gana a una corrección posterior.
+ */
+async function contactHistory(tx: Tx, organizationId: string, handle: string): Promise<ContactEntry[]> {
+  const rows = await tx.message.findMany({
+    where: { role: "USER", externalId: { startsWith: "contact:" }, conversation: { organizationId, channel: "webchat", contactHandle: handle } },
+    orderBy: { createdAt: "desc" }, select: { conversationId: true, externalId: true, metadata: true },
+  });
+  return rows
+    .map((row) => ({ conversationId: row.conversationId, externalId: row.externalId, ...(asObject(asObject(row.metadata).chatContact) as Omit<ContactEntry, "conversationId" | "externalId">) }))
+    .filter((entry) => entry.name && entry.phone && entry.consent)
+    .sort((a, b) => b.seq - a.seq);
+}
+
 /** Con cupo crea el contacto; si el plan está lleno repite la misma transacción sin crearlo. */
 async function withOptionalLead<T>(organizationId: string, work: (tx: Tx, mayCreate: boolean) => Promise<T>): Promise<T> {
   if (await hasModule(organizationId, "CRM")) {
@@ -156,13 +155,16 @@ async function withOptionalLead<T>(organizationId: string, work: (tx: Tx, mayCre
 /**
  * Guarda el WhatsApp del visitante en una sola transacción: mensaje en su conversación del Inbox, conversación para una
  * persona y contacto del CRM. Con el plan lleno la conversación queda como pendiente visible, con su teléfono y un aviso,
- * y reconcileChatContacts crea el contacto cuando haya cupo. Un reintento no duplica nada.
+ * y reconcileChatContacts crea el contacto cuando haya cupo.
+ *
+ * Cada envío trae su llave (`operationId`) y su orden (`operationSeq`). Repetirlo no hace nada; uno viejo que llega tarde se
+ * anota en la conversación, pero no cambia el contacto.
  */
 export async function saveChatContact(
   organizationId: string,
-  input: { sessionId: string; name: string; phone: string; message?: string; messageId?: string; privacyVersion: string }
+  input: { sessionId: string; name: string; phone: string; message?: string; messageId?: string; operationId: string; operationSeq: number; privacyVersion: string }
 ): Promise<{ conversationId: string }> {
-  const { sessionId, name, phone, message, messageId, privacyVersion } = input;
+  const { sessionId, name, phone, message, messageId, operationId, operationSeq, privacyVersion } = input;
   const handle = chatHandle(sessionId);
   const digest = createHash("sha256").update(JSON.stringify([name, phone, message ?? ""])).digest("hex").slice(0, 32);
   const consent = { contactForRequest: true as const, privacyVersion, at: new Date().toISOString() };
@@ -171,19 +173,24 @@ export async function saveChatContact(
   const result = await withOptionalLead(organizationId, async (tx, mayCreate) => {
     // El mismo candado que usa la entrada del Inbox para esta identidad: no se crean dos conversaciones a la vez.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inbox:${organizationId}:webchat:${handle}`}))`;
+    const externalId = `contact:${operationId}`;
+    const history = await contactHistory(tx, organizationId, handle);
+    const repeated = history.find((entry) => entry.externalId === externalId);
+    if (repeated) {
+      if (repeated.digest !== digest) throw new ChatOperationReused();
+      return { conversationId: repeated.conversationId, isNew: false, leadCreated: false };
+    }
+    const stale = history.some((entry) => entry.seq > operationSeq);
     const found = await tx.conversation.findFirst({ where: { organizationId, channel: "webchat", contactHandle: handle, status: { in: ["OPEN", "ESCALATED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true } });
     const { id: conversationId } = found ?? (await tx.conversation.create({ data: { organizationId, channel: "webchat", contactHandle: handle, contactName: name, subject: CHAT_SUBJECT }, select: { id: true } }));
     const conversation = await lockConversation(tx, organizationId, conversationId);
 
-    const externalId = `contact:${digest}`;
-    const repeated = await tx.message.findFirst({ where: { conversationId, externalId }, select: { id: true } });
-    if (!repeated) {
-      // Si el chat sí había guardado ese texto y solo se perdió la respuesta, no se escribe otra vez.
-      const alreadySaved = !!messageId && !!(await tx.message.findFirst({ where: { conversationId, externalId: visitorMessageKey(messageId) }, select: { id: true } }));
-      const content = `${message && !alreadySaved ? `${message}\n\n` : ""}Pidió que lo contacten por WhatsApp. Nombre: ${name}. WhatsApp: ${phone}`;
-      const created = await tx.message.create({ data: { conversationId, role: "USER", externalId, content, metadata: { chatContact: { name, phone, consent } } } });
-      await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt, lastMessagePreview: messagePreview(content), lastMessageRole: "USER", unreadCount: { increment: 1 }, archivedAt: null } });
-    }
+    // Si el chat sí había guardado ese texto y solo se perdió la respuesta, no se escribe otra vez.
+    const alreadySaved = !!messageId && !!(await tx.message.findFirst({ where: { conversationId, externalId: visitorMessageKey(messageId) }, select: { id: true } }));
+    const content = `${message && !alreadySaved ? `${message}\n\n` : ""}${stale ? "Dato anterior que llegó tarde; sigue vigente el más reciente." : "Pidió que lo contacten por WhatsApp."} Nombre: ${name}. WhatsApp: ${phone}`;
+    const created = await tx.message.create({ data: { conversationId, role: "USER", externalId, content, metadata: { chatContact: { name, phone, consent, digest, seq: operationSeq } } } });
+    await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt, lastMessagePreview: messagePreview(content), lastMessageRole: "USER", unreadCount: { increment: 1 }, archivedAt: null } });
+    if (stale) return { conversationId, isNew: true, leadCreated: false };
 
     const lead = await upsertChatLead(tx, organizationId, conversation.leadId, { sessionId, name, phone, consent }, mayCreate);
     await tx.conversation.update({
@@ -196,7 +203,7 @@ export async function saveChatContact(
     if (!lead && hasCrm && !(await tx.message.findFirst({ where: { conversationId, externalId: PENDING_CONTACT_KEY }, select: { id: true } }))) {
       await tx.message.create({ data: { conversationId, role: "SYSTEM", externalId: PENDING_CONTACT_KEY, content: `Contacto pendiente: ${name}, ${phone}. No se pudo agregar al CRM porque el plan llegó a su límite de contactos. Se agregará solo cuando haya espacio; mientras tanto, atiéndelo desde aquí.` } });
     }
-    return { conversationId, isNew: !repeated, leadCreated: !!lead?.created };
+    return { conversationId, isNew: true, leadCreated: !!lead?.created };
   });
 
   if (result.leadCreated) await recordMetric(organizationId, METRIC_KEYS.LEADS_CAPTURED);
@@ -212,7 +219,9 @@ export async function reconcileChatContacts(opts: { organizationId?: string; lim
   const org = await getWolfLandingOrg();
   if (!org || (opts.organizationId && opts.organizationId !== org.id) || !(await hasModule(org.id, "CRM"))) return 0;
   const pending = await prisma.conversation.findMany({
-    where: { organizationId: org.id, channel: "webchat", leadId: null, contactPhone: { not: null }, contactHandle: { startsWith: "web:" } },
+    where: { organizationId: org.id, channel: "webchat", leadId: null, contactPhone: { not: null }, contactHandle: { startsWith: "web:" },
+      // Solo las que se pueden conciliar: una sin permiso guardado no ocupa lugar en el lote.
+      messages: { some: { role: "USER", externalId: { startsWith: "contact:" } } } },
     orderBy: { createdAt: "asc" }, take: opts.limit ?? 50, select: { id: true },
   });
   let done = 0;
@@ -221,10 +230,9 @@ export async function reconcileChatContacts(opts: { organizationId?: string; lim
       const created = await withPlanCapacity(org.id, "leads", async (tx) => {
         const conversation = await lockConversation(tx, org.id, id);
         if (conversation.leadId || !conversation.contactPhone || !conversation.contactHandle) return false;
-        // El permiso se toma del mensaje donde lo dio; sin él no se crea nada.
-        const source = await tx.message.findFirst({ where: { conversationId: id, role: "USER", externalId: { startsWith: "contact:" } }, orderBy: { createdAt: "desc" }, select: { metadata: true } });
-        const contact = asObject(asObject(source?.metadata).chatContact) as Partial<ChatContact>;
-        if (!contact.name || !contact.phone || !contact.consent) return false;
+        // El dato vigente y su permiso salen del envío más reciente; sin él no se crea nada.
+        const [contact] = await contactHistory(tx, org.id, conversation.contactHandle);
+        if (!contact) return false;
         const lead = await upsertChatLead(tx, org.id, null, { sessionId: conversation.contactHandle.slice(4), name: contact.name, phone: contact.phone, consent: contact.consent }, true);
         await tx.conversation.update({ where: { id }, data: { leadId: lead!.id } });
         await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El contacto pendiente ya se agregó al CRM." } });
@@ -238,6 +246,34 @@ export async function reconcileChatContacts(opts: { organizationId?: string; lim
       if (error instanceof UserError) break; // sigue sin cupo
       throw error;
     }
+  }
+  return done;
+}
+
+/** Más que cualquier espera del navegador (45 s): pasado esto ya nadie va a contestar ese mensaje. */
+const UNANSWERED_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * Mensajes que se guardaron pero quedaron sin respuesta (se cayó el proceso y el visitante no reintentó): pasan a una
+ * persona en vez de quedarse callados. Lo llama el reloj; solo revisa la organización de Wolf.
+ */
+export async function escalateUnansweredChats(now = new Date(), opts: { organizationId?: string; limit?: number } = {}): Promise<number> {
+  const org = await getWolfLandingOrg();
+  if (!org || (opts.organizationId && opts.organizationId !== org.id)) return 0;
+  const silent = { organizationId: org.id, channel: "webchat", contactHandle: { startsWith: "web:" }, status: "OPEN" as const, aiHandled: true, assignedToId: null, lastMessageRole: "USER" as const, lastMessageAt: { lt: new Date(now.getTime() - UNANSWERED_AFTER_MS) } };
+  const candidates = await prisma.conversation.findMany({ where: silent, orderBy: { lastMessageAt: "asc" }, take: opts.limit ?? 50, select: { id: true } });
+  let done = 0;
+  for (const { id } of candidates) {
+    const escalated = await prisma.$transaction(async (tx) => {
+      await lockConversation(tx, org.id, id);
+      if (!(await tx.conversation.findFirst({ where: { ...silent, id }, select: { id: true } }))) return false;
+      const last = await tx.message.findFirst({ where: { conversationId: id, role: "USER" }, orderBy: { createdAt: "desc" }, select: { externalId: true } });
+      if (!last?.externalId?.startsWith("web:")) return false;
+      await tx.conversation.update({ where: { id }, data: { status: "ESCALATED", aiHandled: false, escalatedAt: now } });
+      await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El Agente IA pasó esta conversación a una persona: el último mensaje quedó sin respuesta" } });
+      return true;
+    });
+    if (escalated) done++;
   }
   return done;
 }

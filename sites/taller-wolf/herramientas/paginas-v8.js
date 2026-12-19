@@ -181,6 +181,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         </span>
         <button class="chat-close" id="chat-close" type="button" ${aria("ch.close", "Cerrar chat", "Close chat")}><svg aria-hidden="true"><use href="#i-x"/></svg></button>
       </header>
+      ${tag("p", "ch.notice", "Ninguna cita está confirmada hasta que el taller la confirme.", "No appointment is confirmed until the shop confirms it.", 'class="chat-notice" id="chat-notice"')}
       <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" ${aria("ch.log", "Conversación", "Conversation")}>
         ${tag("p", "ch.hello", "¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?", "Hi! I’m the Taller Wolf virtual assistant. How can I help you today?", 'class="msg bot"')}
       </div>
@@ -196,7 +197,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
       </form>
       <div class="chat-foot" id="chat-foot">
         ${tag("button", "ch.person", "Hablar con una persona", "Talk to a person", 'class="chat-person" id="chat-person" type="button"')}
-        ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma precios y citas. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices and appointments. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
+        ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
       </div>
       <form class="chat-contact" id="chat-contact" aria-labelledby="chat-contact-title" novalidate hidden>
         ${tag("h4", "ch.cTitle", "Deja tu WhatsApp", "Leave your WhatsApp", 'id="chat-contact-title" tabindex="-1"')}

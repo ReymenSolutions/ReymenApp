@@ -11,7 +11,7 @@ import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/app-url";
 import { renderBrandedEmail } from "@/lib/email-template";
 import { EMAIL_RE, ipLimited, jsonWithCors, normalizeWhatsapp, originRejected, preflight } from "@/lib/public-api";
-import { SESSION_ID_RE, resolvePublicSite, saveChatContact } from "@/lib/workshop/web-chat";
+import { ChatOperationReused, SESSION_ID_RE, resolvePublicSite, saveChatContact } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
@@ -35,6 +35,9 @@ const schema = z.object({
   sessionId: z.string().regex(SESSION_ID_RE).optional(),
   /** Mensaje del chat cuyo envío quedó en duda: si sí se había guardado, no se repite. */
   messageId: z.string().regex(SESSION_ID_RE).optional(),
+  /** Llave y orden de este envío. Un reintento repite ambos; una corrección lleva llave nueva y el siguiente número. */
+  operationId: z.string().regex(SESSION_ID_RE).optional(),
+  operationSeq: z.number().int().min(1).max(1_000_000).optional(),
 });
 
 /**
@@ -69,8 +72,9 @@ export async function POST(req: NextRequest) {
 
   if (site === "wolf") {
     // Chat de tallerwolf.com: pide WhatsApp y lo guarda en la conversación del visitante. El Inbox avisa al equipo.
-    const invalid = [...(phone ? [] : ["contact"]), ...(d.sessionId ? [] : ["sessionId"])];
-    if (!phone || !d.sessionId) return jsonWithCors(req, { error: "Invalid data", fields: invalid }, { status: 400 });
+    const { sessionId, operationId, operationSeq } = d;
+    const invalid = Object.entries({ contact: phone, sessionId, operationId, operationSeq }).filter(([, value]) => !value).map(([field]) => field);
+    if (!phone || !sessionId || !operationId || !operationSeq) return jsonWithCors(req, { error: "Invalid data", fields: invalid }, { status: 400 });
     const HOUR = 60 * 60 * 1000;
     // En orden: lo que un visitante o un número ya no pueden mandar no descuenta del tope de todos.
     for (const [bucket, limit, windowMs] of [
@@ -82,8 +86,9 @@ export async function POST(req: NextRequest) {
       if (!check.allowed) return jsonWithCors(req, { error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(check.retryAfterSeconds ?? 60) } });
     }
     try {
-      await saveChatContact(org.id, { sessionId: d.sessionId, name: d.name, phone, message: d.message, messageId: d.messageId, privacyVersion: WOLF_PRIVACY_VERSION });
+      await saveChatContact(org.id, { sessionId, operationId, operationSeq, name: d.name, phone, message: d.message, messageId: d.messageId, privacyVersion: WOLF_PRIVACY_VERSION });
     } catch (error) {
+      if (error instanceof ChatOperationReused) return jsonWithCors(req, { error: "Operation id reused" }, { status: 409 });
       console.error("[public/leads] wolf chat contact", error instanceof Error ? error.name : "error");
       return jsonWithCors(req, { error: "Could not save" }, { status: 500 });
     }

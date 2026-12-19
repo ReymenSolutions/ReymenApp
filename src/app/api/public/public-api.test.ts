@@ -144,7 +144,7 @@ describe("API pública del sitio", () => {
   describe("chat de tallerwolf.com", () => {
     const WOLF = "https://wolf.example";
     const from = (path: string, body: unknown, headers: Record<string, string> = {}) => req(path, body, { origin: WOLF, "x-forwarded-host": "wolf.example", ...headers });
-    const contact = (sessionId: string, extra: Record<string, unknown> = {}) => ({ name: "Luis Prueba", contact: "81 2345 6789", consent: true, sessionId, ...extra });
+    const contact = (sessionId: string, extra: Record<string, unknown> = {}) => ({ name: "Luis Prueba", contact: "81 2345 6789", consent: true, sessionId, operationId: `op_${sessionId}`, operationSeq: 1, ...extra });
     let wolf: { id: string };
 
     beforeAll(async () => {
@@ -166,8 +166,8 @@ describe("API pública del sitio", () => {
     it("la conversación y el WhatsApp entran a Wolf, nunca a la organización de Reymen", async () => {
       await setMode("AUTO");
       const sessionId = "wolf_session_0000001";
-      preview.mockResolvedValue({ action: "reply", reply: "Abrimos de lunes a sábado." });
-      expect(await (await chat.POST(from("chat", { sessionId, message: "¿Horario?" }))).json()).toEqual({ reply: "Abrimos de lunes a sábado.", handoff: false });
+      preview.mockResolvedValue({ action: "reply", reply: "Sí, trabajamos con Honda." });
+      expect(await (await chat.POST(from("chat", { sessionId, message: "¿Trabajan con Honda?" }))).json()).toEqual({ reply: "Sí, trabajamos con Honda.", handoff: false });
       expect(preview.mock.calls[0][0]).toBe(wolf.id);
       expect((await leads.POST(from("leads", contact(sessionId)))).status).toBe(200);
 
@@ -220,6 +220,18 @@ describe("API pública del sitio", () => {
       const created = await prisma.lead.findMany({ where: { organizationId: wolf.id, externalId: `webchat:${sessionId}` } });
       expect(created).toMatchObject([{ phone: "+528155556666", doNotContact: true }]);
       expect((await prisma.conversation.findFirstOrThrow({ where })).leadId).toBe(created[0].id);
+    });
+
+    it("una corrección y el reintento atrasado del dato viejo, a la vez, dejan el nuevo", async () => {
+      const sessionId = "wolf_session_0000007";
+      const a = contact(sessionId, { contact: "8111110000" });
+      const b = contact(sessionId, { contact: "8122220000", operationId: "op_correction_000001", operationSeq: 2 });
+      for (const res of await Promise.all([leads.POST(from("leads", a)), leads.POST(from("leads", b)), leads.POST(from("leads", a))])) expect(res.status).toBe(200);
+      const conversations = await prisma.conversation.findMany({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}` }, include: { lead: true, messages: { where: { role: "USER" } } } });
+      expect(conversations).toHaveLength(1);
+      expect(conversations[0].contactPhone).toBe("+528122220000");
+      expect(conversations[0].lead?.phone).toBe("+528122220000");
+      expect(conversations[0].messages).toHaveLength(2);
     });
 
     it("con la IA apagada responde 503 y el WhatsApp sí se guarda", async () => {

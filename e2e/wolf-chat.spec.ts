@@ -64,6 +64,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       const { sent, errors } = await openSite(page, { chat: () => ({ body: { reply: html, handoff: false } }) });
       await openChat(page);
       await expect(page.locator("#chat-foot")).toContainText("Aviso de privacidad");
+      await expect(page.locator("#chat-notice")).toHaveText("Ninguna cita está confirmada hasta que el taller la confirme.");
       await say(page, "¿Qué horario tienen?");
       await expect(lastBot(page)).toContainText(html);
       await expect(page.locator("#chat-log img, #chat-log b")).toHaveCount(0);
@@ -104,7 +105,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await form.getByRole("button", { name: "Enviar datos" }).click();
       await expect(page.locator("#chat-contact")).toBeHidden();
       await expect(lastBot(page)).toContainText("Recibimos tus datos");
-      expect(sent.leads).toEqual([{ name: "Luis Prueba", contact: "81 2345 6789", consent: true, source: "webchat", website: "", sessionId: sent.chat[0].sessionId }]);
+      expect(sent.leads).toEqual([{ name: "Luis Prueba", contact: "81 2345 6789", consent: true, source: "webchat", website: "", sessionId: sent.chat[0].sessionId, operationId: expect.stringMatching(/^[a-f0-9]{32}$/), operationSeq: 1 }]);
+
+      // Corregir el teléfono es otra operación, con el siguiente número de orden.
+      await page.locator("#chat-person").click();
+      await fillContact(page);
+      await page.locator("#chat-phone").fill("81 9999 0000");
+      await form.getByRole("button", { name: "Enviar datos" }).click();
+      await expect.poll(() => sent.leads.length).toBe(2);
+      expect(sent.leads[1]).toMatchObject({ contact: "81 9999 0000", operationSeq: 2 });
+      expect(sent.leads[1].operationId).not.toBe(sent.leads[0].operationId);
 
       await say(page, "Es un Civic");
       await expect(lastBot(page)).toContainText("Tu mensaje llegó al taller");
@@ -192,6 +202,9 @@ test("en inglés traduce la ventana, los avisos y el formulario", async ({ page 
   await expect(page.getByRole("dialog", { name: "Wolf Assistant" })).toBeVisible();
   await page.getByRole("button", { name: "Hours and location" }).click();
   await expect(lastBot(page)).toContainText("Leave your WhatsApp");
+  // Sigue a la vista también con el formulario abierto.
+  await expect(page.locator("#chat-notice")).toBeInViewport();
+  await expect(page.locator("#chat-notice")).toHaveText("No appointment is confirmed until the shop confirms it.");
   await page.getByRole("button", { name: "Send details" }).click();
   await expect(page.locator("#chat-phone-error")).toContainText("10 to 15 digits");
   await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-lang-toggle]")!.click());

@@ -649,13 +649,14 @@
       return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     };
     // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
-    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null };
+    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactSeq: 0 };
     try {
       var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
       if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
         chatState.sid = kept.sid;
         chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
         chatState.contacted = kept.contacted === true;
+        if (Number.isInteger(kept.contactSeq) && kept.contactSeq > 0) chatState.contactSeq = kept.contactSeq;
         if (kept.pending && /^[a-f0-9]{32}$/.test(kept.pending.id) && typeof kept.pending.text === "string") chatState.pending = { id: kept.pending.id, text: kept.pending.text };
         if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
           return i && (i.who === "me" || i.who === "bot") && (typeof i.text === "string" || (typeof i.key === "string" && typeof T.es[i.key] === "string"));
@@ -813,6 +814,7 @@
 
     $("#chat-person").addEventListener("click", function () { openContact(false); });
     $("#chat-contact-back").addEventListener("click", function () { showContact(false); input.focus(); });
+    var contactOp = null;
     var contactField = function (el, errorId, key) {
       var error = $(errorId);
       el.setAttribute("aria-invalid", key ? "true" : "false");
@@ -829,10 +831,16 @@
       var okPhone = contactField(phoneInput, "#chat-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
       var okConsent = contactField(chatConsent, "#chat-consent-error", chatConsent.checked ? null : "chatConsent");
       if (!okName || !okPhone || !okConsent) { (!okName ? nameInput : !okPhone ? phoneInput : chatConsent).focus(); return; }
+      // Reintentar los mismos datos repite la operación; cambiarlos es una nueva, con el siguiente número de orden.
+      var signature = JSON.stringify([name, phone, message]);
+      if (!contactOp || contactOp.signature !== signature) {
+        contactOp = { id: newSession(), seq: ++chatState.contactSeq, signature: signature };
+        keepChat();
+      }
       contactBusy = true;
       contactSend.disabled = true;
       setContactStatus("chatSending");
-      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, website: $("#chat-web").value };
+      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, operationId: contactOp.id, operationSeq: contactOp.seq, website: $("#chat-web").value };
       if (message) body.message = message;
       if (message && chatState.pending && chatState.pending.text === message) body.messageId = chatState.pending.id;
       var result = await postJson("/api/public/leads", body);
@@ -844,6 +852,7 @@
         if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; chatState.pending = null; }
         if (message) addMsg({ who: "me", text: message });
         chatState.contacted = true;
+        contactOp = null;
         contact.reset();
         addMsg({ who: "bot", key: "chatSaved" });
         showContact(false);
