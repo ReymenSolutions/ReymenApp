@@ -73,3 +73,18 @@ it('exige justificación para un anticipo y conserva el remanente sin duplicar e
     expect(JSON.parse(final.summary).documento.remanente).toBe('0.00');
     expect(order.cashMovements).toHaveLength(2);
 });
+
+it('vincula la nota al UUID original y limita el egreso acumulado con IVA', async () => {
+    const { db, order, confirm } = fixture();
+    const note = { ...input, kind: 'NOTA', reason: 'Descuento de prueba', amount: '58' } as const;
+    await expect(confirm(note)).rejects.toThrow('timbrada');
+    order.saldo = d('0');
+    order.cashMovements[0].monto = d('116');
+    const uuid = crypto.randomUUID();
+    order.invoices.push({ id: 'original', estado: 'TIMBRADA', uuid, fiscalConfigId: input.configId, receptor: receiver, iva: d('16'), total: d('116') });
+    const first = await confirm(note);
+    expect(JSON.parse(first.summary).documento).toMatchObject({ uuidOrigen: uuid, neto: '50.00', iva: '8.00', disponible: '58.00' });
+    expect((await simulate(db, actor, note, first.revision)).id).toBe(first.id);
+    await expect(confirm({ ...note, amount: '58.01' })).rejects.toThrow('saldo');
+    expect(JSON.parse((await confirm(note)).summary).documento.disponible).toBe('0.00');
+});

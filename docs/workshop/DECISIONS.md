@@ -65,3 +65,7 @@ PPD usa saldo positivo, crédito explícito, receptor confirmado y la forma 99 c
 ### 19 dic 2026 · F3c, anticipos
 
 El campo anticipo de una orden agrega cobros y no acredita por sí solo un anticipo fiscal. La simulación exige un ingreso real de la orden de prueba, receptor, confirmación expresa de que faltaba definir el servicio o precio al cobrar y justificación. Se permite un anticipo por orden y aplicaciones parciales sobre la misma operación ya pagada. No se generan movimientos adicionales. Revisar con contador el soporte histórico, el método de aplicación, tratamiento de IVA, claves SAT, remanentes entre órdenes y CFDI vinculados. No se asignan claves ni relaciones fiscales dudosas. Fuente consultada, [SAT, guía de llenado, apéndice de anticipos](https://www.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461173536663&ssbinary=true#page=72).
+
+### 19 dic 2026 · F3d, nota de crédito
+
+La simulación exige factura de ingreso timbrada en sandbox, emisor y UUID correspondientes, motivo e importe. Hereda receptor y prorratea el IVA acumulado sobre el total de origen, sin excederlo. No devuelve dinero ni cambia el estado de la factura. Se bloquea cancelar el ingreso mientras exista una nota simulada. Revisar con contador la procedencia, relación SAT, impuestos por concepto y notas sobre PPD. Fuente consultada, [SAT, esquema de cancelación y nota de crédito, página 31](https://www.sat.gob.mx/minisitio/Factura/documentos/Esquema_de_cancelacion_de_CFDI_2026.pdf#page=31).

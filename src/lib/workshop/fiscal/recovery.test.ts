@@ -15,6 +15,7 @@ function fixture() {
     const db = {
         $transaction: async (run: (tx: unknown) => unknown) => run(db),
         $queryRaw: vi.fn(),
+        workshopFiscalLink: { findFirst: vi.fn() },
         workshopInvoice: {
             findFirst: async () => ({ ...row }), findFirstOrThrow: async () => ({ ...row }),
             updateMany: async ({ data }: { data: object }) => { Object.assign(row, data); return { count: 1 }; },

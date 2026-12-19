@@ -7,6 +7,9 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "La factura tiene notas de crédito simuladas. Revisar con contador.": "The invoice has simulated credit notes. Review with your accountant.",
+  "Selecciona una factura timbrada del mismo emisor e indica el motivo.": "Choose a stamped invoice from the same issuer and enter the reason.",
+  "El importe supera el saldo acreditable de la factura.": "The amount exceeds the remaining credit on the invoice.",
   "Confirma con el contador que al cobrar faltaba determinar el servicio o precio.": "Confirm with your accountant that the service or price was undetermined at payment.",
   "La aplicación debe ser positiva y no superar el anticipo disponible.": "Apply a positive amount within the remaining advance.",
   "La orden ya tiene un documento fiscal simulado.": "The order already has a simulated tax document.",

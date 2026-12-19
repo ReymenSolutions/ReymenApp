@@ -7,7 +7,7 @@ import type { FiscalActor } from './service';
 
 const D = Prisma.Decimal;
 const inputSchema = z.object({
-    kind: z.enum(['PPD', 'PAGO', 'ANTICIPO', 'APLICACION']),
+    kind: z.enum(['PPD', 'PAGO', 'ANTICIPO', 'APLICACION', 'NOTA']),
     configId: z.string().min(1),
     orders: z.array(z.string().min(1)).min(1).max(100),
     reason: z.string().trim().min(10).max(500).optional(),
@@ -48,6 +48,10 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         const config = await tx.organizationFiscalConfig.findFirst({ where: { organizationId, id: configId,
             activo: true, pacEnvironment: 'sandbox', pacProvider: 'FACTURAPI' } });
         requireValid(config);
+        if (kind === 'NOTA') {
+            await tx.$queryRaw`SELECT id FROM "WorkshopInvoice" WHERE "organizationId" = ${organizationId}
+                AND "workOrderId" = ${ids[0]} AND estado = 'TIMBRADA' FOR UPDATE`;
+        }
         const orders = await tx.workshopWorkOrder.findMany({ where: { organizationId, id: { in: ids } }, orderBy: { id: 'asc' },
             include: {
                 items: { where: { organizationId }, orderBy: { id: 'asc' }, include: { part: { select: { claveProdServ: true, claveUnidad: true, objetoImp: true } } } },
@@ -63,7 +67,7 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         if (existing && (existing.snapshot as Prisma.JsonObject).request === hash(input))
             return { id: existing.id, revision: existing.revision, summary: JSON.stringify(existing.snapshot, null, 2) };
         requireValid(orders.every(o => ['LISTA_PARA_ENTREGA', 'ENTREGADA'].includes(o.estado) &&
-            !o.paymentNotices.length && !o.invoices.length && o.cashMovements.every(m => m.tipo === 'INGRESO' && m.monto.gt(0))));
+            !o.paymentNotices.length && (kind === 'NOTA' || !o.invoices.length) && o.cashMovements.every(m => m.tipo === 'INGRESO' && m.monto.gt(0))));
         const details = orders.map(o => {
             const totals = fiscalSnapshot(o.items, config.defaults);
             const paid = o.cashMovements.reduce((sum, m) => sum.plus(m.monto), new D(0));
@@ -74,7 +78,22 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         let operationKey: string;
         let amount: Prisma.Decimal;
         let document: object;
-        if (kind === 'ANTICIPO') {
+        if (kind === 'NOTA') {
+            const original = order.invoices[0];
+            requireValid(order.invoices.length === 1 && original.estado === 'TIMBRADA' && original.uuid &&
+                original.fiscalConfigId === configId && original.total.eq(base.total) && input.reason && input.amount &&
+                prior.every(d => d.tipo === 'NOTA'), 'Selecciona una factura timbrada del mismo emisor e indica el motivo.');
+            const credited = prior.reduce((sum, d) => sum.plus(d.total), new D(0));
+            amount = new D(input.amount);
+            const accumulated = credited.plus(amount);
+            requireValid(amount.gt(0) && accumulated.lte(original.total), 'El importe supera el saldo acreditable de la factura.');
+            // Distribución acumulada para que el último ajuste absorba los centavos.
+            const tax = (gross: Prisma.Decimal) => original.iva.mul(gross).div(original.total).toDecimalPlaces(2, D.ROUND_HALF_UP);
+            const iva = tax(accumulated).minus(tax(credited));
+            operationKey = 'NOTA:' + original.id + ':' + prior.length;
+            document = { tipo: 'EGRESO', uuidOrigen: original.uuid, receptor: original.receptor, motivo: input.reason,
+                neto: money(amount.minus(iva)), iva: money(iva), acumulado: money(accumulated), disponible: money(original.total.minus(accumulated)) };
+        } else if (kind === 'ANTICIPO') {
             const movement = order.cashMovements.find(m => m.id === input.movement);
             requireValid(!prior.length && input.unpriced && input.reason && input.receiver && movement,
                 'Confirma con el contador que al cobrar faltaba determinar el servicio o precio.');

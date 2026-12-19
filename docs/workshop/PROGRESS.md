@@ -417,3 +417,7 @@ Desde Facturar en la orden, abrir la simulación de PPD, revisar el receptor y c
 ### 2026-12-19 · F3c
 
 La orden permite identificar un cobro histórico como anticipo de prueba, confirmar el receptor y aplicar importes contra el remanente. Se bloquean excesos y reintentos duplicados. Esta pieza simula la aplicación a la orden identificada, sin timbrar ni crear un egreso en Caja. Pruebas locales con importes 50, 30 y 20. Para PostgreSQL seguir la verificación de nube de esta rama. NO PROBADO (local) base, navegador y PAC.
+
+### 2026-12-19 · F3d
+
+Nota de crédito simulada desde la orden. Se comprueba UUID, motivo, saldo acreditable, desglose neto e IVA y reintento. Pasan 90 pruebas locales en 25 archivos. NO PROBADO (local) concurrencia de PostgreSQL, navegador y PAC.

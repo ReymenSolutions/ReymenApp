@@ -145,6 +145,9 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
     if (!['01', '02', '03', '04'].includes(motive) || (motive === '01' && !substitution) || (!!substitution && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(substitution)))
         throw Error('Revisa motivo SAT y UUID sustituto.');
     const row = await db.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId, OR: [{ estado: { in: ['TIMBRADA', 'CANCELACION_PENDIENTE'] } }, { estado: 'INCIERTA', errorCode: 'pac_total_mismatch', uuid: { not: null } }] } });
+    if (row && await db.workshopFiscalLink.findFirst({ where: { organizationId: actor.organizationId, workOrderId: row.workOrderId,
+        simulation: { tipo: 'NOTA' } } }))
+        throw Error('La factura tiene notas de crédito simuladas. Revisar con contador.');
     if (!row?.providerId)
         throw Error('Factura no disponible para cancelar.');
     // Persist request before external mutation. Pending requests are reconciled with GET, not canceled twice.
@@ -168,9 +171,15 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
             const now = new Date();
             if (row.estado === 'CANCELACION_PENDIENTE' && row.leaseUntil && row.leaseUntil > now) return;
             const leaseUntil = new Date(now.getTime() + 90000);
-            const claimed = await db.workshopInvoice.updateMany({ where: guard, data: {
-                estado: 'CANCELACION_PENDIENTE', cancelMotivo: motive, sustituyeUuid: substitution ?? null, leaseUntil, updatedAt: now,
-            } });
+            const claimed = await db.$transaction(async tx => {
+                await tx.$queryRaw`SELECT id FROM "WorkshopInvoice" WHERE id = ${id} AND "organizationId" = ${actor.organizationId} FOR UPDATE`;
+                if (await tx.workshopFiscalLink.findFirst({ where: { organizationId: actor.organizationId,
+                    workOrderId: row.workOrderId, simulation: { tipo: 'NOTA' } } }))
+                    throw Error('La factura tiene notas de crédito simuladas. Revisar con contador.');
+                return tx.workshopInvoice.updateMany({ where: guard, data: {
+                    estado: 'CANCELACION_PENDIENTE', cancelMotivo: motive, sustituyeUuid: substitution ?? null, leaseUntil, updatedAt: now,
+                } });
+            });
             if (!claimed.count) return;
             guard = { ...guard, estado: 'CANCELACION_PENDIENTE', leaseUntil, updatedAt: now };
             await db.workshopInvoiceEvent.create({ data: event(actor, id, 'CANCELACION_SOLICITADA', { motive }) });
