@@ -491,3 +491,33 @@ DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSAB
 ```
 
 **NO PROBADO (local)** para PostgreSQL, las 132 migraciones, integración, concurrencia real, ejecución de Playwright, Nginx y Facturapi. La suite de recordatorios de citas incorporada desde TEST requiere PostgreSQL pese al nombre route.test.ts. Falló la preparación local y quedaron ocho casos sin ejecutar, fuera del recuento anterior. No se ha demostrado la regla de redondeo del PAC ni se ha autorizado activar el sandbox.
+
+## U2 · Ocho P0 del 19 de diciembre de 2026
+
+Rama codex/wolf-ux-p0 desde e4f6151. Se reprodujeron por lectura los ocho recorridos. Compras y cotización manual ahora recuperan el intento, y la orden y la cotización comparten el recibo del abono. Se conservan capturas al detectar conflictos en solicitud o recepción y se bloquea el avance con cambios pendientes. El catálogo usa consultas paginadas. El mismo borrador permite completar la identificación o justificar excepciones. Las migraciones aditivas de las 09:00, 09:10 y 09:20 del 5 de enero de 2027 deben preceder a la publicación del código.
+
+Vitest sin base pasó 121 pruebas en 32 archivos, incluido el texto extraído de los PDF genérico y Wolf. **NO PROBADO (local)** PostgreSQL, migraciones, dos sesiones reales, aplicación en móvil y Playwright. Se enumeraron ocho recorridos a 390 px en playwright.workshop-ux.config.ts. Ensayo en nube en un clúster nuevo de PostgreSQL local desechable, sin accesos externos tras instalar dependencias, con rol postgres autorizado y bases aún inexistentes.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/workshop_ux_test
+export TEST_DATABASE_URL="$DATABASE_URL" WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+npm ci
+npx playwright install --with-deps chromium
+createdb workshop_ux_test
+npx prisma validate
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run --no-file-parallelism src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/actions/workshop.integration.test.ts src/app/api/workshop src/proxy.test.ts
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+export TEST_DATABASE_URL="$DATABASE_URL" FISCAL_E2E_DISPOSABLE=true
+npx prisma migrate deploy
+npx playwright test --config=playwright.workshop-ux.config.ts
+```
+
+Usar un clúster limpio por ensayo. La configuración de navegador reutiliza el sembrado sintético local con facturación deshabilitada. Revisar doble toque, respuesta perdida, recarga y nueva operación intencionada con dos pestañas y dos cuentas. Para la segunda organización comprobar que no se recuperan resultados ni se modifican datos del primer taller. En particular verificar una sola compra con su egreso, un recibo por abono, conservación del precio de la segunda captura, checklist combinado, diagnóstico actualizado antes del avance, pieza 201 y PDF con ambas excepciones.

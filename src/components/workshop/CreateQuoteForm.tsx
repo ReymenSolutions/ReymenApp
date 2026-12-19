@@ -247,28 +247,8 @@ export function CreateQuoteForm({
           />
         </label>
       </div>
-      {selectedVehicle &&
-        (!selectedVehicle.placas ||
-          !selectedVehicle.vin ||
-          selectedVehicle.kilometrajeActual === null) && (
-          <p
-            role="status"
-            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-          >
-            {es
-              ? "Puedes guardar el borrador. Antes de emitir el PDF con folio, completa"
-              : "You can save the draft. Before issuing the numbered PDF, complete"}{" "}
-            {[
-              !selectedVehicle.placas && (es ? "placas" : "plates"),
-              !selectedVehicle.vin && "VIN",
-              selectedVehicle.kilometrajeActual === null &&
-                (es ? "kilometraje" : "mileage"),
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            .
-          </p>
-        )}
+      {selectedVehicle && (!selectedVehicle.placas || selectedVehicle.kilometrajeActual === null) &&
+        <p role="status">{es ? "Guarda el borrador para completar placas y kilometraje o documentar por qué faltan." : "Save the draft to complete the plates and mileage or document why they are missing."}</p>}
       {step === 2 && (
         <label>
           {es ? "Usar servicio con precio" : "Use priced service"}

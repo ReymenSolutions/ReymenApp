@@ -1493,6 +1493,8 @@ model WorkshopFolioCounter {
 }
 
 model WorkshopVehicle {
+  identificacionAlterna String?
+  @@unique([organizationId, identificacionAlterna])
   id String @id @default(cuid())
   organizationId String
   customerId String
@@ -1592,6 +1594,10 @@ model WorkshopLeadRequest {
 }
 
 model WorkshopQuote {
+  sinPlacasMotivo String?
+  identificacionSinPlacas String?
+  odometroMotivo String?
+  excepcionPorId String?
   creationKey String?
   creationHash String?
   creadoPorId String?

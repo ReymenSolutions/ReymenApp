@@ -192,6 +192,15 @@ describe("workshop tenant integration", () => {
       expect((await prisma.workshopQuote.findUniqueOrThrow({ where: { id: linked.id } })).estado).toBe("BORRADOR");
       expect(await prisma.workshopQuote.count({ where: { requestId: optionalRequest.id } })).toBe(1);
       await expect(issueWorkshopQuote(linked.id)).rejects.toThrow(/Completa nombre/i);
+      const {completeDraftVehicle} = await import("./workshop");
+      const old = await prisma.workshopQuote.findUniqueOrThrow({where:{id:linked.id}});
+      const identity = {quoteId:linked.id,quoteVersion:old.updatedAt.toISOString(),vehicleVersion:completedVehicle.updatedAt.toISOString(),
+        plates:"",mileage:"",noPlates:true,unreadable:true,plateReason:"Registro pendiente",mileageReason:"Pantalla averiada",alternative:""};
+      await expect(completeDraftVehicle(identity)).rejects.toThrow(/identificación/i);
+      await completeDraftVehicle({...identity,alternative:"UX-01-A"});
+      await expect(completeDraftVehicle({...identity,alternative:"UX-01-B"})).rejects.toThrow(/cambió/i);
+      expect((await issueWorkshopQuote(linked.id)).id).toBe(linked.id);
+      expect(await prisma.workshopVehicle.findUniqueOrThrow({where:{id:completed.id}})).toMatchObject({placas:null,kilometrajeActual:null,identificacionAlterna:"UX-01-A"});
       expect((await discardWorkshopRequest(optionalRequest.id)).updated).toBe(false);
       auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
       await expect(discardWorkshopRequest(request.id)).rejects.toThrow(/No autorizado/i);

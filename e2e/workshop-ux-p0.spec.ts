@@ -165,3 +165,20 @@ test("P0-07 · localizar y comprar la pieza 201", async ({page}) => {
   await expect.poll(() => db.workshopInventoryMovement.count({where:{organizationId,partId:part.id}})).toBe(1);
   await fits(page);
 });
+
+test("P0-01 · completar placas y km en el mismo borrador", async ({page}) => {
+  const customer = await db.customer.findFirstOrThrow({where:{organizationId}});
+  const vehicle = await db.workshopVehicle.create({data:{organizationId,customerId:customer.id,marca:"Auto",modelo:"UX01"}});
+  await page.goto(root+"/quotes/new?vehicleId="+vehicle.id);
+  await fillDraft(page,"Servicio UX-01","100");
+  await page.getByRole("button",{name:"Guardar borrador"}).click();
+  await page.waitForURL(/quoteId=/);
+  await page.locator("input[name=plates]").fill("UX0101");
+  await page.locator("input[name=mileage]").fill("43987");
+  await page.getByRole("button",{name:"Guardar identificación"}).click();
+  await expect(page.locator("input[name=plates]")).toHaveCount(0);
+  await page.getByRole("button",{name:"Emitir folio"}).click();
+  await expect(page.getByRole("link",{name:"Ver PDF"})).toBeVisible();
+  expect(await db.workshopQuote.count({where:{vehicleId:vehicle.id,folio:{not:null}}})).toBe(1);
+  await fits(page);
+});

@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const quote = await prisma.workshopQuote.findFirst({
     where: { id, organizationId: orgId, folio: { not: null } },
     select: {
-      folio: true, servicioTitulo: true, tiempoEstimado: true, vigenciaDias: true, garantiaDias: true, garantiaKm: true,
+      folio: true, identificacionSinPlacas:true, odometroMotivo:true, servicioTitulo: true, tiempoEstimado: true, vigenciaDias: true, garantiaDias: true, garantiaKm: true,
       subtotalNeto: true, iva: true, total: true, incluyeIva: true, notas: true,
       customer: { select: { name: true, phone: true } },
       vehicle: { select: { placas: true, vin: true, marca: true, modelo: true, anio: true, kilometrajeActual: true } },
@@ -26,7 +26,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!quote || !quote.folio) return new Response(null, { status: 404 });
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } });
   const isWolf = process.env.WORKSHOP_WOLF_ORG_ID === orgId;
-  const bytes = isWolf ? await buildWolfQuotePdf({ ...quote, folio: quote.folio }) : await buildWorkshopQuotePdf(org.name, { ...quote, folio: quote.folio });
+  const {odometroMotivo, ...visible} = quote;
+  const bytes = isWolf ? await buildWolfQuotePdf({ ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio }) : await buildWorkshopQuotePdf(org.name, { ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio });
   const filename = isWolf ? workshopQuoteFilename(quote) : `${quote.folio}.pdf`;
   const disposition = new URL(request.url).searchParams.get("print") === "1" ? "inline" : "attachment";
   return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${disposition}; filename="${filename}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

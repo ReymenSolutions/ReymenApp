@@ -7,6 +7,9 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Esa placa o identificación ya pertenece a otro vehículo.": "These plates or ID already belong to another vehicle.",
+  "El vehículo o el borrador cambió. Compara los datos antes de guardar.": "The vehicle or draft changed. Compare the details before saving.",
+  "Revisa la identificación y los motivos del vehículo.": "Check vehicle identification and reasons for missing details.",
   "La orden cambió. Revisa la recepción y el diagnóstico antes de avanzar.": "The order changed. Review reception and diagnosis before continuing.",
   "La solicitud cambió. Abre otra pestaña para comparar antes de guardar.": "The request changed. Open another tab to compare before saving.",
   "Este intento ya guardó otra cotización. Revisa el borrador antes de iniciar otra.": "This attempt saved a different quote. Review the draft before starting another one.",
