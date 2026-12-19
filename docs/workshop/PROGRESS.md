@@ -401,3 +401,7 @@ npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts sr
 NO PROBADO (local) PostgreSQL, Nginx, Playwright y Facturapi. Para la configuración de staging, validar en contenedor aislado con el servicio app de pruebas disponible mediante `nginx -t` y comprobar que una descarga con token sintético no figure en access.log.
 
 PASA localmente en la corrección de F1. Prisma validate y generate, TypeScript, ESLint de los archivos TS/TSX modificados y 82 de 82 pruebas en 23 archivos sin PostgreSQL.
+
+### 2026-12-19 · F2, recorrido automático simulado
+
+`npx vitest run src/lib/workshop/fiscal/flow.test.ts` pasó 2 de 2 recorridos en memoria. Se ejercitan las acciones, comprobación de acceso, vista previa persistida, confirmación, doble toque, timbrado, rutas GET de PDF y XML, rechazo a otro tenant y a un agente y cancelación con motivo. El segundo caso pierde la respuesta después de emitir y recupera por identidad con una sola emisión. El proveedor, sesión, base y archivos son sintéticos. PASA la suite sin base, 84 de 84 en 24 archivos. NO PROBADO (local) el bloqueo concurrente real y la entrega contra un PAC. La prueba PostgreSQL existente de concurrencia se incluye en el comando de nube anterior.

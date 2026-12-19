@@ -47,3 +47,7 @@ Se confirmaron los siete hallazgos en 146ad0f. La frecuencia de la diferencia de
 El documento del emisor verificado queda identificado incluso si las descargas o el total fallan. Si el total difiere, se permite consultar o cancelar con el mismo ID y UUID, sin reenviar, publicar archivos ni alterar el importe de Caja. Un emisor inactivo permite consultar, nunca emitir. La cancelación rechazada por 400/422 requiere confirmar vigencia y ausencia de solicitud por GET antes de liberar el motivo. Si había diferencia de total, vuelve a INCIERTA para conservar esa alerta. Timeout, conflicto y fallos del servicio mantienen la solicitud pendiente.
 
 Bloqueo provisional de devoluciones y cancelación de orden con factura ENVIANDO, INCIERTA, TIMBRADA o CANCELACION_PENDIENTE bajo el bloqueo de la orden. **Revisar con contador** cuándo exigir cancelación, sustitución o nota de crédito. La configuración de Nginx de staging omite el acceso a descargas fiscales en su registro. Antes de activar, comprobar además registros de errores, aplicación, proxies externos y telemetría. No se modificó ningún servidor.
+
+### 19 dic 2026 · F2
+
+El proveedor simulado y el doble de persistencia existen solo en pruebas. El recorrido automático invoca las acciones y rutas privadas con su control de acceso. No se incorpora ningún modo de suplantación ni se habilita la emisión.
