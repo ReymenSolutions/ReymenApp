@@ -977,6 +977,9 @@
       if (result.status === 404) { bookingOn = false; drawAppt(); return true; }
       if (result.status !== 200 || !result.data) return false;
       bookingOn = result.data.enabled === true;
+      // El permiso de avisos solo se pide cuando el servidor dice que se envían.
+      $("#chat-b-wa-row").hidden = result.data.whatsappNotices !== true;
+      $("#chat-b-nowa").hidden = result.data.whatsappNotices === true;
       setAppt(result.data.request, true);
       return true;
     };
@@ -1057,8 +1060,7 @@
       var okPhone = contactField(bPhone, "#chat-b-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
       var okConsent = contactField(bConsent, "#chat-b-consent-error", bConsent.checked ? null : "chatConsent");
       if (!okTime || !okName || !okPhone || !okConsent) { (!okTime ? (bTime.disabled ? bDate : bTime) : !okName ? bName : !okPhone ? bPhone : bConsent).focus(); return; }
-      var data = { startsAt: bTime.value, name: name, phone: phone, marca: $("#chat-b-make").value.trim(), modelo: $("#chat-b-model").value.trim(), notes: $("#chat-b-notes").value.trim(), whatsappConsent: false };
-      // whatsappConsent vuelve a preguntarse cuando algo envíe esos avisos (C4); hoy la respuesta sale solo en este chat.
+      var data = { startsAt: bTime.value, name: name, phone: phone, marca: $("#chat-b-make").value.trim(), modelo: $("#chat-b-model").value.trim(), notes: $("#chat-b-notes").value.trim(), whatsappConsent: !$("#chat-b-wa-row").hidden && $("#chat-b-wa").checked };
       // El mismo envío repetido lleva la misma llave: si la respuesta se perdió, no se piden dos citas.
       var signature = JSON.stringify(data);
       if (!bookingOp || bookingOp.signature !== signature) bookingOp = { id: newSession(), version: chatState.contactVersion, signature: signature };

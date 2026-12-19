@@ -15,7 +15,7 @@ import { ArrivalBookingError, arrivalConfiguration, arrivalContext, arrivalSlots
 import { CHAT_SUBJECT, SESSION_ID_RE, WOLF_PRIVACY_VERSION, chatHandle, contactHistory, noteKeptContact, upsertChatLead } from "./web-chat";
 
 // Citas que pide el cliente en el chat y autoriza el dueño. Toda la decisión vive aquí, sin saber de pantallas: la usan el
-// portal y el chat, y la usará WhatsApp (C4) con las mismas reglas. El servidor valida horario, versión y organización; ni
+// portal, el chat y WhatsApp (appointment-whatsapp.ts) con las mismas reglas. El servidor valida horario, versión y organización; ni
 // la IA ni el navegador deciden nada.
 
 type Tx = Prisma.TransactionClient;
@@ -104,18 +104,18 @@ const NOTICE: Record<NoticeKind, { es: (when: string) => string; en: (when: stri
   cancelled: { es: (w) => `El taller canceló tu cita del ${w}. Puedes pedir otro horario.`, en: (w) => `The shop cancelled your appointment on ${w}. You can request another time.` },
   restored: { es: (w) => `El taller reactivó tu cita: está programada para el ${w}. Todavía no está confirmada.`, en: (w) => `The shop reactivated your appointment: it is scheduled for ${w}. It is not confirmed yet.` },
 };
-const formatWhen = (date: Date, timezone: string, lang: string) =>
+export const formatWhen = (date: Date, timezone: string, lang: string) =>
   new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", { timeZone: timezone, dateStyle: "full", timeStyle: "short" }).format(date);
 /** «9:00 a.m.» ya trae punto: evita «a.m..» al cerrar la frase. */
 const singleDot = (text: string) => text.replace(/\.\.(?=\s|$)/g, ".");
 const timezoneOf = async (tx: Tx, organizationId: string) => (await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } })).timezone;
 
-/** El permiso se revisa en cada aviso. Quien entregue el mensaje (C4) debe volver a revisarlo antes de enviar. */
+/** El permiso se revisa en cada aviso. appointment-whatsapp.ts lo vuelve a revisar antes de enviar. */
 export const mayNotifyByWhatsapp = (r: Pick<AppointmentRequest, "whatsappConsentAt" | "whatsappRevokedAt">) => !!r.whatsappConsentAt && !r.whatsappRevokedAt;
 
 /**
- * Aviso al cliente: queda en su conversación y, solo con su permiso, en la bandeja de salida (DomainEvent). Nadie la envía
- * todavía; el conector es C4. La llave por solicitud, versión y tipo impide repetirlo. Sin teléfono ni nombre en el evento.
+ * Aviso al cliente: queda en su conversación y, solo con su permiso, en la bandeja de salida (DomainEvent). De ahí lo envía
+ * appointment-whatsapp.ts, si está encendido. La llave por solicitud, versión y tipo impide repetirlo. Sin teléfono ni nombre en el evento.
  */
 async function notifyCustomer(tx: Tx, request: AppointmentRequest, kind: NoticeKind, startTime: Date, timezone: string, at: Date) {
   const lang = request.lang === "en" ? "en" : "es";

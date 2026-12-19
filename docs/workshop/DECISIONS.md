@@ -61,6 +61,15 @@ Decisiones provisionales del 19 dic 2026, tomadas a petición del usuario para c
 - WhatsApp será con Twilio, que ya tiene flujo en n8n. Falta el número.
 - TEST sigue en modo simulado, sin clave de IA.
 
+## 19 dic 2026: avisos de citas por WhatsApp
+
+- **El aviso al dueño lleva siempre un enlace a la app; decidir dentro de WhatsApp es un interruptor aparte y apagado.** La clave del botón impide falsificarlo, reenviarlo o usarlo tarde, pero no comprueba quién tiene el teléfono en la mano. La app sí pide iniciar sesión.
+- **El número y el usuario que autoriza se fijan en el servidor**, no en la base ni en n8n. El permiso se comprueba en cada respuesta.
+- **«Proponer otra hora» abre la app**, porque hay que elegir un horario libre. El texto escrito nunca decide.
+- **Siempre plantilla, también dentro de las 24 horas:** un solo camino, sin depender de cuándo escribió el cliente por última vez.
+- **Tres interruptores separados** (dueño, cliente y botones), para encender y apagar cada uno sin afectar a los demás. En TEST no sale nada.
+- **El contacto con una cita en pie no cambia desde el chat.** Puede ser otra persona en el mismo navegador; el equipo ve la nota y decide.
+
 ## 19 dic 2026 — F1, integración fiscal de Wolf
 
 - Partimos de `e259d73` e integramos `5022772` por merge. Reventa conserva las 14 migraciones y el esquema de la rama de TEST. Su última migración es `20261229090000_resale_reply_versions`. La fiscal pasa al final como `20261230090000_workshop_fiscal_sandbox`. La fecha sirve para ordenar los archivos.

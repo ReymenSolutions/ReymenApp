@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clientIp } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { AppointmentRequestError, appointmentRequestSchema, chatBookingAvailable, getCustomerRequest, hasAppointmentRequest, requestAppointment, respondToAppointmentRequest, type AppointmentRequestErrorCode } from "@/lib/workshop/appointment-requests";
+import { customerWhatsappEnabled } from "@/lib/workshop/appointment-whatsapp";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
 import { SESSION_ID_RE, chatHandle, resolvePublicSite } from "@/lib/workshop/web-chat";
 
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     if (!target.org) return reply({ error: "unavailable" }, 404);
     const orgId = target.org.id;
     // Ver, responder y cancelar no dependen del interruptor: apagarlo solo detiene las solicitudes nuevas.
-    if (body.action === "status") return reply({ enabled: await chatBookingAvailable(), request: await getCustomerRequest(orgId, chatHandle(body.sessionId)) });
+    if (body.action === "status") return reply({ enabled: await chatBookingAvailable(), whatsappNotices: customerWhatsappEnabled(), request: await getCustomerRequest(orgId, chatHandle(body.sessionId)) });
     if (body.action === "answer") {
       const limited = await overLimit([[`answer:${visitor}`, 30, HOUR]]);
       return limited ?? reply({ request: await respondToAppointmentRequest({ organizationId: orgId, requesterHandle: chatHandle(body.sessionId), requestId: body.requestId, expectedVersion: body.version, accept: body.accept }) });

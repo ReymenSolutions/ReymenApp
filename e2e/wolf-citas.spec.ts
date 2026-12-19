@@ -15,7 +15,7 @@ type Body = Record<string, unknown>;
 
 /** Servidor simulado: guarda una solicitud y aplica la regla de versiones. `taken` simula que ganaron el horario. */
 async function shop(context: BrowserContext, { enabled = true, lang = "es" } = {}) {
-  const state = { enabled, topic: "appointment_form", down: false, request: null as Request | null, slots: [NINE, TEN], taken: false, lost: false, sent: [] as Body[], chats: [] as Body[], asked: [] as Body[], errors: [] as string[] };
+  const state = { enabled, whatsappNotices: undefined as boolean | undefined, topic: "appointment_form", down: false, request: null as Request | null, slots: [NINE, TEN], taken: false, lost: false, sent: [] as Body[], chats: [] as Body[], asked: [] as Body[], errors: [] as string[] };
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -38,7 +38,7 @@ async function shop(context: BrowserContext, { enabled = true, lang = "es" } = {
         if (body.version !== state.request!.version) return json(409, { error: "stale" });
         Object.assign(state.request!, { version: state.request!.version + 1, status: body.accept ? "confirmed" : "withdrawn" });
       }
-      return json(200, { enabled: state.enabled, request: view() });
+      return json(200, { enabled: state.enabled, whatsappNotices: state.whatsappNotices, request: view() });
     }
     try {
       return await route.fulfill({ contentType: TYPES[path.extname(url.pathname)] ?? "application/octet-stream", body: await readFile(path.join(ROOT, path.normalize(url.pathname))) });
@@ -81,7 +81,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.locator("#chat-b-consent-error")).not.toBeEmpty();
       expect(state.sent).toHaveLength(0);
       // Nadie envía esos avisos todavía: no se ofrece la casilla y se dice dónde sale la respuesta.
-      await expect(page.locator("#chat-booking input[type=checkbox]")).toHaveCount(1);
+      await expect(page.locator("#chat-booking input[type=checkbox]:visible")).toHaveCount(1);
+      await expect(page.locator("#chat-booking")).toContainText("Por ahora no mandamos avisos por WhatsApp");
       await expect(page.locator("#chat-booking")).toContainText("La respuesta sale en este chat");
       await fill(page);
       await submit(page);
@@ -287,6 +288,26 @@ test("con las citas del chat apagadas no se piden nuevas, pero la abierta se pue
   await card(page).getByRole("button", { name: "Aceptar esta hora" }).click();
   await expect(card(page)).toContainText("Tu cita está confirmada");
   expect(state.errors).toEqual([]);
+});
+
+test("con los avisos encendidos ofrece el permiso sin marcarlo, y solo viaja si la persona lo marca", async ({ context }) => {
+  const { state, visit } = await shop(context);
+  state.whatsappNotices = true;
+  const page = await visit();
+  await page.locator("#chat-book").click();
+  await expect(page.locator("#chat-b-nowa")).toBeHidden();
+  const permission = page.getByRole("checkbox", { name: /avisos de esta cita/ });
+  await expect(permission).toBeVisible();
+  await expect(permission).not.toBeChecked();
+  await fill(page);
+  state.taken = true;
+  await submit(page);
+  await expect(page.locator("#chat-booking-status")).toContainText("acaba de ocuparse");
+  await permission.check();
+  await page.locator("#chat-b-time").selectOption(TEN);
+  await submit(page);
+  await expect(card(page)).toBeVisible();
+  expect(state.sent.map((b) => b.whatsappConsent)).toEqual([false, true]);
 });
 
 test("en inglés", async ({ context }) => {

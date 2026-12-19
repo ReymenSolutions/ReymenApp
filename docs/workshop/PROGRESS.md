@@ -2,6 +2,22 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## C4: WhatsApp listo para conectarse (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).
+
+- **Canal de WhatsApp:** usa el flujo que ya existía (`n8n/workflows/reymen-inbox-whatsapp-twilio.json`). En «Agente IA» queda en Sugerir aunque el chat del sitio esté en Automático; ahora hay una prueba que lo fija.
+- **Avisos de citas** (`src/lib/workshop/appointment-whatsapp.ts`): el reloj los toma de la bandeja de salida y n8n los envía como plantilla. Antes de cada envío se vuelven a leer la versión, el estado y el permiso, y el mensaje va al teléfono autorizado para esa cita, no al actual del contacto. Un aviso de más de un día no sale.
+- **Si n8n rechaza un aviso**, la bandeja lo reintenta. Si no contesta a tiempo, no se repite, para no mandar dos: queda en la bitácora como incierto.
+- **Respuesta del dueño** (`/api/webhooks/n8n/workshop-whatsapp`): usa el mismo servicio que la app. Cada botón lleva una clave firmada por Reymen, que n8n no puede fabricar.
+- **Permiso del cliente:** la casilla del chat aparece sola cuando se encienden los avisos al cliente. Viene sin marcar y es opcional.
+- **BAJA / STOP** llega ahora desde el flujo de WhatsApp, y vale aunque los avisos estén apagados.
+- **Otros negocios que usan el mismo flujo** no cambian: lo nuevo solo se activa con `dueno` en su renglón.
+
+Probado en local con dobles, incluido el código de los nodos de n8n. **NO PROBADO (local):** un n8n real, Twilio, WhatsApp, la aprobación de las plantillas y el recorrido con PostgreSQL.
+
+**Límite conocido:** «enviado» significa que Twilio lo aceptó. Si después no se entrega, se ve en Twilio, no en Reymen.
+
 ## Citas del chat: cuatro correcciones antes de los avisos (19 dic 2026)
 
 Rama `claude/wolf-whatsapp`, sin publicar.
