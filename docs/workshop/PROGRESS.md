@@ -362,3 +362,29 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 La prueba de integración cubre exclusiones, valores nulos y aislamiento por organización. **NO PROBADO (local)**: requiere PostgreSQL.
 
 - 19 dic 2026 · U1 · [Auditoría de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisión estática con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
+
+## 9 diciembre 2026 — Facturación Fase 2A sandbox
+
+Implementación inicial Fase 2A sandbox: esquema/migración, adaptador Facturapi intercambiable, cifrado CSD local, preview/emisión idempotente/conciliación, UI Owner, archivos privados, reenvío y cancelación auditada. No se usaron credenciales ni CSD reales; no se emitió contra PAC ni se desplegó. La aceptación contra sandbox real queda pendiente de credenciales de prueba y validación del contador. Ver informe para límites concretos.
+
+Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+Verificación local de la entrega fiscal: migración desde cero en PostgreSQL desechable, 46 pruebas aprobadas (9 archivos), tipos, lint y build aprobados. Incluye doble clic concurrente, timeout, rechazo corregible, CSD sintético, límites de Owner/tenant y regresión de Talleres. Pendiente integración con sandbox real del PAC y aceptación visual autenticada; no desplegado.
+
+
+### Cierre técnico independiente — Fase 2A
+
+Cierre independiente sin datos del cliente: 56 pruebas de unidad/integración y 8 Playwright autenticadas (móvil/escritorio, claro/oscuro) aprobadas localmente. Corregidos contraste por tema global, enlaces firmados bloqueados por proxy, motivo pendiente al recargar, edición del borrador, autorización ligada a revisión y cobro vigente, y respuestas tardías de leases. Añadidos preflight y CI fiscal dedicado. Sin emisión ni mensajes reales; integración PAC permanece pendiente de credenciales sandbox. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
+
+Owner fiscal exige usuario vigente en BD y sesión directa; no suplantación. Verificadas revisiones, lease fencing y consistencia por concepto antes de enviar al PAC.
+
+### 2026-12-19 — F1, integración de facturación en codex/wolf-fiscal-integracion
+
+Merge de la rama fiscal `5022772` sobre `e259d73`. En Prisma conservamos íntegro el bloque de Reventa y agregamos los cinco modelos fiscales, sus relaciones inversas, el índice compuesto de Customer y campos opcionales en conceptos. En el proxy mantuvimos el feed y las demás protecciones. Solo GET a la ruta exacta de PDF o XML con token no vacío llega sin sesión al verificador original `verifyFiscalFile`. Este registro conserva las dos cronologías. Las cifras del 9 de diciembre pertenecen a la rama anterior.
+
+Se ordenó la migración fiscal después de Reventa sin alterar su SQL. **No ejecutar deploy sobre una base con la migración anterior sin revisar el historial**. Ver [decisión](DECISIONS.md) y [comandos para la nube](FACTURACION_F1.md). La interfaz fiscal admite español e inglés. El sandbox permanece apagado por defecto.
+
+- PASA en WSL con Node 22.24.0 y Prisma 6.19.3. `npx prisma validate`, `npx prisma generate`, `npx tsc --noEmit -p .`, ESLint en 30 archivos TS/TSX y `git diff --cached --check`. Para Prisma se usó `DATABASE_URL=postgresql://localhost:5432/f1_ficticia`.
+- PASA `npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop/FiscalForms.test.tsx --exclude '**/*.integration.test.ts'`. 65/65 en 16 archivos, 16 fiscales de biblioteca, 3 de formularios, 16 del proxy y 30 adicionales de Talleres.
+- El preflight sin configuración bloqueó las siete condiciones previstas, salida 1. Playwright enumeró 8 casos con `--list`. El workflow fiscal usa PostgreSQL 16 desechable, datos sintéticos y ningún secreto PAC. Playwright fuerza asociaciones PAC vacías. Los scripts de fixtures exigen base local `fiscal_browser_test` y consentimiento explícito. El workflow fiscal corre en PR según rutas o al subir a main. Este push de rama no lo dispara.
+- **NO PROBADO (local)**. PostgreSQL, historial y deploy en los tres escenarios, comparación de esquemas, bloqueo del índice de Customer, cuatro archivos de integración con base y ejecución de Playwright. CI pendiente. Sin llamadas al PAC, timbrado, despliegue ni activación. F2 y F3 fuera de este cambio.
