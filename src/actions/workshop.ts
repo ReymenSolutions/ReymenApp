@@ -593,6 +593,7 @@ async function requireWorkshopOperator() {
 }
 
 const receptionInput = z.object({
+  version: z.string().datetime(),
   kilometrajeIngreso: z.number().int().min(0).max(10_000_000),
   nivelCombustible: z.string().trim().min(1).max(60),
   fallaReportada: z.string().trim().min(2).max(2000),
@@ -607,13 +608,27 @@ export async function saveWorkshopReception(orderId: string, input: z.input<type
   const parsed = receptionInput.safeParse(input);
   if (!parsed.success) throw new UserError("Completa kilometraje, combustible, falla y checklist");
   const d = parsed.data;
+  const where = { ...assignment, id: orderId, organizationId: orgId, estado: { in: ["RECEPCION", "DIAGNOSTICO"] as WorkshopOrderStatus[] } };
+  const version = new Date(d.version);
+  const updatedAt = new Date(Math.max(Date.now(), version.getTime() + 1));
   const updated = await prisma.workshopWorkOrder.updateMany({
-    where: { ...assignment, id: orderId, organizationId: orgId, estado: { in: ["RECEPCION", "DIAGNOSTICO"] } },
-    data: { kilometrajeIngreso: d.kilometrajeIngreso, nivelCombustible: d.nivelCombustible, fallaReportada: d.fallaReportada, diagnostico: d.diagnostico || null, checklistRecepcion: { danosPrevios: d.danosPrevios, testigos: d.testigos, pertenencias: d.pertenencias } },
+    where: { ...where, updatedAt: version },
+    data: { updatedAt, kilometrajeIngreso: d.kilometrajeIngreso, nivelCombustible: d.nivelCombustible, fallaReportada: d.fallaReportada, diagnostico: d.diagnostico || null, checklistRecepcion: { danosPrevios: d.danosPrevios, testigos: d.testigos, pertenencias: d.pertenencias } },
   });
-  if (!updated.count) throw new UserError("Orden no disponible para recepción");
+  if (!updated.count) {
+    const current = await prisma.workshopWorkOrder.findFirst({ where, select: { updatedAt:true, kilometrajeIngreso:true, nivelCombustible:true,
+      fallaReportada:true, diagnostico:true, checklistRecepcion:true } });
+    if (!current) throw new UserError("Orden no disponible para recepción");
+    const list = (current.checklistRecepcion ?? {}) as Record<string,string>;
+    return { conflict: true as const, version: current.updatedAt.toISOString(), fields: {
+      kilometrajeIngreso: String(current.kilometrajeIngreso), nivelCombustible: current.nivelCombustible ?? "",
+      fallaReportada: current.fallaReportada ?? "", diagnostico: current.diagnostico ?? "",
+      danosPrevios: list.danosPrevios ?? "", testigos: list.testigos ?? "", pertenencias: list.pertenencias ?? "",
+    }};
+  }
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.reception", resource: "WorkshopWorkOrder", resourceId: orderId });
   revalidatePath("/portal/workshop");
+  return { conflict: false as const, version: updatedAt.toISOString() };
 }
 
 const workshopAdvanceState = z.enum(["DIAGNOSTICO", "EN_REPARACION", "LISTA_PARA_ENTREGA"]);

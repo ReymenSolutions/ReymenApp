@@ -6,11 +6,12 @@ import { toast } from "sonner";
 import { advanceWorkshopOrder, authorizeWorkshopCredit, deliverWorkshopOrder, recordWorkshopOrderPayment, saveWorkshopReception, setWorkshopInvoiceRequested } from "@/actions/workshop";
 import { PaymentReceipt, usePaymentReceipt } from "./PaymentReceipt";
 import { useRefreshSuccess } from "./useWorkshopAttempt";
+import { mergeReception } from "@/lib/workshop/reception";
 import { getErrorMessage } from "@/lib/user-error";
 
 type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
 
-export function OrderOperations({ scope, quoteId, canCollectDelivered = false, id, estado, kilometrajeIngreso, nivelCombustible, fallaReportada, diagnostico, checklist, saldo, facturaSolicitada, canManageFinancials, lang }: { scope: string; quoteId: string; canCollectDelivered?:boolean; id: string; estado: string; kilometrajeIngreso: number; nivelCombustible: string | null; fallaReportada: string | null; diagnostico: string | null; checklist: { danosPrevios?: string; testigos?: string; pertenencias?: string }; saldo?: string; facturaSolicitada?: boolean; canManageFinancials: boolean; lang: string }) {
+export function OrderOperations({ version, scope, quoteId, canCollectDelivered = false, id, estado, kilometrajeIngreso, nivelCombustible, fallaReportada, diagnostico, checklist, saldo, facturaSolicitada, canManageFinancials, lang }: { version: string; scope: string; quoteId: string; canCollectDelivered?:boolean; id: string; estado: string; kilometrajeIngreso: number; nivelCombustible: string | null; fallaReportada: string | null; diagnostico: string | null; checklist: { danosPrevios?: string; testigos?: string; pertenencias?: string }; saldo?: string; facturaSolicitada?: boolean; canManageFinancials: boolean; lang: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const attempt = usePaymentReceipt(canManageFinancials ? scope : "", quoteId);
@@ -55,30 +56,60 @@ export function OrderOperations({ scope, quoteId, canCollectDelivered = false, i
     finally { setBusy(false); }
   }
 
+  const fields = { kilometrajeIngreso: String(kilometrajeIngreso), nivelCombustible: nivelCombustible ?? "",
+    fallaReportada: fallaReportada ?? "", diagnostico: diagnostico ?? "", danosPrevios: checklist.danosPrevios ?? "",
+    testigos: checklist.testigos ?? "", pertenencias: checklist.pertenencias ?? "" };
+  type Fields = typeof fields;
+  const [draft, setDraft] = useState<{version:string; base:Fields; values:Fields}>();
+  const [conflict, setConflict] = useState<{version:string; fields:Fields}>();
+  const values = draft?.values ?? fields;
+  const editable = ["RECEPCION", "DIAGNOSTICO"].includes(estado);
+  function bind(key: keyof Fields) {
+    return { name:key, value:values[key], disabled: busy || !editable,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft({
+        version: draft?.version ?? version, base: draft?.base ?? fields, values: {...values,[key]:e.target.value},
+      }) };
+  }
   async function saveReception(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    await run(() => saveWorkshopReception(id, {
-      kilometrajeIngreso: Number(data.get("kilometrajeIngreso")), nivelCombustible: String(data.get("nivelCombustible") ?? ""),
-      fallaReportada: String(data.get("fallaReportada") ?? ""), diagnostico: String(data.get("diagnostico") ?? ""),
-      danosPrevios: String(data.get("danosPrevios") ?? ""), testigos: String(data.get("testigos") ?? ""), pertenencias: String(data.get("pertenencias") ?? ""),
-    }), es ? "Recepción guardada" : "Reception saved");
+    if (busy || conflict || !editable) return;
+    setBusy(true);
+    try {
+      const result = await saveWorkshopReception(id, { ...values, version: draft?.version ?? version, kilometrajeIngreso:Number(values.kilometrajeIngreso) });
+      if (result.conflict) { setConflict(result); return; }
+      setConflict(undefined);
+      setDraft(undefined);
+      refresh(es ? "Recepción guardada" : "Reception saved");
+    } catch (error) {
+      toast.error(getErrorMessage(error, es ? "No se pudo guardar" : "Could not save"));
+    } finally { setBusy(false); }
   }
 
   return <div className="space-y-4 border-t border-slate-100 pt-4">
     <div className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-slate-900">{es ? step[0] : step[1]}</p><p className="mt-1 text-xs text-slate-600">{es ? step[2] : step[3]}</p></div>
     {canManageFinancials && <a href={`/api/workshop/orders/${id}/pdf`} className="inline-block rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold">{es ? "Descargar orden PDF" : "Download work order PDF"}</a>}
-    {["RECEPCION", "DIAGNOSTICO"].includes(estado) && <form onSubmit={saveReception} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
-      <label className="text-xs font-medium">{es ? "Kilometraje de ingreso" : "Arrival mileage"}<input className={`${field} mt-1`} type="number" name="kilometrajeIngreso" min="0" defaultValue={kilometrajeIngreso} required /></label>
-      <label className="text-xs font-medium">{es ? "Nivel de combustible" : "Fuel level"}<input className={`${field} mt-1`} name="nivelCombustible" defaultValue={nivelCombustible ?? ""} required /></label>
-      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué falla reporta el cliente?" : "What issue did the customer report?"}<input className={`${field} mt-1`} name="fallaReportada" defaultValue={fallaReportada ?? ""} required /></label>
-      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué encontraste al revisar?" : "What did you find?"}<input className={`${field} mt-1`} name="diagnostico" defaultValue={diagnostico ?? ""} /></label>
+    {(editable || draft) && <form onSubmit={saveReception} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
+      <label className="text-xs font-medium">{es ? "Kilometraje de ingreso" : "Arrival mileage"}<input className={`${field} mt-1`} type="number" {...bind("kilometrajeIngreso")} min="0" max="10000000" required /></label>
+      <label className="text-xs font-medium">{es ? "Nivel de combustible" : "Fuel level"}<input className={`${field} mt-1`} {...bind("nivelCombustible")} required /></label>
+      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué falla reporta el cliente?" : "What issue did the customer report?"}<input className={`${field} mt-1`} {...bind("fallaReportada")} required /></label>
+      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué encontraste al revisar?" : "What did you find?"}<input className={`${field} mt-1`} {...bind("diagnostico")} /></label>
       <details className="sm:col-span-2"><summary className="cursor-pointer text-xs font-semibold text-blue-800">{es ? "Checklist del vehículo: daños, testigos y pertenencias" : "Vehicle checklist: damage, warning lights and belongings"}</summary><div className="mt-2 grid gap-2 sm:grid-cols-3">
-        <label className="text-xs">{es ? "Daños previos" : "Prior damage"}<input className={`${field} mt-1`} name="danosPrevios" defaultValue={checklist.danosPrevios ?? ""} /></label>
-        <label className="text-xs">{es ? "Testigos encendidos" : "Warning lights"}<input className={`${field} mt-1`} name="testigos" defaultValue={checklist.testigos ?? ""} /></label>
-        <label className="text-xs">{es ? "Pertenencias" : "Belongings"}<input className={`${field} mt-1`} name="pertenencias" defaultValue={checklist.pertenencias ?? ""} /></label>
+        <label className="text-xs">{es ? "Daños previos" : "Prior damage"}<input className={`${field} mt-1`} {...bind("danosPrevios")} /></label>
+        <label className="text-xs">{es ? "Testigos encendidos" : "Warning lights"}<input className={`${field} mt-1`} {...bind("testigos")} /></label>
+        <label className="text-xs">{es ? "Pertenencias" : "Belongings"}<input className={`${field} mt-1`} {...bind("pertenencias")} /></label>
       </div></details>
-      <button disabled={busy} className={`${button} sm:col-span-2`}>{es ? "Guardar datos del vehículo" : "Save vehicle details"}</button>
+      {!editable && <p role="alert">{es ? "La orden avanzó. Conservamos tu captura para que puedas copiarla." : "The order advanced. Your entries are still here to copy."}</p>}
+      {conflict && <div role="alert" className="min-w-0 break-words rounded-lg border border-amber-500 p-3 text-sm sm:col-span-2">
+        <p>{es ? "La recepción cambió. Compara lo guardado con tus datos." : "Reception changed. Compare the saved details with your entries."}</p>
+        {(Object.keys(values) as (keyof Fields)[]).filter(k => values[k] !== conflict.fields[k]).map(k => <p key={k}>
+          {({kilometrajeIngreso:"Km",nivelCombustible:es?"Combustible":"Fuel",fallaReportada:es?"Falla":"Issue",diagnostico:es?"Diagnóstico":"Diagnosis",danosPrevios:es?"Daños":"Damage",testigos:es?"Testigos":"Warnings",pertenencias:es?"Pertenencias":"Belongings"})[k]} · {conflict.fields[k] || "—"}
+        </p>)}
+        <button type="button" className={button} onClick={() => {
+          setDraft({version:conflict.version,base:conflict.fields,values:mergeReception(draft?.base ?? fields,values,conflict.fields)});
+          setConflict(undefined);
+        }}>{es ? "Traer lo guardado y conservar mis cambios para revisar" : "Load saved details and keep my changes for review"}</button>
+      </div>}
+      <button disabled={busy || !!conflict || !editable} className={`${button} sm:col-span-2`}>{es ? "Guardar datos del vehículo" : "Save vehicle details"}</button>
     </form>}
     {["RECEPCION", "EN_REPARACION", "LISTA_PARA_ENTREGA"].includes(estado) && <label className="block text-xs text-slate-600">{es ? "Subir foto" : "Upload photo"} · {estado === "LISTA_PARA_ENTREGA" ? (es ? "entrega" : "delivery") : estado === "EN_REPARACION" ? (es ? "proceso" : "work") : (es ? "recepción" : "reception")}<input className="mt-1 block w-full text-xs" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => upload(estado === "LISTA_PARA_ENTREGA" ? "ENTREGA" : estado === "EN_REPARACION" ? "PROCESO" : "RECEPCION", event.target.files?.[0] ?? null)} /></label>}
     {estado === "RECEPCION" && <button className={button} disabled={busy} onClick={() => run(() => advanceWorkshopOrder(id, "DIAGNOSTICO"), es ? "Orden en diagnóstico" : "Order in diagnosis")}>{es ? "Pasar a diagnóstico" : "Move to diagnosis"}</button>}

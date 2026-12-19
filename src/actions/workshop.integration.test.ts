@@ -31,6 +31,9 @@ describe("workshop tenant integration", () => {
   let customerB: { id: string };
   let quoteId: string;
   let ownerId: string;
+  async function orderVersion(id: string) {
+    return (await prisma.workshopWorkOrder.findUniqueOrThrow({where:{id}})).updatedAt.toISOString();
+  }
 
   beforeAll(async () => {
     orgA = await createTestOrg("Workshop A");
@@ -396,7 +399,8 @@ describe("workshop tenant integration", () => {
     await setWorkshopInvoiceRequested(order.id, true);
     expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).facturaSolicitada).toBe(true);
     await expect(advanceWorkshopOrder(order.id, "DIAGNOSTICO")).rejects.toThrow(/fotos/i);
-    await saveWorkshopReception(order.id, { kilometrajeIngreso: 30000, nivelCombustible: "medio", fallaReportada: "Cambio de filtro", danosPrevios: "ninguno", testigos: "ninguno", pertenencias: "ninguna" });
+    const beforeReception = await orderVersion(order.id);
+    await saveWorkshopReception(order.id, { version:beforeReception, kilometrajeIngreso: 30000, nivelCombustible: "medio", fallaReportada: "Cambio de filtro", danosPrevios: "ninguno", testigos: "ninguno", pertenencias: "ninguna" });
     const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).png().toBuffer();
     async function addPhoto(phase: string) {
       const form = new FormData(); form.set("phase", phase); form.set("file", new File([png], "photo.png", { type: "image/png" }));
@@ -405,8 +409,10 @@ describe("workshop tenant integration", () => {
     const oversized = new Request(`http://localhost/api/workshop/orders/${order.id}/photos`, { method: "POST", headers: { origin: "http://localhost", "content-type": "multipart/form-data; boundary=test" }, body: new Uint8Array(5 * 1024 * 1024 + 16 * 1024 + 1) });
     expect((await uploadPhoto(oversized, { params: Promise.resolve({ id: order.id }) })).status).toBe(400);
     expect((await addPhoto("RECEPCION")).status).toBe(201);
+    expect(await saveWorkshopReception(order.id, {version:beforeReception,kilometrajeIngreso:30000,nivelCombustible:"lleno",fallaReportada:"Cambio de filtro",danosPrevios:"",testigos:"",pertenencias:""}))
+      .toMatchObject({conflict:true,fields:{nivelCombustible:"medio"}});
     await advanceWorkshopOrder(order.id, "DIAGNOSTICO");
-    await saveWorkshopReception(order.id, { kilometrajeIngreso: 30000, nivelCombustible: "medio", fallaReportada: "Cambio de filtro", diagnostico: "Filtro requiere reemplazo", danosPrevios: "ninguno", testigos: "ninguno", pertenencias: "ninguna" });
+    await saveWorkshopReception(order.id, { version:await orderVersion(order.id), kilometrajeIngreso: 30000, nivelCombustible: "medio", fallaReportada: "Cambio de filtro", diagnostico: "Filtro requiere reemplazo", danosPrevios: "ninguno", testigos: "ninguno", pertenencias: "ninguna" });
     await expect(advanceWorkshopOrder(order.id, "EN_REPARACION")).rejects.toThrow(/existencias/i);
     await createWorkshopPurchase({ requestKey: crypto.randomUUID(), proveedor: "Proveedor local", paid: false, lines: [{ partId: part.id, cantidad: "1", costoUnitarioNeto: "50.00" }] });
     await advanceWorkshopOrder(order.id, "EN_REPARACION");
@@ -468,7 +474,7 @@ describe("workshop tenant integration", () => {
     await expect(setWorkshopInvoiceRequested(order.id, false)).rejects.toThrow(/no disponible/i);
     await recordWorkshopOrderPayment(order.id, { requestKey: crypto.randomUUID(), monto: "75.60", metodo: "TARJETA" });
     expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("0.00");
-    await expect(saveWorkshopReception(order.id, { kilometrajeIngreso: 30001, nivelCombustible: "medio", fallaReportada: "Editar", danosPrevios: "", testigos: "", pertenencias: "" })).rejects.toThrow(/no disponible/i);
+    await expect(saveWorkshopReception(order.id, { version:await orderVersion(order.id), kilometrajeIngreso: 30001, nivelCombustible: "medio", fallaReportada: "Editar", danosPrevios: "", testigos: "", pertenencias: "" })).rejects.toThrow(/no disponible/i);
     const photo = await prisma.workshopPhoto.findFirstOrThrow({ where: { organizationId: orgA.id, workOrderId: order.id } });
     const response = await readPhoto(new Request("http://localhost/photo"), { params: Promise.resolve({ id: photo.id }) });
     expect(response.status).toBe(200);
@@ -549,7 +555,7 @@ describe("workshop tenant integration", () => {
       await expect(getWorkshopPartStock(part.id)).rejects.toThrow(/no encontrada/i);
       await expect(createWorkshopPurchase(purchaseInput)).rejects.toThrow(/organización/i);
       await expect(recordWorkshopOrderPayment(order.id, { requestKey: crypto.randomUUID(), monto: "1.00", metodo: "EFECTIVO" })).rejects.toThrow(/no disponible/i);
-      await expect(saveWorkshopReception(order.id, { kilometrajeIngreso: 30001, nivelCombustible: "medio", fallaReportada: "Editar", danosPrevios: "", testigos: "", pertenencias: "" })).rejects.toThrow(/no disponible/i);
+      await expect(saveWorkshopReception(order.id, { version:await orderVersion(order.id), kilometrajeIngreso: 30001, nivelCombustible: "medio", fallaReportada: "Editar", danosPrevios: "", testigos: "", pertenencias: "" })).rejects.toThrow(/no disponible/i);
       expect(await prisma.workshopPurchase.count({ where: { organizationId: orgA.id } })).toBe(purchases);
       expect(await prisma.workshopCashMovement.count({ where: { organizationId: orgA.id } })).toBe(cash);
     } finally {

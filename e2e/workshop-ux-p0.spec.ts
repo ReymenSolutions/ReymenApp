@@ -113,3 +113,29 @@ test("P0-04 · dos personas cotizan una solicitud y la segunda conserva el preci
     await fits(other);
   } finally { await other.close(); }
 });
+
+async function makeOrder(folio: string, estado: "RECEPCION" | "DIAGNOSTICO") {
+  const vehicle = await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  const refs = {organizationId,vehicleId:vehicle.id,customerId:vehicle.customerId};
+  const quote = await db.workshopQuote.create({data:{...refs,servicioTitulo:folio,estado:"CONVERTIDA"}});
+  return db.workshopWorkOrder.create({data:{...refs,quoteId:quote.id,folio,estado,kilometrajeIngreso:100,
+    nivelCombustible:"medio",fallaReportada:"Frenos",diagnostico:"Revisión inicial",saldo:0,checklistRecepcion:{danosPrevios:""}}});
+}
+test("P0-05 · combinar los cambios de recepción en dos pestañas", async ({page}) => {
+  const order = await makeOrder("UX-05","RECEPCION");
+  const tab = await page.context().newPage();
+  const save = (p:Page) => p.getByRole("button",{name:"Guardar datos del vehículo"}).click();
+  for (const p of [page,tab]) await p.goto(root+"?tab=orders&orderId="+order.id);
+  await tab.getByLabel("Nivel de combustible").fill("lleno");
+  await page.getByText(/Checklist del vehículo/).click();
+  await page.getByLabel("Daños previos").fill("Puerta");
+  await save(page);
+  await expect(page.getByText("Recepción guardada",{exact:true})).toBeVisible();
+  await save(tab);
+  await tab.getByRole("button",{name:/Traer lo guardado/}).click();
+  await expect(tab.locator("input[name=danosPrevios]")).toHaveValue("Puerta");
+  await expect(tab.getByLabel("Nivel de combustible")).toHaveValue("lleno");
+  await save(tab);
+  await expect.poll(async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id:order.id}})).nivelCombustible).toBe("lleno");
+  await fits(tab);
+});
