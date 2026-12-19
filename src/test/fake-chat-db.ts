@@ -37,6 +37,10 @@ export function createFakeChatDb() {
     return Object.entries(where).every(([key, want]) => {
       if (want === undefined) return true;
       if (key === "OR") return (want as Row[]).some((w) => matches(table, row, w));
+      if (table === "conversation" && key === "messages") {
+        const { some } = want as { some: Row };
+        return tables.message.some((m) => m.conversationId === row.id && matches("message", m, some));
+      }
       if (RELATIONS[table]?.[key]) {
         const parent = related(table, row, key);
         return !!parent.row && matches(parent.other, parent.row, want as Row);
