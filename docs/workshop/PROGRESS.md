@@ -354,3 +354,9 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 2026-12-18 — [diseño de chat y citas con autorización del dueño](CHAT_IA_CITAS_DISENO.md). Diseño pendiente de implementación. TEST sin envíos externos.
 
 2026-12-18 — Diseño de citas pendiente de revisión. Se documentó el riesgo actual de recordatorios y el permiso específico para avisos de estado. Sin cambios de código.
+
+## C3: recordatorios de citas sin autorización (19 dic 2026)
+
+`/api/v1/appointments/due-reminders` ya no entrega citas de contactos con `doNotContact` ni reservas con origen `wolf_web` o `wolf_smartcard`, aunque estén confirmadas. Se mantiene así hasta que exista la autorización del dueño (C2). Las citas sin contacto o sin origen se siguen entregando. Es la única ruta que entrega estos recordatorios: `appointment-reminder-sent` solo registra el envío, `leads/due-followups` ya filtraba `doNotContact` y los recordatorios de mantenimiento usan su propio permiso. El filtro actúa al consultar; no retira mensajes que n8n ya hubiera tomado antes.
+
+La prueba de integración cubre exclusiones, valores nulos y aislamiento por organización. **NO PROBADO (local)**: requiere PostgreSQL.
