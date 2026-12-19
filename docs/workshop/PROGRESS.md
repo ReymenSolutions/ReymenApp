@@ -384,3 +384,5 @@ La prueba de integración cubre exclusiones, valores nulos y aislamiento por org
 ## C2: citas del chat con autorización del dueño (en curso, 19 dic 2026)
 
 Rama `claude/wolf-citas-autorizacion`. Pieza 1: estado `PENDING_APPROVAL` y tabla `AppointmentRequest` (migración aditiva `20261231090000`). Una cita por autorizar aparta su horario, pero queda fuera de recordatorios, Hoy, inicio y reportes, y no se puede confirmar ni reprogramar con las acciones normales. **NO PROBADO (local):** la migración y las pruebas con PostgreSQL.
+
+Pieza 2: servicio `src/lib/workshop/appointment-requests.ts` (pedir, autorizar, proponer, rechazar, responder) con versión, doble toque, auditoría y avisos en la conversación y en la bandeja de salida. El reloj de 5 minutos avisa una vez que la solicitud sigue en revisión y cierra las que llegan a su hora sin respuesta. Pruebas en memoria, en `appointment-requests.test.ts`; las carreras están en `appointment-requests.integration.test.ts`, **NO PROBADO (local)**.

@@ -12,6 +12,7 @@ import { sendDueTaskReminders } from "@/lib/tasks";
 import { notifyTaskReminder } from "@/lib/push";
 import { expireReservations } from "./resale/inventory";
 import { reconcileChatContacts } from "./workshop/web-chat";
+import { processAppointmentRequests } from "./workshop/appointment-requests";
 
 // Llave del candado del reloj de automatizaciones (cualquier entero fijo; solo debe ser única en la base).
 const TICK_LOCK_KEY = 7_204_001;
@@ -49,6 +50,9 @@ export async function runAutomationTick(now: Date = new Date(), opts: { organiza
       // Chat de Taller Wolf: agrega al CRM los contactos que esperaban cupo del plan.
       try { await reconcileChatContacts({ organizationId: opts.organizationId }); }
       catch { console.error("[workshop] chat contact reconciliation failed; the next tick retries"); }
+      // Citas por autorizar: vencen si llegó su hora y avisan una vez que siguen en revisión.
+      try { await processAppointmentRequests(now, { organizationId: opts.organizationId }); }
+      catch { console.error("[appointments] request clock failed; the next tick retries"); }
       return { ran: true as const, outbox, dispatch, purged, taskReminders, resaleExpired };
     },
     { timeout: 120_000, maxWait: 5_000 },

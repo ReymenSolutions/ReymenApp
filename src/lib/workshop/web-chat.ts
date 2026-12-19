@@ -20,6 +20,8 @@ type Tx = Prisma.TransactionClient;
 /** Nombre que el chat pone a quien todavía no deja sus datos. */
 export const ANONYMOUS_VISITOR = "Visitante web";
 export const CHAT_SUBJECT = "Chat del sitio";
+/** Versión del aviso de privacidad de tallerwolf.com que acepta quien deja sus datos en el chat. */
+export const WOLF_PRIVACY_VERSION = "wolf-2026-12";
 export const SESSION_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export const chatHandle = (sessionId: string) => `web:${sessionId}`;
 /** Llaves estables del mensaje del visitante y de su respuesta: un reintento encuentra ambos en vez de repetirlos. */
@@ -118,7 +120,7 @@ const PENDING_CONTACT_KEY = "contact-pending";
  * dato que dejó la persona, salvo que el equipo haya corregido el teléfono a mano. Nunca toca a otro contacto que tenga
  * ese teléfono: no está verificado, y el equipo puede fusionarlos. Devuelve null si no existe y no se puede crear.
  */
-async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: string | null, contact: ChatContact, mayCreate: boolean): Promise<{ id: string; created: boolean } | null> {
+export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: string | null, contact: ChatContact, mayCreate: boolean): Promise<{ id: string; created: boolean } | null> {
   const externalId = `webchat:${contact.sessionId}`;
   const metadata = { channel: "webchat", chatPhone: contact.phone, consent: contact.consent };
   const keyed = await tx.lead.findFirst({ where: { organizationId, externalId }, select: { id: true, phone: true, metadata: true, deletedAt: true } });

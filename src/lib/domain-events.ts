@@ -16,7 +16,10 @@ export type DomainEventInput = {
   causationId?: string | null;
 };
 
-/** Eventos que emite hoy el sistema (el motor de automatizaciones se suscribe a estos). */
+/**
+ * Eventos que emite hoy el sistema (el motor de automatizaciones se suscribe a estos). Aparte están
+ * `appointment_request.owner_notice` y `.customer_notice` (citas del chat): quedan en la bandeja y nadie los envía todavía.
+ */
 export const DOMAIN_EVENT_TYPES = ["loyalty.visit_earned", "loyalty.visit_reversed", "loyalty.reward_unlocked", "loyalty.reward_redeemed",
   "sale.completed", "sale.cancelled", "customer.created", "inventory.level_changed", "report.daily_due", "customer.second_visit_due", "customer.at_risk", "customer.birthday", "customer.vip"] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];

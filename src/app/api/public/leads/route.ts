@@ -11,14 +11,12 @@ import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/app-url";
 import { renderBrandedEmail } from "@/lib/email-template";
 import { EMAIL_RE, ipLimited, jsonWithCors, normalizeWhatsapp, originRejected, preflight } from "@/lib/public-api";
-import { SESSION_ID_RE, resolvePublicSite, saveChatContact } from "@/lib/workshop/web-chat";
+import { SESSION_ID_RE, WOLF_PRIVACY_VERSION, resolvePublicSite, saveChatContact } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
 /** Versión del texto de privacidad aceptado (se guarda con el lead). */
 const PRIVACY_VERSION = "2026-10";
-/** Lo mismo para el aviso de tallerwolf.com con la sección del chat. */
-const WOLF_PRIVACY_VERSION = "wolf-2026-12";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(120),
