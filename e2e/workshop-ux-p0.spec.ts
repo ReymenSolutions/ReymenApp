@@ -92,3 +92,24 @@ test("P0-08 · la recarga recupera el único borrador manual", async ({page}) =>
   await expect(page.getByRole("button",{name:"Continuar"})).toBeVisible();
   await fits(page);
 });
+
+test("P0-04 · dos personas cotizan una solicitud y la segunda conserva el precio", async ({page,browser}) => {
+  const vehicle = await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  const lead = await db.lead.create({data:{organizationId,name:"UX-04",phone:"+528110000099",source:"landing"}});
+  const request = await db.workshopLeadRequest.create({data:{organizationId,vehicleId:vehicle.id,leadId:lead.id,requestKey:crypto.randomUUID(),marca:"Auto",modelo:"Prueba",anio:2020,servicioFalla:"Servicio UX-04"}});
+  const other = await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:390,height:844}});
+  try {
+    await login(other,"owner-dark");
+    for (const tab of [page,other]) {
+      await tab.goto(root+"/quotes/new?requestId="+request.id);
+      await fillDraft(tab,"Servicio UX-04",tab===page?"100":"150");
+    }
+    await page.getByRole("button",{name:"Guardar borrador"}).click();
+    await page.waitForURL(/quoteId=/);
+    await other.getByRole("button",{name:"Guardar borrador"}).click();
+    await expect(other.getByRole("link",{name:"Comparar en otra pestaña"})).toBeVisible();
+    await expect(other.getByLabel("Precio unitario neto")).toHaveValue("150");
+    expect(await db.workshopQuote.count({where:{requestId:request.id}})).toBe(1);
+    await fits(other);
+  } finally { await other.close(); }
+});

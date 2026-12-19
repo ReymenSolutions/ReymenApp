@@ -181,9 +181,11 @@ describe("workshop tenant integration", () => {
       expect(completedVehicle.placas).toBeNull();
       expect(completedVehicle.vin).toBeNull();
       expect(completedVehicle.kilometrajeActual).toBeNull();
-      const linkedInput = { vehicleId: completed.id, requestId: optionalRequest.id, servicioTitulo: "Revisar frenos", items: [{ tipo: "SERVICIO" as const, concepto: "Revisión", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00" }] };
+      const requestVersion = (await prisma.workshopLeadRequest.findUniqueOrThrow({where:{id:optionalRequest.id}})).updatedAt.toISOString();
+      const linkedInput = { requestVersion, vehicleId: completed.id, requestId: optionalRequest.id, servicioTitulo: "Revisar frenos", items: [{ tipo: "SERVICIO" as const, concepto: "Revisión", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00" }] };
       const linked = await createWorkshopQuote(linkedInput);
       expect((await createWorkshopQuote(linkedInput)).id).toBe(linked.id);
+      expect(await createWorkshopQuote({...linkedInput, items:[{...linkedInput.items[0], precioUnitarioNeto:"150"}]})).toMatchObject({id:linked.id,conflict:true});
       expect((await prisma.workshopQuote.findUniqueOrThrow({ where: { id: linked.id } })).estado).toBe("BORRADOR");
       expect(await prisma.workshopQuote.count({ where: { requestId: optionalRequest.id } })).toBe(1);
       await expect(issueWorkshopQuote(linked.id)).rejects.toThrow(/Completa nombre/i);

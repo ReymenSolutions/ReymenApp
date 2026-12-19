@@ -197,6 +197,7 @@ export async function recoverManualQuote(scope: string, key: string) {
 const quoteInput = z.object({
   scope: z.string().optional(),
   creationKey: z.string().uuid().optional(),
+  requestVersion: z.string().datetime().optional(),
   vehicleId: z.string().min(1),
   incluyeIva: z.boolean().default(true),
   requestId: z.string().optional(),
@@ -229,7 +230,7 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   checkScope(data.scope, orgId, session.user.id);
   const manual = !edit && !data.requestId;
   if (manual && !data.creationKey) throw new UserError("Vuelve a abrir el formulario para crear una cotización.");
-  const creationHash = createHash("sha256").update(JSON.stringify({ ...data, scope: undefined, creationKey: undefined })).digest("hex");
+  const creationHash = createHash("sha256").update(JSON.stringify({ ...data, scope: undefined, creationKey: undefined, requestVersion: undefined })).digest("hex");
   const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: data.vehicleId, organizationId: orgId }, select: { id: true, customerId: true } });
   if (!vehicle) throw new UserError("Vehículo no encontrado en tu organización");
   const partIds = [...new Set(data.items.filter((item) => item.tipo === "REFACCION").map((item) => item.partId).filter((id): id is string => !!id))];
@@ -253,19 +254,23 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
         return { id: prior.id, created: false };
       }
     }
+    let linkedEdit = false;
     if (edit) {
       await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id=${edit.id} AND "organizationId"=${orgId} FOR UPDATE`;
       const current = await tx.workshopQuote.findFirst({where:{id:edit.id,organizationId:orgId},include:{workOrder:{select:{id:true}}}});
       if (!current || current.estado!=="BORRADOR" || current.folio || current.workOrder || current.cerradaEn) throw new UserError("Solo se puede editar un borrador sin folio");
       if(current.updatedAt.toISOString()!==edit.updatedAt) throw new UserError("La cotización cambió; recarga antes de editar");
+      linkedEdit = !!current.requestId;
       if(current.requestId && current.vehicleId!==vehicle.id) throw new UserError("Conserva el vehículo de la solicitud");
       await tx.workshopQuoteItem.deleteMany({where:{quoteId:current.id,organizationId:orgId}});
     }
     if (data.requestId && !edit) {
       await tx.$queryRaw`SELECT id FROM "WorkshopLeadRequest" WHERE id = ${data.requestId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const request = await tx.workshopLeadRequest.findFirst({ where: { id: data.requestId, organizationId: orgId }, select: { vehicleId: true, discardedAt: true, quote: { select: { id: true } } } });
+      const request = await tx.workshopLeadRequest.findFirst({ where: { id: data.requestId, organizationId: orgId }, select: { vehicleId: true, updatedAt: true, discardedAt: true, quote: { select: { id: true, creationHash: true } } } });
       if (!request || request.discardedAt || request.vehicleId !== vehicle.id) throw new UserError("Solicitud del taller no disponible para cotizar");
-      if (request.quote) return { id: request.quote.id, created: false };
+      if (request.quote) return { id: request.quote.id, created: false, conflict: request.quote.creationHash !== creationHash };
+      if (request.updatedAt.toISOString() !== data.requestVersion)
+        throw new UserError("La solicitud cambió. Abre otra pestaña para comparar antes de guardar.");
     }
     const payload = {
       organizationId: orgId,
@@ -300,11 +305,12 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
         importeConIva: totals.lines[index].importeConIva,
       })) },
     };
-    const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
+    const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,creationHash:linkedEdit ? null : undefined,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
     // Solo la solicitud ya validada (alta) y siempre dentro de la organización: al editar no se toca ninguna.
     if (data.requestId && !edit) await tx.workshopLeadRequest.updateMany({ where: { id: data.requestId, organizationId: orgId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };
   });
+  if ("conflict" in quote && quote.conflict) return { id: quote.id, conflict: true };
   if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: edit ? "workshop.quote.edit" : "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });
   revalidatePath("/portal/workshop");
   return { id: quote.id };
@@ -323,7 +329,7 @@ export async function setWorkshopQuoteIva(quoteId: string, incluyeIva: boolean) 
     for (const [index, item] of quote.items.entries()) {
       await tx.workshopQuoteItem.update({ where: { id: item.id }, data: { importeNeto: totals.lines[index].importeNeto, ivaImporte: totals.lines[index].ivaImporte, importeConIva: totals.lines[index].importeConIva } });
     }
-    await tx.workshopQuote.update({ where: { id: quoteId }, data: { incluyeIva, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, costoTotalNeto: totals.costoTotalNeto, utilidadNeta: totals.utilidadNeta } });
+    await tx.workshopQuote.update({ where: { id: quoteId }, data: { creationHash: quote.requestId ? null : undefined, incluyeIva, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, costoTotalNeto: totals.costoTotalNeto, utilidadNeta: totals.utilidadNeta } });
     return true;
   });
   if (updated) await logAudit({ organizationId: orgId, userId, action: "workshop.quote.iva.update", resource: "WorkshopQuote", resourceId: quoteId, metadata: { incluyeIva } });

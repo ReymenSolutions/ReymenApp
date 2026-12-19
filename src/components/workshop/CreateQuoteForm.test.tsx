@@ -18,3 +18,18 @@ it("carries the vehicle and template through each step and opens the saved quote
   await waitFor(() => expect(push).toHaveBeenCalledWith("/portal/workshop?tab=quotes&view=mine&quoteId=saved"));
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ creationKey: expect.any(String), vehicleId: "v", servicioTitulo: "Servicio demo" }));
 });
+
+it("conserva la captura al detectar otra cotización", async () => {
+  save.mockResolvedValue({id:"original",conflict:true});
+  push.mockClear();
+  render(<CreateQuoteForm scope="a" requestId="r" requestVersion={new Date(0).toISOString()} initialVehicleId="v" lang="es"
+    vehicles={[{id:"v",placas:"TEST",vin:null,kilometrajeActual:0,marca:null,modelo:null,anio:null,customer:{name:null,phone:""}}]}
+    services={[{id:"s",nameEs:"Servicio demo",nameEn:"Demo",precioVentaNeto:"150",costoNeto:"40"}]} parts={[]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Continuar"}));
+  fireEvent.change(screen.getByRole("combobox",{name:/Usar servicio/}),{target:{value:"s"}});
+  fireEvent.click(screen.getByRole("button",{name:"Continuar"}));
+  fireEvent.click(screen.getByRole("button",{name:"Guardar borrador"}));
+  expect(await screen.findByRole("link",{name:"Comparar en otra pestaña"})).toHaveAttribute("target","_blank");
+  expect(screen.getByLabelText("Precio unitario neto")).toHaveValue(150);
+  expect(push).not.toHaveBeenCalled();
+});

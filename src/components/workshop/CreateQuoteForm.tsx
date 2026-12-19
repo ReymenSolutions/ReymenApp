@@ -34,7 +34,7 @@ export function CreateQuoteForm({
   services,
   initialVehicleId,
   initialService,
-  requestId,
+  requestId, requestVersion,
   edit,
 }: {
   scope: string;
@@ -67,6 +67,7 @@ export function CreateQuoteForm({
   initialVehicleId?: string;
   initialService?: string;
   requestId?: string;
+  requestVersion?: string;
   edit?: {
     id: string;
     updatedAt: string;
@@ -79,6 +80,7 @@ export function CreateQuoteForm({
   const [items, setItems] = useState<Line[]>(edit?.items ?? [blankLine()]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
+  const [conflict, setConflict] = useState("");
   const [busy, setBusy] = useState(false);
   const [incluyeIva, setIncluyeIva] = useState(edit?.incluyeIva ?? true);
   const [selectedVehicleId, setSelectedVehicleId] = useState(
@@ -115,7 +117,7 @@ export function CreateQuoteForm({
       const payload = {
         scope, creationKey: manual ? await attempt.begin() : undefined,
         vehicleId: String(data.get("vehicleId") ?? ""),
-        requestId,
+        requestId, requestVersion,
         incluyeIva,
         servicioTitulo: String(data.get("servicioTitulo") ?? ""),
         tiempoEstimado: String(data.get("tiempoEstimado") ?? ""),
@@ -132,6 +134,7 @@ export function CreateQuoteForm({
             updatedAt: edit.updatedAt,
           })
         : await createWorkshopQuote(payload);
+      if ("conflict" in saved && saved.conflict) { setConflict(saved.id); return; }
       if (payload.creationKey) attempt.complete(payload.creationKey, {id: saved.id, label: payload.servicioTitulo});
       router.push("/portal/workshop?tab=quotes&view=mine&quoteId=" + saved.id);
       router.refresh();
@@ -486,6 +489,12 @@ export function CreateQuoteForm({
             {es ? "Atrás" : "Back"}
           </button>
         )}
+        {conflict && <div role="alert" className="w-full break-words rounded-lg border border-amber-500 p-3 text-sm">
+          <p>{es ? "Hay otra cotización para esta solicitud. Tus cambios siguen aquí y no se guardaron." : "This request already has a different quote. Your changes are still here and were not saved."}</p>
+          <a className="underline" target="_blank" rel="noopener" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + conflict}>
+            {es ? "Comparar en otra pestaña" : "Compare in a new tab"}
+          </a>
+        </div>}
         <button
           disabled={busy || attempt.checking || vehicles.length === 0}
           className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
