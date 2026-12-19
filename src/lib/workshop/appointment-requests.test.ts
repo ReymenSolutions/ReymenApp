@@ -14,7 +14,7 @@ vi.mock("@/lib/push", () => ({ notifyInboundMessage: vi.fn() }));
 
 const { recordMetric } = await import("@/lib/metrics");
 const { getArrivalSlots } = await import("./arrival-booking");
-const { decideAppointmentRequest, getCustomerRequest, getProposalSlots, getStaffRequest, processAppointmentRequests, requestAppointment, respondToAppointmentRequest, reviewHours, revokeStatusConsentByPhone } = await import("./appointment-requests");
+const { decideAppointmentRequest, getAppointmentBellItems, getCustomerRequest, getProposalSlots, getStaffRequest, processAppointmentRequests, requestAppointment, respondToAppointmentRequest, reviewHours, revokeStatusConsentByPhone } = await import("./appointment-requests");
 
 const ORG = "org_wolf", OWNER = "user_owner";
 const now = new Date("2026-12-04T12:00:00Z"); // viernes
@@ -119,6 +119,13 @@ describe("decidir", () => {
     expect(recordMetric).toHaveBeenCalledWith(ORG, "booked", 1, now);
     expect(db.tables.auditLog.at(-1)).toMatchObject({ action: "appointment_request.approve", userId: OWNER, organizationId: ORG });
     expect(db.tables.lead[0].doNotContact).toBe(true);
+  });
+
+  it("la campana la muestra hasta que se decide, solo en su organización", async () => {
+    expect(await getAppointmentBellItems(ORG, now)).toMatchObject([{ label: "Cita por autorizar", detail: expect.stringContaining("Luis Prueba"), href: `/portal/appointments/${appointment().id}` }]);
+    expect(await getAppointmentBellItems("org_otra", now)).toEqual([]);
+    await decide({ type: "approve" });
+    expect(await getAppointmentBellItems(ORG, now)).toEqual([]);
   });
 
   it("un doble toque no repite nada", async () => {

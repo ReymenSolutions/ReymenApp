@@ -8,7 +8,7 @@ type Table = (typeof TABLES)[number];
 const RELATIONS: Partial<Record<Table, Record<string, [Table, string, string]>>> = {
   message: { conversation: ["conversation", "conversationId", "id"] },
   appointment: { service: ["service", "serviceId", "id"], lead: ["lead", "leadId", "id"], request: ["appointmentRequest", "id", "appointmentId"] },
-  appointmentRequest: { appointment: ["appointment", "appointmentId", "id"] },
+  appointmentRequest: { appointment: ["appointment", "appointmentId", "id"], organization: ["organization", "organizationId", "id"] },
 };
 const DEFAULTS: Partial<Record<Table, Row>> = {
   conversation: { status: "OPEN", aiHandled: true, assignedToId: null, leadId: null, channelConnectionId: null, contactPhone: null, contactHandle: null, escalatedAt: null, unreadCount: 0, subject: null },

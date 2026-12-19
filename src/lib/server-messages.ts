@@ -7,6 +7,10 @@
 
 const EN: Record<string, string> = {
   // ── Citas con autorización ──
+  "Esta solicitud ya cambió. Revisa cómo quedó antes de decidir.": "This request has already changed. Check its current status before deciding.",
+  "La hora de esta cita ya pasó; no se puede confirmar.": "The time of this appointment has passed; it can't be confirmed.",
+  "Ese horario ya no está disponible. Elige otro.": "That time is no longer available. Choose another one.",
+  "Las citas del taller no están configuradas. Revisa Citas → Configurar.": "The shop's appointments are not set up. Check Appointments → Configure.",
   "Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.": "This appointment is awaiting approval. Open it to approve it, suggest another time or decline it.",
   "Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.": "This request is already closed and the customer was told. Create a new appointment.",
   // ── Reymen Reventa ──

@@ -363,6 +363,21 @@ export async function getStaffRequest(organizationId: string, appointmentId: str
   return { id: request.id, version: request.version, status: request.status as "PENDING" | "PROPOSED", createdAt: request.createdAt.toISOString(), inReview: !!request.reviewNoticeAt, whatsappAllowed: mayNotifyByWhatsapp(request), samePhone };
 }
 
+/** Campana de quien puede decidir: lo que espera su respuesta, lo más próximo primero. Vuelve a contar como nuevo al pasar el plazo. */
+export async function getAppointmentBellItems(organizationId: string, now = new Date()) {
+  const waiting = await prisma.appointmentRequest.findMany({
+    where: { organizationId, status: "PENDING", appointment: { startTime: { gt: now } } }, orderBy: { appointment: { startTime: "asc" } }, take: 5,
+    select: { createdAt: true, reviewNoticeAt: true, appointmentId: true, appointment: { select: { startTime: true, lead: { select: { name: true } } } }, organization: { select: { timezone: true } } },
+  });
+  return waiting.map((r) => ({
+    type: "appointment_request",
+    label: "Cita por autorizar",
+    detail: `${r.appointment.lead?.name ?? "Sin nombre"} — ${new Intl.DateTimeFormat("es-MX", { timeZone: r.organization.timezone, dateStyle: "medium", timeStyle: "short" }).format(r.appointment.startTime)}`,
+    href: `/portal/appointments/${r.appointmentId}`,
+    at: r.reviewNoticeAt ?? r.createdAt,
+  }));
+}
+
 /** Horarios reales para proponer. No cuenta como ocupado el que ya aparta esta misma solicitud. */
 export async function getProposalSlots(organizationId: string, requestId: string, day: string, now = new Date()): Promise<string[]> {
   const { serviceId } = await context(organizationId);

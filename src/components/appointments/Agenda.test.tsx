@@ -30,4 +30,11 @@ describe('Agenda audited UI',()=>{
  });
  it('only lists actual status values and detail links; status changes stay in detail',()=>{setup();expect([...screen.getByRole('combobox',{name:'Estado'}).querySelectorAll('option')].map(o=>o.textContent)).toEqual(['Todos los estados','Programada']);expect(screen.getAllByRole('link',{name:'Ver ficha →'}).map(a=>a.getAttribute('href'))).toEqual(['/portal/appointments/4','/portal/appointments/7']);expect(screen.queryByRole('combobox',{name:'Cambiar estado'})).toBeNull();});
  it('distinguishes a genuinely empty agenda from filtered empty results',()=>{setup(true,[]);expect(screen.getByText('No hay citas en este periodo')).toBeVisible();expect(screen.queryByRole('button',{name:'Limpiar filtros'})).toBeNull();});
+ it('avisa de las citas por autorizar y las filtra; sin ellas no aparece',()=>{
+  prefs.lang='es';const {unmount}=setup();expect(screen.queryByText(/espera autorización/)).toBeNull();unmount();
+  setup(true,[first,{...second,status:'PENDING_APPROVAL',source:'wolf_chat'}]);
+  expect(screen.getByText(/cita espera autorización\. No está confirmada/)).toBeVisible();expect(screen.getByText('1 próximas · 0 pasadas · 1 hoy')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Ver por autorizar'}));
+  expect(screen.getAllByRole('article')).toHaveLength(1);expect(screen.getByRole('article')).toHaveTextContent('Por autorizar');
+ });
 });
