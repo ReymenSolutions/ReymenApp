@@ -7,6 +7,9 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Otra pestaña cambió el intento. Recarga para revisar el resultado.": "Another tab changed this attempt. Reload to check the result.",
+  "Este intento ya guardó otra compra. Revisa el resultado antes de iniciar una nueva.": "This attempt already saved a different purchase. Check the result before starting another one.",
+  "La sesión cambió. Recarga antes de continuar.": "Your session changed. Reload before continuing.",
   "Revisa los cobros con importe cero o negativo.": "Check payments with a zero or negative amount.",
   "Cobro con tarjeta": "Card payment",
   "Revisa la forma de pago predominante del corte.": "Check which payment method accounts for the largest amount in this batch.",

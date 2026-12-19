@@ -364,7 +364,9 @@ describe("workshop tenant integration", () => {
     const part = await createWorkshopPart({ sku: "OIL-FILTER", nombre: "Filtro de aceite", unidad: "pza", costoNeto: "50.00", precioVentaNeto: "100.00", stockMinimo: "2" });
     const requestKey = crypto.randomUUID();
     const input = { requestKey, proveedor: "Proveedor local", paid: true, method: "EFECTIVO" as const, lines: [{ partId: part.id, cantidad: "3", costoUnitarioNeto: "50.00" }] };
-    const first = await createWorkshopPurchase(input);
+    const [first, concurrent] = await Promise.all([createWorkshopPurchase(input), createWorkshopPurchase(input)]);
+    expect(concurrent.id).toBe(first.id);
+    await expect(createWorkshopPurchase({...input, paid:false})).rejects.toThrow("otra compra");
     const retry = await createWorkshopPurchase(input);
     expect(retry.id).toBe(first.id);
     expect(await getWorkshopPartStock(part.id)).toBe("3");
@@ -372,6 +374,15 @@ describe("workshop tenant integration", () => {
     const cash = await prisma.workshopCashMovement.findMany({ where: { organizationId: orgA.id, purchaseId: first.id } });
     expect(cash).toHaveLength(1);
     expect(cash[0].monto.toFixed(2)).toBe("174.00");
+  });
+
+  it("advierte el folio repetido y permite una compra nueva expresa", async () => {
+    const part = await createWorkshopPart({ sku: "P0-02", nombre: "Prueba", unidad: "pza", costoNeto: "1", precioVentaNeto: "1", stockMinimo: "0" });
+    const data = { proveedor: "Prueba", folioProveedor: "A-2", paid: false, lines: [{partId:part.id, cantidad:"1", costoUnitarioNeto:"1"}] };
+    const one = await createWorkshopPurchase({...data, requestKey:crypto.randomUUID()});
+    const next = {...data, requestKey:crypto.randomUUID()};
+    expect((await createWorkshopPurchase(next)).warning).toBe(true);
+    expect((await createWorkshopPurchase({...next,confirmReference:true})).id).not.toBe(one.id);
   });
 
   it("requires photos and stock, records a payment once, and blocks delivery until credit is explicit", async () => {

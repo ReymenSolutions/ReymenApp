@@ -1827,6 +1827,8 @@ model WorkshopInventoryMovement {
 }
 
 model WorkshopPurchase {
+  requestHash String?
+  creadoPorId String?
   id String @id @default(cuid())
   organizationId String
   requestKey String?

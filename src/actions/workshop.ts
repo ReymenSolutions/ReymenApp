@@ -462,7 +462,21 @@ export async function createWorkshopPart(input: z.input<typeof partInput>) {
   return part;
 }
 
+function checkScope(scope: string | undefined, orgId: string, userId: string) {
+  if (scope !== undefined && scope !== JSON.stringify([orgId, userId])) throw new UserError("La sesión cambió. Recarga antes de continuar.");
+}
+
+export async function recoverPurchase(scope: string, key: string) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  checkScope(scope, orgId, userId);
+  const row = await prisma.workshopPurchase.findFirst({ where: { organizationId: orgId, creadoPorId: userId, requestKey: z.string().uuid().parse(key) },
+    select: { id: true, proveedor: true, folioProveedor: true, total: true } });
+  return row && { id: row.id, label: [row.proveedor, row.folioProveedor, "$" + row.total.toFixed(2)].filter(Boolean).join(" · ") };
+}
+
 const purchaseInput = z.object({
+  scope: z.string().optional(),
+  confirmReference: z.boolean().optional(),
   requestKey: z.string().uuid(),
   proveedor: z.string().trim().min(2).max(160),
   folioProveedor: z.string().trim().max(80).optional(),
@@ -478,7 +492,16 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   if (!parsed.success) throw new UserError("Revisa los datos de la compra");
   const d = parsed.data;
   if (d.paid && !d.method) throw new UserError("Selecciona el método de pago");
-  const already = await prisma.workshopPurchase.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } }, select: { id: true } });
+  checkScope(d.scope, orgId, userId);
+  const requestHash = createHash("sha256").update(JSON.stringify({ ...d, scope: undefined, confirmReference: undefined })).digest("hex");
+  const lookup = async (db: Prisma.TransactionClient) => {
+    const prior = await db.workshopPurchase.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } } });
+    if (!prior) return null;
+    if (prior.creadoPorId !== userId || prior.requestHash !== requestHash)
+      throw new UserError("Este intento ya guardó otra compra. Revisa el resultado antes de iniciar una nueva.");
+    return { id: prior.id, warning: false };
+  };
+  const already = await lookup(prisma);
   if (already) return already;
   const totals = calculateNetLines(d.lines.map((line) => ({ cantidad: line.cantidad, precioUnitarioNeto: line.costoUnitarioNeto })));
   const partIds = [...new Set(d.lines.map((line) => line.partId))];
@@ -491,9 +514,17 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   let purchase;
   try {
     purchase = await prisma.$transaction(async (tx) => {
+      if (d.folioProveedor && !d.confirmReference) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${JSON.stringify([orgId,d.proveedor.toLowerCase(),d.folioProveedor.toLowerCase()])}))`;
+        const replay = await lookup(tx);
+        if (replay) return { ...replay, replay: true };
+        if (await tx.workshopPurchase.findFirst({ where: { organizationId: orgId,
+          proveedor: { equals: d.proveedor, mode: "insensitive" }, folioProveedor: { equals: d.folioProveedor, mode: "insensitive" } }, select: { id: true } }))
+          return { id: "", warning: true, replay: false };
+      }
       const created = await tx.workshopPurchase.create({
         data: {
-          organizationId: orgId, requestKey: d.requestKey, proveedor: d.proveedor, fecha: new Date(), folioProveedor: d.folioProveedor || null,
+          organizationId: orgId, requestHash, creadoPorId: userId, requestKey: d.requestKey, proveedor: d.proveedor, fecha: new Date(), folioProveedor: d.folioProveedor || null,
           workOrderId: d.workOrderId || null, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total,
           lines: { create: d.lines.map((line, index) => ({ organizationId: orgId, partId: line.partId, cantidad: line.cantidad, costoUnitarioNeto: line.costoUnitarioNeto, importeNeto: totals.lines[index].importeNeto })) },
         }, select: { id: true },
@@ -502,15 +533,16 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
         await tx.workshopInventoryMovement.create({ data: { organizationId: orgId, partId: line.partId, tipo: "ENTRADA_COMPRA", cantidad: line.cantidad, costoUnitarioNeto: line.costoUnitarioNeto, purchaseId: created.id } });
       }
       if (d.paid && d.method) await tx.workshopCashMovement.create({ data: { organizationId: orgId, tipo: "EGRESO", concepto: `Compra: ${d.proveedor}`, monto: totals.total, metodo: d.method, purchaseId: created.id, fecha: new Date(), registradoPorId: userId } });
-      return created;
+      return { ...created, warning: false, replay: false };
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const duplicate = await prisma.workshopPurchase.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } }, select: { id: true } });
+      const duplicate = await lookup(prisma);
       if (duplicate) return duplicate;
     }
     throw error;
   }
+  if (purchase.warning || purchase.replay) return purchase;
   await logAudit({ organizationId: orgId, userId, action: "workshop.purchase.create", resource: "WorkshopPurchase", resourceId: purchase.id });
   revalidatePath("/portal/workshop");
   return purchase;
