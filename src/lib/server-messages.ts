@@ -6,6 +6,9 @@
 // su versión en español). Un mensaje que no esté aquí se muestra tal cual.
 
 const EN: Record<string, string> = {
+  // ── Citas con autorización ──
+  "Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.": "This appointment is awaiting approval. Open it to approve it, suggest another time or decline it.",
+  "Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.": "This request is already closed and the customer was told. Create a new appointment.",
   // ── Reymen Reventa ──
   "Elige por qué vale más que nuevo": "Choose why it's worth more than new",
   "Escribe dónde lo comprobaste (tienda o enlace)": "Write where you checked it (store or link)",

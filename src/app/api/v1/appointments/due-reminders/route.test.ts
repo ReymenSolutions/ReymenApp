@@ -83,7 +83,7 @@ describe("GET /api/v1/appointments/due-reminders", () => {
     expect(body.data.some((d: { appointmentId: string; ruleId: string }) => d.appointmentId === apt.id && d.ruleId === rule.id)).toBe(false);
   });
 
-  it("excluye doNotContact y las reservas wolf_web / wolf_smartcard, sin perder las citas normales ni las que no tienen origen o contacto", async () => {
+  it("excluye doNotContact, las reservas públicas de Wolf y las citas sin autorizar, sin perder las citas normales ni las que no tienen origen o contacto", async () => {
     await prisma.appointmentReminderRule.deleteMany({ where: { organizationId: org.id } });
     await prisma.appointment.deleteMany({ where: { organizationId: org.id, reminderLogs: { none: {} } } });
     await prisma.appointmentReminderRule.create({ data: { organizationId: org.id, offsetMinutes: 60, template: "x" } });
@@ -92,7 +92,7 @@ describe("GET /api/v1/appointments/due-reminders", () => {
     const ok = await prisma.lead.create({ data: { organizationId: org.id, name: "Acepta", phone: "+15550000001" } });
     const optedOut = await prisma.lead.create({ data: { organizationId: org.id, name: "No contactar", phone: "+15550000002", doNotContact: true } });
     const foreign = await prisma.lead.create({ data: { organizationId: otherOrg.id, name: "Otra organización", phone: "+15550000003" } });
-    const create = (title: string, data: { source?: string; leadId?: string; status?: "SCHEDULED" | "CONFIRMED" }, organizationId = org.id) =>
+    const create = (title: string, data: { source?: string; leadId?: string; status?: "PENDING_APPROVAL" | "SCHEDULED" | "CONFIRMED" }, organizationId = org.id) =>
       prisma.appointment.create({
         data: { organizationId, title, startTime: new Date(Date.now() + 30 * 60 * 1000), endTime: new Date(Date.now() + 60 * 60 * 1000), ...data },
       });
@@ -105,11 +105,13 @@ describe("GET /api/v1/appointments/due-reminders", () => {
     await create("no contactar", { source: "manual", leadId: optedOut.id });
     await create("no contactar sin origen", { leadId: optedOut.id });
     // Con contacto que sí acepta: prueba que el origen excluye por sí solo, también ya confirmada.
-    for (const source of ["wolf_web", "wolf_smartcard"]) {
+    for (const source of ["wolf_web", "wolf_smartcard", "wolf_chat"]) {
       await create(`${source} agendada`, { source, leadId: ok.id });
       await create(`${source} confirmada`, { source, leadId: ok.id, status: "CONFIRMED" });
       await create(`${source} sin contacto`, { source });
     }
+    // Ni el origen ni el contacto la excluyen: solo el estado.
+    await create("sin autorizar", { source: "manual", leadId: ok.id, status: "PENDING_APPROVAL" });
     await create("ajena", { source: "manual", leadId: foreign.id }, otherOrg.id);
 
     const titles = async (o: typeof org) => {

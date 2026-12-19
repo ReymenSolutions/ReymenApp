@@ -107,6 +107,7 @@ model Organization {
   pipelines               Pipeline[]
   services                Service[]
   availabilityRules       AvailabilityRule[]
+  appointmentRequests     AppointmentRequest[]
   reminderRules           AppointmentReminderRule[]
   followUpRules           FollowUpRule[]
   aiSandboxSessions       AiSandboxSession[]
@@ -638,6 +639,7 @@ model Conversation {
   lead         Lead?        @relation(fields: [leadId], references: [id])
   messages     Message[]
   drafts       ReplyDraft[]
+  appointmentRequests AppointmentRequest[]
   channelConnection ChannelConnection? @relation(fields: [organizationId, channelConnectionId], references: [organizationId, id], onDelete: Restrict)
 
   @@index([organizationId])
@@ -727,12 +729,63 @@ model Appointment {
   service      Service?                 @relation(fields: [serviceId], references: [id])
   reminderLogs AppointmentReminderLog[]
   realtyVisit  RealtyPropertyVisit?
+  request      AppointmentRequest?
 
   @@index([organizationId])
   @@index([organizationId, startTime])
 }
 
+enum AppointmentRequestStatus {
+  PENDING // espera al negocio
+  PROPOSED // el negocio propuso otra hora; espera al cliente
+  APPROVED
+  REJECTED // el negocio no la aceptó
+  WITHDRAWN // el cliente la retiró o no aceptó la otra hora
+  EXPIRED // llegó la hora sin respuesta
+}
+
+/// Solicitud de cita que requiere autorización. La hora vigente es la de su cita; aquí viven la decisión, la versión
+/// (dos personas no pueden decidir sobre lo mismo) y el permiso del cliente para los avisos de ESTA cita.
+model AppointmentRequest {
+  id              String                   @id @default(cuid())
+  organizationId  String
+  appointmentId   String                   @unique
+  conversationId  String?
+  // Quién la pidió en su canal (en el chat web, la sesión). Solo esa identidad puede consultarla o responder.
+  requesterHandle String
+  requestKey      String
+  payloadHash     String
+  lang            String                   @default("es")
+  status          AppointmentRequestStatus @default(PENDING)
+  version         Int                      @default(1)
+  reviewDueAt     DateTime
+  // Se avisó «tu solicitud está en revisión»: una sola vez.
+  reviewNoticeAt  DateTime?
+  decidedAt       DateTime?
+  decidedById     String?
+  // Permiso expreso para avisos por WhatsApp sobre el estado de esta cita. No cubre recordatorios ni publicidad.
+  whatsappConsentAt      DateTime?
+  whatsappConsentVersion String?
+  whatsappConsentPhone   String?
+  whatsappRevokedAt      DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  appointment  Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, status])
+  @@index([organizationId, requesterHandle])
+  @@index([status, reviewDueAt])
+  @@index([conversationId])
+}
+
 enum AppointmentStatus {
+  // Pedida por un cliente y sin autorizar. Aparta el horario, pero no es una cita en firme: quien filtra por
+  // SCHEDULED/CONFIRMED (recordatorios, Hoy, reportes) la deja fuera sin tener que saber que existe.
+  PENDING_APPROVAL
   SCHEDULED
   CONFIRMED
   CANCELLED

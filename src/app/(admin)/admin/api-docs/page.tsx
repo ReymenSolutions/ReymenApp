@@ -111,8 +111,8 @@ const ENDPOINTS = [
     method: "GET",
     path: "/api/v1/appointments/due-reminders",
     description: {
-      es: "Retorna las citas que necesitan un recordatorio enviado ahora, según las reglas configuradas en Agenda → Configuración. Excluye contactos con doNotContact y reservas públicas del taller (wolf_web, wolf_smartcard). La automatización de recordatorios debe llamar esto periódicamente (no hay cron dentro de la plataforma) y reportar cada envío con /appointment-reminder-sent. Autenticación: X-Api-Key. Parámetros: ?orgId=xxx.",
-      en: "Returns the appointments that need a reminder sent now, according to the rules configured in Appointments → Settings. Excludes contacts with doNotContact set and public workshop bookings (wolf_web, wolf_smartcard). The reminders automation must call this periodically (there is no cron inside the platform) and report each send with /appointment-reminder-sent. Authentication: X-Api-Key. Parameters: ?orgId=xxx.",
+      es: "Retorna las citas que necesitan un recordatorio enviado ahora, según las reglas configuradas en Agenda → Configuración. Excluye contactos con doNotContact y reservas públicas del taller (wolf_web, wolf_smartcard, wolf_chat). La automatización de recordatorios debe llamar esto periódicamente (no hay cron dentro de la plataforma) y reportar cada envío con /appointment-reminder-sent. Autenticación: X-Api-Key. Parámetros: ?orgId=xxx.",
+      en: "Returns the appointments that need a reminder sent now, according to the rules configured in Appointments → Settings. Excludes contacts with doNotContact set and public workshop bookings (wolf_web, wolf_smartcard, wolf_chat). The reminders automation must call this periodically (there is no cron inside the platform) and report each send with /appointment-reminder-sent. Authentication: X-Api-Key. Parameters: ?orgId=xxx.",
     },
     body: null,
   },

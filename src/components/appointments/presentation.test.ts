@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARRIVAL_NOTICE, agendaCounts, appointmentWhatsapp, filterAppointments, isIncomplete, reason, timeRange, vehicleFromMetadata, type AgendaItem } from './presentation';
+import { ARRIVAL_NOTICE, agendaCounts, appointmentWhatsapp, dayKey, filterAppointments, isIncomplete, reason, statusLabel, timeRange, vehicleFromMetadata, type AgendaItem } from './presentation';
 const timezone='America/Monterrey',today='2026-12-04';
 const first:AgendaItem={id:'4',title:'Visita al taller · recepción',description:`${ARRIVAL_NOTICE}\nSe le escucha un ruido al frenar\nHonda · Civic · TEC787B`,startTime:'2026-12-04T20:00:00Z',endTime:'2026-12-04T20:30:00Z',status:'SCHEDULED',source:'wolf_web',contact:{id:'l',name:'Reynol Gzz',phone:'+528118882382',email:null},vehicle:{marca:'Honda',modelo:'Civic',placas:'TEC787B'}};
 const second:AgendaItem={...first,id:'7',startTime:'2026-12-07T21:00:00Z',endTime:'2026-12-07T21:30:00Z',description:ARRIVAL_NOTICE,vehicle:{marca:null,modelo:null,placas:null}};
@@ -26,5 +26,14 @@ describe('agenda presentation filters',()=>{
  it('supports generic clients in their own timezone, without Wolf wording',()=>{
   const other={...first,id:'other',title:'Consulta',source:'manual',description:'Consulta inicial',contact:{id:'other-contact',name:'Cliente',phone:'+12125550123',email:null},vehicle:{marca:null,modelo:null,placas:null}};
   const url=new URL(appointmentWhatsapp(other,'America/New_York',false)!);expect(url.pathname).toBe('/12125550123');expect(url.searchParams.get('text')).toContain('3:00 – 3:30 PM');expect(url.searchParams.get('text')).not.toContain('Wolf');expect(reason(other)).toBe('Consulta inicial');
+ });
+});
+describe('una cita por autorizar',()=>{
+ const pending:AgendaItem={...first,id:'p',status:'PENDING_APPROVAL',source:'wolf_chat'};
+ it('tiene su propia etiqueta y no cuenta como próxima, pasada ni de hoy',()=>{
+  expect(statusLabel('PENDING_APPROVAL',true)).toBe('Por autorizar');expect(statusLabel('PENDING_APPROVAL',false)).toBe('Awaiting approval');
+  const day=dayKey(pending.startTime,'America/Monterrey');
+  expect(agendaCounts([pending],'2026-01-01T00:00:00Z',day,'America/Monterrey')).toEqual({upcoming:0,past:0,today:0,pending:1});
+  expect(agendaCounts([pending],'2030-01-01T00:00:00Z',day,'America/Monterrey').past).toBe(0);
  });
 });

@@ -11,7 +11,7 @@ import { logAudit } from "@/lib/audit";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { AppointmentStatus } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
-import { appointmentOverlaps } from "@/lib/appointments/overlap";
+import { appointmentOverlaps, BLOCKING_APPOINTMENT_STATUSES } from "@/lib/appointments/overlap";
 import { assertOrgLead } from "@/lib/org-guards";
 
 // Only these statuses represent a live, upcoming commitment that occupies a
@@ -77,7 +77,7 @@ async function bookSlot(
         const candidates = await tx.appointment.findMany({
           where: {
             organizationId,
-            status: { in: BLOCKING_STATUSES },
+            status: { in: [...BLOCKING_APPOINTMENT_STATUSES] },
             id: data.excludeAppointmentId ? { not: data.excludeAppointmentId } : undefined,
             startTime: { lt: bufferedEnd },
             endTime: { gt: new Date(data.start.getTime() - MAX_BUFFER_MS) },
@@ -224,8 +224,16 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
 
   const apt = await prisma.appointment.findFirst({
     where: { id: appointmentId, organizationId: session.user.organizationId },
+    include: { request: { select: { status: true } } },
   });
   if (!apt) throw new UserError("Cita no encontrada");
+  // Una solicitud solo se decide con Autorizar / Proponer otra hora / Rechazar, que piden permiso y avisan al cliente.
+  if (status === "PENDING_APPROVAL" || apt.status === "PENDING_APPROVAL") {
+    throw new UserError("Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.");
+  }
+  if (BLOCKING_STATUSES.includes(status) && apt.request && apt.request.status !== "APPROVED") {
+    throw new UserError("Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.");
+  }
 
   // Volver a ocupar un horario (cancelada/no asistió → agendada/confirmada) exige el mismo control de solapamiento y de
   // disponibilidad que una cita nueva; el cambio de estado va en la misma transacción para que no haya carrera.
