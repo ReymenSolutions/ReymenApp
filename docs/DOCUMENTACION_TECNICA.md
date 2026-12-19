@@ -1670,7 +1670,9 @@ Header: X-Api-Key: {organization's n8nWebhookSecret}
 
 For every active `AppointmentReminderRule`, returns each upcoming `SCHEDULED`/`CONFIRMED` appointment whose
 `startTime` falls within `(now, now + rule.offsetMinutes]` and that has no `AppointmentReminderLog` row for
-that rule yet — i.e. every reminder that is due right now and hasn't been sent. Each row carries the raw
+that rule yet — i.e. every reminder that is due right now and hasn't been sent. Appointments whose `Lead` has
+`doNotContact`, and public workshop bookings (`source` `wolf_web` / `wolf_smartcard`), are excluded until owner
+approval exists; appointments without a lead or without a source are still returned. Each row carries the raw
 `template` string and the appointment's `contactName`/`contactPhone` (via its `Lead`, when linked) for n8n to
 interpolate and send; the platform does not render the final message itself.
 
