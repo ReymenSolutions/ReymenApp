@@ -7,6 +7,10 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Revisa los cobros con importe cero o negativo.": "Check payments with a zero or negative amount.",
+  "Cobro con tarjeta": "Card payment",
+  "Revisa la forma de pago predominante del corte.": "Check which payment method accounts for the largest amount in this batch.",
+  "Cobro incluido en el corte": "Payment included in this batch",
   "Saldo pendiente": "Outstanding balance",
   "El público en general no admite PPD individual. Revisar con contador.": "Public sales are excluded from individual PPD. Review with your accountant.",
   "Solicitud individual": "Individual invoice requested",

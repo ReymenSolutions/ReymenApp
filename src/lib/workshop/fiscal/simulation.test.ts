@@ -22,12 +22,13 @@ function fixture() {
         items: [{ tipo: 'SERVICIO', concepto: 'Servicio', cantidad: d('1'), precioUnitarioNeto: d('100'), importeNeto: d('100'),
             ivaImporte: d('16'), importeConIva: d('116') }],
         cashMovements: [{ id: 'first', tipo: 'INGRESO', metodo: 'EFECTIVO', monto: d('50'), fecha: new Date(0) }] };
+    const orders = [order];
     const db = {
         $transaction: (run: (tx: unknown) => unknown) => run(db),
-        $queryRaw: () => [order], $executeRaw: () => 1,
+        $queryRaw: () => orders, $executeRaw: () => 1,
         organization: { findUniqueOrThrow: () => ({ timezone: 'America/Mexico_City' }) },
         organizationFiscalConfig: { findFirst: () => ({ id: 'issuer', cpFiscal: '64000', defaults: {} }) },
-        workshopWorkOrder: { findMany: () => [order] },
+        workshopWorkOrder: { findMany: () => orders },
         workshopFiscalSimulation: {
             findUnique: () => order.fiscalLinks.find(link => link.simulation.tipo === 'GLOBAL' && !link.simulation.voidedAt)?.simulation,
             findFirst: ({ where }: { where: { id: string; organizationId: string } }) => {
@@ -49,7 +50,7 @@ function fixture() {
         expect(preview.id).toBeUndefined();
         return simulate(db, actor, request, preview.revision);
     };
-    return { order, db, confirm };
+    return { order, orders, db, confirm };
 }
 
 it('simula PPD, un abono y la liquidación sin duplicar la parcialidad', async () => {
@@ -157,4 +158,22 @@ it('da prioridad al CP del emisor, avisa del plazo y señala el folio que impide
     expect(JSON.parse(result.summary).documento).toMatchObject({ fueraDePlazo: true, receptor: { cpFiscal: '64000', regimenFiscal: '616', usoCfdiDefault: 'S01' } });
     order.items[0].tipo = 'REFACCION';
     await expect(simulate(db, actor, request)).rejects.toMatchObject({ issues: [{ folio: 'A', reason: expect.stringContaining('SAT') }] });
+});
+
+it('mantiene visibles las exclusiones y los folios afectados por cobros al corregir el corte', async () => {
+    const { order, orders, db } = fixture();
+    Object.assign(order, { estado: 'ENTREGADA', entregadaEn: new Date('2026-01-02T18:00:00Z'), saldo: d('0'), creditoAutorizadoEn: null });
+    orders.push({ ...order, id: 'b', folio: 'B', invoices: [{ estado: 'CANCELADA' }] },
+        { ...order, id: 'c', folio: 'C', creditoAutorizadoEn: new Date(0) },
+        { ...order, id: 'd', folio: 'D', saldo: d('1') });
+    const request = { kind: 'GLOBAL', configId: 'issuer', orders: [], day: '2026-01-02' };
+    const excluded = [{ folio: 'B', reason: 'Factura cancelada, revisar con contador' },
+        { folio: 'C', reason: 'Crédito, revisar con contador' }, { folio: 'D', reason: 'Saldo pendiente' }];
+    const payment = order.cashMovements[0];
+    payment.monto = d('0');
+    await expect(simulate(db, actor, request)).rejects.toMatchObject({ issues: [{ folio: 'A', reason: expect.stringContaining('cero') }, ...excluded] });
+    Object.assign(payment, { metodo: 'TARJETA', monto: d('116') });
+    await expect(simulate(db, actor, request)).rejects.toMatchObject({ issues: [{ folio: 'A', reason: 'Cobro con tarjeta' }, ...excluded] });
+    const preview = await simulate(db, actor, { ...request, card: '28' });
+    expect(JSON.parse(preview.summary).documento).toMatchObject({ forma: '28', excluidas: excluded, operaciones: [{ folio: 'A' }] });
 });

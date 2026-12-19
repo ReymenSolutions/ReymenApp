@@ -127,9 +127,10 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         if (existing && (existing.snapshot as Prisma.JsonObject).request === hash(input))
             return { id: existing.id, revision: existing.revision, summary: JSON.stringify(existing.snapshot, null, 2) };
         requireValid(orders.every(o => ['LISTA_PARA_ENTREGA', 'ENTREGADA'].includes(o.estado) &&
-            !o.paymentNotices.length && (kind === 'NOTA' || !o.invoices.length) && o.cashMovements.every(m => m.tipo === 'INGRESO' && m.monto.gt(0))));
+            !o.paymentNotices.length && (kind === 'NOTA' || !o.invoices.length) && o.cashMovements.every(m => m.tipo === 'INGRESO')));
         const details = orders.flatMap(o => {
             try {
+                requireValid(o.cashMovements.every(m => m.monto.gt(0)), 'Revisa los cobros con importe cero o negativo.');
                 const totals = fiscalSnapshot(o.items, config.defaults);
                 const paid = o.cashMovements.reduce((sum, m) => sum.plus(m.monto), new D(0));
                 requireValid(totals.total.gt(0) && paid.plus(o.saldo).eq(totals.total) && o.saldo.gte(0),
@@ -137,7 +138,7 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
                 return [{ id: o.id, folio: o.folio, customerId: o.customerId, ...totals }];
             } catch (error) {
                 if (kind !== 'GLOBAL') throw error;
-                const reason = error instanceof Error && /^(Valida las claves SAT|Los impuestos|Los importes|El total no cuadra|La cotización necesita)/.test(error.message)
+                const reason = error instanceof SimulationError ? error.message : error instanceof Error && /^(Valida las claves SAT|Los impuestos|Los importes|El total no cuadra|La cotización necesita)/.test(error.message)
                     ? error.message : 'Revisa los importes y las claves SAT.';
                 issues.push({ folio: o.folio, reason });
                 return [];
@@ -155,16 +156,26 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
             operationKey = 'GLOBAL:' + input.day;
             amount = details.reduce((sum, d) => sum.plus(d.total), new D(0));
             const movements = orders.flatMap(o => o.cashMovements);
-            requireValid(movements.filter(m => m.metodo === 'TARJETA').length <= 1,
-                'Hay varias tarjetas sin clasificar. Revisar con contador antes de agrupar.');
-            requireValid(!movements.some(m => m.metodo === 'TARJETA') || card,
-                'Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.');
+            const cards = movements.filter(m => m.metodo === 'TARJETA');
+            if (cards.length > 1 || (cards.length && !card)) {
+                const reason = cards.length > 1 ? 'Hay varias tarjetas sin clasificar. Revisar con contador antes de agrupar.'
+                    : 'Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.';
+                const affected = orders.filter(o => o.cashMovements.some(m => m.metodo === 'TARJETA'));
+                throw new SimulationError(reason, [...affected.map(o => ({ folio: o.folio, reason: 'Cobro con tarjeta' })), ...excluded]);
+            }
+            let forma: string;
+            try {
+                forma = paymentForm(movements, amount, card ?? null);
+            } catch {
+                throw new SimulationError('Revisa la forma de pago predominante del corte.',
+                    [...orders.map(o => ({ folio: o.folio, reason: 'Cobro incluido en el corte' })), ...excluded]);
+            }
             requireValid(range?.lt && input.day && /^\d{5}$/.test(config.cpFiscal));
             const deadline = new Date(range.lt.getTime() + 86400000);
             document = { periodo: input.day, periodicidad: '01', mes: input.day.slice(5, 7), anio: input.day.slice(0, 4),
                 receptor: { rfc: 'XAXX010101000', nombre: 'PUBLICO EN GENERAL', cpFiscal: config.cpFiscal, regimenFiscal: '616', usoCfdiDefault: 'S01' },
                 limiteGlobal: deadline.toISOString(), fueraDePlazo: new Date() > deadline, excluidas: excluded,
-                forma: paymentForm(movements, amount, card ?? null),
+                forma,
                 tarjeta: movements.some(m => m.metodo === 'TARJETA') ? card : null,
                 neto: money(details.reduce((sum, d) => sum.plus(d.subtotalNeto), new D(0))),
                 iva: money(details.reduce((sum, d) => sum.plus(d.iva), new D(0))),
