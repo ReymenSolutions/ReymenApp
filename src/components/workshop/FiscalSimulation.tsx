@@ -24,14 +24,18 @@ export function FiscalSimulation({ es, orderId, configs, receiver, payments }: P
     const [pending, start] = useTransition();
     const [preview, setPreview] = useState<SimulationResult>();
     const [error, setError] = useState('');
+    const usesPayment = kind === 'PAGO' || kind === 'ANTICIPO';
     return <details className="my-5">
-        <summary>{es ? 'Simular PPD o complemento de pago' : 'Simulate PPD or a payment receipt'}</summary>
+        <summary>{es ? 'Simular PPD, pagos o anticipos' : 'Simulate PPD, payments or advances'}</summary>
         <p className={styles.warning}>{es ? 'Solo pruebas. Sin validez fiscal. Revisar con contador.' : 'Test only. No tax validity. Review with accountant.'}</p>
         <form className="space-y-3" onChange={() => { setPreview(undefined); setError(''); }} onSubmit={event => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             const input: SimulationInput = { kind, orders: [orderId], configId: String(form.get('issuer')),
-                ...(kind === 'PPD' ? { receiver: data } : { movement, card: form.get('card') as '04' | '28' || undefined }) };
+                ...(kind === 'PPD' || kind === 'ANTICIPO' ? { receiver: data } : {}),
+                ...(usesPayment ? { movement, card: form.get('card') as '04' | '28' || undefined } : {}),
+                ...(kind === 'ANTICIPO' ? { reason: String(form.get('reason')), unpriced: form.has('unpriced') ? true as const : undefined } : {}),
+                ...(kind === 'APLICACION' ? { amount: String(form.get('amount')) } : {}) };
             start(async () => {
                 setError('');
                 const response = await simulateWorkshopDocument(input, preview?.revision);
@@ -47,6 +51,8 @@ export function FiscalSimulation({ es, orderId, configs, receiver, payments }: P
             <fieldset disabled={pending} className="space-y-3">
                 <label>{es ? 'Documento' : 'Document'}
                     <select className={styles.input} value={kind} onChange={e => setKind(e.target.value as SimulationInput['kind'])}>
+                        <option value="ANTICIPO">{es ? 'Anticipo fiscal' : 'Tax advance'}</option>
+                        <option value="APLICACION">{es ? 'Aplicar anticipo' : 'Apply advance'}</option>
                         <option value="PPD">{es ? 'PPD · crédito autorizado' : 'PPD · approved credit'}</option>
                         <option value="PAGO">{es ? 'Complemento de pago' : 'Payment receipt'}</option>
                     </select>
@@ -54,14 +60,21 @@ export function FiscalSimulation({ es, orderId, configs, receiver, payments }: P
                 <label>{es ? 'Emisor' : 'Issuer'}<select required className={styles.input} name="issuer">
                     {configs.map(c => <option key={c.id} value={c.id}>{c.rfc}</option>)}
                 </select></label>
-                {kind === 'PPD' && <ReceiverInputs es={es} data={data} set={setData}/>}
-                {kind === 'PAGO' && <label>{es ? 'Abono confirmado' : 'Confirmed payment'}
+                {kind === 'ANTICIPO' && <>
+                    <label><input type="checkbox" name="unpriced" required/> {es ? 'Al cobrar se desconocía el servicio o el precio. Revisar con contador.' : 'The service or price was undetermined at payment. Review with accountant.'}</label>
+                    <label>{es ? 'Justificación' : 'Reason'}<input required minLength={10} maxLength={500} className={styles.input} name="reason"/></label>
+                </>}
+                {kind === 'APLICACION' && <label>{es ? 'Importe a aplicar' : 'Amount to apply'}
+                    <input required type="number" step="0.01" min="0.01" className={styles.input} name="amount"/>
+                </label>}
+                {(kind === 'PPD' || kind === 'ANTICIPO') && <ReceiverInputs es={es} data={data} set={setData}/>}
+                {usesPayment && <label>{es ? 'Abono confirmado' : 'Confirmed payment'}
                     <select className={styles.input} required value={movement} onChange={e => setMovement(e.target.value)}>
                         <option value="">{es ? 'Elige un abono' : 'Choose a payment'}</option>
                         {payments.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                     </select>
                 </label>}
-                {kind === 'PAGO' && payments.find(p => p.id === movement)?.card && <select required className={styles.input} name="card">
+                {usesPayment && payments.find(p => p.id === movement)?.card && <select required className={styles.input} name="card">
                     <option value="">{es ? 'Tipo de tarjeta' : 'Card type'}</option>
                     <option value="04">{es ? '04 · Crédito' : '04 · Credit'}</option>
                     <option value="28">{es ? '28 · Débito' : '28 · Debit'}</option>

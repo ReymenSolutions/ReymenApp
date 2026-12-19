@@ -7,6 +7,8 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Confirma con el contador que al cobrar faltaba determinar el servicio o precio.": "Confirm with your accountant that the service or price was undetermined at payment.",
+  "La aplicación debe ser positiva y no superar el anticipo disponible.": "Apply a positive amount within the remaining advance.",
   "La orden ya tiene un documento fiscal simulado.": "The order already has a simulated tax document.",
   "Revisa la orden, el emisor, los cobros y los documentos relacionados.": "Check the order, issuer, payments and related documents.",
   "PPD requiere crédito autorizado, saldo pendiente y receptor confirmado.": "PPD requires approved credit, a positive balance and a confirmed recipient.",

@@ -413,3 +413,7 @@ Elección bilingüe de tarjeta al facturar. Los dos casos nuevos del recorrido F
 ### 2026-12-19 · F3b
 
 Desde Facturar en la orden, abrir la simulación de PPD, revisar el receptor y confirmar la vista previa. Seleccionar después cada cobro confirmado para simular su complemento. El historial se conserva en la orden. Pruebas en memoria cubren dos parcialidades, tarjeta, saldo final, exceso y reintento. Prisma validate y generate pasaron. La migración 20270102090000_workshop_fiscal_simulations agrega dos tablas sin alterar migraciones anteriores. NO PROBADO (local) deploy, concurrencia PostgreSQL, navegador y PAC. Para la nube usar los comandos de la sección de correcciones F1 de este archivo, que incluyen fiscal.integration.test.ts. No usar el recuento histórico de 130 migraciones para esta rama.
+
+### 2026-12-19 · F3c
+
+La orden permite identificar un cobro histórico como anticipo de prueba, confirmar el receptor y aplicar importes contra el remanente. Se bloquean excesos y reintentos duplicados. Esta pieza simula la aplicación a la orden identificada, sin timbrar ni crear un egreso en Caja. Pruebas locales con importes 50, 30 y 20. Para PostgreSQL seguir la verificación de nube de esta rama. NO PROBADO (local) base, navegador y PAC.

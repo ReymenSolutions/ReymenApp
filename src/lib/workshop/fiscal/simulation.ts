@@ -7,9 +7,12 @@ import type { FiscalActor } from './service';
 
 const D = Prisma.Decimal;
 const inputSchema = z.object({
-    kind: z.enum(['PPD', 'PAGO']),
+    kind: z.enum(['PPD', 'PAGO', 'ANTICIPO', 'APLICACION']),
     configId: z.string().min(1),
     orders: z.array(z.string().min(1)).min(1).max(100),
+    reason: z.string().trim().min(10).max(500).optional(),
+    amount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/).optional(),
+    unpriced: z.literal(true).optional(),
     movement: z.string().optional(),
     card: z.enum(['04', '28']).optional(),
     receiver: receiverSchema.optional(),
@@ -71,7 +74,27 @@ export async function simulate(db: PrismaClient, actor: FiscalActor, raw: unknow
         let operationKey: string;
         let amount: Prisma.Decimal;
         let document: object;
-        if (kind === 'PPD') {
+        if (kind === 'ANTICIPO') {
+            const movement = order.cashMovements.find(m => m.id === input.movement);
+            requireValid(!prior.length && input.unpriced && input.reason && input.receiver && movement,
+                'Confirma con el contador que al cobrar faltaba determinar el servicio o precio.');
+            operationKey = 'ANTICIPO:' + movement.id;
+            amount = movement.monto;
+            document = { movimiento: movement.id, fecha: movement.fecha, receptor: input.receiver,
+                forma: paymentForm([movement], amount, card ?? null), motivo: input.reason, remanente: money(amount) };
+        } else if (kind === 'APLICACION') {
+            const advance = prior.find(d => d.tipo === 'ANTICIPO' && d.fiscalConfigId === configId);
+            requireValid(advance && input.amount && order.saldo.eq(0));
+            const applied = prior.filter(d => d.tipo === 'APLICACION');
+            const balance = applied.reduce((remaining, d) => remaining.minus(d.total), advance.total);
+            amount = new D(input.amount);
+            requireValid(amount.gt(0) && amount.lte(balance) && advance.total.lte(base.total),
+                'La aplicación debe ser positiva y no superar el anticipo disponible.');
+            operationKey = 'APLICACION:' + advance.id + ':' + applied.length;
+            document = { anticipoSimulado: advance.id, orden: base.folio, totalOperacion: money(base.total),
+                disponible: money(balance), aplicado: money(amount), remanente: money(balance.minus(amount)),
+                importeSinAnticipoAplicado: money(base.total.minus(advance.total).plus(balance).minus(amount)) };
+        } else if (kind === 'PPD') {
             requireValid(!prior.length && order.saldo.gt(0) && order.creditoAutorizadoEn && input.receiver,
                 'PPD requiere crédito autorizado, saldo pendiente y receptor confirmado.');
             operationKey = 'PPD:' + order.id;

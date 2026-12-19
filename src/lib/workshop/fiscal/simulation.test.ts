@@ -55,3 +55,21 @@ it('simula PPD, un abono y la liquidación sin duplicar la parcialidad', async (
     expect(JSON.parse(last.summary).documento).toMatchObject({ forma: '28', parcialidad: 2, saldoAnterior: '66.00', insoluto: '0.00' });
     expect(order.fiscalLinks).toHaveLength(3);
 });
+
+it('exige justificación para un anticipo y conserva el remanente sin duplicar el cobro', async () => {
+    const { db, order, confirm } = fixture();
+    const advance = { ...input, kind: 'ANTICIPO', movement: 'first', receiver } as const;
+    await expect(confirm(advance)).rejects.toThrow('contador');
+    const saved = await confirm({ ...advance, unpriced: true, reason: 'Prueba de servicio sin definir' });
+    expect(saved.id).toBeTruthy();
+    order.saldo = d('0');
+    order.cashMovements.push({ ...order.cashMovements[0], id: 'second', monto: d('66') });
+    const apply = { ...input, kind: 'APLICACION', amount: '30' } as const;
+    const first = await confirm(apply);
+    expect(JSON.parse(first.summary).documento.remanente).toBe('20.00');
+    expect((await simulate(db, actor, apply, first.revision)).id).toBe(first.id);
+    await expect(confirm(apply)).rejects.toThrow('disponible');
+    const final = await confirm({ ...apply, amount: '20' });
+    expect(JSON.parse(final.summary).documento.remanente).toBe('0.00');
+    expect(order.cashMovements).toHaveLength(2);
+});
