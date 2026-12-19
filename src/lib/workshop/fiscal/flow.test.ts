@@ -33,6 +33,7 @@ it.each([[false, undefined], [true, undefined], [false, '04'], [false, '28']] as
         $queryRaw: vi.fn(), user: { findFirst: () => ({ id: 'owner' }) }, organization: { findFirst: () => ({ id: 'wolf' }) },
         workshopWorkOrder: { findFirst: () => order }, workshopPaymentNotice: { count: () => 0 },
         organizationFiscalConfig: { findFirst: () => config, update: vi.fn() },
+        workshopFiscalLink: { findFirst: vi.fn() },
         workshopInvoice: {
             findFirst: ({ where }: { where: { organizationId: string; id?: string } }) =>
                 row.id && where.organizationId === row.organizationId && (!where.id || where.id === row.id) ? { ...row } : null,

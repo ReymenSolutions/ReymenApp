@@ -1,0 +1,78 @@
+'use client';
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { simulateWorkshopDocument } from '@/actions/workshop-simulation';
+import type { SimulationInput, SimulationResult } from '@/lib/workshop/fiscal/simulation';
+import type { Receiver } from '@/lib/workshop/fiscal/security';
+import { translateServerMessage } from '@/lib/server-messages';
+import styles from './Fiscal.module.css';
+import { ReceiverInputs } from './FiscalForms';
+
+type Props = {
+    es: boolean;
+    orderId: string;
+    configs: { id: string; rfc: string }[];
+    receiver: Receiver;
+    payments: { id: string; label: string; card: boolean }[];
+};
+
+export function FiscalSimulation({ es, orderId, configs, receiver, payments }: Props) {
+    const router = useRouter();
+    const [kind, setKind] = useState<SimulationInput['kind']>('PPD');
+    const [data, setData] = useState(receiver);
+    const [movement, setMovement] = useState('');
+    const [pending, start] = useTransition();
+    const [preview, setPreview] = useState<SimulationResult>();
+    const [error, setError] = useState('');
+    return <details className="my-5">
+        <summary>{es ? 'Simular PPD o complemento de pago' : 'Simulate PPD or a payment receipt'}</summary>
+        <p className={styles.warning}>{es ? 'Solo pruebas. Sin validez fiscal. Revisar con contador.' : 'Test only. No tax validity. Review with accountant.'}</p>
+        <form className="space-y-3" onChange={() => { setPreview(undefined); setError(''); }} onSubmit={event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const input: SimulationInput = { kind, orders: [orderId], configId: String(form.get('issuer')),
+                ...(kind === 'PPD' ? { receiver: data } : { movement, card: form.get('card') as '04' | '28' || undefined }) };
+            start(async () => {
+                setError('');
+                const response = await simulateWorkshopDocument(input, preview?.revision);
+                if (!response.ok) {
+                    setPreview(undefined);
+                    setError(translateServerMessage(response.message, es ? 'es' : 'en'));
+                    return;
+                }
+                setPreview(response.result);
+                if (response.result.id) router.refresh();
+            });
+        }}>
+            <fieldset disabled={pending} className="space-y-3">
+                <label>{es ? 'Documento' : 'Document'}
+                    <select className={styles.input} value={kind} onChange={e => setKind(e.target.value as SimulationInput['kind'])}>
+                        <option value="PPD">{es ? 'PPD · crédito autorizado' : 'PPD · approved credit'}</option>
+                        <option value="PAGO">{es ? 'Complemento de pago' : 'Payment receipt'}</option>
+                    </select>
+                </label>
+                <label>{es ? 'Emisor' : 'Issuer'}<select required className={styles.input} name="issuer">
+                    {configs.map(c => <option key={c.id} value={c.id}>{c.rfc}</option>)}
+                </select></label>
+                {kind === 'PPD' && <ReceiverInputs es={es} data={data} set={setData}/>}
+                {kind === 'PAGO' && <label>{es ? 'Abono confirmado' : 'Confirmed payment'}
+                    <select className={styles.input} required value={movement} onChange={e => setMovement(e.target.value)}>
+                        <option value="">{es ? 'Elige un abono' : 'Choose a payment'}</option>
+                        {payments.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                </label>}
+                {kind === 'PAGO' && payments.find(p => p.id === movement)?.card && <select required className={styles.input} name="card">
+                    <option value="">{es ? 'Tipo de tarjeta' : 'Card type'}</option>
+                    <option value="04">{es ? '04 · Crédito' : '04 · Credit'}</option>
+                    <option value="28">{es ? '28 · Débito' : '28 · Debit'}</option>
+                </select>}
+                {preview && <pre className="whitespace-pre-wrap break-all">{preview.summary}</pre>}
+                {error && <p role="alert" className={styles.danger}>{error}</p>}
+                {preview?.id ? <p>{es ? 'Simulación guardada' : 'Simulation saved'} · {preview.id}</p> :
+                    <button disabled={pending || !configs.length} className={styles.button}>
+                        {preview ? (es ? 'Confirmar simulación' : 'Confirm simulation') : (es ? 'Ver simulación' : 'Preview simulation')}
+                    </button>}
+            </fieldset>
+        </form>
+    </details>;
+}

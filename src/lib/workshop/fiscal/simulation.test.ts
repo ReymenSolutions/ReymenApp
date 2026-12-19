@@ -1,0 +1,57 @@
+import { Prisma } from '@prisma/client';
+import { it, expect } from 'vitest';
+import { installment } from './simulation';
+const d = (v: string) => new Prisma.Decimal(v);
+
+it('calcula parcialidades y saldo insoluto al centavo sin permitir excedentes', () => {
+    expect(installment(d('100'), [], d('33.33'))).toEqual({ parcialidad: 1, saldoAnterior: '100.00', pagado: '33.33', insoluto: '66.67' });
+    expect(installment(d('100'), [d('33.33'), d('33.33')], d('33.34'))).toEqual({ parcialidad: 3, saldoAnterior: '33.34', pagado: '33.34', insoluto: '0.00' });
+    expect(() => installment(d('100'), [d('99')], d('1.01'))).toThrow();
+    expect(() => installment(d('100'), [], d('0'))).toThrow();
+});
+
+import type { PrismaClient, WorkshopFiscalSimulation } from '@prisma/client';
+import { simulate, type SimulationInput } from './simulation';
+
+const actor = { organizationId: 'wolf', userId: 'owner' };
+const receiver = { rfc: 'AAA010101AAA', nombre: 'CLIENTE DE PRUEBA', regimenFiscal: '601', cpFiscal: '64000', usoCfdiDefault: 'G03' };
+const input = { configId: 'issuer', orders: ['order'] };
+function fixture() {
+    const order = { id: 'order', folio: 'A', customerId: 'customer', estado: 'LISTA_PARA_ENTREGA', creditoAutorizadoEn: new Date(0),
+        saldo: d('66'), paymentNotices: [], invoices: [] as object[], fiscalLinks: [] as { simulation: WorkshopFiscalSimulation }[],
+        items: [{ tipo: 'SERVICIO', concepto: 'Servicio', cantidad: d('1'), precioUnitarioNeto: d('100'), importeNeto: d('100'),
+            ivaImporte: d('16'), importeConIva: d('116') }],
+        cashMovements: [{ id: 'first', tipo: 'INGRESO', metodo: 'EFECTIVO', monto: d('50'), fecha: new Date(0) }] };
+    const db = {
+        $transaction: (run: (tx: unknown) => unknown) => run(db),
+        $queryRaw: () => [order],
+        organizationFiscalConfig: { findFirst: () => ({ id: 'issuer', defaults: {} }) },
+        workshopWorkOrder: { findMany: () => [order] },
+        workshopFiscalSimulation: { create: ({ data }: { data: WorkshopFiscalSimulation }) => {
+            const simulation = { ...data, id: crypto.randomUUID() };
+            order.fiscalLinks.push({ simulation });
+            return simulation;
+        } },
+        workshopFiscalLink: { createMany: () => undefined },
+    } as unknown as PrismaClient;
+    const confirm = async (request: SimulationInput) => {
+        const preview = await simulate(db, actor, request);
+        expect(preview.id).toBeUndefined();
+        return simulate(db, actor, request, preview.revision);
+    };
+    return { order, db, confirm };
+}
+
+it('simula PPD, un abono y la liquidación sin duplicar la parcialidad', async () => {
+    const { db, order, confirm } = fixture();
+    const ppd = await confirm({ ...input, kind: 'PPD', receiver });
+    const request = { ...input, kind: 'PAGO', movement: 'first' } as const;
+    const first = await confirm(request);
+    expect((await simulate(db, actor, request, first.revision)).id).toBe(first.id);
+    expect(JSON.parse(first.summary).documento).toMatchObject({ uuidSimulado: ppd.id, parcialidad: 1, insoluto: '66.00' });
+    order.cashMovements.push({ id: 'last', tipo: 'INGRESO', metodo: 'TARJETA', monto: d('66'), fecha: new Date(1000) });
+    order.saldo = d('0');
+    const last = await confirm({ ...request, movement: 'last', card: '28' });
+    expect(JSON.parse(last.summary).documento).toMatchObject({ forma: '28', parcialidad: 2, saldoAnterior: '66.00', insoluto: '0.00' });
+    expect(order.fiscalLinks).toHaveLength(3);
+});

@@ -14,6 +14,8 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
     const r = receiverSchema.parse(receiver);
     return db.$transaction(async (tx) => {
         await tx.$queryRaw `SELECT id FROM "WorkshopWorkOrder" WHERE id=${orderId} AND "organizationId"=${actor.organizationId} FOR UPDATE`;
+        if (await tx.workshopFiscalLink.findFirst({ where: { organizationId: actor.organizationId, workOrderId: orderId } }))
+            throw Error('La orden ya tiene un documento fiscal simulado.');
         const prior = await tx.workshopInvoice.findFirst({ where: { organizationId: actor.organizationId, workOrderId: orderId, estado: { not: 'CANCELADA' } } });
         if (prior?.estado === 'ERROR' && (prior.providerId || prior.uuid))
             throw Error('Existe una referencia PAC: concilia el resultado antes de preparar otra revisión.');

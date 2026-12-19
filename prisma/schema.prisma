@@ -1674,6 +1674,7 @@ model WorkshopPaymentNotice {
 }
 
 model WorkshopWorkOrder {
+  fiscalLinks WorkshopFiscalLink[]
   invoices WorkshopInvoice[]
   cancelRequestKey String?
   cancelFingerprint String?
@@ -4817,6 +4818,7 @@ model ResaleSuggestedReply {
 
 // Phase 2A: private fiscal records, sandbox-only application gate.
 model OrganizationFiscalConfig {
+  simulations WorkshopFiscalSimulation[]
   id String @id @default(cuid())
   organizationId String
   rfc String
@@ -4937,4 +4939,32 @@ model WorkshopInvoiceEvent {
   fecha DateTime @default(now())
   invoice WorkshopInvoice @relation(fields:[organizationId,invoiceId], references:[organizationId,id])
   @@index([organizationId,invoiceId,fecha])
+}
+
+// Simulaciones locales, sin folios PAC ni salida al proveedor.
+model WorkshopFiscalSimulation {
+  id String @id @default(uuid())
+  organizationId String
+  fiscalConfigId String
+  tipo String
+  operationKey String
+  revision String
+  total Decimal @db.Decimal(12, 2)
+  snapshot Json
+  creadoPorId String
+  createdAt DateTime @default(now())
+  issuer OrganizationFiscalConfig @relation(fields: [organizationId, fiscalConfigId], references: [organizationId, id])
+  links WorkshopFiscalLink[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, operationKey])
+  @@index([organizationId, createdAt])
+}
+
+model WorkshopFiscalLink {
+  organizationId String
+  workOrderId String
+  simulationId String
+  simulation WorkshopFiscalSimulation @relation(fields: [organizationId, simulationId], references: [organizationId, id])
+  order WorkshopWorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id])
+  @@id([organizationId, workOrderId, simulationId])
 }

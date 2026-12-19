@@ -7,6 +7,11 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "La orden ya tiene un documento fiscal simulado.": "The order already has a simulated tax document.",
+  "Revisa la orden, el emisor, los cobros y los documentos relacionados.": "Check the order, issuer, payments and related documents.",
+  "PPD requiere crédito autorizado, saldo pendiente y receptor confirmado.": "PPD requires approved credit, a positive balance and a confirmed recipient.",
+  "Elige el siguiente abono confirmado de la factura PPD en orden cronológico.": "Choose the next confirmed payment for the PPD invoice in chronological order.",
+  "La vista previa cambió. Vuelve a prepararla.": "The preview changed. Prepare it again.",
   "Hay una factura vigente o pendiente. Concilia o cancela la factura antes de devolver el cobro o cancelar la orden.": "An invoice is active or pending. Reconcile or cancel it before refunding payment or canceling the order.",
   "CSD inválido: comprueba RFC, vigencia, pareja cer/key y contraseña.": "Invalid CSD. Check the RFC, validity dates, certificate and key pair, and password.",
   "Cifrado fiscal inválido.": "Invalid fiscal encryption.",

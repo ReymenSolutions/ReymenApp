@@ -28,7 +28,7 @@ const saveFiscalClassification = (...args: Parameters<typeof api.saveFiscalClass
 const input = styles.input;
 const button = styles.button + ' disabled:opacity-50';
 const fields = (es: boolean) => [['rfc', 'RFC'], ['nombre', (es ? "Nombre / razón social" : "Name / legal name")], ['regimenFiscal', (es ? "Régimen fiscal" : "Tax regime")], ['cpFiscal', (es ? "CP fiscal" : "Tax postal code")], ['usoCfdiDefault', (es ? "Uso CFDI" : "CFDI use")]] as const;
-function ReceiverInputs({ es = true, data, set }: {
+export function ReceiverInputs({ es = true, data, set }: {
     es?: boolean;
     data: Receiver;
     set: (v: Receiver) => void;
