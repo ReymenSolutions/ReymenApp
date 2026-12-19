@@ -360,3 +360,5 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 `/api/v1/appointments/due-reminders` ya no entrega citas de contactos con `doNotContact` ni reservas con origen `wolf_web` o `wolf_smartcard`, aunque estén confirmadas. Se mantiene así hasta que exista la autorización del dueño (C2). Las citas sin contacto o sin origen se siguen entregando. Es la única ruta que entrega estos recordatorios: `appointment-reminder-sent` solo registra el envío, `leads/due-followups` ya filtraba `doNotContact` y los recordatorios de mantenimiento usan su propio permiso. El filtro actúa al consultar; no retira mensajes que n8n ya hubiera tomado antes.
 
 La prueba de integración cubre exclusiones, valores nulos y aislamiento por organización. **NO PROBADO (local)**: requiere PostgreSQL.
+
+- 19 dic 2026 · U1 · [Auditoría de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisión estática con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
