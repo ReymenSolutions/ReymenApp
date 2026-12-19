@@ -125,6 +125,20 @@ Código en `src/lib/workshop/appointment-requests.ts`. Las citas de `agendar.htm
 - **Apagar** `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` detiene solo las solicitudes nuevas. Las abiertas se pueden seguir viendo, respondiendo, cancelando y decidiendo.
 - **Avisos:** al dueño, en la campana, en Citas y en el Inbox. Los eventos `appointment_request.owner_notice` y `appointment_request.customer_notice` quedan en la bandeja de salida (`DomainEvent`), sin nombre ni teléfono. **Nadie los envía todavía:** el conector es C4. El reloj los marca como procesados, así que al conectar C4 no salen avisos viejos.
 
+- **Cambios del equipo:** reprogramar, cancelar o reactivar una cita autorizada queda en la conversación del cliente y sale en su chat. La app le recuerda al equipo avisarle por WhatsApp. «No asistió» se muestra como tal, no como cancelación.
+- **Topes:** 5 solicitudes creadas por teléfono en 24 horas. Repetir un envío ya guardado no gasta ningún tope.
+
+### Volver a una versión anterior
+
+Una versión sin esta función no conoce el estado `PENDING_APPROVAL` y falla al leer Citas mientras exista una cita así. Antes de volver atrás, en este orden:
+
+1. `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED=false` y reiniciar la app, para que no entren nuevas.
+2. En Citas → «Ver por autorizar», autorizar o rechazar todas, y avisar a cada cliente por WhatsApp. Las que esperan al cliente por otra hora también hay que cerrarlas: rechazarlas o esperar su respuesta.
+3. Comprobar que no queda ninguna: `SELECT count(*) FROM "Appointment" WHERE status = 'PENDING_APPROVAL';` debe dar 0.
+4. Volver a la versión anterior. La migración no se revierte: la tabla y el estado nuevos no estorban si no hay citas pendientes. No borrar la tabla, porque guarda qué aceptó cada cliente.
+
+Después de volver, los clientes dejan de ver el estado en el chat.
+
 ### Activar en TEST
 
 1. Actualizar TEST, para aplicar la migración `20261231090000_appointment_requests`, y tener activas las citas públicas (sección «Activar TEST en la VPS»).

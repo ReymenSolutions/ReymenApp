@@ -35,6 +35,7 @@
       appt_pending: "Solicitud para el {w}: falta que el taller la autorice. Todavía no está confirmada.", apptInReview: "Tu solicitud para el {w} está en revisión. Todavía no está confirmada.",
       appt_proposed: "El taller te propone otra hora: {w}. Quedará confirmada cuando la aceptes.", appt_confirmed: "Tu cita está confirmada para el {w}. Es tu horario de llegada; no garantiza atención inmediata.",
       appt_rejected: "El taller no puede recibirte el {w}. Puedes pedir otro horario.", appt_withdrawn: "Cancelaste tu solicitud para el {w}.", appt_expired: "Tu solicitud para el {w} venció sin confirmarse. Puedes pedir otro horario.", appt_cancelled: "El taller canceló la cita del {w}. Puedes pedir otro horario.",
+      apptMoved: "El taller cambió tu cita: ahora es el {w}. Es tu horario de llegada; no garantiza atención inmediata.", appt_no_show: "El taller registró que no llegaste a tu cita del {w}. Puedes pedir otro horario.",
       apptAccept: "Aceptar esta hora", apptCancel: "Cancelar solicitud", apptCancelSure: "Sí, cancelar", apptAgain: "Pedir otro horario", apptChanged: "La solicitud cambió mientras respondías. Revisa arriba cómo quedó.", apptAnswerError: "No pudimos confirmar tu respuesta. Intenta otra vez o llama al 871 107 9931.",
       chatContactConflict: "No guardamos este número: ya teníamos uno más reciente, terminado en {n}. Si el correcto es el que escribiste, envíalo otra vez.",
       chatContactBad: "Revisa tu nombre y tu WhatsApp e intenta otra vez.", chatContactLimit: "Hay demasiados envíos por ahora. Tus datos siguen aquí; intenta más tarde o llama al 871 107 9931.",
@@ -64,6 +65,7 @@
       appt_pending: "Request for {w}: the shop still has to approve it. It is not confirmed yet.", apptInReview: "Your request for {w} is under review. It is not confirmed yet.",
       appt_proposed: "The shop suggests another time: {w}. It will be confirmed once you accept it.", appt_confirmed: "Your appointment is confirmed for {w}. This is your arrival time; it does not guarantee immediate service.",
       appt_rejected: "The shop can’t see you on {w}. You can request another time.", appt_withdrawn: "You cancelled your request for {w}.", appt_expired: "Your request for {w} expired without being confirmed. You can request another time.", appt_cancelled: "The shop cancelled the appointment on {w}. You can request another time.",
+      apptMoved: "The shop changed your appointment: it is now {w}. This is your arrival time; it does not guarantee immediate service.", appt_no_show: "The shop recorded that you did not arrive for your appointment on {w}. You can request another time.",
       apptAccept: "Accept this time", apptCancel: "Cancel request", apptCancelSure: "Yes, cancel", apptAgain: "Request another time", apptChanged: "The request changed while you were answering. Check its status above.", apptAnswerError: "We could not confirm your answer. Try again or call 871 107 9931.",
       chatContactConflict: "We did not save this number: we already had a more recent one ending in {n}. If the one you typed is correct, send it again.",
       chatContactBad: "Check your name and WhatsApp number and try again.", chatContactLimit: "There are too many submissions right now. Your details are still here; try later or call 871 107 9931.",
@@ -669,13 +671,14 @@
       return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     };
     // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
-    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0 };
+    var chatState = { sid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0, apptSeen: "" };
     try {
       var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
       if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
         chatState.sid = kept.sid;
         chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
         chatState.contacted = kept.contacted === true;
+        if (typeof kept.apptSeen === "string") chatState.apptSeen = kept.apptSeen;
         if (Number.isInteger(kept.contactVersion) && kept.contactVersion > 0) chatState.contactVersion = kept.contactVersion;
         if (kept.pending && /^[a-f0-9]{32}$/.test(kept.pending.id) && typeof kept.pending.text === "string") chatState.pending = { id: kept.pending.id, text: kept.pending.text };
         if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
@@ -938,7 +941,7 @@
       bookButton.hidden = !bookingOn || apptLive();
       cardActions.textContent = "";
       if (!show) { cardText.textContent = ""; return; }
-      var key = appt.status === "pending" && appt.inReview ? "apptInReview" : "appt_" + appt.status;
+      var key = appt.status === "pending" && appt.inReview ? "apptInReview" : appt.status === "confirmed" && appt.moved ? "apptMoved" : "appt_" + appt.status;
       var text = (t(key) || "").replace("{w}", apptDate(appt.startsAt, { dateStyle: "full", timeStyle: "short" })).replace(/\.\.(?=\s|$)/g, ".");
       if (cardText.textContent !== text) cardText.textContent = text;
       if (appt.status === "proposed") apptButton("apptAccept", "btn-red", function () { answerAppt(true); });
@@ -948,13 +951,19 @@
       });
       else if (bookingOn && !apptLive()) apptButton("apptAgain", "btn-ghost", function () { openBooking(false); });
     };
-    var setAppt = function (next) {
+    /** `news`: lo trajo una consulta. Si el taller cambió algo desde la última vez, además se dice en la conversación, una vez. */
+    var setAppt = function (next, news) {
       if (!next || !appt || next.version !== appt.version) apptAsk = false;
       appt = next && typeof next.status === "string" && typeof t("appt_" + next.status) === "string" ? next : null;
       // Para volver a ver la respuesta aunque se cierre la pestaña. Caduca con la cita.
       if (appt && (apptLive() || appt.status === "confirmed")) store.set("tw-appt", JSON.stringify({ sid: chatState.sid, until: Date.parse(appt.startsAt) + 86400000 }));
       else if (appt) store.del("tw-appt");
       drawAppt();
+      var seen = appt ? appt.id + ":" + appt.version : "";
+      if (seen === chatState.apptSeen) return;
+      var changed = news && seen && chatState.apptSeen && !card.hidden;
+      chatState.apptSeen = seen;
+      if (changed) addMsg({ who: "bot", text: cardText.textContent }); else keepChat();
     };
     /** true = se sabe el estado. Si falla, se conserva lo último que se supo. */
     var refreshAppt = async function () {
@@ -962,7 +971,7 @@
       if (result.status === 404) { bookingOn = false; drawAppt(); return true; }
       if (result.status !== 200 || !result.data) return false;
       bookingOn = result.data.enabled === true;
-      setAppt(result.data.request);
+      setAppt(result.data.request, true);
       return true;
     };
     // La respuesta del chat remite al formulario o al estado: se comprueba antes, y si no se puede abrir se da otra salida.

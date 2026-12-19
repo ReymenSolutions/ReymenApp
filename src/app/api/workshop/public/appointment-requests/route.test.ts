@@ -2,13 +2,13 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rate: vi.fn(), available: vi.fn(), status: vi.fn(), create: vi.fn(), answer: vi.fn(), org: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rate: vi.fn(), available: vi.fn(), status: vi.fn(), create: vi.fn(), answer: vi.fn(), org: vi.fn(), repeated: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { organization: { findFirst: async () => ({ id: "org_reymen", name: "Reymen" }) } } }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => mocks.rate(...a) }));
 vi.mock("@/lib/workshop/landing", () => ({ getWolfLandingOrg: () => mocks.org() }));
 vi.mock("@/lib/workshop/appointment-requests", async (original) => ({
   ...(await original<typeof import("@/lib/workshop/appointment-requests")>()),
-  chatBookingAvailable: () => mocks.available(), getCustomerRequest: (...a: unknown[]) => mocks.status(...a), requestAppointment: (...a: unknown[]) => mocks.create(...a), respondToAppointmentRequest: (...a: unknown[]) => mocks.answer(...a),
+  chatBookingAvailable: () => mocks.available(), getCustomerRequest: (...a: unknown[]) => mocks.status(...a), hasAppointmentRequest: (...a: unknown[]) => mocks.repeated(...a), requestAppointment: (...a: unknown[]) => mocks.create(...a), respondToAppointmentRequest: (...a: unknown[]) => mocks.answer(...a),
 }));
 const { AppointmentRequestError } = await import("@/lib/workshop/appointment-requests");
 const { POST } = await import("./route");
@@ -25,6 +25,7 @@ beforeEach(() => {
   mocks.available.mockResolvedValue(true);
   mocks.rate.mockResolvedValue({ allowed: true });
   mocks.create.mockResolvedValue({ request: { status: "pending" }, contactVersion: 1 });
+  mocks.repeated.mockResolvedValue(false);
   mocks.status.mockResolvedValue(null);
   mocks.answer.mockResolvedValue({ status: "confirmed" });
 });
@@ -69,7 +70,7 @@ describe("POST /api/workshop/public/appointment-requests", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it.each([["slot_unavailable", 409], ["stale", 409], ["active_request", 409], ["capacity", 422], ["unavailable", 404], ["not_found", 404]] as const)("traduce %s a %i", async (code, status) => {
+  it.each([["slot_unavailable", 409], ["stale", 409], ["active_request", 409], ["capacity", 422], ["phone_limit", 429], ["unavailable", 404], ["not_found", 404]] as const)("traduce %s a %i", async (code, status) => {
     mocks.create.mockRejectedValue(new AppointmentRequestError(code));
     const res = await send(create);
     expect(res.status).toBe(status);
@@ -92,5 +93,13 @@ describe("POST /api/workshop/public/appointment-requests", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("90");
     expect(mocks.rate.mock.calls.some(([key]) => key === "wolf-appointment-total")).toBe(false);
+  });
+
+  it("un reintento ya guardado no gasta topes ni se bloquea por ellos", async () => {
+    mocks.repeated.mockResolvedValue(true);
+    mocks.rate.mockImplementation(async (key: string) => ({ allowed: key.startsWith("wolf-appointment-any:") }));
+    expect((await send(create)).status).toBe(200);
+    expect(mocks.repeated).toHaveBeenCalledWith("org_wolf", `web:${sessionId}`, create.requestKey);
+    expect(mocks.rate).toHaveBeenCalledTimes(1);
   });
 });

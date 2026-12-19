@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { clientIp } from "@/lib/client-ip";
-import { phoneKey } from "@/lib/phone";
-import { normalizeWhatsapp } from "@/lib/public-api";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { AppointmentRequestError, appointmentRequestSchema, chatBookingAvailable, getCustomerRequest, requestAppointment, respondToAppointmentRequest, type AppointmentRequestErrorCode } from "@/lib/workshop/appointment-requests";
+import { AppointmentRequestError, appointmentRequestSchema, chatBookingAvailable, getCustomerRequest, hasAppointmentRequest, requestAppointment, respondToAppointmentRequest, type AppointmentRequestErrorCode } from "@/lib/workshop/appointment-requests";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
 import { SESSION_ID_RE, chatHandle, resolvePublicSite } from "@/lib/workshop/web-chat";
 
@@ -21,7 +19,7 @@ const bodySchema = z.discriminatedUnion("action", [
 ]);
 const STATUS: Record<AppointmentRequestErrorCode, number> = {
   unavailable: 404, not_configured: 404, not_found: 404, invalid: 400, date_invalid: 400, capacity: 422,
-  slot_unavailable: 409, active_request: 409, request_conflict: 409, contact_changed: 409, stale: 409, past: 409,
+  slot_unavailable: 409, active_request: 409, request_conflict: 409, contact_changed: 409, phone_limit: 429, stale: 409, past: 409,
 };
 const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
@@ -70,9 +68,9 @@ export async function POST(request: NextRequest) {
     }
     const { action: _action, website, ...data } = body;
     if (website) return reply({ request: null }); // bot: parece éxito y no se guarda nada
-    const key = phoneKey(normalizeWhatsapp(data.phone));
-    if (!key) return reply({ error: "invalid" }, 400);
-    const limited = await overLimit([[`create:${visitor}`, 8, HOUR], [`phone:${key}`, 5, 24 * HOUR], ["total", 120, 24 * HOUR]]);
+    // El tope por teléfono lo lleva el servicio, sobre solicitudes creadas.
+    const repeated = await hasAppointmentRequest(orgId, chatHandle(data.sessionId), data.requestKey);
+    const limited = repeated ? null : await overLimit([[`create:${visitor}`, 8, HOUR], ["total", 120, 24 * HOUR]]);
     return limited ?? reply(await requestAppointment(data));
   } catch (error) {
     if (error instanceof AppointmentRequestError) return reply({ error: error.code, ...error.details }, STATUS[error.code]);

@@ -103,6 +103,20 @@ describe("pedir una cita", () => {
     expect(await getStaffRequest(ORG, String(appointment().id))).toMatchObject({ status: "PENDING", samePhone: true });
   });
 
+  it("por teléfono cuenta solo las creadas: cinco en 24 horas, desde cualquier sesión", async () => {
+    const other = (n: number, extra: Record<string, unknown> = {}) => ask({ sessionId: session(n), contactVersion: 0, ...extra });
+    await requestAppointment(other(90, { phone: "81 5555 5555" }), now);
+    // Intentos que no se concretan: no cuentan.
+    for (let n = 10; n < 18; n++) await expect(requestAppointment(other(n), now)).rejects.toMatchObject({ code: "slot_unavailable" });
+    for (let n = 20; n < 25; n++) {
+      await requestAppointment(other(n, { startsAt: TEN }), now);
+      db.tables.appointmentRequest.at(-1)!.status = "WITHDRAWN";
+      db.tables.appointment.at(-1)!.status = "CANCELLED";
+    }
+    await expect(requestAppointment(other(30, { startsAt: TEN }), now)).rejects.toMatchObject({ code: "phone_limit" });
+    expect(await requestAppointment(other(31, { startsAt: TEN }), later(24))).toMatchObject({ request: { status: "pending" } });
+  });
+
   it("exige consentimiento y teléfono, y no acepta organización ni estado del navegador", async () => {
     for (const bad of [{ consent: false }, { phone: "abc1234567x" }, { organizationId: "otra" }, { status: "APPROVED" }]) {
       await expect(requestAppointment(ask(bad) as never, now)).rejects.toMatchObject({ code: "invalid" });
@@ -293,6 +307,21 @@ describe("reloj", () => {
     vi.stubEnv("WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS", "4");
     expect(reviewHours()).toBe(4);
     for (const bad of ["0", "-1", "abc", "1000"]) { vi.stubEnv("WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS", bad); expect(reviewHours()).toBe(2); }
+  });
+
+  it("un error en una solicitud no detiene el vencimiento ni el aviso de las demás, y se reintenta", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await requestAppointment(ask(), now);
+    await requestAppointment(ask({ sessionId: session(2), startsAt: TEN, contactVersion: 0 }), now);
+    const write = vi.spyOn(db.client.message, "create").mockRejectedValueOnce(new Error("db"));
+    expect(await processAppointmentRequests(later(3))).toEqual({ expired: 0, reviewed: 1 });
+    expect(await processAppointmentRequests(later(3))).toEqual({ expired: 0, reviewed: 1 });
+    write.mockRejectedValueOnce(new Error("db"));
+    const after = new Date("2026-12-07T17:00:00Z");
+    expect(await processAppointmentRequests(after)).toEqual({ expired: 1, reviewed: 0 });
+    expect(await processAppointmentRequests(after)).toEqual({ expired: 1, reviewed: 0 });
+    expect(db.tables.appointment.map((a) => a.status)).toEqual(["CANCELLED", "CANCELLED"]);
+    write.mockRestore();
   });
 
   it("si llega la hora sin respuesta vence y se cancela, nunca se confirma", async () => {

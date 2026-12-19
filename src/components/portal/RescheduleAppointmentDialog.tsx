@@ -13,6 +13,7 @@ import {
 import { usePreferences } from "@/context/preferences";
 import { rescheduleAppointment } from "@/actions/appointments";
 import { getErrorMessage } from "@/lib/user-error";
+import { remindCustomerText } from "@/components/appointments/presentation";
 
 import { appointmentInputDate, appointmentInputValue } from "@/lib/appointments/datetime-input";
 
@@ -43,8 +44,8 @@ export function RescheduleAppointmentDialog({
     try {
       const newStart = appointmentInputDate(startTime, timezone);
       const newEnd = new Date(newStart.getTime() + durationMs);
-      await rescheduleAppointment({ appointmentId, startTime: newStart.toISOString(), endTime: newEnd.toISOString() });
-      toast.success(lang === "es" ? "Cita reprogramada" : "Appointment rescheduled");
+      const result = await rescheduleAppointment({ appointmentId, startTime: newStart.toISOString(), endTime: newEnd.toISOString() });
+      toast.success(lang === "es" ? "Cita reprogramada" : "Appointment rescheduled", result?.remindCustomer ? { description: remindCustomerText(lang === "es"), duration: 10000 } : undefined);
       setOpen(false);
       router.refresh();
     } catch (e) {

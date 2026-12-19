@@ -13,6 +13,7 @@ import type { AppointmentStatus } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
 import { appointmentOverlaps, BLOCKING_APPOINTMENT_STATUSES } from "@/lib/appointments/overlap";
 import { assertOrgLead } from "@/lib/org-guards";
+import { noteStaffChange } from "@/lib/workshop/appointment-requests";
 
 // Only these statuses represent a live, upcoming commitment that occupies a
 // slot. A CANCELLED or NO_SHOW appointment frees the slot back up; COMPLETED
@@ -46,6 +47,8 @@ async function bookSlot(
     excludeAppointmentId?: string;
     /** Al reactivar una cita cancelada: el estado que se aplica en la misma transacción que la comprobación de solapamiento. */
     reactivateAs?: AppointmentStatus;
+    /** Corre en la misma transacción, ya guardado el cambio. */
+    afterSave?: (tx: Prisma.TransactionClient) => Promise<void>;
   }
 ) {
   if (data.end <= data.start) throw new UserError("La hora de fin debe ser posterior a la de inicio");
@@ -107,6 +110,7 @@ async function bookSlot(
             },
           });
         }
+        await data.afterSave?.(tx);
       },
       // Read Committed (Postgres's default) lets two concurrent transactions
       // both pass the overlap check above before either commits — a classic
@@ -186,6 +190,7 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   const parsed = rescheduleSchema.parse(data);
   const existing = await prisma.appointment.findFirst({
     where: { id: parsed.appointmentId, organizationId },
+    include: { request: { select: { status: true } } },
   });
   if (!existing) throw new UserError("Cita no encontrada");
   if (!BLOCKING_STATUSES.includes(existing.status)) {
@@ -195,7 +200,11 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   const start = new Date(parsed.startTime);
   const end = new Date(parsed.endTime);
 
+  // Si el cliente la pidió en el chat, el cambio queda en su conversación y se le recuerda al equipo avisarle.
+  let remindCustomer = false;
+  const tellCustomer = existing.request?.status === "APPROVED" && existing.startTime.getTime() !== start.getTime();
   await bookSlot(organizationId, {
+    ...(tellCustomer ? { afterSave: async (tx) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: existing.id, kind: "rescheduled", userId: session.user.id }); } } : {}),
     title: existing.title,
     description: existing.description ?? undefined,
     serviceId: existing.serviceId ?? undefined,
@@ -214,7 +223,7 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   });
 
   revalidatePath("/portal/appointments");
-  return { success: true };
+  return { success: true, remindCustomer };
 }
 
 export async function updateAppointmentStatus(appointmentId: string, status: AppointmentStatus) {
@@ -237,14 +246,24 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
 
   // Volver a ocupar un horario (cancelada/no asistió → agendada/confirmada) exige el mismo control de solapamiento y de
   // disponibilidad que una cita nueva; el cambio de estado va en la misma transacción para que no haya carrera.
+  const organizationId = session.user.organizationId;
+  const userId = session.user.id;
+  let remindCustomer = false;
+  const note = (kind: "cancelled" | "restored") => async (tx: Prisma.TransactionClient) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: apt.id, kind, userId }); };
   if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status)) {
-    await bookSlot(session.user.organizationId, {
+    await bookSlot(organizationId, {
+      ...(apt.request ? { afterSave: note("restored") } : {}),
       title: apt.title,
       serviceId: apt.serviceId ?? undefined,
       start: apt.startTime,
       end: apt.endTime,
       excludeAppointmentId: apt.id,
       reactivateAs: status,
+    });
+  } else if (apt.request && status === "CANCELLED" && apt.status !== status) {
+    await prisma.$transaction(async (tx) => {
+      await tx.appointment.update({ where: { id: appointmentId }, data: { status } });
+      await note("cancelled")(tx);
     });
   } else {
     await prisma.appointment.update({
@@ -254,5 +273,5 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
   }
 
   revalidatePath("/portal/appointments");
-  return { success: true };
+  return { success: true, remindCustomer };
 }

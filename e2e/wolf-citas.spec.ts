@@ -10,7 +10,7 @@ const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javas
 const TOMORROW = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
 const NINE = `${TOMORROW}T15:00:00.000Z`, TEN = `${TOMORROW}T16:00:00.000Z`;
 
-type Request = { id: string; version: number; status: string; startsAt: string; timezone: string; inReview: boolean };
+type Request = { id: string; version: number; status: string; startsAt: string; timezone: string; inReview: boolean; moved?: boolean };
 type Body = Record<string, unknown>;
 
 /** Servidor simulado: guarda una solicitud y aplica la regla de versiones. `taken` simula que ganaron el horario. */
@@ -166,7 +166,30 @@ test("cancelar pide confirmarlo; si el taller se adelantó, muestra cómo quedó
   Object.assign(state.request!, { version: 2, status: "confirmed" });
   await card(page).getByRole("button", { name: "Sí, cancelar" }).click();
   await expect(card(page)).toContainText("Tu cita está confirmada");
-  await expect(page.locator("#chat-log .msg.bot").last()).toContainText("cambió");
+  await expect(page.locator("#chat-log")).toContainText("La solicitud cambió mientras respondías");
+  await expect(page.locator("#chat-log .msg.bot").last()).toContainText("Tu cita está confirmada");
+});
+
+test("si el taller la cambia lo ve arriba y en la conversación, una vez; «no asistió» no dice que la cancelaron", async ({ context }) => {
+  const { state, visit } = await shop(context);
+  state.request = { id: "r1", version: 2, status: "confirmed", startsAt: NINE, timezone: "America/Monterrey", inReview: false };
+  const page = await visit();
+  await expect(card(page)).toContainText("Tu cita está confirmada");
+  const reopen = async () => { await page.locator("#chat-close").click(); await page.locator("#chat-fab").click(); };
+  Object.assign(state.request, { version: 3, startsAt: TEN, moved: true });
+  await reopen();
+  const moved = page.locator("#chat-log .msg.bot").filter({ hasText: "El taller cambió tu cita" });
+  await expect(card(page)).toContainText("El taller cambió tu cita");
+  await expect(moved).toHaveCount(1);
+  await reopen();
+  await page.reload();
+  await page.locator("#chat-fab").click();
+  await expect(card(page)).toContainText("10:00");
+  await expect(moved).toHaveCount(1);
+  Object.assign(state.request, { status: "no_show", moved: false });
+  await reopen();
+  await expect(card(page)).toContainText("no llegaste a tu cita");
+  await expect(card(page)).not.toContainText("canceló");
 });
 
 test("con una cita confirmada no ofrece pedir otra; al preguntar por citas remite a su estado", async ({ context }) => {

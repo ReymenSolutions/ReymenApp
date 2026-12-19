@@ -33,4 +33,9 @@ describe('detail actions belong to the opened appointment',()=>{
  it('does not offer cancellation or rescheduling for a completed appointment',()=>{
   render(<AppointmentDetail item={{...item,status:'COMPLETED'}} timezone="America/New_York" workshop={false} canQuote={false}/>);expect(screen.queryByRole('button',{name:'Cancelar'})).toBeNull();expect(screen.queryByRole('button',{name:'Reprogramar'})).toBeNull();
  });
+ it('recuerda avisar por WhatsApp solo en las citas que se pidieron en el chat',()=>{
+  const {unmount}=render(<AppointmentDetail item={item} timezone="America/New_York" workshop={false} canQuote={false}/>);expect(screen.queryByText(/chat del sitio/)).toBeNull();unmount();
+  render(<AppointmentDetail item={{...item,source:'wolf_chat',status:'CONFIRMED'}} timezone="America/New_York" workshop={false} canQuote={false}/>);
+  expect(screen.getByText(/Se pidió en el chat del sitio.*Avísale al cliente por WhatsApp/)).toBeVisible();expect(screen.getByRole('link',{name:'WhatsApp'})).toBeVisible();
+ });
 });

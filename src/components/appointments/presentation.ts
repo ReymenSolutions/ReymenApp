@@ -32,6 +32,8 @@ export function statusLabel(status: AppointmentStatus, es: boolean) {
   return labels[status][es?0:1];
 }
 export function sourceLabel(source: string | null, es: boolean) { return source==='manual' ? (es?'Captura manual':'Manual') : source==='wolf_web' ? (es?'Sitio web del taller':'Workshop website') : source==='wolf_smartcard' ? 'SmartCard' : source==='wolf_chat' ? (es?'Chat del sitio':'Website chat') : source; }
+/** Tras mover o cancelar una cita del chat: nadie le manda un mensaje al cliente, lo hace el equipo. */
+export function remindCustomerText(es: boolean) { return es ? 'Avísale al cliente por WhatsApp: en el chat solo lo verá si vuelve a entrar.' : 'Message the customer on WhatsApp: in the chat they only see it if they come back.'; }
 export function normalizeSearch(value: string) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim(); }
 export function agendaCounts(items: AgendaItem[], now: string, today: string, timezone: string) {
   const instant=Date.parse(now);

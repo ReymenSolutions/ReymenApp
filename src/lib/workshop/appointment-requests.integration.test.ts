@@ -103,6 +103,18 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
     await expect(updateAppointmentStatus(appointmentId, "SCHEDULED")).rejects.toThrow(/ya se cerró/);
   });
 
+  it("reprogramar y cancelar una autorizada deja los avisos en la conversación y conserva la versión en orden", async () => {
+    authMock.mockResolvedValue({ user: { id: owner.id, organizationId: org.id, role: "OWNER" } });
+    const { request: { id } } = await requestAppointment(ask(), now);
+    await decideAppointmentRequest({ organizationId: org.id, requestId: id, expectedVersion: 1, userId: owner.id, decision: { type: "approve" }, now });
+    const { appointmentId } = await row(id);
+    expect(await rescheduleAppointment({ appointmentId, startTime: TEN, endTime: "2026-12-07T16:30:00.000Z" })).toEqual({ success: true, remindCustomer: true });
+    expect(await updateAppointmentStatus(appointmentId, "CANCELLED")).toEqual({ success: true, remindCustomer: true });
+    const after = await row(id);
+    expect(after.version).toBe(4);
+    expect(after.conversation!.messages.map((m) => m.externalId)).toEqual(expect.arrayContaining([`appt:${id}:v3:rescheduled`, `appt:${id}:v4:cancelled`]));
+  });
+
   it("ni pendiente ni autorizada genera recordatorio", async () => {
     await prisma.appointmentReminderRule.create({ data: { organizationId: org.id, offsetMinutes: 60 * 24 * 365, template: "x" } });
     const real = new Date();
