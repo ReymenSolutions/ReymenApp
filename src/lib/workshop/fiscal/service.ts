@@ -37,7 +37,16 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
         const id = prior?.id ?? randomUUID(), key = randomUUID(), folio = prior?.folio ?? config.folioSiguiente;
         const payload = { type: 'I', payment_method: 'PUE', payment_form: form, currency: 'MXN', series: config.serie, folio_number: folio, external_id: id, idempotency_key: key, use: r.usoCfdiDefault, customer: { legal_name: r.nombre, tax_id: r.rfc, tax_system: r.regimenFiscal, address: { zip: r.cpFiscal } }, items: totals.items.map(i => ({ quantity: i.cantidad.toNumber(), product: { description: i.concepto, product_key: i.claveProdServ, unit_key: i.claveUnidad, price: i.valorUnitarioNeto.toNumber(), tax_included: false, taxability: i.objetoImp, taxes: [{ type: 'IVA', rate: 0.16 }] } })) };
         assertPacTotal(payload, totals.total);
-        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
+        // Guardar el origen de las propuestas junto con el emisor de esta revisión.
+        // Las claves del catálogo y de la orden pueden cambiar después de preparar.
+        const predeterminados = totals.items.flatMap((item, index) => {
+            const line = order.items[index];
+            const producto = line.claveProdServ ?? line.part?.claveProdServ;
+            const unidad = line.claveUnidad ?? line.part?.claveUnidad;
+            return producto && unidad ? [] : [{ concepto: item.concepto,
+                claveProdServ: producto ? null : item.claveProdServ, claveUnidad: unidad ? null : item.claveUnidad }];
+        });
+        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal, predeterminados }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
         if (prior) {
             await tx.workshopInvoiceItem.deleteMany({ where: { organizationId: actor.organizationId, invoiceId: id } });
             await tx.workshopInvoice.update({ where: { id }, data: { ...data, revision: { increment: 1 } } });

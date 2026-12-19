@@ -60,6 +60,8 @@ it.each([[false, undefined], [true, undefined], [false, '04'], [false, '28']] as
     mock.provider.mockReturnValue(pac);
     if (card) expect((await prepareFiscalInvoice('order', config.id, receiver)).ok).toBe(false);
     const preview = await prepareFiscalInvoice('order', config.id, receiver, card);
+    expect(row.emisor).toMatchObject({ predeterminados: [{ concepto: 'Servicio', claveProdServ: '78181500', claveUnidad: 'E48' }] });
+    expect(row.payload).not.toHaveProperty('predeterminados');
     expect(row.formaPago).toBe(card ?? '01');
     expect(order.cashMovements[0].metodo).toBe(card ? 'TARJETA' : 'EFECTIVO');
     expect(preview.ok).toBe(true);
