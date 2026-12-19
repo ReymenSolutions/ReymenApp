@@ -77,3 +77,28 @@ export function paymentForm(payments: {
         return card!;
     throw Error('Elige si Tarjeta corresponde a crédito (04) o débito (28); Caja no los distingue.');
 }
+
+// Hipótesis de sandbox. Solo depende de cantidades, precios y tasas realmente enviados.
+// Mantener separado del algoritmo histórico de Caja y verificar con el PAC antes de activar.
+const sentInvoice = z.object({
+    items: z.array(z.object({
+        quantity: z.number().positive(),
+        product: z.object({
+            price: z.number().nonnegative(), tax_included: z.literal(false), taxability: z.literal('02'),
+            taxes: z.tuple([z.object({ type: z.literal('IVA'), rate: z.literal(0.16) })]),
+        }),
+    })).min(1),
+});
+export function projectedPacTotal(payload: unknown) {
+    const { items } = sentInvoice.parse(payload);
+    const D = Prisma.Decimal;
+    return items.reduce((sum, { quantity, product }) => {
+        const net = new D(quantity).mul(product.price);
+        return sum.plus(net).plus(net.mul(product.taxes[0].rate));
+    }, new D(0)).toDecimalPlaces(2, D.ROUND_HALF_UP);
+}
+export function assertPacTotal(payload: unknown, charged: Prisma.Decimal) {
+    const expected = projectedPacTotal(payload);
+    if (!expected.eq(charged))
+        throw Error(`No se envió la factura. El redondeo previsto da ${expected.toFixed(2)} MXN y Caja registra ${charged.toFixed(2)} MXN. Revisar con contador.`);
+}

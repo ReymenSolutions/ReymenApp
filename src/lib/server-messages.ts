@@ -7,6 +7,8 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.": "Cancellation was not sent. The PAC did not report its status. Try again.",
+  "El PAC no confirmó el estado de la solicitud anterior. Vuelve a consultarlo.": "The PAC did not confirm the previous request status. Check again.",
   "Hay varias tarjetas sin clasificar. Revisar con contador antes de agrupar.": "Multiple card payments need classification. Review with your accountant before grouping.",
   "Selecciona un día cerrado del taller.": "Choose a completed business day.",
   "El día ya tiene una factura global simulada. Revisa el historial.": "A simulated global invoice already exists for this date. Check the history.",
@@ -712,6 +714,8 @@ const PLAN_RESOURCE_EN: Record<string, string> = {
 
 // Mensajes con partes variables: [patrón en español, versión en inglés].
 const EN_PATTERNS: [RegExp, (...groups: string[]) => string][] = [
+  [/^No se envió la factura\. El redondeo previsto da ([\d.]+) MXN y Caja registra ([\d.]+) MXN\. Revisar con contador\.$/,
+    (expected, charged) => `Invoice not sent. Expected rounding gives ${expected} MXN and the register shows ${charged} MXN. Review with your accountant.`],
   [/^No hay existencias suficientes de (.+); registra primero una compra$/, (part) => `Insufficient stock of ${part}; record a purchase first`],
   [
     /^Alcanzaste el límite de (.+) de tu plan \((\d+)\)\. Solicita más capacidad en Configuración\.$/,

@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { expect, it, vi } from 'vitest';
 import { acceptDocument, cancelInvoice, stampInvoice } from './service';
 import { FiscalProviderError } from './provider';
-import { fiscalSnapshot } from './snapshot';
+import { assertPacTotal, projectedPacTotal, fiscalSnapshot } from './snapshot';
 
 const d = (v: string) => new Prisma.Decimal(v);
 const actor = { organizationId: 'wolf', userId: 'owner' };
@@ -61,12 +61,12 @@ it('un emisor inactivo nunca reenvía si la búsqueda no encuentra resultados', 
     expect(provider.issue).not.toHaveBeenCalled();
     expect(row.estado).toBe('INCIERTA');
 });
-it.each(['400', '422', '409', '500', '503', 'timeout'])('cancelación con respuesta %s', async status => {
+it.each(['400', '404', '422', '409', '429', '500', '503', 'timeout'])('cancelación con respuesta %s', async status => {
     const { row, db, provider, events } = fixture();
     Object.assign(row, { estado: 'TIMBRADA', providerId: doc.id, uuid: doc.uuid, total: d(doc.total) });
     provider.cancel.mockRejectedValueOnce(new FiscalProviderError('UNCERTAIN', 'pac_http_' + status));
     const result = cancelInvoice(db, actor, row.id, '02', undefined, provider);
-    if (['400', '422'].includes(status)) {
+    if (['400', '404', '422'].includes(status)) {
         await result;
         expect(provider.get).toHaveBeenCalledTimes(2);
         expect(row).toMatchObject({ estado: 'TIMBRADA', cancelMotivo: null, sustituyeUuid: null, leaseUntil: null });
@@ -76,4 +76,25 @@ it.each(['400', '422', '409', '500', '503', 'timeout'])('cancelación con respue
         expect(provider.get).toHaveBeenCalledTimes(1);
         expect(row.estado).toBe('CANCELACION_PENDIENTE');
     }
+});
+
+it('un envío idéntico tiene una sola proyección aunque cambie el origen del concepto', () => {
+    const line = { quantity: 1, product: { price: 100.03, tax_included: false, taxability: '02', taxes: [{ type: 'IVA', rate: 0.16 }] } };
+    const payload = { items: [line, line] };
+    expect(projectedPacTotal(payload).toFixed(2)).toBe('232.07');
+    expect(() => assertPacTotal(payload, d('232.07'))).not.toThrow();
+    expect(() => assertPacTotal(payload, d('232.06'))).toThrow(/232.07.*232.06/);
+    expect(projectedPacTotal({ items: [{ ...line, quantity: 1.333, product: { ...line.product, price: 10.01 } }] }).toFixed(2)).toBe('15.48');
+});
+
+it('no marca la cancelación como solicitada si falta su estado y permite reintentar', async () => {
+    const { db, row, provider } = fixture();
+    Object.assign(row, { estado: 'TIMBRADA', providerId: doc.id, uuid: doc.uuid, total: d(doc.total) });
+    provider.get.mockResolvedValueOnce({ ...doc, cancellationStatus: 'unknown' });
+    await expect(cancelInvoice(db, actor, row.id, '02', undefined, provider)).rejects.toThrow('No se envió');
+    expect(row.estado).toBe('TIMBRADA');
+    expect(provider.cancel).not.toHaveBeenCalled();
+    await cancelInvoice(db, actor, row.id, '02', undefined, provider);
+    expect(provider.cancel).toHaveBeenCalledTimes(1);
+    expect(row.estado).toBe('CANCELADA');
 });

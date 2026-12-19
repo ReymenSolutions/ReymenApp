@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { receiverSchema, type Receiver } from './security';
-import { fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
+import { assertPacTotal, fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
 import { FiscalProviderError, type FiscalProvider, type FiscalDocument } from './provider';
 export type FiscalActor = {
     organizationId: string;
@@ -38,6 +38,7 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
             throw Error('La corrección debe usar el mismo emisor.');
         const id = prior?.id ?? randomUUID(), key = randomUUID(), folio = prior?.folio ?? config.folioSiguiente;
         const payload = { type: 'I', payment_method: 'PUE', payment_form: form, currency: 'MXN', series: config.serie, folio_number: folio, external_id: id, idempotency_key: key, use: r.usoCfdiDefault, customer: { legal_name: r.nombre, tax_id: r.rfc, tax_system: r.regimenFiscal, address: { zip: r.cpFiscal } }, items: totals.items.map(i => ({ quantity: i.cantidad.toNumber(), product: { description: i.concepto, product_key: i.claveProdServ, unit_key: i.claveUnidad, price: i.valorUnitarioNeto.toNumber(), tax_included: false, taxability: i.objetoImp, taxes: [{ type: 'IVA', rate: 0.16 }] } })) };
+        assertPacTotal(payload, totals.total);
         const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
         if (prior) {
             await tx.workshopInvoiceItem.deleteMany({ where: { organizationId: actor.organizationId, invoiceId: id } });
@@ -77,6 +78,7 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
                 throw Error('Confirma los avisos de cobro pendientes.');
             const fresh = fiscalSnapshot(order.items, current.fiscalConfig.defaults);
             const form = paymentForm(order.cashMovements, fresh.total, current.formaPago);
+            assertPacTotal(current.payload, fresh.total);
             const issuer = current.emisor as Record<string, unknown>;
             if (['rfc', 'nombre', 'regimenFiscal', 'cpFiscal'].some(field => issuer[field] !== current.fiscalConfig[field as 'rfc' | 'nombre' | 'regimenFiscal' | 'cpFiscal']))
                 throw Error('El emisor cambió. Actualiza la vista previa antes de timbrar.');
@@ -98,6 +100,7 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
             throw new FiscalProviderError('UNCERTAIN', 'pac_reconciliation_required');
         if (Date.now() >= attemptLease.getTime())
             throw new FiscalProviderError('UNCERTAIN', 'attempt_lease_expired');
+        if (!existing) assertPacTotal(row.payload, row.total);
         const doc = existing ?? await provider.issue(row.payload as Prisma.JsonObject);
         await acceptDocument(db, actor, id, doc, provider, attemptLease);
     }
@@ -164,6 +167,12 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
         };
         let doc = await provider.get(row.providerId);
         verify(doc);
+        if (doc.status !== 'canceled' && !['none', 'pending', 'accepted', 'rejected', 'expired'].includes(doc.cancellationStatus))
+            throw Error(row.estado === 'CANCELACION_PENDIENTE'
+                ? 'El PAC no confirmó el estado de la solicitud anterior. Vuelve a consultarlo.'
+                : 'No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.');
+        if (doc.status !== 'valid' && doc.status !== 'canceled' && doc.cancellationStatus === 'none')
+            throw Error('No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.');
         const retryable = doc.status === 'valid' && (doc.cancellationStatus === 'none' ||
             (row.estado === 'TIMBRADA' && ['rejected', 'expired'].includes(doc.cancellationStatus)));
         let validationRejected = false;
@@ -186,7 +195,7 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
             try {
                 doc = await provider.cancel(row.providerId, motive, substitution);
             } catch (error) {
-                if (!(error instanceof FiscalProviderError) || !['pac_http_400', 'pac_http_422'].includes(error.safeCode)) throw error;
+                if (!(error instanceof FiscalProviderError) || !['pac_http_400', 'pac_http_404', 'pac_http_422'].includes(error.safeCode)) throw error;
                 doc = await provider.get(row.providerId);
                 validationRejected = doc.status === 'valid' && doc.cancellationStatus === 'none';
             }
