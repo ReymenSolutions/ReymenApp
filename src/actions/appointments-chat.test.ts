@@ -75,6 +75,11 @@ describe("cambiar una cita ya autorizada del chat", () => {
     for (const status of ["SCHEDULED", "CONFIRMED"] as const) await expect(updateAppointmentStatus("cita", status)).rejects.toThrow("Solo quien autoriza citas puede reactivar esta");
     expect(db.tables.appointment[0].status).toBe("CANCELLED");
     expect(notices()).toHaveLength(1);
+    // El gerente también autoriza, así que también reactiva.
+    role = "MANAGER";
+    expect(await updateAppointmentStatus("cita", "CONFIRMED")).toEqual({ success: true, remindCustomer: true });
+    role = "AGENT";
+    await updateAppointmentStatus("cita", "CANCELLED");
     db.tables.appointmentRequest.splice(0);
     expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: false });
   });

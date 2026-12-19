@@ -551,6 +551,14 @@ describe("sitio de Wolf", () => {
     expect(conf).not.toMatch(/location[^{]*\/api\/public\/?\s*\{/);
   });
 
+  it("ningún envío del sitio sigue una redirección", () => {
+    for (const file of ["app.js", "booking.js"]) {
+      const posts = readFileSync(`sites/taller-wolf/v8/assets/${file}`, "utf8").match(/method: ?["']POST["'],[^}]*/g) ?? [];
+      expect(posts.length).toBeGreaterThan(0);
+      for (const post of posts) expect(post).toMatch(/redirect: ?["']error["']/);
+    }
+  });
+
   it("el aviso de privacidad no promete plazos de conservación ni borrados automáticos", () => {
     const html = readFileSync("sites/taller-wolf/v8/privacidad.html", "utf8");
     expect(html).not.toMatch(/90 días desde|12 meses desde|90 days after|12 months after|se eliminan o se anonimizan|is deleted or anonymized/);

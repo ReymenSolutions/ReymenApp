@@ -18,13 +18,13 @@ const approve = { requestId: "r1", version: 1, decision: { type: "approve" as co
 beforeEach(() => { vi.clearAllMocks(); mocks.decide.mockResolvedValue({ status: "APPROVED", repeated: false }); mocks.slots.mockResolvedValue([]); });
 
 describe("acciones para decidir una cita", () => {
-  it.each(["OWNER", "ADMIN", "SUPER_ADMIN"])("%s puede decidir, con la organización de su sesión", async (role) => {
+  it.each(["OWNER", "ADMIN", "SUPER_ADMIN", "MANAGER"])("%s puede decidir, con la organización de su sesión", async (role) => {
     signIn(role);
     expect(await decideAppointment({ ...approve, organizationId: "org_b" } as never)).toEqual({ success: true, status: "APPROVED" });
     expect(mocks.decide).toHaveBeenCalledWith({ organizationId: "org_a", userId: "user_1", requestId: "r1", expectedVersion: 1, decision: { type: "approve" } });
   });
 
-  it.each(["MANAGER", "AGENT", "VIEWER", "CLIENT"])("%s no puede decidir ni consultar horarios", async (role) => {
+  it.each(["AGENT", "VIEWER", "CLIENT"])("%s no puede decidir ni consultar horarios", async (role) => {
     signIn(role);
     await expect(decideAppointment(approve)).rejects.toThrow("Sin permisos");
     await expect(getAppointmentProposalSlots({ requestId: "r1", day: "2026-12-08" })).rejects.toThrow("Sin permisos");

@@ -34,7 +34,7 @@ export type Action =
   | "realty:operate"
   // CRM: crear y trabajar tareas y pendientes. El Agente solo edita las suyas (asignadas o creadas por él).
   | "tasks:manage"
-  // Citas: autorizar, proponer otra hora o rechazar lo que pide un cliente. Dueño y administradores.
+  // Citas: autorizar, proponer otra hora o rechazar lo que pide un cliente. Dueño, administradores y gerente.
   | "appointments:authorize";
 
 const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
@@ -69,6 +69,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
     "food:manage", "loyalty:manage", "loyalty:operate", "realty:manage", "realty:operate",
   ],
   MANAGER: [
+    "appointments:authorize",
     "leads:create", "leads:update_status",
     "tasks:manage", "opportunities:create", "opportunities:manage",
     "automations:view",

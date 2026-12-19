@@ -246,7 +246,7 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
   }
   // Volver a poner en pie una cita que pasó por autorización es decidirla otra vez.
   if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status) && apt.request && !can(session.user.role, "appointments:authorize")) {
-    throw new UserError("Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño o a un administrador.");
+    throw new UserError("Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.");
   }
 
   // Volver a ocupar un horario (cancelada/no asistió → agendada/confirmada) exige el mismo control de solapamiento y de

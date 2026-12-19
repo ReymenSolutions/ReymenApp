@@ -175,6 +175,18 @@ for (const [name, body] of [["sin versión", { success: true }], ["con una versi
   });
 }
 
+test("si el servidor redirige el envío, no lo sigue: avisa y conserva el mensaje", async ({ page }) => {
+  await openSite(page, {});
+  let followed = false;
+  await page.route("**/login", (route) => { followed = true; return route.fulfill({ status: 200, body: "{}" }); });
+  await page.route("**/api/public/chat", (route) => route.fulfill({ status: 307, headers: { location: `${SITE}/login` } }));
+  await openChat(page);
+  await say(page, "Mi auto no arranca");
+  await expect(page.locator("#chat-alert")).toContainText("No pudimos confirmar el envío");
+  await expect(page.locator("#chat-input")).toHaveValue("Mi auto no arranca");
+  expect(followed).toBe(false);
+});
+
 test("un doble Enter no manda el mensaje dos veces", async ({ page }) => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });

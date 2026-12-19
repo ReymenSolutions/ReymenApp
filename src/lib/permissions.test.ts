@@ -16,9 +16,9 @@ describe("can", () => {
     expect(can("CLIENT", "team:manage")).toBe(false);
   });
 
-  it("solo dueño y administradores autorizan citas", () => {
-    for (const role of ["OWNER", "ADMIN", "SUPER_ADMIN"] as const) expect(can(role, "appointments:authorize")).toBe(true);
-    for (const role of ["MANAGER", "AGENT", "VIEWER", "CLIENT"] as const) expect(can(role, "appointments:authorize")).toBe(false);
+  it("dueño, administradores y gerente autorizan citas; los demás no", () => {
+    for (const role of ["OWNER", "ADMIN", "SUPER_ADMIN", "MANAGER"] as const) expect(can(role, "appointments:authorize")).toBe(true);
+    for (const role of ["AGENT", "VIEWER", "CLIENT"] as const) expect(can(role, "appointments:authorize")).toBe(false);
   });
 
   it("lets VIEWER update lead status but not create or delete leads", () => {
