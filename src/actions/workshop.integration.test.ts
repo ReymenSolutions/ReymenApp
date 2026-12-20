@@ -948,6 +948,39 @@ describe("workshop tenant integration", () => {
     } finally {auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});}
   });
 
+  it("descarta borradores técnicos sin borrarlos y pagina los pendientes",async()=>{
+    const {saveMechanicDraft,discardMechanicDraft}=await import("./workshop");
+    const {listPendingDrafts}=await import("@/lib/workshop/pending-drafts");
+    const author=await createTestUser(orgA.id,"AGENT","discard-author");
+    const other=await createTestUser(orgA.id,"AGENT","discard-other");
+    const scope=JSON.stringify([orgA.id,author.id]);
+    const content={vehicle:"UX-DESC",title:"Servicio",lines:[{tipo:"SERVICIO" as const,concepto:"Ajuste",cantidad:"1",unidad:"serv."}]};
+    const as=(id:string,role:string,organizationId=orgA.id)=>auth.mockResolvedValue({user:{id,role,organizationId}});
+    try {
+      as(author.id,"AGENT");
+      const ids:string[]=[];
+      const key=crypto.randomUUID();
+      ids.push((await saveMechanicDraft(scope,key,content)).id);
+      for (let i=0;i<20;i++) ids.push((await saveMechanicDraft(scope,crypto.randomUUID(),content)).id);
+      expect(await listPendingDrafts(prisma,orgA.id,author.id,2)).toMatchObject({total:21,page:2,pages:2,drafts:[expect.anything()]});
+      expect((await listPendingDrafts(prisma,orgA.id,other.id,1)).total).toBe(0);
+      as(other.id,"AGENT");
+      await expect(discardMechanicDraft(ids[0])).rejects.toThrow("No autorizado");
+      as(ownerId,"OWNER",orgB.id);
+      await expect(discardMechanicDraft(ids[0])).rejects.toThrow("No autorizado");
+      as(author.id,"AGENT");
+      await discardMechanicDraft(ids[0]);
+      expect((await saveMechanicDraft(scope,key,content)).conflict).toBe(true);
+      as(ownerId,"OWNER");
+      await discardMechanicDraft(ids[1]);
+      expect(await listPendingDrafts(prisma,orgA.id,author.id,2)).toMatchObject({total:19,page:1,pages:1});
+      expect(await prisma.workshopMechanicDraft.count({where:{authorId:author.id}})).toBe(21);
+      const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id}});
+      await expect(createWorkshopQuote({vehicleId:vehicle.id,mechanicDraftId:ids[0],servicioTitulo:"Servicio",
+        items:[{...content.lines[0],precioUnitarioNeto:"100"}]})).rejects.toThrow("descartado");
+    } finally { as(ownerId,"OWNER"); await prisma.workshopMechanicDraft.deleteMany({where:{authorId:author.id}}); }
+  });
+
   it("B4 · emite con los datos actuales sin cambiar las excepciones de un folio anterior",async()=>{
     const {completeDraftVehicle}=await import("./workshop");
     const v=await prisma.workshopVehicle.create({data:{organizationId:orgA.id,customerId:customerA.id,marca:"Auto",modelo:"UX4"}});

@@ -15,6 +15,8 @@ const EN: Record<string, string> = {
   "Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.": "This request is already closed and the customer was told. Create a new appointment.",
   "Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.": "Only someone who approves appointments can reactivate this one. Ask the owner, an administrator or the manager.",
   // Taller Wolf
+  "Este borrador ya se cotizó.": "This draft was already quoted.",
+  "Este borrador fue descartado.": "This draft was discarded.",
   "Este usuario tiene borradores técnicos del taller y no se puede eliminar. Desactívalo para quitarle el acceso sin perder esos registros.": "This user has workshop technical drafts and cannot be deleted. Deactivate them to remove access without losing those records.",
   "El kilometraje de entrega no puede ser menor al actual del vehículo.": "Delivery mileage cannot be lower than the vehicle's current mileage.",
   "Revisa el vehículo, el trabajo y las cantidades del borrador.": "Check the vehicle, work and quantities in the draft.",

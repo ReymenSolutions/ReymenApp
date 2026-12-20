@@ -1,6 +1,6 @@
 "use server";
 
-import { mechanicContent, type MechanicContent } from "@/lib/workshop/mechanic-draft";
+import { isDiscardedDraft, mechanicContent, readDraft, type MechanicContent } from "@/lib/workshop/mechanic-draft";
 import { identifierKey, placeholderIdentifier } from "@/lib/workshop/vehicle-identity";
 import { completeChecklist } from "@/lib/workshop/reception";
 import { approval } from "@/lib/workshop/approval";
@@ -247,7 +247,7 @@ export async function recoverMechanicDraft(scope:string,key:string) {
   const actor=await mechanicSession(scope);
   const row=await prisma.workshopMechanicDraft.findFirst({where:{...actor,requestKey:z.string().uuid().parse(key)},
     select:{id:true,content:true}});
-  return row && {id:row.id,label:mechanicContent.parse(row.content).title};
+  return row && {id:row.id,label:readDraft(row.content).title};
 }
 
 export async function saveMechanicDraft(scope:string,key:string,input:MechanicContent) {
@@ -262,14 +262,33 @@ export async function saveMechanicDraft(scope:string,key:string,input:MechanicCo
       select:{id:true,authorId:true,content:true}});
     if (prior) {
       if (prior.authorId!==actor.authorId) throw new UserError("No autorizado");
-      const old=mechanicContent.parse(prior.content);
-      return {id:prior.id,label:old.title,conflict:JSON.stringify(old)!==JSON.stringify(parsed.data)};
+      const old=readDraft(prior.content);
+      // Un borrador descartado no cuenta como enviado: se ofrece guardarlo como otro.
+      return {id:prior.id,label:old.title,conflict:isDiscardedDraft(prior.content) || JSON.stringify(old)!==JSON.stringify(parsed.data)};
     }
     const row=await tx.workshopMechanicDraft.create({data:{...actor,requestKey,content:parsed.data},select:{id:true}});
     return {id:row.id,label:parsed.data.title,conflict:false};
   });
   revalidatePath("/portal/workshop");
   return result;
+}
+
+/** Lo descarta su autor o quien pone precios. No borra: marca quién y cuándo. */
+export async function discardMechanicDraft(draftId:string) {
+  const {orgId,userId,assignment}=await requireWorkshopOperator();
+  const id=z.string().min(1).parse(draftId);
+  const changed=await prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT id FROM "WorkshopMechanicDraft" WHERE id=${id} AND "organizationId"=${orgId} FOR UPDATE`;
+    const row=await tx.workshopMechanicDraft.findFirst({where:{id,organizationId:orgId,...(assignment.mecanicoAsignadoId ? {authorId:userId} : {})},
+      select:{content:true,quoteId:true}});
+    if (!row) throw new UserError("No autorizado");
+    if (row.quoteId) throw new UserError("Este borrador ya se cotizó.");
+    if (isDiscardedDraft(row.content)) return false;
+    await tx.workshopMechanicDraft.update({where:{id},data:{content:{...readDraft(row.content),discarded:{at:new Date().toISOString(),by:userId}}}});
+    return true;
+  });
+  if (changed) await logAudit({organizationId:orgId,userId,action:"workshop.draft.discard",resource:"WorkshopMechanicDraft",resourceId:id});
+  revalidatePath("/portal/workshop");
 }
 
 const quoteInput = z.object({
@@ -328,8 +347,9 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
     if (data.mechanicDraftId) {
       await tx.$queryRaw`SELECT id FROM "WorkshopMechanicDraft" WHERE id=${data.mechanicDraftId} AND "organizationId"=${orgId} FOR UPDATE`;
       const pending=await tx.workshopMechanicDraft.findFirst({where:{id:data.mechanicDraftId,organizationId:orgId},
-        select:{quote:{select:{id:true,organizationId:true,creationHash:true}}}});
+        select:{content:true,quote:{select:{id:true,organizationId:true,creationHash:true}}}});
       if (!pending || (pending.quote && pending.quote.organizationId!==orgId)) throw new UserError("Revisa los datos de la cotización");
+      if (isDiscardedDraft(pending.content)) throw new UserError("Este borrador fue descartado.");
       if (pending.quote) return {id:pending.quote.id,created:false,conflict:pending.quote.creationHash!==creationHash};
     }
     if (manual && data.creationKey) {

@@ -1,5 +1,6 @@
 import { MechanicDraftForm } from "@/components/workshop/MechanicDraftForm";
-import { mechanicContent } from "@/lib/workshop/mechanic-draft";
+import { MechanicDraftList } from "@/components/workshop/MechanicDraftList";
+import { listPendingDrafts } from "@/lib/workshop/pending-drafts";
 import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import { phoneKey } from "@/lib/phone";
 import { OrderProfit } from "@/components/workshop/OrderProfit";
@@ -65,7 +66,7 @@ function validityLabel(sentAt: Date | null, days: number, now: Date, es: boolean
   return es ? `Vence en ${remaining} días` : `Expires in ${remaining} days`;
 }
 
-export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; partId?: string; orderId?:string; review?:string; status?: string }> }) {
+export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; dpage?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; partId?: string; orderId?:string; review?:string; status?: string }> }) {
   const ctx = await getWorkshopContext();
   const es = ctx.lang === "es";
   const input = await searchParams;
@@ -106,9 +107,8 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     prisma.lead.count({where:leadsWhere}),
   ]) : [[],[],0,0];
 
-  const technical = ctx.canManageFinancials && tab.id==="quotes" && !query.quoteId
-    ? await prisma.workshopMechanicDraft.findMany({where:{organizationId:ctx.organizationId,quoteId:null},
-        select:{id:true,content:true,createdAt:true,author:{select:{name:true}}},orderBy:[{createdAt:"asc"},{id:"asc"}]}) : [];
+  const draftsTab = ctx.mechanicId ? tab.id==="orders" : ctx.canManageFinancials && tab.id==="quotes" && !query.quoteId;
+  const technical = draftsTab ? await listPendingDrafts(prisma, ctx.organizationId, ctx.mechanicId, Number(query.dpage ?? 1)) : null;
 
   const readyPromise = tab.id === "panel" ? prisma.workshopWorkOrder.count({where:{organizationId:ctx.organizationId,estado:"LISTA_PARA_ENTREGA"}}) : null;
 
@@ -258,6 +258,9 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id === "guide" && <WorkshopGuide es={es} canManageFinancials={ctx.canManageFinancials} mechanic={!!ctx.mechanicId}/>}
       {tab.id === "panel" && periodFilters}
       {ctx.mechanicId && tab.id==="orders" && <MechanicDraftForm key={ctx.attemptScope} scope={ctx.attemptScope} es={es}/>}
+      {ctx.mechanicId && technical && <MechanicDraftList es={es} title={es?"Mis borradores por cotizar":"My drafts awaiting pricing"}
+        total={technical.total} page={technical.page} pages={technical.pages} pageHref="/portal/workshop?tab=orders&dpage="
+        drafts={technical.drafts.map(d=>({id:d.id,label:d.content.vehicle+" · "+d.content.title}))}/>}
       {ctx.mechanicId && tab.id === "orders" && <section className="space-y-3"><h2 className="text-xl font-bold">{es ? "Mis trabajos de hoy" : "My jobs today"}</h2>
       {unassigned.length > 0 && <details><summary>{es ? "Trabajos disponibles" : "Available jobs"} ({unassigned.length})</summary>{unassigned.map(o=><form key={o.id} action={takeWorkshopOrder} className="flex items-center justify-between border-b p-2"><input type="hidden" name="id" value={o.id}/>{o.vehicle.modelo} · {vehicleLabel(o.vehicle,es)}<button className="rounded bg-blue-700 p-2 text-[#fff]">{es ? "Tomar trabajo" : "Take job"}</button></form>)}</details>}</section>}
       {showSearch && !ctx.mechanicId && tab.id !== "quotes" && <>{periodFilters}<WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab={tab.id} values={filterValues} /></>}
@@ -265,15 +268,10 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id === "vehicles" && ctx.canManageFinancials && <div id="new-vehicle"><CreateVehicleForm lang={ctx.lang} customers={customers} /></div>}
       {tab.id === "quotes" && !query.quoteId && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href={"/portal/workshop/quotes/new?origin="+quoteOrigin} className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>
-        {technical.length>0 && <section className="space-y-2 rounded border bg-white p-3">
-          <h3 className="font-semibold">{es?"Borradores del mecánico por cotizar":"Mechanic drafts awaiting pricing"} ({technical.length})</h3>
-          {technical.map(d=>{
-            const content=mechanicContent.parse(d.content);
-            return <Link key={d.id} className="block break-words p-2 text-blue-800 underline" href={"/portal/workshop/quotes/new?mechanicDraftId="+d.id+"&origin="+quoteOrigin}>
-              {content.vehicle} · {content.title} · {d.author.name} · {d.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}
-            </Link>;
-          })}
-        </section>}
+        {technical && <MechanicDraftList es={es} title={es?"Borradores del mecánico por cotizar":"Mechanic drafts awaiting pricing"}
+          total={technical.total} page={technical.page} pages={technical.pages} pageHref={"/portal/workshop?tab=quotes&view="+quoteView+"&dpage="}
+          drafts={technical.drafts.map(d=>({id:d.id,href:"/portal/workshop/quotes/new?mechanicDraftId="+d.id+"&origin="+quoteOrigin,
+            label:[d.content.vehicle,d.content.title,d.author.name,d.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})].join(" · ")}))}/>}
         <WorkshopQuoteSections lang={ctx.lang} view={quoteView} pending={pendingRequests} />
         {periodFilters}
         <WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab="quotes" view={quoteView} values={filterValues} statusFilter={quoteView === "mine"} />
