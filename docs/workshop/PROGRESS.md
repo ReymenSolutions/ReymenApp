@@ -587,3 +587,85 @@ npx playwright test --config=playwright.workshop-ux.config.ts
 ```
 
 Usar un clúster limpio por ensayo. La configuración de navegador reutiliza el sembrado sintético local con facturación deshabilitada. Revisar doble toque, respuesta perdida, recarga y nueva operación intencionada con dos pestañas y dos cuentas. Para la segunda organización comprobar que no se recuperan resultados ni se modifican datos del primer taller. En particular verificar una sola compra con su egreso, un recibo por abono, conservación del precio de la segunda captura, checklist combinado, diagnóstico actualizado antes del avance, pieza 201 y PDF con ambas excepciones.
+
+## U2 · Cierre de revisión y recorridos del taller
+
+Rama `codex/wolf-ux-p0`, desde `e4f6151`. El corte de los ocho P0 fue `2bc66bf`. Tras los once P1 previos a Citas, la revisión se contrastó de nuevo con `d483b11`. Los hallazgos B1, B2 y B4 seguían presentes. B3 era correcto en el corte revisado y la conversión ya estaba corregida en P1-14. Se amplió la prueba hasta la entrega. Cada pieza se subió por separado.
+
+| Área | Resultado |
+|---|---|
+| B1 a B4 | `9131725` conserva el segundo formulario con decisión expresa. `c1e6765` muestra, busca y contrasta identificaciones. `1effb1a` cubre odómetro ilegible hasta cobrar y entregar con lectura. `bbb12d5` limpia excepciones al emitir. |
+| M1, M2, M3 y M5 | `60e9dbc`, `555ed39`, `3b3de53`, `90aae02`. Recibo actualizado en dos pestañas, conflicto de la misma respuesta con elección, espera antes de capturar y revisión recuperable. M4 y M6 quedan como limitaciones documentadas en DECISIONS. |
+| P1-09 a P1-14 | Descarte de solicitud con resultado real, lectura de km, contraste de identificadores, vista previa del folio, medio y prueba de aprobación, recepción completa y lectura ausente con motivo. |
+| P1-15 a P1-20 | Confirmación y corrección de crédito o aviso descartado con auditoría, entrega expresa, cancelación con vigencia de la cita, Caja con folio, hora y totales filtrados y compra con desglose previo calculado por el servidor. |
+| Citas | Unión de `origin/claude/wolf-whatsapp` en `74ff814` mediante `d6a0e5c`, sin conflictos de texto. P1-18 en `9e1667a`. Se probaron también autorización de reactivación, versión y avisos con base en memoria. |
+| Mecánico | `0bd44a9`. Propuesta separada sin precios, validación estricta, recuperación por autor y organización, una sola cotización administrativa y PDF protegido. |
+| P2-21 a P2-23 | `c8f4cc5`, `f0ccf3a`, `baea59a`. Código de refacción con enlace, contactos paginados en móvil y origen, advertencia y deshacer en borradores. |
+| CI | `d799ffd` añade `.github/workflows/workshop-ux.yml` para PR, push a main o ejecución manual. PostgreSQL temporal, Chromium y credenciales sintéticas locales. `23b4647` amplía las pruebas con correcciones tras respuesta perdida. El workflow no se dispara automáticamente en los pushes de esta rama. |
+
+**Comprobación local.** Prisma validó el esquema y generó el cliente. TypeScript sin errores. ESLint sobre los archivos TypeScript modificados dio cero errores y dos advertencias de variables sin uso incorporadas desde la unión. ESLint completo dio cero errores y 78 advertencias. Pasaron 401 pruebas sin PostgreSQL en 46 archivos. Playwright enumeró 19 recorridos en Chromium a 390 px. Contarlos no acredita su ejecución.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/ux_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts src/actions/appointments-chat.test.ts src/components/appointments --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.workshop-ux.config.ts --list
+```
+
+**NO PROBADO (local)** PostgreSQL, las 142 migraciones, concurrencia real, navegador con la aplicación, compilación de producción, matriz completa de CI e integraciones externas. No se activó ninguna función fiscal. En nube usar un clúster local desechable sin datos del taller, Node 22 y Chromium. Ejecutar el bloque de «U2 · Ocho P0» para la base nueva y el navegador, ahora con 19 recorridos. Además, en otra base nueva del mismo clúster, correr la matriz general y comprobar las integraciones de Citas.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+unset FISCAL_E2E_DISPOSABLE
+export WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+createdb reymen_ops_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/reymen_ops_test
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/actions/appointments.test.ts src/lib/workshop/appointment-requests.integration.test.ts
+npm test
+npm run build
+```
+
+Ensayar también la actualización desde el corte fiscal, en una base nueva. El historial previo ya contiene la migración fiscal y las simulaciones. Verificar las diez pendientes, la identidad física de la tabla de órdenes, la lectura, los folios, IVA y saldo. La comprobación separada de la restricción y las condiciones de reversa están en DECISIONS.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+createdb ux_upgrade_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ux_upgrade_test
+tmp=$(mktemp -d)
+git archive e4f6151 prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+INSERT INTO "Organization" (id,name,slug,"n8nWebhookSecret","updatedAt") VALUES ('ux','Prueba','ux-test',gen_random_uuid()::text,now());
+INSERT INTO "Customer" (id,"organizationId",phone,"phoneKey","updatedAt") VALUES ('u-c','ux','8180000000','8180000000',now());
+INSERT INTO "WorkshopVehicle" (id,"organizationId","customerId","updatedAt") VALUES ('u-v','ux','u-c',now());
+INSERT INTO "WorkshopQuote" (id,"organizationId","customerId","vehicleId","servicioTitulo",folio,"subtotalNeto",iva,total,"updatedAt")
+VALUES ('u-q','ux','u-c','u-v','Prueba','UX-TW',100,16,116,now());
+INSERT INTO "WorkshopWorkOrder" (id,"organizationId","customerId","vehicleId","quoteId",folio,"kilometrajeIngreso",saldo,"updatedAt")
+VALUES ('u-o','ux','u-c','u-v','u-q','UX-WO',43210,116,now());
+SQL
+snapshot_ux() {
+  psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+SELECT pg_relation_filenode('"WorkshopWorkOrder"'::regclass), o.folio, o."kilometrajeIngreso", o.saldo, q.folio, q."subtotalNeto", q.iva, q.total
+FROM "WorkshopWorkOrder" o JOIN "WorkshopQuote" q ON q.id=o."quoteId" WHERE o.id='u-o';
+SQL
+}
+previous=$(snapshot_ux)
+applied() { psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'; }
+count=$(applied)
+npx prisma migrate deploy
+npx prisma migrate status
+test "$(( $(applied) - count ))" -eq 10
+test -n "$previous" && test "$previous" = "$(snapshot_ux)"
+npx prisma migrate deploy
+```
+
+Con dos cuentas y dos organizaciones repetir pérdida de respuesta y doble toque en compra, abono y cotización. Probar el cambio de método o de importe, la consulta tras volver al navegador y un segundo movimiento deliberado. Probar también las dos elecciones ante el mismo dato de recepción, los dos autos sin placas, el PDF tras completar otro borrador, entrega con lectura rehabilitada y sin ella, una cita reprogramada en otra sesión sin doble aviso y acceso directo del mecánico al PDF. Confirmar inglés y español con teclado abierto a 390 px. El CI general se mantiene aparte.
