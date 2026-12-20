@@ -844,7 +844,9 @@ describe("workshop tenant integration", () => {
     await issueWorkshopQuote(quote.id);
     const issued=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});
     await expect(createWorkshopQuote(input,{id:quote.id,updatedAt:issued.updatedAt.toISOString()})).rejects.toThrow(/borrador/);
-    const revision=await reviseWorkshopQuote(quote.id);
+    const key=crypto.randomUUID(), scope=JSON.stringify([orgA.id,ownerId]);
+    const revision=await reviseWorkshopQuote(quote.id,key,scope);
+    expect((await reviseWorkshopQuote(quote.id,key,scope)).id).toBe(revision.id);
     const newQuote=await prisma.workshopQuote.findUniqueOrThrow({where:{id:revision.id},include:{items:true}});
     expect(newQuote.folio).toBeNull();expect(newQuote.estado).toBe("BORRADOR");
     expect(newQuote.items[0].precioUnitarioNeto.toFixed(2)).toBe("200.00");

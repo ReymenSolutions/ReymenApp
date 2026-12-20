@@ -1171,11 +1171,12 @@ const correctionInput = z.object({
   method:z.enum(["EFECTIVO","TRANSFERENCIA","TARJETA"]), version:z.string().datetime(),
 });
 
-export async function reviseWorkshopQuote(id:string) {
+export async function reviseWorkshopQuote(id:string, creationKey:string, scope:string) {
   const {orgId,userId}=await requireWorkshopOwner();
-  const source=await prisma.workshopQuote.findFirstOrThrow({where:{id,organizationId:orgId},include:{items:true}});
+  checkScope(scope,orgId,userId);
+  const source=await prisma.workshopQuote.findFirstOrThrow({where:{id,organizationId:orgId},include:{items:{orderBy:{id:"asc"}}}});
   const result=await createWorkshopQuote({
-    creationKey:crypto.randomUUID(), vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
+    creationKey, scope, vehicleId:source.vehicleId,incluyeIva:source.incluyeIva,servicioTitulo:source.servicioTitulo,tiempoEstimado:source.tiempoEstimado??"",notas:source.notas??"",
     items:source.items.map(i=>({claveProdServ:i.claveProdServ??undefined,claveUnidad:i.claveUnidad??undefined,objetoImp:i.objetoImp as "01"|"02"|"03"|"04"|undefined??undefined,tipo:i.tipo,partId:i.partId??undefined,concepto:i.concepto,detalle:i.detalle??"",cantidad:i.cantidad.toString(),unidad:i.unidad,precioUnitarioNeto:i.precioUnitarioNeto.toFixed(2),costoUnitarioNeto:i.costoUnitarioNeto?.toFixed(2)})),
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.quote.revision",resource:"WorkshopQuote",resourceId:result.id,metadata:{sourceId:id}});
