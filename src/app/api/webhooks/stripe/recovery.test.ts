@@ -230,16 +230,47 @@ describe("dos suscripciones", () => {
     expect(notifyAdmins).toHaveBeenCalledTimes(2);
   });
 
-  it("una factura distinta no sustituye a la guardada aunque haya terminado en Stripe", async () => {
+  it("sin suscripción guardada, un precio reconocido sin metadatos es suyo aunque llegue antes que el alta", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: null, stripeEventAt: new Date((T0 + 500) * 1000) });
+    sub("price_business", { metadata: {} });
+    expect(await send("invoice.paid", invoice("in_1", 31))).toBe(200);
+    expect(org()).toMatchObject({ stripeSubscriptionId: "sub_1", stripeSubscriptionStatus: "active", plan: "business", stripeEventAt: new Date((T0 + 500) * 1000) });
+    expect([payments().length, paidUntil()]).toEqual([1, (T0 + 31 * DAY) * 1000]);
+  });
+
+  it("la factura atrasada de una suscripción cancelada se registra sin ligarla ni reactivar nada", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled", plan: "starter", stripeEventAt: new Date((T0 + 500) * 1000) });
+    sub("price_business", { status: "canceled" });
+    const before = modules();
+    for (let i = 0; i < 2; i++) expect(await send("invoice.paid", invoice("in_1", 31))).toBe(200);
+    expect(org()).toMatchObject({ stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled", plan: "starter" });
+    expect([payments().length, paidUntil(), modules()]).toEqual([1, (T0 + 31 * DAY) * 1000, before]);
+  });
+
+  it("si la guardada ya no cobra en Stripe, la primera factura de la nueva se registra y la liga", async () => {
     for (const ended of ["canceled", "no existe"]) {
       Object.assign(org(), { stripeSubscriptionId: "sub_1", stripeSubscriptionStatus: "active", plan: "professional", stripeEventAt: null });
       if (ended === "canceled") sub("price_viejo", { status: "canceled" }); else subs.delete("sub_1");
       second();
       expect(await send("invoice.paid", invoice(`in_${ended}`, 31, {}, "sub_2"))).toBe(200);
-      expect(org()).toMatchObject({ stripeSubscriptionId: "sub_1", plan: "professional" });
+      expect(org()).toMatchObject({ stripeSubscriptionId: "sub_2", stripeSubscriptionStatus: "active", plan: "business" });
     }
+    expect(payments()).toHaveLength(2);
+    expect(notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it("primera factura sin forma de comprobarla: responde 500 y se registra cuando llega la página de pago", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: null });
+    sub("price_desconocido", { metadata: {} });
+    const first = invoice("in_1", 31, { billing_reason: "subscription_create" });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await send("invoice.paid", first)).toBe(500);
+    quiet.mockRestore();
     expect(payments()).toHaveLength(0);
-    expect(notifyAdmins).toHaveBeenCalledTimes(2);
+    expect(lastAlert()).toContain("verifica el alta y reenvía el evento");
+    await send("checkout.session.completed", { metadata: { organizationId: "org_1" }, subscription: "sub_1", customer: "cus_1" });
+    expect(await send("invoice.paid", first)).toBe(200);
+    expect(payments()).toHaveLength(1);
   });
 
   it("un aviso atrasado de una suscripción terminada no desplaza a la vigente, y reenviar su factura no alarma", async () => {

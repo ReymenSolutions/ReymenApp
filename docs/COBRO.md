@@ -27,7 +27,36 @@ Quien ya contrató sigue pagando en Stripe el precio con el que entró. Por eso 
 
 - **Al contratar**, Reymen cierra las páginas de pago abiertas de ese cliente y pregunta a Stripe si ya hay una suscripción que no se haya reflejado. Con un candado por organización, dos solicitudes a la vez no crean dos páginas.
 - **Si aun así hay dos cobrando** (por ejemplo, una creada a mano en Stripe), Reymen conserva la guardada, no suma los pagos de la otra y avisa a administración: una vez por la suscripción y una por cada pago. No cancela ni reembolsa nada; eso se decide en Stripe.
-- **Cambio legítimo:** si la guardada ya terminó en Stripe, el evento de alta puede ligar la nueva. Una factura distinta nunca sustituye la guardada. Si llegó primero, verificar el alta y reenviar la factura.
+- **Cambio legítimo:** si Stripe confirma que la guardada ya no cobra, el alta o la primera factura de la nueva la ligan.
+- **Factura de una suscripción ya cancelada:** se registra el pago y su periodo, sin volver a ligarla ni reactivar plan o módulos.
+- **Factura sin comprobar:** si es la primera y todavía puede llegar la página de pago completada, se responde 500 para que Stripe reintente. En los demás casos se avisa: verificar el alta y reenviar el evento.
+
+### Antes de contratar
+
+Un precio de catálogo que no resuelve exactamente al plan elegido no abre página de pago y avisa a administración. Antes de desplegar, comprobar con esta consulta de solo lectura que cada precio vigente sea de un solo plan. No muestra códigos de Stripe; los de `STRIPE_PRICE_<LLAVE>` se pasan como variables (vacías si no existen). Guardarla en `precios.sql` y correr `psql "$DATABASE_URL" -v starter="$STRIPE_PRICE_STARTER" -v professional="$STRIPE_PRICE_PROFESSIONAL" -v business="$STRIPE_PRICE_BUSINESS" -f precios.sql`. Si hay planes con otras llaves, agregarlos a `env`.
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+WITH env(key, price) AS (VALUES ('starter', :'starter'), ('professional', :'professional'), ('business', :'business')),
+usos(key, price) AS (
+  SELECT key, "stripePriceId" FROM "Plan"
+  UNION SELECT key, price FROM env
+  UNION SELECT p.key, r.snapshot->>'stripePriceId' FROM "PlanRevision" r JOIN "Plan" p ON p.id = r."planId"
+  UNION SELECT p.key, r.snapshot->>'replacedStripePriceId' FROM "PlanRevision" r JOIN "Plan" p ON p.id = r."planId"
+  UNION SELECT metadata->>'key', metadata#>>'{changes,stripePriceId,from}' FROM "AuditLog" WHERE action = 'plan.update'
+),
+vigentes AS (
+  SELECT p.key, COALESCE(NULLIF(p."stripePriceId", ''), NULLIF(e.price, '')) AS price FROM "Plan" p LEFT JOIN env e ON e.key = p.key
+)
+SELECT v.key AS plan,
+  CASE WHEN v.price IS NULL THEN 'sin precio'
+       WHEN count(DISTINCT u.key) = 1 THEN 'correcto'
+       ELSE 'REVISAR' END AS resultado,
+  string_agg(DISTINCT u.key, ', ') AS planes_que_lo_usan_o_usaron
+FROM vigentes v LEFT JOIN usos u ON u.price = v.price AND u.key IN (SELECT key FROM "Plan")
+GROUP BY v.key, v.price ORDER BY v.key;
+ROLLBACK;
+```
 
 ## Precio pactado y Stripe
 

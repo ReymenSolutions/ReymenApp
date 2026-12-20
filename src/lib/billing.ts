@@ -58,7 +58,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type RecordPaymentInput = {
   amountMxn: number;
   method: PaymentMethod;
-  stripeBinding?: { subscriptionId: string; customerId: string; eventAt: Date };
+  stripeBinding?: { subscriptionId: string; customerId: string; eventAt: Date; /** Guardada que Stripe confirmó que ya no cobra. */ replaces?: string | null };
   /** Meses que cubre el pago (1 por defecto). Ignorado si se manda `periodEnd`. */
   months?: number;
   /** Vencimiento resultante cuando el pagador ya lo sabe (Stripe manda el fin de periodo). */
@@ -91,11 +91,11 @@ export async function recordPayment(organizationId: string, input: RecordPayment
     // Dos primeras facturas simultáneas no pueden reservar suscripciones distintas.
     const binding = input.stripeBinding;
     if (binding) {
-      if (org.stripeCustomerId !== binding.customerId || (org.stripeSubscriptionId && org.stripeSubscriptionId !== binding.subscriptionId)) {
+      if (org.stripeCustomerId !== binding.customerId || (org.stripeSubscriptionId && org.stripeSubscriptionId !== binding.subscriptionId && org.stripeSubscriptionId !== binding.replaces)) {
         throw new Error("Stripe binding changed while processing");
       }
-      if (!org.stripeSubscriptionId) {
-        if (org.stripeEventAt && org.stripeEventAt > binding.eventAt) throw new Error("Stale Stripe binding");
+      if (org.stripeSubscriptionId !== binding.subscriptionId) {
+        if (!org.stripeSubscriptionId && org.stripeEventAt && org.stripeEventAt > binding.eventAt) throw new Error("Stale Stripe binding");
         await tx.organization.update({ where: { id: organizationId }, data: { stripeSubscriptionId: binding.subscriptionId } });
       }
     }

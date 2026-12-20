@@ -6,7 +6,7 @@ import { createFakeBillingDb } from "@/test/fake-billing-db";
 const db = createFakeBillingDb();
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => db.client[key as keyof typeof db.client] }) }));
 vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { id: "u1", role: "OWNER", organizationId: "org_1" } }) }));
-vi.mock("@/lib/admin-notifications", () => ({ notifyAdmins: vi.fn() }));
+vi.mock("@/lib/admin-notifications", () => ({ notifyAdmins: vi.fn(async () => undefined) }));
 
 type Session = { id: string; mode: string; status: string; customer: string; url: string; params: Record<string, unknown> };
 type Sub = { id: string; status: string; metadata: Record<string, string>; items: { data: { price: { id: string } }[] } };
@@ -88,5 +88,21 @@ describe("una sola página de pago", () => {
     await expect(createCheckoutSession("professional")).resolves.toHaveProperty("url");
     Object.assign(org(), { stripeSubscriptionId: "sub_1", stripeSubscriptionStatus: "active" });
     await expect(createCheckoutSession("professional")).rejects.toThrow(/portal de pagos/);
+  });
+});
+
+describe("antes de cobrar", () => {
+  it("un precio que es o fue de dos planes no abre página de pago, lo explica y avisa una vez", async () => {
+    db.tables.planRevision.push({ id: "r1", planId: "starter", version: 2, snapshot: { stripePriceId: "price_pro" } });
+    for (let i = 0; i < 2; i++) await expect(createCheckoutSession("professional")).rejects.toThrow(/mal configurado/);
+    expect(sessions).toHaveLength(0);
+    expect(db.tables.auditLog.filter((a) => a.action === "billing.checkout_price_ambiguous")).toHaveLength(1);
+  });
+
+  it("con días ya pagados exige la confirmación en el servidor", async () => {
+    Object.assign(org(), { billingPeriodEnd: new Date(Date.now() + 5 * 86_400_000) });
+    await expect(createCheckoutSession("professional")).rejects.toThrow(/confirma que quieres continuar/);
+    expect(sessions).toHaveLength(0);
+    await expect(createCheckoutSession("professional", true)).resolves.toHaveProperty("url");
   });
 });

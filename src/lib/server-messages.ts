@@ -237,6 +237,10 @@ const EN: Record<string, string> = {
   "Elige tu plan personalizado vigente": "Choose your current custom plan",
   "El precio de Stripe no coincide con la mensualidad del plan en MXN": "The Stripe price does not match the plan’s monthly MXN price",
   "Plan no disponible": "Plan unavailable",
+  "Tu acceso ya está cubierto y el cobro empezaría hoy. Actualiza la página y confirma que quieres continuar": "Your access is already covered and billing would start today. Refresh the page and confirm that you want to continue",
+  "El precio de este plan está mal configurado y no se hizo ningún cobro. Ya avisamos a administración; escríbenos desde Solicitudes": "This plan’s price is misconfigured and you were not charged. We notified the administrators; write to us from Requests",
+  "Este cliente paga una suscripción de catálogo. Cambiar el plan aquí no actualiza el cobro. Con autorización del cliente, cambia el precio en la suscripción existente de Stripe y verifica aquí el plan después de la sincronización.":
+    "This client has a catalog subscription. Changing the plan here does not update billing. With the client's authorization, change the price on the existing Stripe subscription and verify the plan here after synchronization.",
   "Tu precio pactado requiere una cotización de pago": "Your agreed price requires a payment quote",
   "Ya hay un pago en proceso. Espera unos minutos y actualiza la página": "A payment is already in progress. Wait a few minutes and refresh the page",
   "Ya tienes una suscripción en Stripe. Actualiza la página en unos minutos; si no aparece, escríbenos desde Solicitudes": "You already have a subscription in Stripe. Refresh the page in a few minutes; if it does not show up, write to us from Requests",

@@ -28,7 +28,7 @@ export function BillingActions({ hasActiveSubscription, plans, paidUntil }: Bill
     if (warning && !window.confirm(warning + (lang === "es" ? " ¿Continuar al pago?" : " Continue to checkout?"))) return;
     setLoadingPlan(plan);
     try {
-      const { url } = await createCheckoutSession(plan);
+      const { url } = await createCheckoutSession(plan, Boolean(warning));
       window.location.assign(url);
     } catch (e) {
       toast.error(getErrorMessage(e, (lang === "es" ? "Error al iniciar el pago" : "Error starting payment")));

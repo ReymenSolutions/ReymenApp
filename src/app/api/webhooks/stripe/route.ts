@@ -94,30 +94,43 @@ export async function POST(req: NextRequest) {
         const subscriptionCustomer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
         if (subscription.id !== subscriptionId || subscriptionCustomer !== customerId) throw new Error("Invoice subscription customer mismatch");
         const amountMxn = (invoice.amount_paid ?? 0) / 100;
-        // Otra suscripción de este cliente, distinta de la guardada: el pago no se suma, pero alguien tiene que verlo.
-        if (org.stripeSubscriptionId && org.stripeSubscriptionId !== subscription.id) {
+        const savedId = org.stripeSubscriptionId;
+        const linkedSaved = savedId === subscription.id;
+        const terminated = ["canceled", "incomplete_expired"].includes(subscription.status);
+        // Otra suscripción de este cliente, distinta de la guardada. Si la guardada sigue cobrando, el pago no se suma, pero
+        // alguien tiene que verlo. Si ya no cobra (se pregunta a Stripe) o esta ya terminó, se revisa como cualquier otra.
+        if (savedId && !linkedSaved) {
           const recorded = await prisma.billingPayment.findUnique({ where: { organizationId_externalRef: { organizationId: org.id, externalRef: invoice.id } }, select: { id: true } });
-          // El reenvío de una factura ya registrada de una suscripción que terminó no es un problema.
-          if (!recorded || isChargingStatus(subscription.status)) await alertBilling(org, {
-            action: "billing.payment_other_subscription", ref: invoice.id, subject: "pago de otra suscripción",
-            text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}) de la suscripción ${subscription.id}, pero la guardada es ${org.stripeSubscriptionId}. Puede estar pagando dos veces. Este pago ${recorded ? "ya estaba registrado" : "no extendió su vigencia"}. Revisa en Stripe cuál se queda, cancela la otra y decide si corresponde un reembolso.`,
-            metadata: { invoice: invoice.id, subscription: subscription.id, saved: org.stripeSubscriptionId, amountMxn },
-          });
-          break;
+          if (recorded && !isChargingStatus(subscription.status)) break;
+          if (recorded || (!terminated && await isStillCharging(stripe, savedId))) {
+            await alertBilling(org, {
+              action: "billing.payment_other_subscription", ref: invoice.id, subject: "pago de otra suscripción",
+              text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}) de la suscripción ${subscription.id}, pero la guardada es ${savedId}. Puede estar pagando dos veces. Este pago ${recorded ? "ya estaba registrado" : "no extendió su vigencia"}. Revisa en Stripe cuál se queda, cancela la otra y decide si corresponde un reembolso. Si la buena es esta, verifica el alta y reenvía el evento.`,
+              metadata: { invoice: invoice.id, subscription: subscription.id, saved: savedId, amountMxn },
+            });
+            break;
+          }
         }
         const price = await resolveSubscriptionPrice(org.id, subscription);
-        const saved = org.stripeSubscriptionId === subscription.id;
-        // Es de este cliente si ya estaba ligada o si Reymen lo anotó al contratar. Sin eso, un precio que no se reconoce puede
-        // ser otro servicio cobrado al mismo cliente: no da acceso.
-        const own = saved || (subscription.metadata?.organizationId === org.id && (!org.stripeEventAt || org.stripeEventAt.getTime() <= event.created * 1000));
-        if (isForAnotherOrg(org.id, subscription) || price.kind === "foreign" || !own) {
+        // Es de este cliente si ya estaba ligada, si Reymen lo anotó al contratar o si el precio es un plan o su precio pactado.
+        // Un precio que no se reconoce y sin anotación puede ser otro servicio cobrado al mismo cliente: no da acceso.
+        const otherOrg = isForAnotherOrg(org.id, subscription) || price.kind === "foreign";
+        const own = linkedSaved || subscription.metadata?.organizationId === org.id || price.kind !== "unknown";
+        if (otherOrg || !own) {
+          // En la primera factura todavía puede llegar la página de pago completada, que sí liga la suscripción.
+          const wait = !otherOrg && !terminated && invoice.billing_reason === "subscription_create";
           await alertBilling(org, {
             action: "billing.payment_rejected", ref: invoice.id, subject: "pago sin registrar",
-            text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}, suscripción ${subscription.id}), pero no se pudo comprobar que sea la mensualidad de este cliente. No se registró ni se extendió su vigencia. Revísalo en Stripe.`,
+            text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}, suscripción ${subscription.id}), pero no se pudo comprobar que sea la mensualidad de este cliente. No se registró ni se extendió su vigencia.${wait ? " Stripe lo reintentará." : ""} Revísalo en Stripe; si es su mensualidad, verifica el alta y reenvía el evento.`,
             metadata: { invoice: invoice.id, subscription: subscription.id, amountMxn },
           });
+          if (wait) throw new Error("Subscription not linked yet");
           break;
         }
+        // Una suscripción terminada que ya no está ligada deja su pago, pero no se vuelve a ligar ni activa nada.
+        const paymentOnly = terminated && !linkedSaved;
+        // Al ligar, el estado recién consultado a Stripe es el actual aunque la factura sea anterior al último evento aplicado.
+        const appliedAt = linkedSaved ? event.created : Math.max(event.created, Math.ceil((org.stripeEventAt?.getTime() ?? 0) / 1000));
         // Only non-proration recurring lines cover a paid period. Fetch all lines, not just the first page.
         const lines = invoice.lines.has_more ? await stripe.invoices.listLineItems(invoice.id).autoPagingToArray({ limit: 1000 }) : invoice.lines.data;
         const ends = lines.filter(line => {
@@ -126,7 +139,7 @@ export async function POST(req: NextRequest) {
         }).map(line => line.period.end);
         // El pago se registra antes de tocar el plan: si algo falla después, quien ya pagó no se queda sin vigencia.
         if (ends.length) {
-          const out = await recordPayment(org.id, { amountMxn, method: "STRIPE", stripeBinding: { subscriptionId, customerId, eventAt: new Date(event.created * 1000) }, periodEnd: new Date(Math.max(...ends) * 1000), externalRef: invoice.id });
+          const out = await recordPayment(org.id, { amountMxn, method: "STRIPE", stripeBinding: paymentOnly ? undefined : { subscriptionId, customerId, replaces: savedId, eventAt: new Date(appliedAt * 1000) }, periodEnd: new Date(Math.max(...ends) * 1000), externalRef: invoice.id });
           if (out.applied) await logAudit({ organizationId: org.id, action: "billing.payment", resource: "Organization", resourceId: org.id, metadata: { source: "stripe", invoice: invoice.id, periodEnd: out.periodEnd.toISOString() } });
         }
         if (price.kind === "unknown") {
@@ -136,7 +149,7 @@ export async function POST(req: NextRequest) {
             metadata: { invoice: invoice.id, subscription: subscription.id, priceId: price.priceId, amountMxn },
           });
         }
-        await applySubscriptionToOrg(stripe, org.id, subscription, event.created, price);
+        if (!paymentOnly) await applySubscriptionToOrg(stripe, org.id, subscription, appliedAt, price);
         break;
       }
       case "invoice.payment_failed": {
