@@ -152,6 +152,7 @@ export function CreateQuoteForm({
     }
   }
 
+  if (manual && attempt.checking) return <p role="status">{es?"Consultando el último intento…":"Checking last attempt…"}</p>;
   if (manual && attempt.failed) return <button onClick={attempt.retry}>{es ? "Volver a consultar el borrador" : "Check the draft again"}</button>;
   if (manual && attempt.receipt) return <div className="grid gap-4 break-words rounded-lg border p-4">
     <p role="status">{es ? "Cotización guardada" : "Saved quote"} · {attempt.receipt.label}</p>

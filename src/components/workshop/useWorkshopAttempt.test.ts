@@ -52,3 +52,14 @@ it("al reintentar descarta el recibo del abono anterior si cambió en otra pesta
   expect(b.result.current.receipt).toBeUndefined();
   expect(await b.result.current.begin()).toBe(await a.result.current.begin());
 });
+
+it("espera el resultado antes de permitir la captura en otra organización",async()=>{
+  await claimAttempt(attemptSlot("B","quote",""));
+  let finish!:(value:null)=>void;
+  const recover=vi.fn(()=>new Promise<null>(resolve=>{finish=resolve;}));
+  const tab=renderHook(scope=>useWorkshopAttempt(scope,"quote","",recover),{initialProps:"A"});
+  tab.rerender("B");
+  expect(tab.result.current.checking).toBe(true);
+  await act(async()=>finish(null));
+  expect(tab.result.current.checking).toBe(false);
+});

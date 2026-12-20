@@ -60,6 +60,7 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
     finally { setBusy(false); }
   }
 
+  if (attempt.checking) return <p role="status">{es?"Consultando el último intento…":"Checking last attempt…"}</p>;
   if (attempt.failed) return <button onClick={attempt.retry}>{es ? "No se pudo consultar la compra. Reintentar" : "Could not check purchase. Retry"}</button>;
   if (attempt.receipt) return <section className="space-y-3 break-words rounded-lg border p-4">
     <p role="status">{es ? "Compra registrada" : "Purchase recorded"} · {attempt.receipt.label}</p>

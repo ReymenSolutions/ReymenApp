@@ -31,7 +31,8 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
   const [saved, setSaved] = useState<{ slot: string; key: string; receipt: Receipt }>();
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
-  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<string>();
+  const checking = !!scope && checked !== slot;
   const active = useRef<{slot: string; key: string} | null>(null);
   useEffect(() => {
     if (!scope) return;
@@ -41,11 +42,11 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
         const key = localStorage.getItem(slot);
         if (!key) { active.current=null; if (live) setSaved(undefined); return; }
         active.current = { slot, key };
-        setChecking(true);
+
         const receipt = await recover(scope, key, target);
         if (live) setSaved(receipt ? { slot, key, receipt } : undefined);
       } catch { if (live) setFailed(true); }
-      finally { if (live) setChecking(false); }
+      finally { if (live) setChecked(slot); }
     }
     void read();
     return () => { live = false; };
@@ -67,7 +68,7 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
     } catch { setFailed(true); }
   }
   function complete(key: string, result: Receipt) { setSaved({ slot, key, receipt: result }); }
-  function retry() { setSaved(undefined); setChecking(true); setFailed(false); setReload(n => n + 1); }
+  function retry() { setSaved(undefined); setChecked(undefined); setFailed(false); setReload(n => n + 1); }
   return { begin, complete, another, receipt, failed, retry, checking };
 }
 
