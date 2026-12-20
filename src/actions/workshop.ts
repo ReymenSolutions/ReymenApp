@@ -936,8 +936,8 @@ export async function reportWorkshopPayment(orderId:string,input:z.input<typeof 
   revalidatePath("/portal/workshop");
 }
 
-export async function reviewWorkshopPayment(noticeId:string, confirm:boolean) {
-  const {orgId,userId}=await requireWorkshopOwner();
+export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string}) {
+  const {orgId,userId,role}=await requireWorkshopOwner();
   if(typeof confirm!=="boolean") throw new UserError("Revisa el pago");
   await prisma.$transaction(async tx=>{
     const where={id:noticeId,organizationId:orgId};
@@ -945,9 +945,16 @@ export async function reviewWorkshopPayment(noticeId:string, confirm:boolean) {
     await lockPaymentOrder(tx,orgId,related.orderId);
     const notice=await tx.workshopPaymentNotice.findFirstOrThrow({where});
     if(notice.reviewedAt) {
-      if(notice.confirmed !== confirm) throw new UserError("Revisa el pago");
-      return;
-    }
+      if (notice.confirmed === confirm) return;
+      if (!confirm || notice.confirmed !== false || !correction || notice.reviewedAt.toISOString() !== correction.version)
+        throw new UserError("Revisa el pago");
+      if (!["OWNER","ADMIN"].includes(role)) throw new UserError("No autorizado");
+      const reason = correctionReason.safeParse(correction.reason);
+      if (!reason.success) throw new UserError("Escribe el motivo de la corrección en al menos diez caracteres.");
+      await tx.auditLog.create({data:{organizationId:orgId,userId,resource:"WorkshopPaymentNotice",resourceId:noticeId,
+        action:"workshop.payment.correct",metadata:{previousConfirmed:false,previousAt:notice.reviewedAt.toISOString(),
+          previousUserId:notice.reviewedById,reason:reason.data,orderId:notice.orderId}}});
+    } else if (correction) throw new UserError("Revisa el pago");
     if(confirm) await postOrderPayment(tx,orgId,userId,notice.orderId,notice.amount,{requestKey:`workshop-notice:${notice.id}`,monto:notice.amount.toFixed(2),metodo:notice.method},notice);
     await tx.workshopPaymentNotice.update({where:{id:noticeId},data:{confirmed:confirm,reviewedAt:new Date(),reviewedById:userId}});
   });

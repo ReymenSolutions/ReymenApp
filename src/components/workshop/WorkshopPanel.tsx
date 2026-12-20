@@ -342,7 +342,8 @@ export async function WorkshopPanel({
                     {reporterNames.get(n.reportedById) ??
                       t("Usuario anterior", "Former user")}
                   </p>
-                  <ReviewNotice id={n.id} es={es} />
+                  <ReviewNotice id={n.id} es={es} folio={order.folio} amount={n.amount.toFixed(2)}/>
+                  <a className="underline" href={"/portal/workshop?tab=orders&orderId="+order.id}>{t("Revisar y corregir en la orden","Review and correct on order")}</a>
                 </div>
               ))}
               {due && (

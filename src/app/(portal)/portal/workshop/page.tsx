@@ -21,7 +21,7 @@ import { QuoteActions } from "@/components/workshop/QuoteActions";
 import { WorkshopQuoteIvaToggle } from "@/components/workshop/WorkshopQuoteIvaToggle";
 import { CreatePartForm } from "@/components/workshop/CreatePartForm";
 import { CreatePurchaseForm } from "@/components/workshop/CreatePurchaseForm";
-import { MechanicPaymentNotice } from "@/components/workshop/WorkshopCollection";
+import { MechanicPaymentNotice, ReviewNotice } from "@/components/workshop/WorkshopCollection";
 import { OrderOperations } from "@/components/workshop/OrderOperations";
 import { AddAuthorizedLine } from "@/components/workshop/AddAuthorizedLine";
 import { WorkshopRequests } from "@/components/workshop/WorkshopRequests";
@@ -127,6 +127,9 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     ? prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], take: 21 })
     : [];
   const [rows, orderParts] = await Promise.all([rowsPromise, orderPartsPromise]);
+  const dismissed = tab.id === "orders" && ctx.canManageFinancials && rows.length
+    ? await prisma.workshopPaymentNotice.findMany({where:{organizationId:ctx.organizationId,orderId:{in:rows.map(r=>r.id)},confirmed:false},
+      select:{id:true,orderId:true,amount:true,reviewedAt:true,method:true,createdAt:true},orderBy:{createdAt:"desc"}}) : [];
   const balanceByOrder = new Map<string, string>();
   const invoiceByOrder = new Map<string, boolean>();
   for (const row of rows) if ("saldo" in row && row.saldo !== undefined && row.facturaSolicitada !== undefined) {
@@ -284,6 +287,10 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
         id: notice.id, amount: notice.amount.toFixed(2), confirmed: notice.confirmed,
         when: notice.createdAt.toLocaleString(es ? "es-MX" : "en-US", { timeZone: ctx.timezone }),
       }))}/>}
+      {dismissed.filter(n=>n.orderId===row.id && n.reviewedAt).map(n=><details key={n.id}>
+        <summary>{es?"Aviso descartado":"Dismissed notice"} · ${n.amount.toFixed(2)} · {n.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}</summary>
+        <ReviewNotice id={n.id} es={es} folio={row.folio} amount={n.amount.toFixed(2)} correctionVersion={n.reviewedAt!.toISOString()}/>
+      </details>)}
       {ctx.canManageFinancials && "updatedAt" in row && row.updatedAt && <OrderCorrections es={es} order={{id:row.id,version:row.updatedAt.toISOString(),state:row.estado,paid:row.anticipo?.toFixed(2)??"0",balance:row.saldo?.toFixed(2)??"0",reason:row.cancelacionMotivo??null,retained:row.importeAcordadoCancelacion?.toFixed(2)??null,movements:(row.inventoryMovements??[]).map(m=>({id:m.id,name:("part" in m ? (m.part as {nombre:string}).nombre : authorizedLineParts.find(p=>p.id===m.partId)?.nombre) ?? m.partId,quantity:m.cantidad.toString()})),payments:(row.cashMovements??[]).map(p=>({id:p.id,type:p.tipo,amount:p.monto.toFixed(2),method:p.metodo,description:p.concepto,when:p.fecha.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}))}}/>}
 <>{ctx.canInvoice && ["LISTA_PARA_ENTREGA","ENTREGADA"].includes(row.estado) && <Link className="my-2 inline-block rounded-lg bg-blue-700 px-4 py-2 text-white" href={`/portal/workshop/invoices?orderId=${row.id}`}>{es ? "Facturar · Sandbox" : "Invoice · Sandbox"}</Link>}</><OrderOperations folio={row.folio} creditTerms={row.creditoAutorizadoNota} version={row.updatedAt.toISOString()} scope={ctx.attemptScope} quoteId={row.quoteId} canCollectDelivered={"creditoAutorizadoEn" in row && !!row.creditoAutorizadoEn} id={row.id} estado={row.estado} kilometrajeIngreso={row.kilometrajeIngreso} nivelCombustible={row.nivelCombustible} fallaReportada={row.fallaReportada} diagnostico={row.diagnostico} reason={row.motivoOdometro} checklist={{ sinDanos:checklistField(row.checklistRecepcion, "sinDanos"), danosPrevios: checklistField(row.checklistRecepcion, "danosPrevios"), testigos: checklistField(row.checklistRecepcion, "testigos"), pertenencias: checklistField(row.checklistRecepcion, "pertenencias") }} saldo={balanceByOrder.get(row.id)} facturaSolicitada={invoiceByOrder.get(row.id)} canManageFinancials={ctx.canManageFinancials} lang={ctx.lang} />{ctx.canManageFinancials && ["DIAGNOSTICO", "EN_REPARACION"].includes(row.estado) && <AddAuthorizedLine orderId={row.id} parts={authorizedLineParts} lang={ctx.lang} />}</> : <Link href={`/portal/workshop/vehicles/${row.id}`} className="font-medium text-blue-800 underline">{row.placas ?? "—"} · {row.marca ?? ""} {row.modelo ?? ""} · {row.vin ?? "—"}</Link>}</li>)}</ul></section>
       : !ctx.mechanicId && tab.id !== "guide" && tab.id !== "cash" && tab.id !== "panel" && tab.id !== "quotes" && tab.id !== "vehicles" && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">{es ? "No hay registros en esta sección todavía. Los formularios y operaciones están en desarrollo; este módulo aún no está listo para usarse en producción." : "There are no records in this section yet. Forms and operations are in development; this module is not ready for production use."}</div>}

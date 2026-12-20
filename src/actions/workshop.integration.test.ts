@@ -70,6 +70,7 @@ describe("workshop tenant integration", () => {
         { key: { startsWith: `workshop-photo:${orgA.id}:` } },
         { key: { startsWith: `workshop-before-after:${orgA.id}:` } },
       ] } });
+      await prisma.auditLog.deleteMany({where:{organizationId:orgA.id}});
       await prisma.workshopReminderLog.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopPhoto.deleteMany({ where: { organizationId: orgA.id } });
@@ -742,6 +743,12 @@ describe("workshop tenant integration", () => {
         expect(cash).toMatchObject({ tipo: "INGRESO", metodo: "EFECTIVO", registradoPorId: ownerId, fecha: notice.createdAt, requestKey: `workshop-notice:${notice.id}` });
         expect(cash.monto.toFixed(2)).toBe("50.00");
         expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("66.00");
+        const reviewed = await prisma.workshopPaymentNotice.findUniqueOrThrow({where:{id:dismissed.id}});
+        const correction = {version:reviewed.reviewedAt!.toISOString(),reason:"Comprobante recuperado"};
+        await expect(reviewWorkshopPayment(dismissed.id,true,{...correction,reason:""})).rejects.toThrow("motivo");
+        await Promise.all([reviewWorkshopPayment(dismissed.id,true,correction),reviewWorkshopPayment(dismissed.id,true,correction)]);
+        expect(await prisma.workshopCashMovement.count({where:ledger})).toBe(2);
+        expect(await prisma.auditLog.count({where:{resourceId:dismissed.id,action:"workshop.payment.correct"}})).toBe(1);
       } finally { useOwner(); }
     });
 
