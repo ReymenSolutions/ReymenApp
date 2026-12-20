@@ -329,3 +329,66 @@ describe("Admin → Planes", () => {
     expect((await listPlansForAdmin()).find((p) => p.key === "professional")!.stripeUse).toEqual({ envPrice: null, subscribers: 1, returning: 1 });
   });
 });
+
+describe("propiedad de la mensualidad y orden de Stripe", () => {
+  it.each(["suscripción", "factura"])("rechaza el segundo precio pactado ajeno en la %s", async (source) => {
+    db.tables.stripeContractPrice.push({ id: "c1", organizationId: "org_2", amountCents: 75000, stripePriceId: "price_de_dos" });
+    const s = sub("price_viejo");
+    const paid = invoice("in_mix", 31);
+    const line = { ...paid.lines.data[0], pricing: { price_details: { price: "price_de_dos" } } };
+    if (source === "suscripción") s.items.data.push({ price: { id: "price_de_dos" } });
+    else paid.lines.data.push(line);
+    const before = paidUntil();
+    expect(await send("invoice.paid", paid)).toBe(200);
+    expect(payments()).toHaveLength(0);
+    expect(paidUntil()).toBe(before);
+    expect(lastAlert()).toContain("No se registró");
+  });
+
+  it("la implementación y el prorrateo no bloquean ni alargan la mensualidad", async () => {
+    sub("price_viejo");
+    const paid = invoice("in_normal", 31);
+    const extra = invoice("extra", 80).lines.data[0];
+    const lines = [paid.lines.data[0], { ...extra, parent: { invoice_item_details: {} } },
+      { ...extra, parent: { subscription_item_details: { subscription: "sub_1", proration: true } } }];
+    expect(await send("invoice.paid", { ...paid, lines: { data: lines } })).toBe(200);
+    expect(paidUntil()).toBe((T0 + 31 * DAY) * 1000);
+  });
+
+  it("recuerda un Checkout verificado sin metadata ni precio conocido después de la baja", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: null });
+    const s = sub("retirado", { metadata: {} });
+    const checkout = { metadata: { organizationId: "org_1" }, customer: "cus_1", subscription: s.id };
+    expect(await send("checkout.session.completed", checkout, T0 + 1)).toBe(200);
+    expect(org().stripeSubscriptionId).toBe(s.id);
+    s.status = "canceled";
+    expect(await send("customer.subscription.deleted", s, T0 + 3)).toBe(200);
+    const before = modules();
+    for (let i = 0; i < 2; i++) expect(await send("invoice.paid", invoice("in_late", 31), T0 + 2)).toBe(200);
+    expect(payments()).toHaveLength(1);
+    expect(org()).toMatchObject({ stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled", plan: "professional" });
+    expect(modules()).toEqual(before);
+  });
+
+  it.each([true, false])("en el mismo segundo gana la baja, baja primero = %s", async (first) => {
+    const active = sub("price_viejo");
+    const ended = sub("price_viejo", { status: "canceled" });
+    const cancel = () => send("customer.subscription.deleted", ended, T0);
+    if (first) await cancel();
+    expect(await send("customer.subscription.updated", active, T0)).toBe(200);
+    if (!first) await cancel();
+    expect(org()).toMatchObject({ stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled" });
+  });
+
+  it("cierra los reintentos de una primera factura desconocida y deja constancia para administración", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: null });
+    sub("retirado", { metadata: {} });
+    const first = invoice("in_wait", 31, { billing_reason: "subscription_create" });
+    expect(await send("invoice.paid", first, T0 - 3600)).toBe(200);
+    expect(payments()).toHaveLength(0);
+    expect(db.tables.auditLog).toContainEqual(expect.objectContaining({
+      action: "billing.payment_review", resourceId: "in_wait",
+      metadata: expect.objectContaining({ subscription: "sub_1", amountMxn: 1999 }),
+    }));
+  });
+});
