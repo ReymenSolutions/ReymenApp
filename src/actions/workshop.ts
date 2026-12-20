@@ -924,6 +924,15 @@ export async function closeWorkshopQuote(id:string, reason:string) {
   revalidatePath("/portal/workshop");
 }
 
+// Criterio provisional, revisar con contador. Llamar con la orden bloqueada.
+async function assertOrderFiscalClear(tx: Prisma.TransactionClient, organizationId: string, workOrderId: string) {
+  const active = await tx.workshopInvoice.findFirst({
+    where: { organizationId, workOrderId, estado: { in: ["ENVIANDO", "INCIERTA", "TIMBRADA", "CANCELACION_PENDIENTE"] } },
+    select: { id: true },
+  });
+  if (active) throw new UserError("Hay una factura vigente o pendiente. Concilia o cancela la factura antes de devolver el cobro o cancelar la orden.");
+}
+
 export async function refundWorkshopOrder(id:string, input:z.input<typeof correctionInput>) {
   const {orgId,userId}=await requireWorkshopOwner();
   const d=correctionInput.parse(input),amount=paymentAmount(d.amount);
@@ -937,6 +946,7 @@ export async function refundWorkshopOrder(id:string, input:z.input<typeof correc
     const order=await tx.workshopWorkOrder.findFirst({where:{id,organizationId:orgId}});
     if(!order || ["ENTREGADA","CANCELADA"].includes(order.estado))throw new UserError("Orden cerrada para cambios");
     if(order.updatedAt.toISOString()!==d.version)throw new UserError("La orden cambió; recarga antes de continuar");
+    await assertOrderFiscalClear(tx,orgId,id);
     if(amount.gt(order.anticipo))throw new UserError("La devolución supera los pagos recibidos");
     await tx.workshopCashMovement.create({data:{organizationId:orgId,workOrderId:id,requestKey:d.requestKey,tipo:"EGRESO",concepto:"Devolución de pago de orden",monto:amount,metodo:d.method,notas:d.reason,registradoPorId:userId}});
     await tx.workshopWorkOrder.update({where:{id},data:{anticipo:{decrement:amount},saldo:{increment:amount}}});
@@ -961,6 +971,7 @@ export async function cancelWorkshopOrder(id:string,input:z.input<typeof cancelI
     if(order.estado==="ENTREGADA")throw new UserError("Orden cerrada para cambios");
     if(order.updatedAt.toISOString()!==d.version)throw new UserError("La orden cambió; recarga antes de continuar");
     if(await tx.workshopPaymentNotice.count({where:{organizationId:orgId,orderId:id,reviewedAt:null}}))throw new UserError("Confirma primero el aviso del mecánico en el panel");
+    await assertOrderFiscalClear(tx,orgId,id);
     if(retained.gt(order.anticipo))throw new UserError("El importe conservado supera los pagos recibidos");
     const issued=await tx.workshopInventoryMovement.findMany({where:{organizationId:orgId,workOrderId:id,tipo:"SALIDA_ORDEN"}});
     if(new Set(d.returns.map(r=>r.movementId)).size!==d.returns.length || d.returns.length!==issued.length)throw new UserError("Revisa las refacciones a devolver");

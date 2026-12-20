@@ -39,7 +39,7 @@ npx prisma migrate status
 
 ## Tercer escenario, con fiscal previa
 
-Continuar en la misma sesión. El primer deploy reproduce la rama fiscal original en una base nueva. Para un inventario de una copia existente usar únicamente la consulta SELECT y el estado de Prisma antes de decidir. Un estado pendiente o divergente respecto a F1 exige revisión. No lanzar directamente el deploy integrado.
+Continuar en la misma sesión. El primer deploy reproduce la rama fiscal original en una base nueva. Para un inventario de una copia existente usar únicamente la consulta SELECT y el estado de Prisma antes de decidir. Un estado pendiente o divergente respecto a F1 exige revisión. No lanzar directamente el deploy integrado. Sin conciliar, el primer ADD COLUMN de WorkshopQuoteItem encontraría una columna existente y Prisma bloquearía los despliegues siguientes hasta resolver el fallo. No se prevé pérdida de datos. NO PROBADO (local).
 
 ```bash
 export DATABASE_URL="$base/f1_previa"

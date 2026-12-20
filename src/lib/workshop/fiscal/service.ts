@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { receiverSchema, type Receiver } from './security';
-import { fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
+import { PacProjectionError, assertPacTotal, fiscalSnapshot, paymentForm, defaultsSchema } from './snapshot';
 import { FiscalProviderError, type FiscalProvider, type FiscalDocument } from './provider';
 export type FiscalActor = {
     organizationId: string;
@@ -10,7 +10,7 @@ export type FiscalActor = {
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonObject;
 function event(actor: FiscalActor, id: string, tipo: string, detalle: Prisma.InputJsonObject = {}) { return { organizationId: actor.organizationId, invoiceId: id, creadoPorId: actor.userId, tipo, detalle }; }
 /** Transactional snapshot and identity shared by order and its converted quote. */
-export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, orderId: string, configId: string, receiver: Receiver) {
+export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, orderId: string, configId: string, receiver: Receiver, card?: string) {
     const r = receiverSchema.parse(receiver);
     return db.$transaction(async (tx) => {
         await tx.$queryRaw `SELECT id FROM "WorkshopWorkOrder" WHERE id=${orderId} AND "organizationId"=${actor.organizationId} FOR UPDATE`;
@@ -31,12 +31,22 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
         const defaults = defaultsSchema.parse(config.defaults), totals = fiscalSnapshot(order.items, defaults);
         if (!totals.total.gt(0))
             throw Error('La factura requiere un total positivo.');
-        const form = paymentForm(order.cashMovements, totals.total, defaults.cardPaymentForm);
+        const form = paymentForm(order.cashMovements, totals.total, card ?? null);
         if (prior && prior.fiscalConfigId !== config.id)
             throw Error('La corrección debe usar el mismo emisor.');
         const id = prior?.id ?? randomUUID(), key = randomUUID(), folio = prior?.folio ?? config.folioSiguiente;
         const payload = { type: 'I', payment_method: 'PUE', payment_form: form, currency: 'MXN', series: config.serie, folio_number: folio, external_id: id, idempotency_key: key, use: r.usoCfdiDefault, customer: { legal_name: r.nombre, tax_id: r.rfc, tax_system: r.regimenFiscal, address: { zip: r.cpFiscal } }, items: totals.items.map(i => ({ quantity: i.cantidad.toNumber(), product: { description: i.concepto, product_key: i.claveProdServ, unit_key: i.claveUnidad, price: i.valorUnitarioNeto.toNumber(), tax_included: false, taxability: i.objetoImp, taxes: [{ type: 'IVA', rate: 0.16 }] } })) };
-        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
+        assertPacTotal(payload, totals.total);
+        // Guardar el origen de las propuestas junto con el emisor de esta revisión.
+        // Las claves del catálogo y de la orden pueden cambiar después de preparar.
+        const predeterminados = totals.items.flatMap((item, index) => {
+            const line = order.items[index];
+            const producto = line.claveProdServ ?? line.part?.claveProdServ;
+            const unidad = line.claveUnidad ?? line.part?.claveUnidad;
+            return producto && unidad ? [] : [{ concepto: item.concepto,
+                claveProdServ: producto ? null : item.claveProdServ, claveUnidad: unidad ? null : item.claveUnidad }];
+        });
+        const data = { fiscalConfigId: config.id, customerId: order.customerId, vehicleId: order.vehicleId, workOrderId: order.id, quoteId: order.quoteId, serie: config.serie, folio, formaPago: form, usoCfdi: r.usoCfdiDefault, subtotalNeto: totals.subtotalNeto, iva: totals.iva, total: totals.total, emisor: json({ rfc: config.rfc, nombre: config.nombre, regimenFiscal: config.regimenFiscal, cpFiscal: config.cpFiscal, predeterminados }), receptor: json(r), payload: json(payload), idempotencyKey: key, estado: 'BORRADOR', errorCode: null, creadoPorId: prior?.creadoPorId ?? actor.userId };
         if (prior) {
             await tx.workshopInvoiceItem.deleteMany({ where: { organizationId: actor.organizationId, invoiceId: id } });
             await tx.workshopInvoice.update({ where: { id }, data: { ...data, revision: { increment: 1 } } });
@@ -48,7 +58,7 @@ export async function prepareInvoice(db: PrismaClient, actor: FiscalActor, order
         await tx.workshopInvoiceItem.createMany({ data: totals.items.map(i => ({ ...i, organizationId: actor.organizationId, invoiceId: id })) });
         await tx.customerFiscalData.updateMany({ where: { organizationId: actor.organizationId, customerId: order.customerId }, data: { esDefault: false } });
         await tx.customerFiscalData.upsert({ where: { organizationId_customerId_rfc: { organizationId: actor.organizationId, customerId: order.customerId, rfc: r.rfc } }, create: { organizationId: actor.organizationId, customerId: order.customerId, ...r, esDefault: true }, update: { ...r, esDefault: true } });
-        await tx.workshopInvoiceEvent.create({ data: event(actor, id, prior ? 'CORRECCION' : 'BORRADOR') });
+        await tx.workshopInvoiceEvent.create({ data: event(actor, id, prior ? 'CORRECCION' : 'BORRADOR', { formaPago: form }) });
         return id;
     });
 }
@@ -74,8 +84,8 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
             if (await tx.workshopPaymentNotice.count({ where: { organizationId: actor.organizationId, orderId: order.id, reviewedAt: null } }))
                 throw Error('Confirma los avisos de cobro pendientes.');
             const fresh = fiscalSnapshot(order.items, current.fiscalConfig.defaults);
-            const defaults = defaultsSchema.parse(current.fiscalConfig.defaults);
-            const form = paymentForm(order.cashMovements, fresh.total, defaults.cardPaymentForm);
+            const form = paymentForm(order.cashMovements, fresh.total, current.formaPago);
+            assertPacTotal(current.payload, fresh.total);
             const issuer = current.emisor as Record<string, unknown>;
             if (['rfc', 'nombre', 'regimenFiscal', 'cpFiscal'].some(field => issuer[field] !== current.fiscalConfig[field as 'rfc' | 'nombre' | 'regimenFiscal' | 'cpFiscal']))
                 throw Error('El emisor cambió. Actualiza la vista previa antes de timbrar.');
@@ -87,35 +97,55 @@ export async function stampInvoice(db: PrismaClient, actor: FiscalActor, id: str
     });
     if (!claimed.count)
         return;
-    const row = await db.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease } });
+    const row = await db.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease }, include: { fiscalConfig: { select: { activo: true } } } });
     if (!row)
         return;
     try {
         // Search first on every attempt. 409 is never treated as an ordinary validation error.
-        const existing = await provider.find(id);
+        const existing = row.providerId ? await provider.get(row.providerId) : await provider.find(id);
+        if (!existing && (!row.fiscalConfig.activo || row.uuid))
+            throw new FiscalProviderError('UNCERTAIN', 'pac_reconciliation_required');
         if (Date.now() >= attemptLease.getTime())
             throw new FiscalProviderError('UNCERTAIN', 'attempt_lease_expired');
+        if (!existing) assertPacTotal(row.payload, row.total);
         const doc = existing ?? await provider.issue(row.payload as Prisma.JsonObject);
         await acceptDocument(db, actor, id, doc, provider, attemptLease);
     }
     catch (error) {
         const rejected = error instanceof FiscalProviderError && error.kind === 'REJECTED' && !row.providerId && !row.uuid;
-        const code = error instanceof FiscalProviderError ? error.safeCode : 'pac_result_uncertain';
+        const code = error instanceof PacProjectionError ? 'pac_projection_mismatch'
+            : error instanceof FiscalProviderError ? error.safeCode : 'pac_result_uncertain';
         await db.$transaction(async (tx) => {
             const changed = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: 'ENVIANDO', leaseUntil: attemptLease }, data: { estado: rejected ? 'ERROR' : 'INCIERTA', errorCode: code, leaseUntil: new Date(Date.now() + 90000) } });
             if (changed.count)
                 await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'ERROR', { code }) });
         });
+        // Un intento antiguo puede seguir sin conciliar. Explicar por qué se bloquea
+        // el reenvío sin liberar la identidad para otra emisión.
+        if (error instanceof PacProjectionError) throw error;
     }
 }
 export async function acceptDocument(db: PrismaClient, actor: FiscalActor, id: string, doc: FiscalDocument, provider: FiscalProvider, attemptLease?: Date) {
     const row = await db.workshopInvoice.findFirstOrThrow({ where: { id, organizationId: actor.organizationId } });
-    if (doc.livemode || !new Prisma.Decimal(doc.total).eq(row.total))
-        throw new FiscalProviderError('UNCERTAIN', 'pac_total_mismatch');
-    if (doc.status !== 'valid' || !doc.uuid) {
-        await db.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: { in: ['ENVIANDO', 'INCIERTA'] }, ...(attemptLease ? { leaseUntil: attemptLease } : {}) }, data: { providerId: doc.id, estado: 'INCIERTA', errorCode: 'pac_pending' } });
-        return;
-    }
+    if (doc.livemode !== false || !doc.id || (row.providerId && row.providerId !== doc.id) || (row.uuid && doc.uuid !== row.uuid))
+        throw new FiscalProviderError('UNCERTAIN', 'pac_reference_mismatch');
+    const where = { id, organizationId: actor.organizationId, estado: { in: ['ENVIANDO', 'INCIERTA'] }, ...(attemptLease ? { leaseUntil: attemptLease } : {}) };
+    const canceled = doc.status === 'canceled' || doc.cancellationStatus === 'accepted';
+    const mismatch = !/^\d+(?:\.\d+)?$/.test(doc.total) || !new Prisma.Decimal(doc.total).eq(row.total);
+    const code = mismatch ? 'pac_total_mismatch' : doc.status !== 'valid' || !doc.uuid ? 'pac_pending' : null;
+    // Fijar la identidad antes de descargar. Un fallo de red nunca permite otra emisión.
+    const pinned = await db.$transaction(async tx => {
+        const result = await tx.workshopInvoice.updateMany({ where, data: {
+            providerId: doc.id, uuid: doc.uuid,
+            ...(canceled ? { estado: 'CANCELADA', canceladaEn: new Date(), leaseUntil: null, errorCode: null }
+                : code ? { estado: 'INCIERTA', errorCode: code, leaseUntil: new Date() } : {}),
+        } });
+        if (result.count && (canceled || code))
+            await tx.workshopInvoiceEvent.create({ data: event(actor, id, canceled ? 'CANCELACION' : 'ERROR',
+                { providerId: doc.id, uuid: doc.uuid, code: canceled ? 'pac_canceled' : code, totalPac: doc.total }) });
+        return result.count;
+    });
+    if (!pinned || canceled || code || !doc.uuid) return;
     const [xml, pdf] = await Promise.all([provider.download(doc.id, 'xml'), provider.download(doc.id, 'pdf')]);
     if (!xml.toString('utf8').includes(doc.uuid) || pdf.subarray(0, 5).toString() !== '%PDF-')
         throw new FiscalProviderError('UNCERTAIN', 'pac_documents_invalid');
@@ -128,7 +158,7 @@ export async function acceptDocument(db: PrismaClient, actor: FiscalActor, id: s
 export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: string, motive: string, substitution: string | undefined, provider: FiscalProvider) {
     if (!['01', '02', '03', '04'].includes(motive) || (motive === '01' && !substitution) || (!!substitution && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(substitution)))
         throw Error('Revisa motivo SAT y UUID sustituto.');
-    const row = await db.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId, estado: { in: ['TIMBRADA', 'CANCELACION_PENDIENTE'] } } });
+    const row = await db.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId, OR: [{ estado: { in: ['TIMBRADA', 'CANCELACION_PENDIENTE'] } }, { estado: 'INCIERTA', errorCode: 'pac_total_mismatch', uuid: { not: null } }] } });
     if (!row?.providerId)
         throw Error('Factura no disponible para cancelar.');
     // Persist request before external mutation. Pending requests are reconciled with GET, not canceled twice.
@@ -136,29 +166,58 @@ export async function cancelInvoice(db: PrismaClient, actor: FiscalActor, id: st
         throw Error('Ya existe una solicitud de cancelación con otro motivo.');
     if (substitution && substitution.toLowerCase() === row.uuid?.toLowerCase())
         throw Error('El UUID sustituto debe ser distinto del comprobante cancelado.');
+    const mismatch = row.errorCode === 'pac_total_mismatch';
+    let guard = { id, organizationId: actor.organizationId, estado: row.estado, leaseUntil: row.leaseUntil, updatedAt: row.updatedAt };
     try {
         const verify = (d: FiscalDocument) => {
-            if (d.id !== row.providerId || d.livemode || (d.uuid && d.uuid !== row.uuid) || !new Prisma.Decimal(d.total).eq(row.total))
+            if (d.id !== row.providerId || d.livemode !== false || !row.uuid || d.uuid !== row.uuid || (!mismatch && !new Prisma.Decimal(d.total).eq(row.total)))
                 throw new FiscalProviderError('UNCERTAIN', 'pac_cancel_document_mismatch');
         };
         let doc = await provider.get(row.providerId);
         verify(doc);
-        const retryable = doc.cancellationStatus === 'none' || (row.estado === 'TIMBRADA' && ['rejected', 'expired'].includes(doc.cancellationStatus));
+        if (doc.status !== 'canceled' && !['none', 'pending', 'accepted', 'rejected', 'expired'].includes(doc.cancellationStatus))
+            throw Error(row.estado === 'CANCELACION_PENDIENTE'
+                ? 'El PAC no confirmó el estado de la solicitud anterior. Vuelve a consultarlo.'
+                : 'No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.');
+        if (doc.status !== 'valid' && doc.status !== 'canceled' && doc.cancellationStatus === 'none')
+            throw Error('No se envió la cancelación. El PAC no indicó su estado. Vuelve a intentarlo.');
+        const retryable = doc.status === 'valid' && (doc.cancellationStatus === 'none' ||
+            (row.estado !== 'CANCELACION_PENDIENTE' && ['rejected', 'expired'].includes(doc.cancellationStatus)));
+        let validationRejected = false;
         if (retryable) {
             const now = new Date();
-            const claimed = await db.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, OR: [{ estado: 'TIMBRADA' }, { estado: 'CANCELACION_PENDIENTE', OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] }] }, data: { estado: 'CANCELACION_PENDIENTE', cancelMotivo: motive, sustituyeUuid: substitution ?? null, leaseUntil: new Date(now.getTime() + 90000) } });
-            if (!claimed.count)
-                return;
+            if (row.estado === 'CANCELACION_PENDIENTE' && row.leaseUntil && row.leaseUntil > now) return;
+            const leaseUntil = new Date(now.getTime() + 90000);
+            const claimed = await db.$transaction(async tx => {
+                await tx.$queryRaw`SELECT id FROM "WorkshopInvoice" WHERE id = ${id} AND "organizationId" = ${actor.organizationId} FOR UPDATE`;
+                return tx.workshopInvoice.updateMany({ where: guard, data: {
+                    estado: 'CANCELACION_PENDIENTE', cancelMotivo: motive, sustituyeUuid: substitution ?? null, leaseUntil, updatedAt: now,
+                } });
+            });
+            if (!claimed.count) return;
+            guard = { ...guard, estado: 'CANCELACION_PENDIENTE', leaseUntil, updatedAt: now };
             await db.workshopInvoiceEvent.create({ data: event(actor, id, 'CANCELACION_SOLICITADA', { motive }) });
-            doc = await provider.cancel(row.providerId, motive, substitution);
+            try {
+                doc = await provider.cancel(row.providerId, motive, substitution);
+            } catch (error) {
+                if (!(error instanceof FiscalProviderError) || !['pac_http_400', 'pac_http_404', 'pac_http_422'].includes(error.safeCode)) throw error;
+                doc = await provider.get(row.providerId);
+                validationRejected = doc.status === 'valid' && doc.cancellationStatus === 'none';
+            }
             verify(doc);
         }
-        const accepted = doc.cancellationStatus === 'accepted';
-        const rejected = ['rejected', 'expired'].includes(doc.cancellationStatus);
+        const accepted = doc.status === 'canceled' || doc.cancellationStatus === 'accepted';
+        const rejected = !accepted && (validationRejected || ['rejected', 'expired'].includes(doc.cancellationStatus));
         await db.$transaction(async (tx) => {
-            const changed = await tx.workshopInvoice.updateMany({ where: { id, organizationId: actor.organizationId, estado: { in: ['TIMBRADA', 'CANCELACION_PENDIENTE'] } }, data: { estado: accepted ? 'CANCELADA' : rejected ? 'TIMBRADA' : 'CANCELACION_PENDIENTE', cancelMotivo: motive, sustituyeUuid: substitution ?? null, canceladaEn: accepted ? new Date() : null, ...(accepted || rejected ? { leaseUntil: null } : {}) } });
+            const changed = await tx.workshopInvoice.updateMany({ where: guard, data: {
+                estado: accepted ? 'CANCELADA' : rejected ? (mismatch ? 'INCIERTA' : 'TIMBRADA') : 'CANCELACION_PENDIENTE',
+                cancelMotivo: rejected ? null : motive, sustituyeUuid: rejected ? null : substitution ?? null,
+                canceladaEn: accepted ? new Date() : null,
+                ...(accepted || rejected ? { leaseUntil: rejected && mismatch ? new Date() : null } : {}),
+                ...(accepted ? { errorCode: null } : rejected && !mismatch ? { errorCode: 'pac_cancel_rejected' } : {}),
+            } });
             if (changed.count)
-                await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'CANCELACION', { status: doc.cancellationStatus, motive }) });
+                await tx.workshopInvoiceEvent.create({ data: event(actor, id, 'CANCELACION', { status: validationRejected ? 'rejected' : doc.cancellationStatus, motive }) });
         });
     }
     catch (error) {
