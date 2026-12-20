@@ -4,7 +4,7 @@ import { WorkshopPartPicker } from "./WorkshopPartPicker";
 import { useState } from "react";
 import { useWorkshopAttempt, useRefreshSuccess } from "./useWorkshopAttempt";
 import { toast } from "sonner";
-import { createWorkshopPurchase, recoverPurchase } from "@/actions/workshop";
+import { createWorkshopPurchase, previewWorkshopPurchase, recoverPurchase } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
 
 type PurchaseLine = { partId: string; cantidad: string; costoUnitarioNeto: string };
@@ -31,6 +31,16 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
         paid, method: paid ? String(data.get("method")) as "EFECTIVO" | "TRANSFERENCIA" | "TARJETA" : undefined,
         lines,
       };
+      const amounts = await previewWorkshopPurchase(scope, lines);
+      const methods = es ? {EFECTIVO:"Efectivo",TRANSFERENCIA:"Transferencia",TARJETA:"Tarjeta"}
+        : {EFECTIVO:"Cash",TRANSFERENCIA:"Bank transfer",TARJETA:"Card"};
+      if (!window.confirm([
+        payload.proveedor, payload.folioProveedor, "Subtotal $"+amounts.subtotal,
+        (es?"IVA $":"VAT $")+amounts.iva, "Total $"+amounts.total+" MXN",
+        payload.method ? (es?"Egreso de Caja · ":"Cash expense · ")+methods[payload.method] :
+          (es?"Pendiente de pago · sin egreso":"Unpaid · no cash expense"),
+        es?"¿Registrar la compra?":"Record the purchase?"
+      ].filter(Boolean).join("\n"))) return;
       let saved = await createWorkshopPurchase(payload);
       if (saved.warning) {
         if (!window.confirm(es ? "Ya hay una compra con este proveedor y folio. ¿Registrar otra compra?" : "This supplier reference already exists. Record another purchase?")) return;

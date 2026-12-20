@@ -594,6 +594,21 @@ const purchaseInput = z.object({
   lines: z.array(z.object({ partId: z.string().min(1), cantidad: z.string(), costoUnitarioNeto: z.string() })).min(1).max(100),
 });
 
+function purchaseTotals(lines: z.infer<typeof purchaseInput>["lines"]) {
+  try {
+    return calculateNetLines(lines.map(line => ({ cantidad: line.cantidad, precioUnitarioNeto: line.costoUnitarioNeto })));
+  } catch { throw new UserError("Revisa los datos de la compra"); }
+}
+
+export async function previewWorkshopPurchase(scope:string, lines:z.input<typeof purchaseInput>["lines"]) {
+  const {orgId,userId}=await requireWorkshopOwner();
+  checkScope(scope, orgId, userId);
+  const parsed = purchaseInput.shape.lines.safeParse(lines);
+  if (!parsed.success) throw new UserError("Revisa los datos de la compra");
+  const {subtotalNeto,iva,total}=purchaseTotals(parsed.data);
+  return {subtotal:subtotalNeto.toFixed(2),iva:iva.toFixed(2),total:total.toFixed(2)};
+}
+
 export async function createWorkshopPurchase(input: z.input<typeof purchaseInput>) {
   const { orgId, userId } = await requireWorkshopOwner();
   const parsed = purchaseInput.safeParse(input);
@@ -611,7 +626,7 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   };
   const already = await lookup(prisma);
   if (already) return already;
-  const totals = calculateNetLines(d.lines.map((line) => ({ cantidad: line.cantidad, precioUnitarioNeto: line.costoUnitarioNeto })));
+  const totals = purchaseTotals(d.lines);
   const partIds = [...new Set(d.lines.map((line) => line.partId))];
   const parts = await prisma.workshopPart.findMany({ where: { organizationId: orgId, id: { in: partIds } }, select: { id: true } });
   if (parts.length !== partIds.length) throw new UserError("Una refacción no pertenece a tu organización");

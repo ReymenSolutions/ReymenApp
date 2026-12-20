@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({ auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 
-const { reviseWorkshopQuote, closeWorkshopQuote, refundWorkshopOrder, cancelWorkshopOrder, settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
+const { reviseWorkshopQuote, closeWorkshopQuote, refundWorkshopOrder, cancelWorkshopOrder, settleWorkshopQuote, takeWorkshopOrder, toggleWorkshopCash, createWorkshopVehicle, createWorkshopQuote, setWorkshopQuoteIva, issueWorkshopQuote, markWorkshopQuoteSent, approveWorkshopQuote, convertWorkshopQuote, createWorkshopPart, previewWorkshopPurchase, createWorkshopPurchase, getWorkshopPartStock, saveWorkshopReception, advanceWorkshopOrder, addWorkshopAuthorizedLine, recordWorkshopOrderPayment, authorizeWorkshopCredit, deliverWorkshopOrder, setWorkshopInvoiceRequested, saveWorkshopSettings, setWorkshopNextService, saveWorkshopService } = await import("./workshop");
 const { reportWorkshopPayment, reviewWorkshopPayment, postponeWorkshopCollection } = await import("./workshop");
 const { seedWorkshopServices } = await import("@/lib/workshop/services");
 const { GET: downloadQuotePdf } = await import("@/app/api/workshop/quotes/[id]/pdf/route");
@@ -400,6 +400,9 @@ describe("workshop tenant integration", () => {
     const part = await createWorkshopPart({ sku: "OIL-FILTER", nombre: "Filtro de aceite", unidad: "pza", costoNeto: "50.00", precioVentaNeto: "100.00", stockMinimo: "2" });
     const requestKey = crypto.randomUUID();
     const input = { requestKey, proveedor: "Proveedor local", paid: true, method: "EFECTIVO" as const, lines: [{ partId: part.id, cantidad: "3", costoUnitarioNeto: "50.00" }] };
+    const scope = JSON.stringify([orgA.id,ownerId]);
+    const line = {...input.lines[0], cantidad:"1", costoUnitarioNeto:"100.03"};
+    expect(await previewWorkshopPurchase(scope,[line,line])).toEqual({subtotal:"200.06",iva:"32.01",total:"232.07"});
     const [first, concurrent] = await Promise.all([createWorkshopPurchase(input), createWorkshopPurchase(input)]);
     expect(concurrent.id).toBe(first.id);
     await expect(createWorkshopPurchase({...input, paid:false})).rejects.toThrow("otra compra");

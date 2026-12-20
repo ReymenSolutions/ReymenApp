@@ -25,9 +25,9 @@ test.beforeEach(async ({page}) => {
   await db.rateLimitHit.deleteMany({where:{key:{startsWith:"login:"}}});
   await login(page);
 });
-async function loseReply(page: Page) {
+async function loseReply(page: Page, skip = 0) {
   await page.route("**/portal/workshop**", async route => {
-    if (!route.request().headers()["next-action"]) return route.continue();
+    if (!route.request().headers()["next-action"] || skip-- > 0) return route.continue();
     await route.fetch();
     await route.abort("failed");
     await page.unroute("**/portal/workshop**");
@@ -41,7 +41,8 @@ test("P0-02 · recuperar compra pagada tras perder respuesta", async ({page}) =>
   await page.goto(root+"?tab=purchases&view=paid");
   await page.locator("input[name=proveedor]").fill("Proveedor UX");
   await page.getByLabel("Refacción", {exact:true}).selectOption(part.id);
-  await loseReply(page);
+  await loseReply(page, 1);
+  page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Guardar compra"}).click();
   const where = {organizationId, proveedor:"Proveedor UX"};
   await expect.poll(() => db.workshopPurchase.count({where})).toBe(1);
@@ -162,6 +163,7 @@ test("P0-07 · localizar y comprar la pieza 201", async ({page}) => {
   await page.getByLabel("Buscar por código o nombre").fill(part.sku);
   await page.getByRole("button",{name:"Buscar pieza"}).click();
   await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
+  page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Guardar compra"}).click();
   await expect.poll(() => db.workshopInventoryMovement.count({where:{organizationId,partId:part.id}})).toBe(1);
   await fits(page);
@@ -202,4 +204,20 @@ test("P1-19 · conciliar 51 movimientos de Caja por folio", async ({page}) => {
   await expect(items).toHaveCount(1);
   await expect(items).toContainText(order.folio);
   await fits(page);
+});
+
+test("P1-20 · revisar una compra pagada y volver sin egreso", async ({page}) => {
+  const part = await db.workshopPart.findFirstOrThrow({where:{organizationId},orderBy:{nombre:"asc"}});
+  await page.goto(root+"?tab=purchases&view=paid");
+  await page.locator("input[name=proveedor]").fill("Revisión UX20");
+  await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
+  await page.getByLabel("Costo unitario neto").fill("100.03");
+  const prompt=page.waitForEvent("dialog");
+  await page.getByRole("button",{name:"Guardar compra"}).click();
+  const dialog=await prompt;
+  const message=dialog.message();
+  await dialog.dismiss();
+  expect(message).toMatch(/Subtotal \$100.03[\s\S]+IVA \$16.00[\s\S]+Total \$116.03 MXN[\s\S]+Efectivo/);
+  await expect(page.getByRole("button",{name:"Guardar compra"})).toBeEnabled();
+  expect(await db.workshopPurchase.count({where:{organizationId,proveedor:"Revisión UX20"}})).toBe(0);
 });
