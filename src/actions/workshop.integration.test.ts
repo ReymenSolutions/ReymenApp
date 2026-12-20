@@ -211,6 +211,28 @@ describe("workshop tenant integration", () => {
       expect(await prisma.workshopWorkOrder.findUniqueOrThrow({where:{id:unreadable.id}})).toMatchObject({kilometrajeIngreso:null,odometroIlegible:true,motivoOdometro:"Pantalla averiada"});
       await expect(prisma.workshopWorkOrder.update({where:{id:unreadable.id},data:{motivoOdometro:null}})).rejects.toThrow();
       expect(await prisma.workshopVehicle.findUniqueOrThrow({where:{id:completed.id}})).toMatchObject({placas:null,kilometrajeActual:null,identificacionAlterna:"UX-01-A"});
+      const id = unreadable.id;
+      const base = {version:await orderVersion(id),kilometrajeIngreso:null,unreadable:true,
+        nivelCombustible:"1/2",fallaReportada:"Frenos",diagnostico:"Ajuste",noDamage:true,
+        danosPrevios:"",testigos:"",pertenencias:"Ninguna"};
+      await expect(saveWorkshopReception(id,base)).rejects.toThrow(/motivo/);
+      await saveWorkshopReception(id,{...base,reason:"Pantalla averiada"});
+      const image = await sharp({create:{width:4,height:4,channels:3,background:"white"}}).jpeg().toBuffer();
+      const attach = (phase:"RECEPCION"|"PROCESO"|"ENTREGA") => prisma.workshopPhoto.create({data:{
+        organizationId:orgA.id, workOrderId:id, phase, contentType:"image/jpeg", bytes:new Uint8Array(image)}});
+      await attach("RECEPCION");
+      await advanceWorkshopOrder(id,"DIAGNOSTICO",await orderVersion(id));
+      await advanceWorkshopOrder(id,"EN_REPARACION",await orderVersion(id));
+      await attach("PROCESO");
+      await advanceWorkshopOrder(id,"LISTA_PARA_ENTREGA");
+      await recordWorkshopOrderPayment(id,{requestKey:crypto.randomUUID(),monto:"116.00",metodo:"EFECTIVO"});
+      await attach("ENTREGA");
+      await deliverWorkshopOrder(id,{version:await orderVersion(id),confirmed:true,parts:"NONE",
+        unchanged:false,unreadable:false,reason:"",mileage:43027});
+      const closed=await prisma.workshopWorkOrder.findUniqueOrThrow({where:{id},include:{vehicle:true}});
+      expect(closed).toMatchObject({estado:"ENTREGADA",kilometrajeIngreso:null,odometroIlegible:true,
+        kilometrajeEntrega:43027,vehicle:{kilometrajeActual:43027}});
+      expect(closed.saldo.toFixed(2)).toBe("0.00");
       expect(await discardWorkshopRequest(optionalRequest.id)).toEqual({updated:false,quoteId:linked.id});
       auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
       await expect(discardWorkshopRequest(request.id)).rejects.toThrow(/No autorizado/i);
