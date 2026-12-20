@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/archivo-latin-wdth.woff2" crossorigin>
   <script src="assets/theme-init.js?v=0624b3693e"></script>
-  <link rel="stylesheet" href="assets/styles.css?v=cc18313e24">
+  <link rel="stylesheet" href="assets/styles.css?v=0d4118d0ef">
 </head>
 <body class="">
   <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -246,26 +246,32 @@
         <p id="chat-appt-text" role="status"></p>
         <div class="chat-appt-actions" id="chat-appt-actions"></div>
       </section>
+      <div id="chat-scroll">
       <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" aria-label="Conversación" data-i18n-aria="ch.log">
         <p data-i18n="ch.hello" class="msg bot">¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?</p>
       </div>
       <div class="chat-quick" id="chat-quick">
-        <button data-i18n="ch.q1" type="button">Quiero una cotización</button>
-        <button data-i18n="ch.q2" type="button">Horario y ubicación</button>
-        <button data-i18n="ch.q3" type="button">Mi auto hace un ruido</button>
+        <button data-i18n="ch.q1" type="button">Servicios</button>
+        <button data-i18n="ch.q2" type="button">Horario</button>
+        <button data-i18n="ch.q3" type="button">Ubicación</button>
+        <button data-i18n="ch.q4" type="button">Cotizar</button>
+        <button data-i18n="ch.q5" type="button">Agendar cita</button>
+        <button data-i18n="ch.q6" type="button">Garantía</button>
+      </div>
+      <div class="chat-foot" id="chat-foot">
+        <button data-i18n="cb.open" class="chat-person" id="chat-book" type="button" hidden>Pedir una cita</button>
+        <button data-i18n="ch.person" class="chat-person" id="chat-person" type="button">Hablar con una persona</button>
+        <p data-i18n="ch.note">Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.</p>
+      </div>
       </div>
       <div class="chat-alert" id="chat-alert" role="alert" hidden></div>
       <form class="chat-form" id="chat-form" autocomplete="off">
         <input id="chat-input" type="text" maxlength="500" enterkeyhint="send" placeholder="Escribe tu mensaje…" data-i18n-ph="ch.ph" aria-label="Mensaje" data-i18n-aria="ch.input">
         <button type="submit" aria-label="Enviar" data-i18n-aria="ch.send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
-      <div class="chat-foot" id="chat-foot">
-        <button data-i18n="cb.open" class="chat-person" id="chat-book" type="button" hidden>Pedir una cita</button>
-        <button data-i18n="ch.person" class="chat-person" id="chat-person" type="button">Hablar con una persona</button>
-        <p data-i18n="ch.note">Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.</p>
-      </div>
       <form class="chat-contact" id="chat-contact" aria-labelledby="chat-contact-title" novalidate hidden>
-        <h4 data-i18n="ch.cTitle" id="chat-contact-title" tabindex="-1">Deja tu WhatsApp</h4>
+        <h4 data-i18n="ch.cTitle" id="chat-contact-title" tabindex="-1">Llama o deja tus datos</h4>
+        <a class="chat-action" href="tel:+528711079931"><span data-i18n="ch.call">Llamar al taller</span> · 871 107 9931</a>
         <p data-i18n="ch.cText">Una persona del taller te escribirá.</p>
         <label for="chat-name"><span data-i18n="ch.cName">Nombre</span></label>
         <input id="chat-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-name-error">
@@ -333,10 +339,10 @@
     </div>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
-  <script src="assets/i18n-en.js?v=65666bb60a"></script>
+  <script src="assets/i18n-en.js?v=8da7b3f665"></script>
 
   <script src="assets/service-options.js?v=ae9aab49f0"></script>
-  <script src="assets/app.js?v=7b86339c6f"></script>
+  <script src="assets/app.js?v=af412703a5"></script>
 
 </body>
 </html>

@@ -564,3 +564,11 @@ describe("sitio de Wolf", () => {
     expect(html).not.toMatch(/90 días desde|12 meses desde|90 days after|12 months after|se eliminan o se anonimizan|is deleted or anonymized/);
   });
 });
+
+it("guarda ambas dudas en Inbox y solo escala la segunda consecutiva", async () => {
+  says('{"id":"clarify"}');
+  expect(await (await say({ message: "xyz" })).json()).toMatchObject({ topic: "clarify", handoff: false });
+  expect(await (await say({ message: "abc" })).json()).toMatchObject({ handoff: true });
+  expect(db.tables.message.filter(m => m.role === "USER").map(m => m.content)).toEqual(["xyz", "abc"]);
+  expect(db.tables.conversation[0].status).toBe("ESCALATED");
+});

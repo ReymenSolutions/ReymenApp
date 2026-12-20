@@ -186,27 +186,33 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <p id="chat-appt-text" role="status"></p>
         <div class="chat-appt-actions" id="chat-appt-actions"></div>
       </section>
+      <div id="chat-scroll">
       <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" ${aria("ch.log", "Conversación", "Conversation")}>
         ${tag("p", "ch.hello", "¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?", "Hi! I’m the Taller Wolf virtual assistant. How can I help you today?", 'class="msg bot"')}
       </div>
       <div class="chat-quick" id="chat-quick">
-        ${tag("button", "ch.q1", "Quiero una cotización", "I’d like a quote", 'type="button"')}
-        ${tag("button", "ch.q2", "Horario y ubicación", "Hours and location", 'type="button"')}
-        ${tag("button", "ch.q3", "Mi auto hace un ruido", "My car makes a noise", 'type="button"')}
+        ${tag("button", "ch.q1", "Servicios", "Services", 'type="button"')}
+        ${tag("button", "ch.q2", "Horario", "Hours", 'type="button"')}
+        ${tag("button", "ch.q3", "Ubicación", "Location", 'type="button"')}
+        ${tag("button", "ch.q4", "Cotizar", "Get a quote", 'type="button"')}
+        ${tag("button", "ch.q5", "Agendar cita", "Book a visit", 'type="button"')}
+        ${tag("button", "ch.q6", "Garantía", "Warranty", 'type="button"')}
+      </div>
+      <div class="chat-foot" id="chat-foot">
+        ${tag("button", "cb.open", "Pedir una cita", "Request an appointment", 'class="chat-person" id="chat-book" type="button" hidden')}
+        ${tag("button", "ch.person", "Hablar con una persona", "Talk to a person", 'class="chat-person" id="chat-person" type="button"')}
+        ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
+      </div>
       </div>
       <div class="chat-alert" id="chat-alert" role="alert" hidden></div>
       <form class="chat-form" id="chat-form" autocomplete="off">
         <input id="chat-input" type="text" maxlength="500" enterkeyhint="send" placeholder="Escribe tu mensaje…" data-i18n-ph="ch.ph" ${aria("ch.input", "Mensaje", "Message")}>
         <button type="submit" ${aria("ch.send", "Enviar", "Send")}><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
-      <div class="chat-foot" id="chat-foot">
-        ${tag("button", "cb.open", "Pedir una cita", "Request an appointment", 'class="chat-person" id="chat-book" type="button" hidden')}
-        ${tag("button", "ch.person", "Hablar con una persona", "Talk to a person", 'class="chat-person" id="chat-person" type="button"')}
-        ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
-      </div>
       <form class="chat-contact" id="chat-contact" aria-labelledby="chat-contact-title" novalidate hidden>
-        ${tag("h4", "ch.cTitle", "Deja tu WhatsApp", "Leave your WhatsApp", 'id="chat-contact-title" tabindex="-1"')}
-        ${tag("p", "ch.cText", "Una persona del taller te escribirá.", "Someone from the shop will message you.")}
+        ${tag("h4", "ch.cTitle", "Llama o deja tus datos", "Call or leave your details", 'id="chat-contact-title" tabindex="-1"')}
+        <a class="chat-action" href="tel:+528711079931">${tag("span", "ch.call", "Llamar al taller", "Call the shop")} · 871 107 9931</a>
+        ${tag("p", "ch.cText", "Una persona del taller te escribirá.", "Or leave your details for a WhatsApp message.")}
         <label for="chat-name">${tag("span", "ch.cName", "Nombre", "Name")}</label>
         <input id="chat-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-name-error">
         <p class="chat-field-error" id="chat-name-error"></p>

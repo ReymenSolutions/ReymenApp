@@ -836,3 +836,22 @@ body:has(.chat.open) .wa-float { opacity: 0; pointer-events: none; }
 #quote-form button[type="submit"] {
   background: linear-gradient(180deg, #ff1f2b, #e30613 55%, #c1121c);
 }
+
+#chat-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.chat-log { overflow: visible; min-height: 0; padding: 10px 12px; }
+.chat-panel .msg { font-size: 1rem; max-width: 96%; }
+.chat-form { flex: none; }
+.chat-form input { min-width: 0; height: 48px; font-size: 1rem; }
+.chat-form button, .chat-close { width: 48px; height: 48px; }
+.chat-quick { display: grid; grid-template-columns: 1fr 1fr; padding: 0 12px 6px; }
+.chat-quick button, .chat-panel .chat-person, .chat-action {
+  font-size: 1rem; font-weight: 700; min-height: 48px; padding: 6px; line-height: 1.25;
+}
+.chat-foot .chat-person { width: 100%; }
+.chat-foot .chat-person:not([hidden]) + .chat-person { margin-left: 0; }
+.chat-action { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 6px 0; background: var(--red); color: white; border-radius: 12px; }
+.chat-panel .chat-contact { padding-top: 8px; scroll-padding: 10px; }
+.chat-panel .chat-contact textarea { min-height: 88px; scroll-margin: 12px; }
+@media (max-height: 580px) {
+  .chat-panel { position: fixed; bottom: 8px; height: calc(100dvh - 16px); right: 8px; }
+}

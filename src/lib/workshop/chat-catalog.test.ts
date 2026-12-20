@@ -75,7 +75,7 @@ describe("catálogo del chat", () => {
 
 describe("modo simulado (AI_DRAFT_PROVIDER=mock)", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it.each([["¿Qué horario tienen?", "hours"], ["Quiero una cita", "appointment"], ["¿Cuánto cuesta una afinación?", "quote"], ["Mi auto rechina", "service:frenos"], ["Where are you?", "location"], ["asdf", null]])("%s → %s, sin clave de IA", async (content, id) => {
+  it.each([["¿Qué horario tienen?", "hours"], ["Quiero una cita", "appointment"], ["¿Cuánto cuesta una afinación?", "quote"], ["Mi auto rechina", "service:frenos"], ["Where are you?", "location"], ["asdf", "clarify"]])("%s → %s, sin clave de IA", async (content, id) => {
     vi.stubEnv("AI_DRAFT_PROVIDER", "mock");
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     expect(await chooseChatReply("org", "conv", [{ role: "USER", content }])).toMatchObject(id ? { action: "reply", id } : { action: "handoff" });

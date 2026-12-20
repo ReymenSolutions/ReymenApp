@@ -20,17 +20,17 @@
       copied: "Dirección copiada", saved: "Preferencia guardada", savedMap: "Preferencia guardada: mapa permitido", cleared: "Preferencias borradas",
       req: "Este dato es necesario.", name: "Escribe tu nombre.", phone: "Escribe un teléfono de 10 dígitos.", year: "Escribe el año con 4 dígitos (2018).",
       km: "Escribe solo números (85000).", plates: "Escribe las placas sin símbolos.", issue: "Describe el servicio o la falla con al menos 5 caracteres.", consent: "Necesitas aceptar el aviso de privacidad para continuar.",
-      chatYou: "Tú: ", chatBot: "Asistente: ", chatTyping: "El asistente está escribiendo", chatLeave: "Dejar mi WhatsApp", chatSending: "Enviando datos…",
-      chatHandoff: "Esta consulta la atiende mejor una persona del taller. Deja tu WhatsApp para que te escriban.",
-      chatOff: "El asistente no está disponible en este momento. Deja tu WhatsApp y tu mensaje llegará al taller.",
-      chatLimit: "Llegaste al límite de mensajes por ahora. Tu texto sigue aquí; intenta más tarde o deja tu WhatsApp.",
-      chatError: "No pudimos confirmar el envío. Tu mensaje sigue aquí; revisa tu conexión e intenta otra vez o deja tu WhatsApp.",
+      chatYou: "Tú: ", chatBot: "Asistente: ", chatTyping: "El asistente está escribiendo", chatLeave: "Llamar o dejar datos", chatSending: "Enviando datos…",
+      chatHandoff: "Esta consulta la atiende mejor una persona del taller. Llama al taller o deja tus datos para que te escriban.",
+      chatOff: "El asistente no está disponible en este momento. Puedes llamar al taller o dejar tus datos.",
+      chatLimit: "Llegaste al límite de mensajes por ahora. Tu texto sigue aquí; intenta más tarde o contacta al taller.",
+      chatError: "No pudimos confirmar el envío. Tu mensaje sigue aquí; revisa tu conexión e intenta otra vez o contacta al taller.",
       chatSaved: "Recibimos tus datos. Una persona del taller te escribirá por WhatsApp.", chatMore: "Tu mensaje llegó al taller. Una persona te escribirá por WhatsApp.",
       chatPhone: "Escribe un WhatsApp de 10 a 15 dígitos.", chatConsent: "Acepta el uso de tus datos para que podamos contactarte.",
       bookChoose: "Elige un horario", bookLoading: "Consultando horarios…", bookEmpty: "No hay horarios libres ese día. Prueba otra fecha.", bookDate: "Elige una fecha dentro de los próximos 30 días.",
-      bookTimesError: "No pudimos consultar los horarios. Elige la fecha otra vez o deja tu WhatsApp.", bookPick: "Elige día y horario.", bookSending: "Apartando tu horario…",
+      bookTimesError: "No pudimos consultar los horarios. Elige la fecha otra vez o contacta al taller.", bookPick: "Elige día y horario.", bookSending: "Apartando tu horario…",
       bookTaken: "Ese horario acaba de ocuparse. Elige otro; tus datos siguen aquí.", bookError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
-      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o deja tu WhatsApp.", bookPage: "Ir a Agendar cita", apptOther: "En este navegador ya hay una cita en pie: es la de arriba. Para pedir otra, usa la página Agendar cita o deja tu WhatsApp.",
+      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o contacta al taller.", bookPage: "Ir a Agendar cita", apptOther: "En este navegador ya hay una cita en pie: es la de arriba. Para pedir otra, usa la página Agendar cita o contacta al taller.",
       bookOff: "Por ahora no podemos apartar horarios aquí. Deja tu WhatsApp y el taller te escribirá.", bookDone: "Recibimos tu solicitud de cita. La respuesta del taller saldrá arriba, en este chat: vuelve a abrirlo desde este mismo navegador para verla.",
       appt_pending: "Solicitud para el {w}: falta que el taller la autorice. Todavía no está confirmada.", apptInReview: "Tu solicitud para el {w} está en revisión. Todavía no está confirmada.",
       appt_proposed: "El taller te propone otra hora: {w}. Quedará confirmada cuando la aceptes.", appt_confirmed: "Tu cita está confirmada para el {w}. Es tu horario de llegada; no garantiza atención inmediata.",
@@ -51,17 +51,17 @@
       copied: "Address copied", saved: "Preference saved", savedMap: "Preference saved: map allowed", cleared: "Preferences cleared",
       req: "This field is required.", name: "Enter your name.", phone: "Enter a 10-digit phone number.", year: "Enter the year with 4 digits (2018).",
       km: "Numbers only (85000).", plates: "Enter the plate without symbols.", issue: "Describe the service or issue using at least 5 characters.", consent: "You need to accept the privacy notice to continue.",
-      chatYou: "You: ", chatBot: "Assistant: ", chatTyping: "The assistant is typing", chatLeave: "Leave my WhatsApp", chatSending: "Sending details…",
-      chatHandoff: "Someone from the shop can help you better with this. Leave your WhatsApp and they will message you.",
-      chatOff: "The assistant is not available right now. Leave your WhatsApp and your message will reach the shop.",
-      chatLimit: "You have reached the message limit for now. Your text is still here; try later or leave your WhatsApp.",
-      chatError: "We could not confirm delivery. Your message is still here; check your connection and try again, or leave your WhatsApp.",
+      chatYou: "You: ", chatBot: "Assistant: ", chatTyping: "The assistant is typing", chatLeave: "Call or leave details", chatSending: "Sending details…",
+      chatHandoff: "Someone from the shop can help you better with this. Call the shop or leave your details.",
+      chatOff: "The assistant is not available right now. You can call the shop or leave your details.",
+      chatLimit: "You have reached the message limit for now. Your text is still here; try later or contact the shop.",
+      chatError: "We could not confirm delivery. Your message is still here; check your connection and try again, or contact the shop.",
       chatSaved: "We received your details. Someone from the shop will message you on WhatsApp.", chatMore: "Your message reached the shop. Someone will message you on WhatsApp.",
       chatPhone: "Enter a WhatsApp number with 10 to 15 digits.", chatConsent: "Accept the use of your details so we can contact you.",
       bookChoose: "Choose a time", bookLoading: "Loading times…", bookEmpty: "No times are available that day. Try another date.", bookDate: "Choose a date within the next 30 days.",
-      bookTimesError: "We could not load the times. Choose the date again or leave your WhatsApp.", bookPick: "Choose a day and time.", bookSending: "Holding your time…",
+      bookTimesError: "We could not load the times. Choose the date again or contact the shop.", bookPick: "Choose a day and time.", bookSending: "Holding your time…",
       bookTaken: "That time was just taken. Choose another; your details are still here.", bookError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
-      bookUnknown: "We could not open the form. Request your appointment on the booking page or leave your WhatsApp.", bookPage: "Go to Book a visit", apptOther: "There is already an active appointment in this browser: it is the one above. To request another, use the booking page or leave your WhatsApp.",
+      bookUnknown: "We could not open the form. Request your appointment on the booking page or contact the shop.", bookPage: "Go to Book a visit", apptOther: "There is already an active appointment in this browser: it is the one above. To request another, use the booking page or contact the shop.",
       bookOff: "We can’t hold times here right now. Leave your WhatsApp and the shop will message you.", bookDone: "We received your appointment request. The shop’s answer will appear above, in this chat: open it again from this same browser to see it.",
       appt_pending: "Request for {w}: the shop still has to approve it. It is not confirmed yet.", apptInReview: "Your request for {w} is under review. It is not confirmed yet.",
       appt_proposed: "The shop suggests another time: {w}. It will be confirmed once you accept it.", appt_confirmed: "Your appointment is confirmed for {w}. This is your arrival time; it does not guarantee immediate service.",
@@ -664,6 +664,7 @@
   var chat = $("#chat");
   if (chat) {
     var fab = $("#chat-fab"), panel = $("#chat-panel"), log = $("#chat-log"), quick = $("#chat-quick"), foot = $("#chat-foot");
+    var stream = $("#chat-scroll");
     var chatForm = $("#chat-form"), input = $("#chat-input"), chatSend = chatForm.querySelector("button"), alertBox = $("#chat-alert");
     var contact = $("#chat-contact"), contactSend = contact.querySelector('button[type="submit"]'), contactStatus = $("#chat-contact-status");
     var nameInput = $("#chat-name"), phoneInput = $("#chat-phone"), messageInput = $("#chat-message"), chatConsent = $("#chat-consent");
@@ -710,15 +711,33 @@
       p.textContent = "";
       p.appendChild(who);
       p.appendChild(document.createTextNode(item.key ? t(item.key) : item.text));
+      if (item.who !== "bot" || typeof item.topic !== "string") return;
+      var action = function (href, es, en) {
+        var link = document.createElement("a");
+        link.className = "chat-action";
+        link.href = href;
+        link.textContent = lang === "en" ? en : es;
+        p.appendChild(link);
+      };
+      if (item.topic === "appointment") action("agendar.html", "Agendar cita", "Book a visit");
+      if (item.topic === "location" || item.topic === "hours_location") {
+        action("https://www.google.com/maps/search/?api=1&query=Burocratas%20515%2C%20Bur%C3%B3cratas%20del%20Estado%2C%2064380%20Monterrey%2C%20N.L.", "Cómo llegar", "Get directions");
+      }
+      if (item.topic.indexOf("service:") === 0 || ["quote", "services", "process"].includes(item.topic)) action("cotizar.html", "Cotizar", "Get a quote");
+      if (["hours", "location", "hours_location", "quote", "warranty"].includes(item.topic)) action("tel:+528711079931", "Llamar al taller", "Call the shop");
     };
     var shown = [];
+    var showLatest = function () {
+      var latest = log.lastElementChild;
+      stream.scrollTop = latest ? latest.offsetTop - 8 : 0;
+    };
     var draw = function (item) {
       var p = document.createElement("p");
       p.className = "msg " + item.who;
       fillMsg(p, item);
       log.appendChild(p);
       shown.push({ p: p, item: item });
-      log.scrollTop = log.scrollHeight;
+      showLatest();
       return p;
     };
     var addMsg = function (item) { chatState.items.push(item); keepChat(); return draw(item); };
@@ -753,8 +772,8 @@
       $("#chat-booking").hidden = view !== "booking";
       chatForm.hidden = foot.hidden = view !== "chat";
       if (view !== "chat") showAlert(null);
-      quick.hidden = view !== "chat" || chatState.items.length > 0;
-      log.scrollTop = log.scrollHeight;
+      stream.hidden = quick.hidden = view !== "chat";
+      showLatest();
     };
     var showContact = function (open) { showView(open ? "contact" : "chat"); };
     // auto: lo abrió el chat y no la persona, así que se enfoca el título (no abre el teclado del celular).
@@ -777,7 +796,7 @@
       panel.hidden = !open;
       fab.setAttribute("aria-expanded", String(open));
       if (!open) { fab.focus(); return; }
-      log.scrollTop = log.scrollHeight;
+      showLatest();
       refreshAppt();
       var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
       (!contact.hidden ? $("#chat-contact-title") : !booking.hidden ? $("#chat-booking-title") : touch ? $("#chat-title") : input).focus();
@@ -804,7 +823,7 @@
       if (!text || chatBusy) return;
       chatBusy = true;
       showAlert(null);
-      quick.hidden = true;
+
       // Si la página se cierra a medio envío, el texto vuelve a aparecer al regresar.
       chatState.draft = text;
       // El mismo texto reintentado lleva el mismo identificador: si el primero sí llegó, el servidor no lo repite.
@@ -820,7 +839,7 @@
       typing.appendChild(typingLabel);
       for (var i = 0; i < 3; i++) typing.appendChild(document.createElement("i"));
       log.appendChild(typing);
-      log.scrollTop = log.scrollHeight;
+      showLatest();
 
       var result = await postJson("/api/public/chat", { sessionId: chatState.sid, messageId: chatState.pending.id, message: text, lang: lang }), data = result.data;
       typing.remove();
@@ -831,7 +850,7 @@
       if (ok && typeof data.reply === "string" && data.reply.trim()) {
         chatState.draft = "";
         chatState.pending = null;
-        addMsg({ who: "bot", text: data.reply.trim() });
+        addMsg({ who: "bot", text: data.reply.trim(), topic: data.topic });
         followAppt(data.topic);
         return;
       }
@@ -855,7 +874,7 @@
     };
     chatForm.addEventListener("submit", function (e) { e.preventDefault(); send(input.value); });
     input.addEventListener("input", function () { chatState.draft = input.value; keepChat(); });
-    $$("button", quick).forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); input.focus(); }); });
+    $$("button", quick).forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); }); });
 
     $("#chat-person").addEventListener("click", function () { openContact(false); });
     $("#chat-contact-back").addEventListener("click", function () { showContact(false); input.focus(); });
@@ -1116,7 +1135,7 @@
 
     chatState.items.forEach(draw);
     input.value = chatState.draft;
-    quick.hidden = chatState.items.length > 0;
+
   }
 
   applyLang(lang);

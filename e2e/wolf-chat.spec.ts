@@ -93,7 +93,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       const { sent } = await openSite(page, { chat: () => ({ body: { reply: null, handoff: true, notice: "x" } }), leads: () => ({ body: { success: true, version: ++version } }) });
       await openChat(page);
       await say(page, "Quiero hablar con una persona");
-      const form = page.getByRole("form", { name: "Deja tu WhatsApp" });
+      const form = page.getByRole("form", { name: "Llama o deja tus datos" });
       await expect(form).toBeVisible();
       await expect(page.locator("#chat-contact-title")).toBeFocused();
       await form.getByRole("button", { name: "Enviar datos" }).click();
@@ -210,8 +210,8 @@ test("se usa solo con teclado y Escape devuelve el foco al botón", async ({ pag
   await page.keyboard.type("Hola");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("log", { name: "Conversación" })).toContainText("Con gusto.");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
   await expect(page.locator("#chat-person")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#chat-name")).toBeFocused();
@@ -226,8 +226,8 @@ test("en inglés traduce la ventana, los avisos y el formulario", async ({ page 
   await openSite(page, { chat: () => ({ body: { reply: null, handoff: true } }) });
   await page.getByRole("button", { name: "Open chat" }).click();
   await expect(page.getByRole("dialog", { name: "Wolf Assistant" })).toBeVisible();
-  await page.getByRole("button", { name: "Hours and location" }).click();
-  await expect(lastBot(page)).toContainText("Leave your WhatsApp");
+  await page.getByRole("button", { name: "Hours" }).click();
+  await expect(lastBot(page)).toContainText("Call the shop");
   // Sigue a la vista también con el formulario abierto.
   await expect(page.locator("#chat-notice")).toBeInViewport();
   await expect(page.locator("#chat-notice")).toHaveText("No appointment is confirmed until the shop confirms it.");
@@ -235,7 +235,7 @@ test("en inglés traduce la ventana, los avisos y el formulario", async ({ page 
   await expect(page.locator("#chat-phone-error")).toContainText("10 to 15 digits");
   await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-lang-toggle]")!.click());
   await expect(page.locator("#chat-phone-error")).toContainText("10 a 15 dígitos");
-  await expect(lastBot(page)).toContainText("Deja tu WhatsApp");
+  await expect(lastBot(page)).toContainText("Llama al taller");
 });
 
 test("todas las páginas tienen un solo chat", async ({ page }) => {
@@ -292,3 +292,23 @@ test("dos pestañas: la atrasada ve el conflicto, no un éxito, y al confirmar s
   await leave(first, "81 4444 0004");
   await expect.poll(() => current).toEqual({ version: 4, phone: "8144440004" });
 });
+
+for (const [width, height] of [[390, 530], [1024, 480]]) {
+  test(`temas, acciones y contacto a ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openSite(page, { chat: () => ({ body: { topic: "hours_location", reply: "Horario y ubicación" } }) });
+    await openChat(page);
+    const buttons = page.locator("#chat-quick button, #chat-person");
+    await expect(buttons).toHaveText(["Servicios", "Horario", "Ubicación", "Cotizar", "Agendar cita", "Garantía", "Hablar con una persona"]);
+    await expect.poll(() => buttons.evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().height >= 48))).toBe(true);
+    await page.locator("#chat-quick button").nth(2).click();
+    await expect(lastBot(page).getByText("Cómo llegar")).toHaveAttribute("href", /^https:\/\/www.google.com\/maps/);
+    await expect(lastBot(page).getByText("Llamar al taller")).toHaveAttribute("href", "tel:+528711079931");
+    await expect(page.locator("#chat-input")).toBeInViewport({ ratio: 1 });
+    await page.locator("#chat-person").click();
+    await expect(page.locator("#chat-scroll")).toBeHidden();
+    await expect(page.locator("#chat-contact a[href^='tel:']")).toBeInViewport();
+    await page.locator("#chat-message").scrollIntoViewIfNeeded();
+    await expect(page.locator("#chat-message")).toBeInViewport({ ratio: 1 });
+  });
+}

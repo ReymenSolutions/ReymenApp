@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
   const deliver = async (reply: string) => settle(conversationId, await saveAssistantReply(org.id, conversationId, reply, messageId));
 
   if (wolf && mode !== "AUTO") return escalate("el canal está en modo Sugerir; responde una persona");
-  if (wolf && customerNeedsHuman(message)) return escalate("el cliente pidió a una persona o trae un tema delicado");
+  if (wolf && (customerNeedsHuman(message) || /\b(talk to a person|no frena\w*|sin frenos|brakes? fail\w*|peligro|incendio|humo|smoke|angry|upset|molest[oa]|enojad[oa]|furios[oa])\b/i.test(message))) return escalate("el cliente pidió a una persona o trae un tema delicado");
 
   const history = await prisma.message.findMany({ where: { conversationId, role: { in: ["USER", "ASSISTANT"] } }, orderBy: { createdAt: "desc" }, take: 20, select: { role: true, content: true } });
   const turns = history.reverse() as { role: "USER" | "ASSISTANT"; content: string }[];
