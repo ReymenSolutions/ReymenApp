@@ -604,6 +604,7 @@ const EN: Record<string, string> = {
     "To activate a digital profile on this card, use the Activate digital profile button instead of this form.",
   "Pega el JSON del workflow": "Paste the workflow JSON",
   "Plan inválido": "Invalid plan",
+  "Ese precio de Stripe ya es o fue de otro plan o de un cliente. Crea uno nuevo en Stripe y pega aquí su ID": "That Stripe price belongs or belonged to another plan or client. Create a new one in Stripe and paste its ID here",
   "Plan base inválido": "Invalid base plan",
   "Revisa el precio, el presupuesto y las cantidades": "Check the price, budget and quantities",
   "Reymen POS necesita Reymen Foods encendido": "Reymen POS needs Reymen Foods turned on",

@@ -41,6 +41,13 @@ export function PlanEditorDialog({ plan }: { plan?: PlanRow }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Form>(plan ? fromPlan(plan) : EMPTY);
   const [pending, start] = useTransition();
+  const [priceAccepted, setPriceAccepted] = useState(false);
+  // Cambiar o borrar el precio de Stripe no le cambia el cobro a quien ya contrató: se explica antes de guardar.
+  const use = plan?.stripeUse;
+  const currentPrice = plan?.stripePriceId || use?.envPrice || null;
+  const nextPrice = form.stripePriceId.trim() || use?.envPrice || null;
+  const priceChanges = !!use && !!currentPrice && nextPrice !== currentPrice;
+  const mustAccept = priceChanges && use.subscribers + use.returning > 0;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const moduleLabel = getModuleLabel(es ? "es" : "en");
 
@@ -80,7 +87,7 @@ export function PlanEditorDialog({ plan }: { plan?: PlanRow }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o && plan) setForm(fromPlan(plan)); }}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); setPriceAccepted(false); if (o && plan) setForm(fromPlan(plan)); }}>
       <DialogTrigger asChild>
         {plan ? (
           <Button size="sm" variant="outline"><Pencil className="h-3.5 w-3.5" /> {es ? "Editar" : "Edit"}</Button>
@@ -167,6 +174,30 @@ export function PlanEditorDialog({ plan }: { plan?: PlanRow }) {
               <Label htmlFor="plan-stripe">{es ? "Precio de Stripe (opcional)" : "Stripe price (optional)"}</Label>
               <Input id="plan-stripe" value={form.stripePriceId} onChange={(e) => set("stripePriceId", e.target.value)} placeholder="price_…" maxLength={120} />
               <p className="text-xs text-slate-500">{es ? "Vacío = se toma de la variable STRIPE_PRICE_<LLAVE>." : "Empty = taken from the STRIPE_PRICE_<KEY> variable."}</p>
+              {priceChanges && (
+                <div role="alert" className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <p className="font-semibold">
+                    {es
+                      ? `${use.subscribers} ${use.subscribers === 1 ? "cliente paga" : "clientes pagan"} hoy este plan en línea.`
+                      : `${use.subscribers} ${use.subscribers === 1 ? "client pays" : "clients pay"} for this plan online today.`}
+                  </p>
+                  <p>{es ? "Siguen pagando en Stripe el precio con el que contrataron, y sus pagos se siguen registrando. Para cambiarles el cobro hay que hacerlo en Stripe, uno por uno." : "They keep paying in Stripe the price they subscribed with, and their payments are still recorded. To change what they pay, do it in Stripe, one by one."}</p>
+                  {use.returning > 0 && (
+                    <p>{es ? `Además, ${use.returning} ${use.returning === 1 ? "cliente que dejó un precio pactado pasará" : "clientes que dejaron un precio pactado pasarán"} al precio ligado en su próxima renovación.` : `Also, ${use.returning} ${use.returning === 1 ? "client who left an agreed price moves" : "clients who left an agreed price move"} to the linked price at their next renewal.`}</p>
+                  )}
+                  <p>
+                    {nextPrice
+                      ? es ? `Quien contrate desde ahora usará ${nextPrice}. Su monto debe ser igual al precio mensual del plan.` : `New subscriptions will use ${nextPrice}. Its amount must match the plan's monthly price.`
+                      : es ? "Sin precio, nadie podrá contratar este plan en línea." : "Without a price, nobody can subscribe to this plan online."}
+                  </p>
+                  {mustAccept && (
+                    <label className="flex items-start gap-2 pt-1 font-medium">
+                      <input type="checkbox" className="mt-0.5" checked={priceAccepted} onChange={(e) => setPriceAccepted(e.target.checked)} />
+                      <span>{es ? "Entiendo lo que pasará con estos clientes" : "I understand what happens to these clients"}</span>
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
             <label className="flex items-start gap-2 pt-6 text-sm text-slate-700">
               <input type="checkbox" className="mt-1" checked={form.isActive} onChange={(e) => set("isActive", e.target.checked)} />
@@ -176,7 +207,7 @@ export function PlanEditorDialog({ plan }: { plan?: PlanRow }) {
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{es ? "Cancelar" : "Cancel"}</Button>
-            <Button type="submit" disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />}{es ? "Guardar" : "Save"}</Button>
+            <Button type="submit" disabled={pending || (mustAccept && !priceAccepted)}>{pending && <Loader2 className="h-4 w-4 animate-spin" />}{es ? "Guardar" : "Save"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

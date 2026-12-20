@@ -15,6 +15,14 @@ Cada `BillingPayment` se agrega con una referencia única por organización. El 
 
 **Solo `invoice.paid` amplía la vigencia de Stripe.** `customer.subscription.updated`, aunque diga `active`, no prueba que la renovación se haya pagado. Una factura independiente de implementación no amplía la suscripción. El webhook valida cliente, suscripción y pertenencia del precio personalizado; no concede módulos por suscripciones incompletas.
 
+### Precio de catálogo reemplazado
+
+Quien ya contrató sigue pagando en Stripe el precio con el que entró. Por eso un precio se reconoce aunque ya no esté ligado: se busca en el plan, en `STRIPE_PRICE_<LLAVE>`, en cada versión guardada (`PlanRevision.snapshot`, que también anota el precio que se dejó de usar) y en el «antes» de la bitácora `plan.update`.
+
+- **Un precio es de un solo plan.** Admin → Planes rechaza un precio que es o fue de otro plan, o el pactado con un cliente. Si un precio ya quedó en dos planes, no se adivina: solo vale el plan que Reymen anotó en la suscripción al contratar.
+- **Precio sin reconocer:** si el pago es de la suscripción de ese cliente, se registra y extiende la vigencia, sin cambiar plan ni módulos, y se avisa a administración. Si no se puede comprobar que la suscripción sea suya, no se registra y también se avisa.
+- **Límite:** si se cambia `STRIPE_PRICE_<LLAVE>` directamente en el servidor, el valor anterior no queda guardado en ningún lado. Los pagos se registran igual, con aviso en cada factura. Para evitarlo, cambia el precio en Admin → Planes.
+
 ## Precio pactado y Stripe
 
 1. Administración guarda el precio mensual en **A la medida** o **Cambiar plan → Precio mensual pactado**.

@@ -1,6 +1,7 @@
 "use server";
 
 import { syncCustomSubscription } from "@/lib/stripe-contracts";
+import { envPriceFor, plansForPriceId } from "@/lib/stripe";
 
 import { reconcilePlanEntitlements } from "@/lib/plan-entitlements";
 import { seedWorkshopServices } from "@/lib/workshop/services";
@@ -53,26 +54,52 @@ function propagate() {
   revalidatePath("/admin/clients/[clientId]", "page");
 }
 
-export type PlanRow = PlanDef & { clients: number; revisions: { version: number; createdAt: Date; changedBy: string | null }[] };
+/** Quién paga hoy en línea este plan, para advertir antes de cambiar o borrar su precio de Stripe. */
+export type PlanStripeUse = {
+  /** Precio de la variable de entorno: es el que queda si se borra el del panel. */
+  envPrice: string | null;
+  /** Clientes con suscripción al precio de catálogo: conservan el precio con el que contrataron. */
+  subscribers: number;
+  /** Clientes que dejaron un precio pactado: el reloj de cobro los pasa al precio ligado en su próxima renovación. */
+  returning: number;
+};
+
+export type PlanRow = PlanDef & { clients: number; stripeUse: PlanStripeUse; revisions: { version: number; createdAt: Date; changedBy: string | null }[] };
 
 /** Todos los planes (también los retirados) con cuántos clientes tiene cada uno y su historial de cambios. */
 export async function listPlansForAdmin(): Promise<PlanRow[]> {
   await requireAdmin();
-  const [plans, counts, revisions] = await Promise.all([
+  const [plans, counts, revisions, paying] = await Promise.all([
     getPlans({ includeInactive: true }),
     prisma.organization.groupBy({ by: ["plan"], _count: { id: true } }),
     prisma.planRevision.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { plan: { select: { key: true } } } }),
+    prisma.organization.findMany({
+      where: { stripeSubscriptionId: { not: null }, stripeSubscriptionStatus: { in: ["active", "trialing", "past_due", "unpaid"] }, customMonthlyPriceMxn: null },
+      select: { plan: true, _count: { select: { stripeContractPrices: true } } },
+    }),
   ]);
   const users = await prisma.user.findMany({ where: { id: { in: revisions.map((r) => r.changedById).filter((x): x is string => !!x) } }, select: { id: true, name: true, email: true } });
   const who = new Map(users.map((u) => [u.id, u.name ?? u.email]));
   return plans.map((p) => ({
     ...p,
     clients: counts.find((c) => c.plan === p.key)?._count.id ?? 0,
+    stripeUse: {
+      envPrice: envPriceFor(p.key),
+      subscribers: paying.filter((o) => o.plan === p.key && !o._count.stripeContractPrices).length,
+      returning: paying.filter((o) => o.plan === p.key && o._count.stripeContractPrices).length,
+    },
     revisions: revisions.filter((r) => r.plan.key === p.key).slice(0, 5).map((r) => ({ version: r.version, createdAt: r.createdAt, changedBy: r.changedById ? (who.get(r.changedById) ?? null) : null })),
   }));
 }
 
-const snapshotOf = (p: PlanDef) => JSON.parse(JSON.stringify(p)) as Prisma.InputJsonValue;
+/** `replacedStripePriceId`: precio que dejó de usarse en esta versión, también si venía de la variable de entorno. */
+const snapshotOf = (p: PlanDef, replacedStripePriceId?: string) => JSON.parse(JSON.stringify({ ...p, replacedStripePriceId })) as Prisma.InputJsonValue;
+
+/** Un precio identifica a un solo plan, hoy y en el historial: si no, no se sabría qué plan paga cada cliente. */
+async function assertPriceFree(priceId: string, key: string) {
+  const [plans, contract] = await Promise.all([plansForPriceId(priceId), prisma.stripeContractPrice.findUnique({ where: { stripePriceId: priceId }, select: { id: true } })]);
+  if (contract || plans.some((p) => p !== key)) throw new UserError("Ese precio de Stripe ya es o fue de otro plan o de un cliente. Crea uno nuevo en Stripe y pega aquí su ID");
+}
 
 /**
  * Edita un plan. El cambio aplica de inmediato a todos los clientes de ese plan (límites, precio de lista, presupuesto de IA,
@@ -92,6 +119,9 @@ export async function updatePlan(key: string, data: PlanInput) {
     if (otherActive === 0) throw new UserError("Debe quedar al menos un plan activo");
   }
   const before = toPlanDef(existing);
+  if (d.stripePriceId && d.stripePriceId !== existing.stripePriceId) await assertPriceFree(d.stripePriceId, key);
+  const priceBefore = existing.stripePriceId || envPriceFor(key);
+  const replaced = priceBefore && priceBefore !== (d.stripePriceId || envPriceFor(key)) ? priceBefore : undefined;
 
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.plan.update({
@@ -104,7 +134,7 @@ export async function updatePlan(key: string, data: PlanInput) {
         version: { increment: 1 }, updatedById: session.user.id,
       },
     });
-    await tx.planRevision.create({ data: { planId: row.id, version: row.version, snapshot: snapshotOf(toPlanDef(row)), changedById: session.user.id } });
+    await tx.planRevision.create({ data: { planId: row.id, version: row.version, snapshot: snapshotOf(toPlanDef(row), replaced), changedById: session.user.id } });
     return row;
   });
   const after = toPlanDef(updated);
@@ -122,6 +152,7 @@ export async function createPlan(data: PlanInput & { key: string }) {
   if (!parsed.success) throw new UserError("Revisa los datos del plan");
   const d = parsed.data;
   if (await prisma.plan.findUnique({ where: { key: data.key }, select: { id: true } })) throw new UserError("Ya existe un plan con esa llave");
+  if (d.stripePriceId) await assertPriceFree(d.stripePriceId, data.key);
   const created = await prisma.$transaction(async (tx) => {
     const row = await tx.plan.create({
       data: {

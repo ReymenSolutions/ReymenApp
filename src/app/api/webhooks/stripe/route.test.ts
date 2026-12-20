@@ -227,6 +227,36 @@ describe("POST /api/webhooks/stripe", () => {
     } finally { await cleanupOrg(fresh.id); }
   });
 
+  it("reconoce el precio anterior de un plan en sus versiones y en la bitácora, y registra un pago con precio desconocido sin cambiar el plan", async () => {
+    const client = await createTestOrg("Old price");
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { key: "business" } });
+    const oldPrice = `price_old_${client.id}`, olderPrice = `price_older_${client.id}`;
+    const revision = await prisma.planRevision.create({ data: { planId: plan.id, version: 0, snapshot: { key: "business", stripePriceId: oldPrice } } });
+    const edit = await prisma.auditLog.create({ data: { action: "plan.update", resource: "Plan", resourceId: plan.id, metadata: { key: "business", changes: { stripePriceId: { from: olderPrice, to: oldPrice } } } } });
+    const pay = async (price: string, invoice: string, days: number) => {
+      subscriptionsRetrieve.mockResolvedValue(fakeSubscription({ id: `sub_${client.id}`, customer: `cus_${client.id}`, items: { data: [{ price: { id: price } }] } }));
+      const end = Math.floor(Date.now() / 1000) + days * 86400;
+      constructEvent.mockReturnValue({ created: nextCreated(), type: "invoice.paid", data: { object: { id: invoice, currency: "mxn", customer: `cus_${client.id}`, amount_paid: 399900, parent: { subscription_details: { subscription: `sub_${client.id}` } }, lines: { data: [{ parent: { subscription_item_details: { subscription: `sub_${client.id}`, proration: false } }, period: { end } }] } } } });
+      expect((await POST(makeRequest("{}"))).status).toBe(200);
+      const saved = await prisma.organization.findUniqueOrThrow({ where: { id: client.id } });
+      expect(saved.billingPeriodEnd?.getTime()).toBe(end * 1000);
+      return saved.plan;
+    };
+    try {
+      await prisma.organization.update({ where: { id: client.id }, data: { plan: "business", stripeCustomerId: `cus_${client.id}`, stripeSubscriptionId: `sub_${client.id}`, stripeSubscriptionStatus: "active" } });
+      expect(await pay(oldPrice, "in_old", 30)).toBe("business");
+      expect(await pay(olderPrice, "in_older", 60)).toBe("business");
+      expect(await prisma.auditLog.count({ where: { organizationId: client.id, action: "billing.payment_unrecognized_price" } })).toBe(0);
+      for (let i = 0; i < 2; i++) expect(await pay(`price_nadie_${client.id}`, "in_unknown", 90)).toBe("business");
+      expect(await prisma.billingPayment.count({ where: { organizationId: client.id } })).toBe(3);
+      expect(await prisma.auditLog.count({ where: { organizationId: client.id, action: "billing.payment_unrecognized_price", resourceId: "in_unknown" } })).toBe(1);
+    } finally {
+      await prisma.planRevision.delete({ where: { id: revision.id } });
+      await prisma.auditLog.delete({ where: { id: edit.id } });
+      await cleanupOrg(client.id);
+    }
+  });
+
   it("preserves custom modules and base plan through subscription activation and cancellation", async () => {
     const custom = await createTestOrg("Custom subscription");
     try {

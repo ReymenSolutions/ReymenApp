@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { strings } from "@/lib/i18n";
 
@@ -14,7 +14,7 @@ vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toast.success(
 import { PlanEditorDialog } from "./PlanEditorDialog";
 import type { PlanRow } from "@/actions/admin/plans";
 
-const plan: PlanRow = { key: "professional", name: "Professional", nameEn: "Professional", description: "", descriptionEn: "", priceMxn: 1999, limits: { leads: 5000, users: 10, automations: 10 }, aiBudgetMxn: 200, maxAiAgents: 3, modules: ["CRM", "AUTOMATIONS"], features: [{ es: "3 agentes IA activos", en: "3 active AI agents" }], stripePriceId: null, accent: "blue", sortOrder: 1, isActive: true, version: 3, clients: 4, revisions: [] };
+const plan: PlanRow = { key: "professional", name: "Professional", nameEn: "Professional", description: "", descriptionEn: "", priceMxn: 1999, limits: { leads: 5000, users: 10, automations: 10 }, aiBudgetMxn: 200, maxAiAgents: 3, modules: ["CRM", "AUTOMATIONS"], features: [{ es: "3 agentes IA activos", en: "3 active AI agents" }], stripePriceId: null, accent: "blue", sortOrder: 1, isActive: true, version: 3, clients: 4, stripeUse: { envPrice: null, subscribers: 0, returning: 0 }, revisions: [] };
 
 describe("PlanEditorDialog", () => {
   beforeEach(() => { updatePlan.mockClear(); createPlan.mockClear(); toast.success.mockClear(); });
@@ -64,5 +64,41 @@ describe("PlanEditorDialog: color", () => {
     expect(screen.getByRole("radio", { name: "Violeta" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(updatePlan.mock.calls[0][1]).toMatchObject({ accent: "violet" });
+  });
+});
+
+describe("PlanEditorDialog: precio de Stripe", () => {
+  const linked: PlanRow = { ...plan, stripePriceId: "price_viejo", stripeUse: { envPrice: null, subscribers: 3, returning: 1 } };
+  const open = async (row: PlanRow) => { render(<PlanEditorDialog plan={row} />); await userEvent.click(screen.getByRole("button", { name: /Editar/ })); };
+  beforeEach(() => { updatePlan.mockClear(); });
+
+  it("al cambiarlo dice cuántos lo pagan y qué pasará, y pide aceptarlo antes de guardar", async () => {
+    await open(linked);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText(/Precio de Stripe/));
+    expect(screen.getByRole("alert")).toHaveTextContent(/nadie podrá contratar/);
+    await userEvent.type(screen.getByLabelText(/Precio de Stripe/), "price_nuevo");
+    expect(screen.getByRole("alert")).toHaveTextContent(/3 clientes pagan.*siguen registrando.*1 cliente que dejó un precio pactado.*price_nuevo/);
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Entiendo/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(updatePlan.mock.calls[0][1]).toMatchObject({ stripePriceId: "price_nuevo" });
+  });
+
+  it("advierte también si el precio venía de la variable", async () => {
+    await open({ ...plan, stripeUse: { envPrice: "price_env", subscribers: 1, returning: 0 } });
+    await userEvent.type(screen.getByLabelText(/Precio de Stripe/), "price_nuevo");
+    expect(screen.getByRole("alert")).toHaveTextContent(/1 cliente paga/);
+  });
+
+  it("ligar el primer precio no advierte; sin clientes que lo paguen, informa pero no estorba", async () => {
+    await open(plan);
+    await userEvent.type(screen.getByLabelText(/Precio de Stripe/), "price_nuevo");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    cleanup();
+    await open({ ...linked, stripeUse: { envPrice: null, subscribers: 0, returning: 0 } });
+    await userEvent.clear(screen.getByLabelText(/Precio de Stripe/));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
   });
 });
