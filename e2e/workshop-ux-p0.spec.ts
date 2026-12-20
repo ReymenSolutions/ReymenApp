@@ -259,3 +259,20 @@ test("B2 · identifica y busca dos autos iguales sin placas",async ({page})=>{
   await expect(page.getByText(/Sin placas · ID UX-B2-A/)).toHaveCount(0);
   await fits(page);
 });
+
+test("M2 · ambas personas cambian los mismos km",async({page})=>{
+  const order=await makeOrder("UX-M2","RECEPCION");
+  const tab=await page.context().newPage();
+  for (const p of [page,tab]) await p.goto(root+"?tab=orders&orderId="+order.id);
+  for (const p of [page,tab]) {
+    await p.getByLabel("Kilometraje de ingreso").fill(p===page?"150":"120");
+    await p.getByRole("button",{name:"Guardar datos del vehículo"}).click();
+    if (p===page) await expect(p.getByText("Recepción guardada",{exact:true})).toBeVisible();
+  }
+  const merge=tab.getByRole("button",{name:/Traer lo guardado/});
+  await expect(merge).toBeDisabled();
+  await tab.getByLabel(/Datos guardados · 150/).check();
+  await merge.click();
+  await expect(tab.getByLabel("Kilometraje de ingreso")).toHaveValue("150");
+  await tab.close();
+});

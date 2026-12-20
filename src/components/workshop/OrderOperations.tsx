@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { advanceWorkshopOrder, authorizeWorkshopCredit, deliverWorkshopOrder, recordWorkshopOrderPayment, saveWorkshopReception, setWorkshopInvoiceRequested } from "@/actions/workshop";
 import { PaymentReceipt, usePaymentReceipt } from "./PaymentReceipt";
 import { useRefreshSuccess } from "./useWorkshopAttempt";
-import { mergeReception } from "@/lib/workshop/reception";
+import { mergeReception, receptionChanges, type Decisions } from "@/lib/workshop/reception";
 import { getErrorMessage } from "@/lib/user-error";
 
 type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
@@ -70,14 +70,22 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
   const [draft, setDraft] = useState<{version:string; base:Fields; values:Fields}>();
   const [conflict, setConflict] = useState<{version:string; fields:Fields}>();
   const values = draft?.values ?? fields;
+  const [choices,setChoices]=useState<Decisions>({});
+  const changes=conflict?receptionChanges(draft?.base ?? fields,values,conflict.fields):[];
+  const describe=(group:string[],source:Fields)=>group.map(key=>{
+    if (key==="noDamage") return source.noDamage ? (es?"Sin daños":"No damage") : "";
+    if (key==="unreadable") return source.unreadable ? (es?"No legible":"Unreadable") : "";
+    if (key==="danosPrevios" && source.noDamage || key==="kilometrajeIngreso" && source.unreadable || key==="reason" && !source.unreadable) return "";
+    return source[key as keyof Fields];
+  }).filter(Boolean).join(" · ") || "—";
   const editable = ["RECEPCION", "DIAGNOSTICO"].includes(estado);
   function flag(key:"unreadable"|"noDamage") {
-    return {checked:!!values[key],disabled:busy || !editable,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>setDraft({
+    return {checked:!!values[key],disabled:busy || !!conflict || !editable,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>setDraft({
       version:draft?.version ?? version,base:draft?.base ?? fields,values:{...values,[key]:e.target.checked ? "yes" : ""},
     })};
   }
   function bind(key: keyof Fields) {
-    return { name:key, value:values[key], disabled: busy || !editable,
+    return { name:key, value:values[key], disabled: busy || !!conflict || !editable,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft({
         version: draft?.version ?? version, base: draft?.base ?? fields, values: {...values,[key]:e.target.value},
       }) };
@@ -88,7 +96,7 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
     setBusy(true);
     try {
       const result = await saveWorkshopReception(id, { ...values, version: draft?.version ?? version, noDamage:!!values.noDamage, unreadable:!!values.unreadable,kilometrajeIngreso:values.unreadable || !values.kilometrajeIngreso ? null : Number(values.kilometrajeIngreso) });
-      if (result.conflict) { setConflict(result); return; }
+      if (result.conflict) { setChoices({}); setConflict(result); return; }
       setConflict(undefined);
       setDraft(undefined);
       refresh(es ? "Recepción guardada" : "Reception saved");
@@ -116,11 +124,22 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
       {!editable && <p role="alert">{es ? "La orden avanzó. Conservamos tu captura para que puedas copiarla." : "The order advanced. Your entries are still here to copy."}</p>}
       {conflict && <div role="alert" className="min-w-0 break-words rounded-lg border border-amber-500 p-3 text-sm sm:col-span-2">
         <p>{es ? "La recepción cambió. Compara lo guardado con tus datos." : "Reception changed. Compare the saved details with your entries."}</p>
-        {(Object.keys(values) as (keyof Fields)[]).filter(k => values[k] !== conflict.fields[k]).map(k => <p key={k}>
-          {({noDamage:es?"Sin daños":"No damage",unreadable:es?"No legible":"Unreadable",reason:es?"Motivo":"Reason",kilometrajeIngreso:"Km",nivelCombustible:es?"Combustible":"Fuel",fallaReportada:es?"Falla":"Issue",diagnostico:es?"Diagnóstico":"Diagnosis",danosPrevios:es?"Daños":"Damage",testigos:es?"Testigos":"Warnings",pertenencias:es?"Pertenencias":"Belongings"})[k]} · {conflict.fields[k] || "—"}
-        </p>)}
-        <button type="button" className={button} onClick={() => {
-          setDraft({version:conflict.version,base:conflict.fields,values:mergeReception(draft?.base ?? fields,values,conflict.fields)});
+        {changes.map(({id:key,group,both})=><fieldset key={key} className="my-3 min-w-0">
+          <legend className="font-medium">{({noDamage:es?"Daños":"Damage",kilometrajeIngreso:"Km",nivelCombustible:es?"Combustible":"Fuel",
+            fallaReportada:es?"Falla":"Issue",diagnostico:es?"Diagnóstico":"Diagnosis",testigos:es?"Testigos":"Warnings",
+            pertenencias:es?"Pertenencias":"Belongings"} as Record<string,string>)[key]}</legend>
+          {both ? <>
+            <p>{es?"Ambos lo cambiaron. Elige qué conservar.":"Both edited this. Choose what to keep."}</p>
+            {(["mine","saved"] as const).map(option=><label key={option} className="block py-2">
+              <input type="radio" name={"choice-"+key} checked={choices[key]===option}
+                onChange={()=>setChoices(prev=>({...prev,[key]:option}))}/>
+              {option==="mine" ? (es?" Mis datos · ":" My entry · ")+(describe(group,values)) :
+                (es?" Datos guardados · ":" Saved entry · ")+describe(group,conflict.fields)}
+            </label>)}
+          </> : <p>{es?"Cambió la otra persona. Se usará · ":"Someone else updated this. Using · "}{describe(group,conflict.fields)}</p>}
+        </fieldset>)}
+        <button type="button" className={button} disabled={changes.some(c=>c.both && !choices[c.id])} onClick={() => {
+          setDraft({version:conflict.version,base:conflict.fields,values:mergeReception(draft?.base ?? fields,values,conflict.fields,choices)});
           setConflict(undefined);
         }}>{es ? "Traer lo guardado y conservar mis cambios para revisar" : "Load saved details and keep my changes for review"}</button>
       </div>}
