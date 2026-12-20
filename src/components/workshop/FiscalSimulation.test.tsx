@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { FiscalSimulation } from './FiscalSimulation';
 
@@ -23,7 +23,10 @@ it('exige una vista previa nueva al cambiar el corte y confirma la revisión mos
     fireEvent.change(date, { target: { value: '2026-01-03' } });
     expect(screen.queryByText('Confirm simulation')).toBeNull();
     fireEvent.click(screen.getByText('Preview simulation'));
-    fireEvent.click(await screen.findByText('Confirm simulation'));
+    // El botón sigue bloqueado mientras termina la vista previa; un clic antes de tiempo se ignora.
+    const confirm = await screen.findByText('Confirm simulation');
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     expect(await screen.findByText(/Simulation saved/)).toBeVisible();
     expect(mock.run).toHaveBeenLastCalledWith(expect.objectContaining({ day: '2026-01-03' }), 'segunda');
 });
