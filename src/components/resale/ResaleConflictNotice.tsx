@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtMoney, STATUS_LABEL, tr, type Lang } from "@/lib/resale/labels";
 import type { ResaleRevision } from "@/lib/resale/revisions";
 import { btnPrimary, btnSoft } from "./ui";
+import { useResaleReview } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
@@ -16,6 +17,7 @@ const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
 
 export function useResaleConflict(onReview?: () => void) {
   const refresh = useFreshRefresh();
+  const { review } = useResaleReview();
   const [notice, setNotice] = useState<{ current: ResaleRevision; keep?: (current: ResaleRevision) => void } | null>(null);
   return {
     notice,
@@ -24,7 +26,7 @@ export function useResaleConflict(onReview?: () => void) {
     review: () => {
       setNotice(null);
       onReview?.();
-      void refresh();
+      void review(refresh);
     },
   };
 }

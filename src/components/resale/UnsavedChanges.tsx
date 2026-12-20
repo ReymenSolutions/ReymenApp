@@ -10,11 +10,19 @@ type Guard = {
   register: (id: string, entry: Entry | null) => void;
   leave: (next: () => void) => void;
   dirty: boolean;
+  reviewing: boolean;
+  review: (refresh: () => Promise<void>) => Promise<void>;
 };
 const Context = createContext<Guard | null>(null);
 
 export function UnsavedChanges({ lang, children }: { lang: Lang; children: ReactNode }) {
   const entries = useRef(new Map<string, Entry>());
+  const [reviews, setReviews] = useState(0);
+  async function review(refresh: () => Promise<void>) {
+    setReviews((n) => n + 1);
+    try { await refresh(); }
+    finally { setReviews((n) => n - 1); }
+  }
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +102,7 @@ export function UnsavedChanges({ lang, children }: { lang: Lang; children: React
   }
 
   return (
-    <Context.Provider value={{ register, leave, dirty }}>
+    <Context.Provider value={{ register, leave, dirty, reviewing: reviews > 0, review }}>
       {children}
       {pending && createPortal(
         <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); if (!busy) setPending(null); }} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl p-4 shadow-xl backdrop:bg-black/40" aria-labelledby="unsaved-heading" data-testid="unsaved-changes">
@@ -124,4 +132,9 @@ export function useUnsavedForm(dirty: boolean, save: Entry["save"], discard: Ent
 
 export function useResaleHasUnsavedChanges() {
   return useContext(Context)?.dirty ?? false;
+}
+
+export function useResaleReview() {
+  const guard = useContext(Context);
+  return { reviewing: guard?.reviewing ?? false, review: guard?.review ?? ((refresh: () => Promise<void>) => refresh()) };
 }
