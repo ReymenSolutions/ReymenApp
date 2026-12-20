@@ -1,3 +1,4 @@
+import { hasCatalogSubscription } from "@/lib/catalog-subscription";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Users, FileText, Layers, AlertTriangle, Bot, MessageSquare, SlidersHorizontal, BookOpen, BarChart3 } from "lucide-react";
@@ -160,6 +161,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
             <ChangePlanDialog
               orgId={client.id}
               currentPlan={client.plan}
+              catalogLocked={hasCatalogSubscription(client)}
               plans={catalog}
               currentCustomPrice={client.customMonthlyPriceMxn !== null ? Number(client.customMonthlyPriceMxn) : null}
               isCustomPlan={orgLimits.custom}

@@ -1,5 +1,7 @@
 "use server";
 
+import { catalogPlanNotice, hasCatalogSubscription } from "@/lib/catalog-subscription";
+
 import { syncCustomSubscription } from "@/lib/stripe-contracts";
 
 import { revalidatePath } from "next/cache";
@@ -99,6 +101,9 @@ export async function changePlan(orgId: string, plan: string, customMonthlyPrice
   }
 
   const org = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${orgId} FOR UPDATE`;
+    const locked = await tx.organization.findUniqueOrThrow({ where: { id: orgId } });
+    if (hasCatalogSubscription(locked) && plan !== locked.plan) throw new UserError(catalogPlanNotice.es);
     const updated = await tx.organization.update({ where: { id: orgId }, data: { plan, customMonthlyPriceMxn: customPrice, customPlan: false, customMaxLeads: null, customMaxUsers: null, customMaxAutomations: null, customMaxAutomationRuns: null, customMaxAiAgents: null } });
     await reconcilePlanEntitlements(tx, orgId, chosen.modules);
     return updated;

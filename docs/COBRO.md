@@ -86,3 +86,5 @@ Rollback: volver a la imagen/commit anterior conservando las columnas/tablas adi
 - Proveedor Stripe simulado en pruebas automatizadas; no se usaron claves del VPS ni se efectuaron cobros. Queda la aceptación externa en Stripe test con el precio personalizado y la renovación sin prorrateo, y confirmar entrega de correo en el VPS.
 
 CI sobre la integración con `main` aprobó 268 archivos y 1846 pruebas unitarias/integración, además de compilación y cuatro grupos de navegador. El grupo restante detectó una importación dinámica incompatible en el propio test y una alta de plan por SQL que omitía invalidar caché. El recorrido se cambió a crear el plan y registrar el pago mediante la interfaz administrativa; los tres casos pasan localmente en 31.3 segundos. CI vuelve a validar ese ajuste de pruebas; no cambió el código de producción para resolverlo.
+
+Con una suscripción de catálogo vigente, Admin bloquea cambiar de plan. Con autorización del cliente, actualizar el precio de la suscripción existente en Stripe y comprobar el plan sincronizado. Sigue disponible pactar un importe para el mismo plan.

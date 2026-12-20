@@ -101,6 +101,17 @@ describe("admin/clients actions", () => {
     expect(audit).not.toBeNull();
   });
 
+  it("bloquea el cambio de catálogo activo incluso con un precio nuevo y permite cambiar tras la baja", async () => {
+    authMock.mockResolvedValue(fakeSession({ id: "admin1", role: "SUPER_ADMIN", organizationId: null }));
+    const org = await createTestOrg("Catalog lock");
+    createdOrgIds.push(org.id);
+    await prisma.organization.update({ where: { id: org.id }, data: { plan: "professional", stripeSubscriptionId: "sub_" + org.id, stripeSubscriptionStatus: "active" } });
+    for (const amount of [null, 500]) await expect(changePlan(org.id, "business", amount)).rejects.toThrow(/Stripe/);
+    expect(await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).toMatchObject({ plan: "professional", customMonthlyPriceMxn: null });
+    await prisma.organization.update({ where: { id: org.id }, data: { stripeSubscriptionStatus: "canceled" } });
+    await expect(changePlan(org.id, "business")).resolves.toMatchObject({ plan: "business" });
+  });
+
   it("stores the agreed MXN price (any plan) and clears it when the admin leaves it empty", async () => {
     authMock.mockResolvedValue(fakeSession({ id: "admin1", role: "SUPER_ADMIN", organizationId: null }));
     const org = await createTestOrg("Custom Price Org");

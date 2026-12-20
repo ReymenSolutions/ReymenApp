@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogPlanNotice } from "@/lib/catalog-subscription";
 import { useState } from "react";
 import { Loader2, CreditCard, Check } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { getErrorMessage } from "@/lib/user-error";
 
 interface ChangePlanDialogProps {
   orgId: string;
+  catalogLocked?: boolean;
   currentPlan: string;
   /** El catálogo de planes activos (Admin → Planes). */
   plans: PlanDef[];
@@ -27,7 +29,7 @@ interface ChangePlanDialogProps {
   isCustomPlan?: boolean;
 }
 
-export function ChangePlanDialog({ orgId, currentPlan, currentCustomPrice, plans, isCustomPlan = false }: ChangePlanDialogProps) {
+export function ChangePlanDialog({ catalogLocked = false, orgId, currentPlan, currentCustomPrice, plans, isCustomPlan = false }: ChangePlanDialogProps) {
   const { lang } = usePreferences();
   const MODULE_LABEL = getModuleLabel(lang);
   const [open, setOpen] = useState(false);
@@ -65,6 +67,7 @@ export function ChangePlanDialog({ orgId, currentPlan, currentCustomPrice, plans
           <DialogTitle>{lang === "es" ? "Cambiar plan del cliente" : "Change client's plan"}</DialogTitle>
         </DialogHeader>
 
+        {catalogLocked && <p className="text-sm text-amber-800">{catalogPlanNotice[lang === "es" ? "es" : "en"]}</p>}
         {isCustomPlan && (
           <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">
             {lang === "es"
@@ -82,6 +85,7 @@ export function ChangePlanDialog({ orgId, currentPlan, currentCustomPrice, plans
             return (
               <button
                 key={plan.key}
+                disabled={catalogLocked && !isSelected}
                 onClick={() => setSelected(plan.key)}
                 className={`w-full rounded-lg border-2 p-4 text-left transition-all ${
                   isSelected ? `${tone.border} bg-slate-50` : "border-slate-100 hover:border-slate-200"
