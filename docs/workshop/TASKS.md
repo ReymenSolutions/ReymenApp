@@ -4,6 +4,9 @@
 - [ ] Conectar WhatsApp con [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md): falta que Reynol elija el número, apruebe el gasto y vea la tarifa de Meta para México.
 - [ ] Antes de encender los avisos al cliente: aprobar con el taller el texto del permiso y mencionar a Twilio y WhatsApp en el aviso de privacidad.
 - [ ] Antes de activar las citas del chat en producción: conservar `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` y `WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS` en `deploy/render-wolf-production.py`. Lo mismo con las variables `WORKSHOP_WOLF_WHATSAPP_*` y `WORKSHOP_WOLF_OWNER_*` cuando se enciendan los avisos.
+- [ ] Mensualidad: Lance corre la Parte A de [MENSUALIDAD_GUIA.md](MENSUALIDAD_GUIA.md) (solo lectura) y con eso se decide si hace falta crear precios.
+- [ ] Antes de reemplazar cualquier precio de Stripe ya ligado a un plan: corregir H1 de [MENSUALIDAD_HALLAZGOS.md](MENSUALIDAD_HALLAZGOS.md). Los pagos de quienes tienen el precio anterior dejarían de registrarse. Después, H2 a H5.
+- [ ] Mensualidad de Wolf: falta que Reynol defina monto, IVA, fecha de inicio, forma de pago y módulos.
 - [ ] Definir con Reynol cuánto tiempo se conservan solicitudes, chats y fotos, y después construir el borrado. El aviso de privacidad ya no promete plazos (19 dic 2026); hoy nada se borra de forma automática. El reloj de automatizaciones puede hacerlo.
 - [ ] El buzón `ricardo@tallerwolf.com` debe existir antes de publicar el aviso (guía: CORREO-TALLERWOLF.md).
 
