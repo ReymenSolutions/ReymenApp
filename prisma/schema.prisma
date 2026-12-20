@@ -10,6 +10,7 @@ datasource db {
 // ─── TENANT ──────────────────────────────────────────────────────
 
 model Organization {
+  mechanicDrafts WorkshopMechanicDraft[]
   fiscalConfigs OrganizationFiscalConfig[]
   fiscalCustomers CustomerFiscalData[]
   workshopInvoices WorkshopInvoice[]
@@ -206,6 +207,7 @@ model Organization {
 // ─── USERS & AUTH ─────────────────────────────────────────────────
 
 model User {
+  mechanicDrafts WorkshopMechanicDraft[]
   markChatSettings MarkChatSettings[]
   markChatPilots MarkChatPilot[] @relation("MarkChatPilotCreator")
   markChatTurns MarkChatTurn[] @relation("MarkChatTurnCreator")
@@ -1606,6 +1608,8 @@ model WorkshopFolioCounter {
 }
 
 model WorkshopVehicle {
+  identificacionAlterna String?
+  @@unique([organizationId, identificacionAlterna])
   id String @id @default(cuid())
   organizationId String
   customerId String
@@ -1704,7 +1708,31 @@ model WorkshopLeadRequest {
   @@index([organizationId, vehicleId])
 }
 
+model WorkshopMechanicDraft {
+  id String @id @default(cuid())
+  organizationId String
+  authorId String
+  requestKey String
+  content Json
+  quoteId String? @unique
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+  quote WorkshopQuote? @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, createdAt])
+}
+
 model WorkshopQuote {
+  mechanicDraft WorkshopMechanicDraft?
+  sinPlacasMotivo String?
+  identificacionSinPlacas String?
+  odometroMotivo String?
+  excepcionPorId String?
+  creationKey String?
+  creationHash String?
+  creadoPorId String?
+  @@unique([organizationId, creationKey])
   cerradaEn DateTime?
   cierreMotivo String?
   id String @id @default(cuid())
@@ -1728,6 +1756,7 @@ model WorkshopQuote {
   aprobadaEn DateTime?
   enviadaEn DateTime?
   aprobadaVia String?
+  aprobacionDetalle Json?
   notas String? @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1787,6 +1816,7 @@ model WorkshopPaymentNotice {
 }
 
 model WorkshopWorkOrder {
+  fiscalLinks WorkshopFiscalLink[]
   invoices WorkshopInvoice[]
   cancelRequestKey String?
   cancelFingerprint String?
@@ -1807,7 +1837,9 @@ model WorkshopWorkOrder {
   estado WorkshopOrderStatus @default(RECEPCION)
   fallaReportada String? @db.Text
   diagnostico String? @db.Text
-  kilometrajeIngreso Int
+  kilometrajeIngreso Int?
+  odometroIlegible Boolean @default(false)
+  motivoOdometro String?
   nivelCombustible String?
   checklistRecepcion Json?
   fotosRecepcion Json?
@@ -1820,6 +1852,8 @@ model WorkshopWorkOrder {
   entregadaEn DateTime?
   kilometrajeEntrega Int?
   refaccionesEntregadas Boolean?
+  sinRefacciones Boolean?
+  motivoOdometroEntrega String?
   garantiaDias Int @default(90)
   garantiaKm Int @default(5000)
   facturaSolicitada Boolean @default(false)
@@ -1939,6 +1973,8 @@ model WorkshopInventoryMovement {
 }
 
 model WorkshopPurchase {
+  requestHash String?
+  creadoPorId String?
   id String @id @default(cuid())
   organizationId String
   requestKey String?
@@ -4930,6 +4966,7 @@ model ResaleSuggestedReply {
 
 // Phase 2A: private fiscal records, sandbox-only application gate.
 model OrganizationFiscalConfig {
+  simulations WorkshopFiscalSimulation[]
   id String @id @default(cuid())
   organizationId String
   rfc String
@@ -5050,4 +5087,35 @@ model WorkshopInvoiceEvent {
   fecha DateTime @default(now())
   invoice WorkshopInvoice @relation(fields:[organizationId,invoiceId], references:[organizationId,id])
   @@index([organizationId,invoiceId,fecha])
+}
+
+// Simulaciones locales, sin folios PAC ni salida al proveedor.
+model WorkshopFiscalSimulation {
+  voidedAt DateTime?
+  voidedById String?
+  voidReason String?
+  id String @id @default(uuid())
+  organizationId String
+  fiscalConfigId String
+  tipo String
+  operationKey String
+  revision String
+  total Decimal @db.Decimal(12, 2)
+  snapshot Json
+  creadoPorId String
+  createdAt DateTime @default(now())
+  issuer OrganizationFiscalConfig @relation(fields: [organizationId, fiscalConfigId], references: [organizationId, id])
+  links WorkshopFiscalLink[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, operationKey])
+  @@index([organizationId, createdAt])
+}
+
+model WorkshopFiscalLink {
+  organizationId String
+  workOrderId String
+  simulationId String
+  simulation WorkshopFiscalSimulation @relation(fields: [organizationId, simulationId], references: [organizationId, id])
+  order WorkshopWorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id])
+  @@id([organizationId, workOrderId, simulationId])
 }

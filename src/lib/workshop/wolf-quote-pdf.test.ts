@@ -59,6 +59,15 @@ describe("Taller Wolf customer quote PDF", () => {
       vehicle: { placas: "TEST123", vin: null, marca: "Nissan", modelo: "Versa", anio: 2019, kilometrajeActual: 1000 },
       items: [{ concepto: "Balatas", detalle: "Eje delantero", cantidad: amount("1"), unidad: "jgo", precioUnitarioNeto: amount("100.00"), importeNeto: amount("100.00"), ivaImporte: amount("16.00"), importeConIva: amount("116.00") }],
     };
+    const missing = {...doc,vehicle:{...doc.vehicle,placas:null,kilometrajeActual:null}};
+    await expect(buildWolfQuotePdf(missing)).rejects.toThrow("identity");
+    const exception = {...missing,identificacionSinPlacas:"AUTO-123",odometroIlegible:true};
+    for(const bytes of [await buildWolfQuotePdf(exception),await buildWorkshopQuotePdf("Taller",exception)]) {
+      const printed = await pageText(bytes);
+      expect(printed).toContain("Sin placas");
+      expect(printed).toContain("AUTO-123");
+      expect(printed).toContain("Odómetro no legible");
+    }
     // El guion largo se codifica en WinAnsi (0x97); el texto se extrae como latin1.
     expect(await pageText(await buildWolfQuotePdf(doc))).toMatch(/VIN: [\x97—]/);
     const order = await buildWolfOrderPdf(doc, { status: "ENTREGADA", deliveredAt: new Date("2026-12-03T20:00:00Z"), invoiceRequested: true });

@@ -16,21 +16,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const order = await prisma.workshopWorkOrder.findFirst({
     where: { id, organizationId: orgId },
     select: {
-      folio: true, estado: true, kilometrajeIngreso: true, garantiaDias: true, garantiaKm: true, facturaSolicitada: true, entregadaEn: true,
-      quote: { select: { servicioTitulo: true, tiempoEstimado: true, vigenciaDias: true, incluyeIva: true, notas: true } },
+      folio: true, estado: true, kilometrajeIngreso: true, odometroIlegible:true, garantiaDias: true, garantiaKm: true, facturaSolicitada: true, entregadaEn: true,
+      quote: { select: { identificacionSinPlacas:true, servicioTitulo: true, tiempoEstimado: true, vigenciaDias: true, incluyeIva: true, notas: true } },
       customer: { select: { name: true, phone: true } },
       vehicle: { select: { placas: true, vin: true, marca: true, modelo: true, anio: true } },
       items: { select: { concepto: true, detalle: true, cantidad: true, unidad: true, precioUnitarioNeto: true, importeNeto: true, ivaImporte: true, importeConIva: true } },
     },
   });
   if (!order) return new Response(null, { status: 404 });
-  if (!order.customer.name?.trim() || !order.customer.phone.trim() || !order.vehicle.placas?.trim()) return new Response(null, { status: 409 });
+  if (!order.customer.name?.trim() || !order.customer.phone.trim() || (!order.vehicle.placas?.trim() && !order.quote.identificacionSinPlacas)) return new Response(null, { status: 409 });
   const subtotalNeto = order.items.reduce((sum, item) => sum.plus(item.importeNeto), new Prisma.Decimal(0));
   const iva = order.items.reduce((sum, item) => sum.plus(item.ivaImporte), new Prisma.Decimal(0));
   const total = subtotalNeto.plus(iva);
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } });
   const doc = {
-    folio: order.folio, incluyeIva: order.quote.incluyeIva, servicioTitulo: order.quote.servicioTitulo, tiempoEstimado: order.quote.tiempoEstimado,
+    odometroIlegible:order.odometroIlegible, identificacionSinPlacas:order.quote.identificacionSinPlacas, folio: order.folio, incluyeIva: order.quote.incluyeIva, servicioTitulo: order.quote.servicioTitulo, tiempoEstimado: order.quote.tiempoEstimado,
     vigenciaDias: order.quote.vigenciaDias, garantiaDias: order.garantiaDias, garantiaKm: order.garantiaKm,
     subtotalNeto, iva, total, notas: order.quote.notas, customer: order.customer,
     vehicle: { ...order.vehicle, kilometrajeActual: order.kilometrajeIngreso }, items: order.items,

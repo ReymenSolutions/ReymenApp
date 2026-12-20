@@ -39,3 +39,17 @@ describe('detail actions belong to the opened appointment',()=>{
   expect(screen.getByText(/Se pidió en el chat del sitio.*Avísale al cliente por WhatsApp/)).toBeVisible();expect(screen.getByRole('link',{name:'WhatsApp'})).toBeVisible();
  });
 });
+
+it("confirma fecha, persona y auto al cancelar desde ambos controles",async()=>{
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+  mocks.update.mockReset().mockResolvedValue({success:true});
+  try {
+    render(<AppointmentDetail item={{...item,vehicle:{marca:"Ford",modelo:"Fiesta",placas:"UX18"}}} timezone="America/New_York" workshop canQuote={false}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+    expect(confirm.mock.calls[0][0]).toMatch(/2026[\s\S]*Cliente A[\s\S]*Fiesta · UX18/);
+    expect(mocks.update).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"CANCELLED"}});
+    await waitFor(()=>expect(mocks.update).toHaveBeenCalledWith(item.id,"CANCELLED",{status:item.status,startTime:item.startTime,endTime:item.endTime}));
+  } finally {confirm.mockRestore();}
+});

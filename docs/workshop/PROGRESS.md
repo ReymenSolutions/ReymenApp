@@ -468,3 +468,218 @@ Se ordenó la migración fiscal después de Reventa sin alterar su SQL. **No eje
 - PASA `npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop/FiscalForms.test.tsx --exclude '**/*.integration.test.ts'`. 65/65 en 16 archivos, 16 fiscales de biblioteca, 3 de formularios, 16 del proxy y 30 adicionales de Talleres.
 - El preflight sin configuración bloqueó las siete condiciones previstas, salida 1. Playwright enumeró 8 casos con `--list`. El workflow fiscal usa PostgreSQL 16 desechable, datos sintéticos y ningún secreto PAC. Playwright fuerza asociaciones PAC vacías. Los scripts de fixtures exigen base local `fiscal_browser_test` y consentimiento explícito. El workflow fiscal corre en PR según rutas o al subir a main. Este push de rama no lo dispara.
 - **NO PROBADO (local)**. PostgreSQL, historial y deploy en los tres escenarios, comparación de esquemas, bloqueo del índice de Customer, cuatro archivos de integración con base y ejecución de Playwright. CI pendiente. Sin llamadas al PAC, timbrado, despliegue ni activación. F2 y F3 fuera de este cambio.
+
+### 2026-12-19 · Correcciones de revisión F1
+
+Se reprodujo el redondeo de 100.03 más 100.03 con IVA 32.00 y total 232.06. Pruebas con dobles cubren discrepancia de total, documento cancelado en el PAC, conciliación inactiva, cancelación 400/422 frente a 409/5xx y pérdida de respuesta, y los dos bloqueos de Caja. Ver DECISIONS. Se corrigió el inventario de Reventa y se documentó el fallo esperado de un deploy sin conciliar la migración anterior.
+
+En la nube, usar PostgreSQL desechable y repetir los comandos de FACTURACION_F1.md desde el commit F1 para el ensayo histórico. Para esta rama usar una base nueva, sin secretos, bajo el mismo aislamiento. Ejecutar en la raíz con las dependencias instaladas y PostgreSQL local desechable configurado como en F1.
+
+```bash
+set -euo pipefail
+createdb -h 127.0.0.1 -U postgres wolf_fiscal_completa
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_completa
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/lib/workshop src/components/workshop src/proxy.test.ts
+```
+
+NO PROBADO (local) PostgreSQL, Nginx, Playwright y Facturapi. Para la configuración de staging, validar en contenedor aislado con el servicio app de pruebas disponible mediante `nginx -t` y comprobar que una descarga con token sintético no figure en access.log.
+
+PASA localmente en la corrección de F1. Prisma validate y generate, TypeScript, ESLint de los archivos TS/TSX modificados y 82 de 82 pruebas en 23 archivos sin PostgreSQL.
+
+### 2026-12-19 · F2, recorrido automático simulado
+
+`npx vitest run src/lib/workshop/fiscal/flow.test.ts` pasó 2 de 2 recorridos en memoria. Se ejercitan las acciones, comprobación de acceso, vista previa persistida, confirmación, doble toque, timbrado, rutas GET de PDF y XML, rechazo a otro tenant y a un agente y cancelación con motivo. El segundo caso pierde la respuesta después de emitir y recupera por identidad con una sola emisión. El proveedor, sesión, base y archivos son sintéticos. PASA la suite sin base, 84 de 84 en 24 archivos. NO PROBADO (local) el bloqueo concurrente real y la entrega contra un PAC. La prueba PostgreSQL existente de concurrencia se incluye en el comando de nube anterior.
+
+### 2026-12-19 · F3a
+
+Elección bilingüe de tarjeta al facturar. Los dos casos nuevos del recorrido F2 exigen elección explícita y verifican que Caja conserva TARJETA. Pasan 86 pruebas sin base en 24 archivos. PostgreSQL y PAC siguen NO PROBADO (local).
+
+### 2026-12-19 · F3b
+
+Desde Facturar en la orden, abrir la simulación de PPD, revisar el receptor y confirmar la vista previa. Seleccionar después cada cobro confirmado para simular su complemento. El historial se conserva en la orden. Pruebas en memoria cubren dos parcialidades, tarjeta, saldo final, exceso y reintento. Prisma validate y generate pasaron. La migración 20270102090000_workshop_fiscal_simulations agrega dos tablas sin alterar migraciones anteriores. NO PROBADO (local) deploy, concurrencia PostgreSQL, navegador y PAC. Para la nube usar los comandos de la sección de correcciones F1 de este archivo, que incluyen fiscal.integration.test.ts. No usar el recuento histórico de 130 migraciones para esta rama.
+
+### 2026-12-19 · F3c
+
+La orden permite identificar un cobro histórico como anticipo de prueba, confirmar el receptor y aplicar importes contra el remanente. Se bloquean excesos y reintentos duplicados. Esta pieza simula la aplicación a la orden identificada, sin timbrar ni crear un egreso en Caja. Pruebas locales con importes 50, 30 y 20. Para PostgreSQL seguir la verificación de nube de esta rama. NO PROBADO (local) base, navegador y PAC.
+
+### 2026-12-19 · F3d
+
+Nota de crédito simulada desde la orden. Se comprueba UUID, motivo, saldo acreditable, desglose neto e IVA y reintento. Pasan 90 pruebas locales en 25 archivos. NO PROBADO (local) concurrencia de PostgreSQL, navegador y PAC.
+
+### 2026-12-19 · F3e y verificación de la rama completa
+
+En Facturación, abrir la simulación global, elegir un día cerrado y un emisor, comprobar las propuestas del receptor y capturar el CP. La vista previa bilingüe muestra los importes por ticket y se invalida al editar. La confirmación reserva esas órdenes de prueba. Las simulaciones de F3b a F3e no llaman al proveedor, no producen CFDI válidos, archivos PAC ni efectos en Caja y no tienen reversión automática. Usar únicamente datos desechables. Las preguntas fiscales y referencias oficiales están en DECISIONS.
+
+Verificación reproducible desde la raíz de esta rama con Node 22 y sin datos del taller
+
+```bash
+set -euo pipefail
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 146ad0f HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop --exclude '**/*.integration.test.ts'
+```
+
+**NO PROBADO (local)**. Migraciones, pruebas de integración con PostgreSQL, Nginx, navegador y proveedor externo. Se enumeraron ocho casos Playwright sin ejecutarlos. En nube usar el bloque anterior de «Correcciones de revisión F1» para una base nueva, incluida la suite fiscal de PostgreSQL que ahora prueba concurrencia de PPD, global, anticipo y nota. Para verificar la actualización desde F1 y el navegador con bases independientes, en un clúster local de pruebas desechable con rol postgres ya configurado y sin credenciales externas, ejecutar lo siguiente. Instalar el navegador antes de bloquear salidas externas y dejar únicamente loopback para las pruebas.
+
+```bash
+set -euo pipefail
+npx playwright install --with-deps chromium
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres NEXT_TELEMETRY_DISABLED=1
+createdb wolf_fiscal_desde_f1
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_desde_f1
+tmp=$(mktemp -d)
+git archive 146ad0f prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+npx prisma migrate deploy
+npx prisma migrate status
+npx prisma migrate deploy
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+npx prisma migrate deploy
+FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts
+```
+
+El segundo deploy desde F1 debe agregar solo 20270102090000_workshop_fiscal_simulations y el tercero no debe aplicar nada. La rama cuenta con 131 migraciones. Si la base conserva la migración fiscal de nombre anterior, detenerse antes de deploy y consultar FACTURACION_F1.md. El ensayo histórico con tres bases y 130 migraciones corresponde al commit 146ad0f. No se autoriza llamar a Facturapi en esta fase. Para comprobar la simulación de respuestas del PAC en la nube basta `npx vitest run src/lib/workshop/fiscal/flow.test.ts src/lib/workshop/fiscal/recovery.test.ts`.
+
+PASA localmente en la rama completa. Prisma validate y generate, TypeScript, ESLint sobre los 18 archivos TS/TSX cambiados respecto de 146ad0f y 92 de 92 pruebas sin base en 26 archivos. El resultado incluye el formulario global en inglés y la invalidación de la vista previa. Los comandos Bash de nube se revisaron sintácticamente, sin ejecutar migraciones.
+
+## 19 dic 2026 · Revisión fiscal F1–F3 en codex/wolf-fiscal-completa
+
+Se integró TEST 3d7d821 por merge 7f46889 sin conflictos, conservando las citas y la documentación. Sin cambios propios en Reventa, Loyalty, producción ni servidores. Facturación sigue apagada por defecto. **Primero migrar y comprobar el esquema, después publicar, incluso apagada.** Ver [comandos de la nube y protocolo del PAC](FACTURACION_F3.md) y [decisiones vigentes](DECISIONS.md).
+
+- A y C en 2ec46d1 y 4daa447. Un único cálculo provisional basado en el envío bloquea diferencias antes de emitir y explica ambos importes. Una cancelación sin estado inicial se puede reintentar sin dejarla como solicitada. Se conservan las solicitudes de resultado incierto.
+- B y F3 en 0d5b3bf, 13b2c38, 9250283 y 91e4c1f. Las simulaciones no impiden facturar, cancelar o devolver. Hay anulación auditada sin borrar ejercicios. La global indica plazo, CP, folios afectados y exclusiones. El complemento muestra base, IVA acumulado por diferencias, vencimiento y cobros previos. Los textos en ambos idiomas advierten que los ejercicios carecen de validez fiscal y la vista previa identifica propuestas por concepto.
+- Prisma validate y generate, TypeScript y ESLint de los 17 archivos TS/TSX cambiados pasaron. ESLint completo dio 0 errores y 71 avisos. Vitest sin base pasó 115 de 115 en 28 archivos. Incluye 55 fiscales en 10 archivos. Playwright enumeró ocho casos sin ejecutarlos.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 7f89926 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts --exclude '**/*.integration.test.ts'
+npx vitest run src/lib/workshop/fiscal src/components/workshop/Fiscal*.test.tsx --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts --list
+```
+
+**NO PROBADO (local)** para PostgreSQL, las 132 migraciones, integración, concurrencia real, ejecución de Playwright, Nginx y Facturapi. La suite de recordatorios de citas incorporada desde TEST requiere PostgreSQL pese al nombre route.test.ts. Falló la preparación local y quedaron ocho casos sin ejecutar, fuera del recuento anterior. No se ha demostrado la regla de redondeo del PAC ni se ha autorizado activar el sandbox.
+
+## U2 · Ocho P0 del 19 de diciembre de 2026
+
+Rama codex/wolf-ux-p0 desde e4f6151. Se reprodujeron por lectura los ocho recorridos. Compras y cotización manual ahora recuperan el intento, y la orden y la cotización comparten el recibo del abono. Se conservan capturas al detectar conflictos en solicitud o recepción y se bloquea el avance con cambios pendientes. El catálogo usa consultas paginadas. El mismo borrador permite completar la identificación o justificar excepciones. Las migraciones aditivas de las 09:00, 09:10 y 09:20 del 5 de enero de 2027 deben preceder a la publicación del código.
+
+Vitest sin base pasó 121 pruebas en 32 archivos, incluido el texto extraído de los PDF genérico y Wolf. **NO PROBADO (local)** PostgreSQL, migraciones, dos sesiones reales, aplicación en móvil y Playwright. Se enumeraron ocho recorridos a 390 px en playwright.workshop-ux.config.ts. Ensayo en nube en un clúster nuevo de PostgreSQL local desechable, sin accesos externos tras instalar dependencias, con rol postgres autorizado y bases aún inexistentes.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/workshop_ux_test
+export TEST_DATABASE_URL="$DATABASE_URL" WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+npm ci
+npx playwright install --with-deps chromium
+createdb workshop_ux_test
+npx prisma validate
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run --no-file-parallelism src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/actions/workshop.integration.test.ts src/app/api/workshop src/proxy.test.ts
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+export TEST_DATABASE_URL="$DATABASE_URL" FISCAL_E2E_DISPOSABLE=true
+npx prisma migrate deploy
+npx playwright test --config=playwright.workshop-ux.config.ts
+```
+
+Usar un clúster limpio por ensayo. La configuración de navegador reutiliza el sembrado sintético local con facturación deshabilitada. Revisar doble toque, respuesta perdida, recarga y nueva operación intencionada con dos pestañas y dos cuentas. Para la segunda organización comprobar que no se recuperan resultados ni se modifican datos del primer taller. En particular verificar una sola compra con su egreso, un recibo por abono, conservación del precio de la segunda captura, checklist combinado, diagnóstico actualizado antes del avance, pieza 201 y PDF con ambas excepciones.
+
+## U2 · Cierre de revisión y recorridos del taller
+
+Rama `codex/wolf-ux-p0`, desde `e4f6151`. El corte de los ocho P0 fue `2bc66bf`. Tras los once P1 previos a Citas, la revisión se contrastó de nuevo con `d483b11`. Los hallazgos B1, B2 y B4 seguían presentes. B3 era correcto en el corte revisado y la conversión ya estaba corregida en P1-14. Se amplió la prueba hasta la entrega. Cada pieza se subió por separado.
+
+| Área | Resultado |
+|---|---|
+| B1 a B4 | `9131725` conserva el segundo formulario con decisión expresa. `c1e6765` muestra, busca y contrasta identificaciones. `1effb1a` cubre odómetro ilegible hasta cobrar y entregar con lectura. `bbb12d5` limpia excepciones al emitir. |
+| M1, M2, M3 y M5 | `60e9dbc`, `555ed39`, `3b3de53`, `90aae02`. Recibo actualizado en dos pestañas, conflicto de la misma respuesta con elección, espera antes de capturar y revisión recuperable. M4 y M6 quedan como limitaciones documentadas en DECISIONS. |
+| P1-09 a P1-14 | Descarte de solicitud con resultado real, lectura de km, contraste de identificadores, vista previa del folio, medio y prueba de aprobación, recepción completa y lectura ausente con motivo. |
+| P1-15 a P1-20 | Confirmación y corrección de crédito o aviso descartado con auditoría, entrega expresa, cancelación con vigencia de la cita, Caja con folio, hora y totales filtrados y compra con desglose previo calculado por el servidor. |
+| Citas | Unión de `origin/claude/wolf-whatsapp` en `74ff814` mediante `d6a0e5c`, sin conflictos de texto. P1-18 en `9e1667a`. Se probaron también autorización de reactivación, versión y avisos con base en memoria. |
+| Mecánico | `0bd44a9`. Propuesta separada sin precios, validación estricta, recuperación por autor y organización, una sola cotización administrativa y PDF protegido. |
+| P2-21 a P2-23 | `c8f4cc5`, `f0ccf3a`, `baea59a`. Código de refacción con enlace, contactos paginados en móvil y origen, advertencia y deshacer en borradores. |
+| CI | `d799ffd` añade `.github/workflows/workshop-ux.yml` para PR, push a main o ejecución manual. PostgreSQL temporal, Chromium y credenciales sintéticas locales. `23b4647` amplía las pruebas con correcciones tras respuesta perdida. El workflow no se dispara automáticamente en los pushes de esta rama. |
+
+**Comprobación local.** Prisma validó el esquema y generó el cliente. TypeScript sin errores. ESLint sobre los archivos TypeScript modificados dio cero errores y dos advertencias de variables sin uso incorporadas desde la unión. ESLint completo dio cero errores y 78 advertencias. Pasaron 401 pruebas sin PostgreSQL en 46 archivos. Playwright enumeró 19 recorridos en Chromium a 390 px. Contarlos no acredita su ejecución.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/ux_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts src/actions/appointments-chat.test.ts src/components/appointments --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.workshop-ux.config.ts --list
+```
+
+**NO PROBADO (local)** PostgreSQL, las 142 migraciones, concurrencia real, navegador con la aplicación, compilación de producción, matriz completa de CI e integraciones externas. No se activó ninguna función fiscal. En nube usar un clúster local desechable sin datos del taller, Node 22 y Chromium. Ejecutar el bloque de «U2 · Ocho P0» para la base nueva y el navegador, ahora con 19 recorridos. Además, en otra base nueva del mismo clúster, correr la matriz general y comprobar las integraciones de Citas.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+unset FISCAL_E2E_DISPOSABLE
+export WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+createdb reymen_ops_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/reymen_ops_test
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/actions/appointments.test.ts src/lib/workshop/appointment-requests.integration.test.ts
+npm test
+npm run build
+```
+
+Ensayar también la actualización desde el corte fiscal, en una base nueva. El historial previo ya contiene la migración fiscal y las simulaciones. Verificar las diez pendientes, la identidad física de la tabla de órdenes, la lectura, los folios, IVA y saldo. La comprobación separada de la restricción y las condiciones de reversa están en DECISIONS.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+createdb ux_upgrade_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ux_upgrade_test
+tmp=$(mktemp -d)
+git archive e4f6151 prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+INSERT INTO "Organization" (id,name,slug,"n8nWebhookSecret","updatedAt") VALUES ('ux','Prueba','ux-test',gen_random_uuid()::text,now());
+INSERT INTO "Customer" (id,"organizationId",phone,"phoneKey","updatedAt") VALUES ('u-c','ux','8180000000','8180000000',now());
+INSERT INTO "WorkshopVehicle" (id,"organizationId","customerId","updatedAt") VALUES ('u-v','ux','u-c',now());
+INSERT INTO "WorkshopQuote" (id,"organizationId","customerId","vehicleId","servicioTitulo",folio,"subtotalNeto",iva,total,"updatedAt")
+VALUES ('u-q','ux','u-c','u-v','Prueba','UX-TW',100,16,116,now());
+INSERT INTO "WorkshopWorkOrder" (id,"organizationId","customerId","vehicleId","quoteId",folio,"kilometrajeIngreso",saldo,"updatedAt")
+VALUES ('u-o','ux','u-c','u-v','u-q','UX-WO',43210,116,now());
+SQL
+snapshot_ux() {
+  psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+SELECT pg_relation_filenode('"WorkshopWorkOrder"'::regclass), o.folio, o."kilometrajeIngreso", o.saldo, q.folio, q."subtotalNeto", q.iva, q.total
+FROM "WorkshopWorkOrder" o JOIN "WorkshopQuote" q ON q.id=o."quoteId" WHERE o.id='u-o';
+SQL
+}
+previous=$(snapshot_ux)
+applied() { psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'; }
+count=$(applied)
+npx prisma migrate deploy
+npx prisma migrate status
+test "$(( $(applied) - count ))" -eq 10
+test -n "$previous" && test "$previous" = "$(snapshot_ux)"
+npx prisma migrate deploy
+```
+
+Con dos cuentas y dos organizaciones repetir pérdida de respuesta y doble toque en compra, abono y cotización. Probar el cambio de método o de importe, la consulta tras volver al navegador y un segundo movimiento deliberado. Probar también las dos elecciones ante el mismo dato de recepción, los dos autos sin placas, el PDF tras completar otro borrador, entrega con lectura rehabilitada y sin ella, una cita reprogramada en otra sesión sin doble aviso y acceso directo del mecánico al PDF. Confirmar inglés y español con teclado abierto a 390 px. El CI general se mantiene aparte.

@@ -34,7 +34,7 @@ async function internal_uploadFiscalCsd(configId: string, form: FormData) {
     }
     revalidatePath('/portal/workshop');
 }
-async function internal_prepareFiscalInvoice(orderId: string, configId: string, receiver: unknown) { const actor = await fiscalAccess(); const id = await prepareInvoice(prisma, actor, orderId, configId, receiverSchema.parse(receiver)); revalidatePath('/portal/workshop/invoices'); return id; }
+async function internal_prepareFiscalInvoice(orderId: string, configId: string, receiver: unknown, card?: string) { const actor = await fiscalAccess(); const id = await prepareInvoice(prisma, actor, orderId, configId, receiverSchema.parse(receiver), z.enum(['04', '28']).optional().parse(card)); revalidatePath('/portal/workshop/invoices'); return id; }
 async function ownedInvoice(id: string) {
     const actor = await fiscalAccess();
     const row = await prisma.workshopInvoice.findFirst({ where: { id, organizationId: actor.organizationId }, include: { fiscalConfig: true } });
@@ -46,7 +46,7 @@ async function internal_stampFiscalInvoice(id: string, confirmation: boolean, re
     if (confirmation !== true)
         throw Error('Confirma la vista previa.');
     const { actor, row } = await ownedInvoice(id);
-    if (!row.fiscalConfig.activo)
+    if (row.estado === 'BORRADOR' && !row.fiscalConfig.activo)
         throw Error('Emisor desactivado.');
     await stampInvoice(prisma, actor, id, fiscalProvider(row.fiscalConfig), z.number().int().min(1).parse(revision));
     revalidatePath('/portal/workshop');

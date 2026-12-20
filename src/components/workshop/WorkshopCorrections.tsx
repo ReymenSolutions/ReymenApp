@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkshopAttempt } from "./useWorkshopAttempt";
+import { recoverManualQuote } from "@/actions/workshop";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -18,13 +20,13 @@ const button =
   "min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50";
 
 export function QuoteCorrections({
-  id,
+  origin, scope, id,
   es,
   draft,
   closed,
   converted,
 }: {
-  id: string;
+  origin:string; scope:string; id: string;
   es: boolean;
   draft: boolean;
   closed: boolean;
@@ -33,12 +35,15 @@ export function QuoteCorrections({
   const [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false);
   const router = useRouter();
+  const attempt=useWorkshopAttempt(draft?"":scope,"revision",id,recoverManualQuote);
   async function run(revision: boolean) {
     setBusy(true);
     try {
       if (revision) {
-        const copy = await reviseWorkshopQuote(id);
-        router.push("/portal/workshop/quotes/new?editId=" + copy.id);
+        const key=await attempt.begin();
+        const copy = await reviseWorkshopQuote(id,key,scope);
+        attempt.complete(key,{id:copy.id,label:es?"Revisión":"Revision"});
+        router.push("/portal/workshop/quotes/new?editId=" + copy.id+"&origin="+origin);
       } else {
         await closeWorkshopQuote(id, reason);
         router.refresh();
@@ -72,15 +77,19 @@ export function QuoteCorrections({
         {draft ? (
           <Link
             className={button}
-            href={"/portal/workshop/quotes/new?editId=" + id}
+            href={"/portal/workshop/quotes/new?editId=" + id+"&origin="+origin}
           >
             {es ? "Editar borrador" : "Edit draft"}
           </Link>
-        ) : (
+        ) : attempt.failed ? <button onClick={attempt.retry}>{es?"Consultar la revisión":"Check revision"}</button>
+        : attempt.receipt ? <>
+          <Link className={button} href={"/portal/workshop?tab=quotes&view=mine&quoteId="+attempt.receipt.id}>{es?"Abrir revisión":"Open revision"}</Link>
+          <button className={button} onClick={attempt.another}>{es?"Preparar otra revisión":"Prepare another revision"}</button>
+        </> : (
           <button
             type="button"
             className={button}
-            disabled={busy}
+            disabled={busy || attempt.checking}
             onClick={() => run(true)}
           >
             {es ? "Crear revisión editable" : "Create editable revision"}
