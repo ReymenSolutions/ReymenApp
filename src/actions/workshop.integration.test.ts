@@ -781,6 +781,16 @@ describe("workshop tenant integration", () => {
       } finally { useOwner(); }
     });
 
+    it("sin lectura de ingreso, no baja el kilometraje del vehículo al entregar", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      await prisma.workshopVehicle.update({ where: { id: (await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).vehicleId }, data: { kilometrajeActual: 5000 } });
+      const saved = await prisma.workshopWorkOrder.update({ where: { id: order.id }, data: { estado: "LISTA_PARA_ENTREGA", saldo: 0, kilometrajeIngreso: null, odometroIlegible: true, motivoOdometro: "Pantalla apagada" } });
+      const input = { version: saved.updatedAt.toISOString(), confirmed: true as const, unchanged: false, parts: "NONE" as const, unreadable: false, reason: "" };
+      await expect(deliverWorkshopOrder(order.id, { ...input, mileage: 4999 })).rejects.toThrow("actual del vehículo");
+      // Igual al actual pasa esta regla y se detiene en la siguiente (foto de entrega).
+      await expect(deliverWorkshopOrder(order.id, { ...input, mileage: 5000 })).rejects.toThrow("foto de entrega");
+    });
+
     it("reminds at 24 hours, snoozes for a day, and combines late pickup with pending collection", async () => {
       const order = await convertWorkshopQuote((await approvedQuote()).id);
       const now = new Date();

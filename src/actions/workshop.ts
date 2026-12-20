@@ -1182,6 +1182,13 @@ export async function deliverWorkshopOrder(orderId:string, input:z.input<typeof 
         kilometrajeEntrega === null || unchanged !== (order.kilometrajeIngreso === kilometrajeEntrega))
       throw new UserError("Confirma kilometraje y piezas antes de entregar.");
     if (kilometrajeEntrega !== null && order.kilometrajeIngreso !== null && kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
+    if (kilometrajeEntrega !== null && order.kilometrajeIngreso === null) {
+      // Sin lectura al ingresar, el piso es la lectura actual del vehículo.
+      await tx.$queryRaw`SELECT id FROM "WorkshopVehicle" WHERE id=${order.vehicleId} AND "organizationId"=${orgId} FOR UPDATE`;
+      const vehicle = await tx.workshopVehicle.findFirst({ where: { id: order.vehicleId, organizationId: orgId }, select: { kilometrajeActual: true } });
+      if (vehicle && vehicle.kilometrajeActual !== null && kilometrajeEntrega < vehicle.kilometrajeActual)
+        throw new UserError("El kilometraje de entrega no puede ser menor al actual del vehículo.");
+    }
     if (order.saldo.gt(0) && (!order.creditoAutorizadoEn || !order.creditoAutorizadoNota)) throw new UserError("Cobra el saldo o registra crédito explícito antes de entregar");
     const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "ENTREGA" } });
     if (!photos) throw new UserError("Sube al menos una foto de entrega");
