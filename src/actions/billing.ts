@@ -62,7 +62,7 @@ async function closePreviousCheckouts(stripe: Stripe, orgId: string, customer: s
   for (const subscription of existing.data) {
     if (!isChargingStatus(subscription.status) && subscription.status !== "unpaid") continue;
     // Otro servicio cobrado al mismo cliente no impide contratar.
-    const ours = subscription.metadata?.organizationId === orgId || (await resolveSubscriptionPrice(orgId, subscription)).kind !== "unknown";
+    const ours = subscription.metadata?.organizationId === orgId || (await resolveSubscriptionPrice(orgId, subscription, stripe)).kind !== "unknown";
     if (ours) throw new UserError("Ya tienes una suscripción en Stripe. Actualiza la página en unos minutos; si no aparece, escríbenos desde Solicitudes");
   }
 }

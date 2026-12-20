@@ -11,6 +11,7 @@ type BadgeVariant = "default" | "secondary" | "success" | "destructive" | "warni
 
 function buildActionLabels(t: Strings): Record<string, { label: string; variant: BadgeVariant }> {
   return {
+    "billing.payment_review": { label: t.adminPaymentReview, variant: "warning" },
     "client.create":       { label: t.adminActionClientCreate,       variant: "success" },
     "client.plan_change":  { label: t.adminActionPlanChange,         variant: "info" },
     "client.status_change": { label: t.adminActionClientStatusChange, variant: "warning" },
@@ -24,10 +25,10 @@ function buildActionLabels(t: Strings): Record<string, { label: string; variant:
   };
 }
 
-async function getAuditLogs(orgId?: string) {
+async function getAuditLogs(orgId?: string, review = false) {
   const [logs, orgs] = await Promise.all([
     prisma.auditLog.findMany({
-      where: orgId ? { organizationId: orgId } : {},
+      where: { organizationId: orgId, action: review ? "billing.payment_review" : undefined },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: { organization: { select: { name: true } } },
@@ -44,10 +45,11 @@ async function getAuditLogs(orgId?: string) {
 export default async function AdminAuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ org?: string }>;
+  searchParams: Promise<{ org?: string; payments?: string }>;
 }) {
-  const { org } = await searchParams;
-  const [t, { logs, orgs }] = await Promise.all([getServerT(), getAuditLogs(org)]);
+  const { org, payments } = await searchParams;
+  const review = payments === "review";
+  const [t, { logs, orgs }] = await Promise.all([getServerT(), getAuditLogs(org, review)]);
   const actionLabels = buildActionLabels(t);
 
   return (
@@ -61,10 +63,14 @@ export default async function AdminAuditPage({
         <a
           href="/admin/audit"
           className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-            !org ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100"
+            !org && !review ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100"
           }`}
         >
           {t.adminFilterAll}
+        </a>
+        <a href="/admin/audit?payments=review"
+          className={`rounded-md px-3 py-1.5 text-sm font-medium ${review ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+          {t.adminPaymentReview}
         </a>
         {orgs.map((o) => (
           <a
@@ -117,7 +123,7 @@ export default async function AdminAuditPage({
                           <span className="text-xs text-slate-400 font-mono">uid:{log.userId.slice(-8)}</span>
                         )}
                         {log.metadata && (
-                          <span className="text-xs text-slate-400 truncate max-w-xs">
+                          <span className={log.action === "billing.payment_review" ? "text-xs break-all text-slate-700" : "text-xs text-slate-400 truncate max-w-xs"}>
                             {JSON.stringify(log.metadata)}
                           </span>
                         )}

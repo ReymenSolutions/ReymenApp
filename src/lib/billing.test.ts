@@ -121,3 +121,16 @@ it("dos primeras facturas simultáneas solo ligan y pagan una suscripción", asy
     await cleanupOrg(org.id);
   }
 });
+
+it("una factura en curso no deshace una baja simultánea", async () => {
+  const org = await createTestOrg("Baja concurrente");
+  try {
+    const customerId = "cus_" + org.id, subscriptionId = "sub_" + org.id, eventAt = new Date();
+    await prisma.organization.update({ where: { id: org.id }, data: { stripeCustomerId: customerId, stripeSubscriptionStatus: "canceled", stripeEventAt: eventAt } });
+    await expect(recordPayment(org.id, { method: "STRIPE", amountMxn: 100, externalRef: "in_race",
+      stripeBinding: { customerId, subscriptionId, replaces: subscriptionId, eventAt } })).rejects.toThrow("Stripe binding changed");
+    expect(await prisma.organization.findUnique({ where: { id: org.id } })).toMatchObject({ stripeSubscriptionId: null });
+  } finally {
+    await cleanupOrg(org.id);
+  }
+});

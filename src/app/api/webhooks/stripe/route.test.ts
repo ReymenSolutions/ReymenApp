@@ -273,3 +273,33 @@ describe("POST /api/webhooks/stripe", () => {
   });
 
 });
+
+it("recupera el vínculo anterior solo con pago y bitácora, y conserva la factura pendiente tras el plazo", async () => {
+  const client = await createTestOrg("Cobro histórico");
+  try {
+    const customer = "cus_" + client.id, subscription = "sub_" + client.id;
+    await prisma.organization.update({ where: { id: client.id }, data: { stripeCustomerId: customer } });
+    const current = fakeSubscription({ id: subscription, customer, items: { data: [{ price: { id: "price_retired" } }] } });
+    subscriptionsRetrieve.mockResolvedValue(current);
+    const end = Math.floor(Date.now() / 1000) + 86400;
+    const paid = {
+      id: "in_pending", customer, billing_reason: "subscription_create", currency: "mxn", amount_paid: 50000,
+      parent: { subscription_details: { subscription } },
+      lines: { data: [{ parent: { subscription_item_details: { subscription, proration: false } }, period: { end } }] },
+    };
+    const event = { id: "evt_pending", created: end - 90000, type: "invoice.paid", data: { object: paid } };
+    constructEvent.mockReturnValue(event);
+    const organizationId = client.id;
+    await prisma.auditLog.create({ data: { organizationId, resource: "StripeBilling", action: "billing.payment_unrecognized_price", resourceId: "in_previous", metadata: { subscription } } });
+    for (let i = 0; i < 2; i++) expect((await POST(makeRequest("{}"))).status).toBe(200);
+    expect(await prisma.billingPayment.count({ where: { organizationId } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { organizationId, action: "billing.payment_review", resourceId: paid.id } })).toBe(1);
+    await prisma.billingPayment.create({ data: { organizationId, method: "STRIPE", externalRef: "in_previous", amountMxn: 500, periodStart: new Date(), periodEnd: new Date() } });
+    subscriptionsRetrieve.mockResolvedValue({ ...current, status: "canceled" });
+    for (let i = 0; i < 2; i++) expect((await POST(makeRequest("{}"))).status).toBe(200);
+    expect(await prisma.billingPayment.count({ where: { organizationId, externalRef: paid.id } })).toBe(1);
+    expect(await prisma.organization.findUnique({ where: { id: organizationId } })).toMatchObject({ stripeSubscriptionId: null, billingPeriodEnd: new Date(end * 1000) });
+  } finally {
+    await cleanupOrg(client.id);
+  }
+});

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getStripeClient } from "@/lib/stripe";
-import { alertBilling, isChargingStatus, isForAnotherOrg, isStillCharging, resolveSubscriptionPrice, type SubscriptionPrice } from "@/lib/stripe-subscriptions";
+import { alertBilling, isChargingStatus, isForAnotherOrg, isStillCharging, paymentOwner, resolveSubscriptionPrice, type SubscriptionPrice } from "@/lib/stripe-subscriptions";
 import { reconcilePlanEntitlements } from "@/lib/plan-entitlements";
 import { getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import { syncSmartcardMemberLimitForPlan } from "@/lib/smartcard-link";
-import { recordPayment } from "@/lib/billing";
+import { archiveBinding, recordPayment } from "@/lib/billing";
 import { notifyAdmins } from "@/lib/admin-notifications";
 
 export async function POST(req: NextRequest) {
@@ -48,35 +48,28 @@ export async function POST(req: NextRequest) {
       case "customer.subscription.updated":
       case "customer.subscription.created": {
         const subscription = event.data.object as Stripe.Subscription;
+        const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
         const org = await prisma.organization.findFirst({
-          where: { stripeCustomerId: subscription.customer as string },
+          where: { stripeCustomerId: customerId },
           select: ORG,
         });
-        if (org) await syncSubscription(stripe, org, subscription, event.created);
+        if (!org) break;
+        const tied = org.stripeEventAt?.getTime() === event.created * 1000;
+        const current = tied ? await stripe.subscriptions.retrieve(subscription.id) : subscription;
+        const customer = typeof current.customer === "string" ? current.customer : current.customer.id;
+        if (current.id !== subscription.id || customer !== customerId) throw new Error("Subscription customer mismatch");
+        if (tied && current.status === "canceled") await cancelSubscription(org.id, current.id, event.created);
+        else await syncSubscription(stripe, org, current, event.created);
         break;
       }
       case "customer.subscription.deleted": {
         const subscription = event.data.object as Stripe.Subscription;
+        const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
         const org = await prisma.organization.findFirst({
-          where: { stripeCustomerId: subscription.customer as string },
+          where: { stripeCustomerId: customerId },
           select: { id: true },
         });
-        if (org) {
-          // La baja de una suscripción vieja (otro id) o un evento atrasado no deben degradar a quien ya tiene otra vigente.
-          const downgraded = await prisma.organization.updateMany({
-            where: { id: org.id, stripeSubscriptionId: subscription.id, OR: [{ stripeEventAt: null }, { stripeEventAt: { lt: new Date(event.created * 1000) } }] },
-            data: { stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled", stripeEventAt: new Date(event.created * 1000) },
-          });
-          if (!downgraded.count) break;
-          // Preserve purchased modules and paid-through date; access expires via the grace gate.
-          await logAudit({
-            organizationId: org.id,
-            action: "billing.subscription_canceled",
-            resource: "Organization",
-            resourceId: org.id,
-            metadata: { retainedPaidPeriod: true },
-          });
-        }
+        if (org) await cancelSubscription(org.id, subscription.id, event.created);
         break;
       }
       case "invoice.paid": {
@@ -111,18 +104,19 @@ export async function POST(req: NextRequest) {
             break;
           }
         }
-        const price = await resolveSubscriptionPrice(org.id, subscription);
-        // Es de este cliente si ya estaba ligada, si Reymen lo anotó al contratar o si el precio es un plan o su precio pactado.
-        // Un precio que no se reconoce y sin anotación puede ser otro servicio cobrado al mismo cliente: no da acceso.
-        const otherOrg = isForAnotherOrg(org.id, subscription) || price.kind === "foreign";
-        const own = linkedSaved || subscription.metadata?.organizationId === org.id || price.kind !== "unknown";
-        if (otherOrg || !own) {
-          // En la primera factura todavía puede llegar la página de pago completada, que sí liga la suscripción.
-          const wait = !otherOrg && !terminated && invoice.billing_reason === "subscription_create";
+        const lines = [...invoice.lines.data];
+        if (invoice.lines.has_more) {
+          for await (const line of stripe.invoices.listLineItems(invoice.id, { starting_after: lines.at(-1)!.id })) lines.push(line);
+        }
+        const price = await resolveSubscriptionPrice(org.id, subscription, stripe, lines);
+        const owner = await paymentOwner(org, subscription, price);
+        if (owner !== "verified") {
+          const first = owner === "unknown" && !terminated && invoice.billing_reason === "subscription_create";
+          const wait = first && Date.now() < (event.created + 15 * 60) * 1000;
           await alertBilling(org, {
-            action: "billing.payment_rejected", ref: invoice.id, subject: "pago sin registrar",
+            action: first && !wait ? "billing.payment_review" : "billing.payment_rejected", ref: invoice.id, subject: "pago sin registrar",
             text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}, suscripción ${subscription.id}), pero no se pudo comprobar que sea la mensualidad de este cliente. No se registró ni se extendió su vigencia.${wait ? " Stripe lo reintentará." : ""} Revísalo en Stripe; si es su mensualidad, verifica el alta y reenvía el evento.`,
-            metadata: { invoice: invoice.id, subscription: subscription.id, amountMxn },
+            metadata: { invoice: invoice.id, subscription: subscription.id, amountMxn, eventCreated: event.created, eventId: event.id },
           });
           if (wait) throw new Error("Subscription not linked yet");
           break;
@@ -132,7 +126,6 @@ export async function POST(req: NextRequest) {
         // Al ligar, el estado recién consultado a Stripe es el actual aunque la factura sea anterior al último evento aplicado.
         const appliedAt = linkedSaved ? event.created : Math.max(event.created, Math.ceil((org.stripeEventAt?.getTime() ?? 0) / 1000));
         // Only non-proration recurring lines cover a paid period. Fetch all lines, not just the first page.
-        const lines = invoice.lines.has_more ? await stripe.invoices.listLineItems(invoice.id).autoPagingToArray({ limit: 1000 }) : invoice.lines.data;
         const ends = lines.filter(line => {
           const details = line.parent?.subscription_item_details;
           return details && !details.proration && details.subscription === subscriptionId;
@@ -173,11 +166,28 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ received: true });
 }
 
+/** En empate gana la baja. El id impide que una baja vieja toque otra suscripción. */
+async function cancelSubscription(organizationId: string, subscriptionId: string, created: number) {
+  const stripeEventAt = new Date(created * 1000);
+  await prisma.$transaction(async tx => {
+    const result = await tx.organization.updateMany({
+      where: { id: organizationId, stripeSubscriptionId: subscriptionId, OR: [{ stripeEventAt: null }, { stripeEventAt: { lte: stripeEventAt } }] },
+      data: { stripeSubscriptionId: null, stripeSubscriptionStatus: "canceled", stripeEventAt },
+    });
+    if (!result.count) return;
+    await archiveBinding(tx, organizationId, subscriptionId);
+    await tx.auditLog.create({ data: {
+      organizationId, action: "billing.subscription_canceled", resource: "Organization", resourceId: organizationId,
+      metadata: { retainedPaidPeriod: true },
+    } });
+  });
+}
+
 const ORG = { id: true, name: true, stripeSubscriptionId: true, stripeEventAt: true } as const;
 
 /** Alta o cambio de una suscripción. `contracted`: viene de la página de pago que creó Reymen para esta organización. */
 async function syncSubscription(stripe: Stripe, org: { id: string; name: string; stripeSubscriptionId: string | null }, subscription: Stripe.Subscription, eventCreatedSec: number, contracted = false) {
-  const price = await resolveSubscriptionPrice(org.id, subscription);
+  const price = await resolveSubscriptionPrice(org.id, subscription, stripe);
   if (price.kind === "foreign") throw new Error("Custom price organization mismatch");
   const otherOrg = isForAnotherOrg(org.id, subscription);
   if (otherOrg || price.kind === "unknown") {
@@ -213,8 +223,7 @@ async function applySubscriptionToOrg(stripe: Stripe, orgId: string, subscriptio
   // An incomplete/unpaid checkout must not provision paid products. Existing access on payment trouble is retained for manual review.
   const provision = ["active", "trialing"].includes(subscription.status);
 
-  // Stripe no garantiza el orden de entrega: solo se aplica un evento más nuevo que el último aplicado. Así un
-  // "updated" atrasado nunca restaura un plan anterior sobre uno más reciente.
+  // En empate solo se actualiza el vínculo actual. Una baja ya aplicada no se deshace.
   const eventAt = new Date(eventCreatedSec * 1000);
   const applied = await prisma.$transaction(async tx => {
   await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${orgId} FOR UPDATE`;
@@ -222,7 +231,10 @@ async function applySubscriptionToOrg(stripe: Stripe, orgId: string, subscriptio
   // Otro evento ligó otra suscripción mientras se consultaba a Stripe: se falla para que Stripe reintente con lo nuevo.
   if (current.stripeSubscriptionId !== saved.stripeSubscriptionId) throw new Error("Subscription changed while processing");
   const result = await tx.organization.updateMany({
-    where: { id: orgId, OR: [{ stripeEventAt: null }, { stripeEventAt: { lte: eventAt } }] },
+    where: { id: orgId, OR: [
+      { stripeEventAt: null }, { stripeEventAt: { lt: eventAt } },
+      { stripeEventAt: eventAt, stripeSubscriptionId: subscription.id },
+    ] },
     data: {
       ...(provision && !current.customPlan && current.customMonthlyPriceMxn === null && fromCatalog ? { plan } : {}),
       stripeSubscriptionId: subscription.id,
@@ -230,6 +242,9 @@ async function applySubscriptionToOrg(stripe: Stripe, orgId: string, subscriptio
       stripeEventAt: eventAt,
     },
   });
+  if (result.count && current.stripeSubscriptionId && current.stripeSubscriptionId !== subscription.id) {
+    await archiveBinding(tx, orgId, current.stripeSubscriptionId);
+  }
   if (result.count && provision && current.plan !== plan && !current.customPlan && current.customMonthlyPriceMxn === null && fromCatalog) await reconcilePlanEntitlements(tx, orgId, catalogPlan.modules);
   return result;
   });

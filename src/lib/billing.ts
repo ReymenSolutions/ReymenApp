@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { billingAccess } from "./billing-access";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
@@ -55,6 +56,14 @@ export function addMonths(date: Date, months: number): Date {
 export const PAYMENT_METHODS = ["STRIPE", "TRANSFER", "CASH", "OTHER"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+// Guardar el vínculo en la misma transacción que lo retira o sustituye.
+// No usar logAudit aquí: un fallo de escritura debe deshacer el cambio.
+export async function archiveBinding(tx: Prisma.TransactionClient, organizationId: string, subscriptionId: string) {
+  await tx.auditLog.create({ data: {
+    organizationId, action: "billing.subscription_verified", resource: "StripeSubscription", resourceId: subscriptionId,
+  } });
+}
+
 export type RecordPaymentInput = {
   amountMxn: number;
   method: PaymentMethod;
@@ -91,11 +100,14 @@ export async function recordPayment(organizationId: string, input: RecordPayment
     // Dos primeras facturas simultáneas no pueden reservar suscripciones distintas.
     const binding = input.stripeBinding;
     if (binding) {
-      if (org.stripeCustomerId !== binding.customerId || (org.stripeSubscriptionId && org.stripeSubscriptionId !== binding.subscriptionId && org.stripeSubscriptionId !== binding.replaces)) {
+      // Si llegó una baja mientras se consultaba a Stripe, el reintento debe leerla antes de volver a ligar.
+      if (org.stripeCustomerId !== binding.customerId ||
+          (org.stripeSubscriptionId !== binding.subscriptionId && org.stripeSubscriptionId !== (binding.replaces ?? null))) {
         throw new Error("Stripe binding changed while processing");
       }
       if (org.stripeSubscriptionId !== binding.subscriptionId) {
         if (!org.stripeSubscriptionId && org.stripeEventAt && org.stripeEventAt > binding.eventAt) throw new Error("Stale Stripe binding");
+        if (org.stripeSubscriptionId) await archiveBinding(tx, organizationId, org.stripeSubscriptionId);
         await tx.organization.update({ where: { id: organizationId }, data: { stripeSubscriptionId: binding.subscriptionId } });
       }
     }

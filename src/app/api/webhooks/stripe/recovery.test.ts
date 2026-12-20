@@ -21,6 +21,8 @@ let event: unknown;
 vi.mock("stripe", () => ({
   default: class {
     webhooks = { constructEvent: () => event };
+    subscriptionItems = { list: () => [{ price: { id: "price_de_dos" } }] };
+    invoices = { listLineItems: () => [{ pricing: { price_details: { price: { id: "price_de_dos" } } } }] };
     subscriptions = {
       retrieve: async (id: string) => {
         const found = subs.get(id);
@@ -343,6 +345,25 @@ describe("propiedad de la mensualidad y orden de Stripe", () => {
     expect(payments()).toHaveLength(0);
     expect(paidUntil()).toBe(before);
     expect(lastAlert()).toContain("No se registró");
+  });
+
+  it.each(["suscripción", "factura"])("comprueba también la página siguiente de la %s", async (source) => {
+    db.tables.stripeContractPrice.push({ organizationId: "org_2", stripePriceId: "price_de_dos" });
+    const s = sub("price_viejo");
+    const paid = invoice("in_page", 31);
+    if (source === "suscripción") Object.assign(s.items, { has_more: true });
+    else Object.assign(paid.lines, { has_more: true });
+    expect(await send("invoice.paid", paid)).toBe(200);
+    expect(payments()).toHaveLength(0);
+    expect(lastAlert()).toContain("No se registró");
+  });
+
+  it("dos cambios del mismo segundo usan el precio actual de Stripe", async () => {
+    const old = sub("price_viejo");
+    const current = sub("price_business");
+    expect(await send("customer.subscription.updated", current, T0)).toBe(200);
+    expect(await send("customer.subscription.updated", old, T0)).toBe(200);
+    expect(org().plan).toBe("business");
   });
 
   it("la implementación y el prorrateo no bloquean ni alargan la mensualidad", async () => {

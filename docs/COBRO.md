@@ -23,13 +23,19 @@ Quien ya contrató sigue pagando en Stripe el precio con el que entró. Por eso 
 - **Precio sin reconocer:** si el pago es de la suscripción de ese cliente, se registra y extiende la vigencia, sin cambiar plan ni módulos, y se avisa a administración. Si no se puede comprobar que la suscripción sea suya, no se registra y también se avisa.
 - **Límite:** si se cambia `STRIPE_PRICE_<LLAVE>` directamente en el servidor, el valor anterior no queda guardado en ningún lado. Los pagos se registran igual, con aviso en cada factura. Para evitarlo, cambia el precio en Admin → Planes.
 
+### Cómo se reconoce una mensualidad
+
+El cliente de Stripe debe coincidir y ningún concepto de la suscripción ni de la factura puede tener un precio pactado con otra organización. Los datos de otra organización también invalidan el pago. Hace falta un vínculo verificado actual o anterior, la organización indicada al contratar o un precio reconocido de plan o contrato. Solo las líneas mensuales de esa suscripción amplían la vigencia. Los prorrateos y la implementación no añaden tiempo.
+
+Al sustituir o retirar un vínculo se guarda en la bitácora. Para cobros anteriores también sirve el aviso de precio desconocido si coincide con un pago de Stripe registrado en esa organización. En empate de eventos se consulta el estado actual de Stripe y prevalece la baja.
+
 ### Una sola suscripción por cliente
 
 - **Al contratar**, Reymen cierra las páginas de pago abiertas de ese cliente y pregunta a Stripe si ya hay una suscripción que no se haya reflejado. Con un candado por organización, dos solicitudes a la vez no crean dos páginas.
 - **Si aun así hay dos cobrando** (por ejemplo, una creada a mano en Stripe), Reymen conserva la guardada, no suma los pagos de la otra y avisa a administración: una vez por la suscripción y una por cada pago. No cancela ni reembolsa nada; eso se decide en Stripe.
 - **Cambio legítimo:** si Stripe confirma que la guardada ya no cobra, el alta o la primera factura de la nueva la ligan.
 - **Factura de una suscripción ya cancelada:** se registra el pago y su periodo, sin volver a ligarla ni reactivar plan o módulos.
-- **Factura sin comprobar:** si es la primera y todavía puede llegar la página de pago completada, se responde 500 para que Stripe reintente. En los demás casos se avisa: verificar el alta y reenviar el evento.
+- **Factura sin comprobar:** si es la primera y falta comprobar el alta, se responde 500 durante los primeros 15 minutos desde el evento. En el siguiente intento fuera de plazo se guarda la factura en **Admin → Auditoría → Cobros para revisar**, se avisa y se responde 200. Verifica el alta y reenvía el evento en Stripe. El aviso queda como historial.
 
 ### Antes de contratar
 
