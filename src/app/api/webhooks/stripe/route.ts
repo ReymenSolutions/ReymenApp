@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
         // Es de este cliente si ya estaba ligada o si Reymen lo anotó al contratar. Sin eso, un precio que no se reconoce puede
         // ser otro servicio cobrado al mismo cliente: no da acceso.
         const own = saved || subscription.metadata?.organizationId === org.id;
-        if (isForAnotherOrg(org.id, subscription) || (price.kind === "foreign" && !saved) || (price.kind === "unknown" && !own)) {
+        if (isForAnotherOrg(org.id, subscription) || price.kind === "foreign" || (price.kind === "unknown" && !own)) {
           await alertBilling(org, {
             action: "billing.payment_rejected", ref: invoice.id, subject: "pago sin registrar",
             text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}, suscripción ${subscription.id}), pero no se pudo comprobar que sea la mensualidad de este cliente. No se registró ni se extendió su vigencia. Revísalo en Stripe.`,
@@ -119,10 +119,10 @@ export async function POST(req: NextRequest) {
           const out = await recordPayment(org.id, { amountMxn, method: "STRIPE", periodEnd: new Date(Math.max(...ends) * 1000), externalRef: invoice.id });
           if (out.applied) await logAudit({ organizationId: org.id, action: "billing.payment", resource: "Organization", resourceId: org.id, metadata: { source: "stripe", invoice: invoice.id, periodEnd: out.periodEnd.toISOString() } });
         }
-        if (price.kind === "unknown" || price.kind === "foreign") {
+        if (price.kind === "unknown") {
           await alertBilling(org, {
             action: "billing.payment_unrecognized_price", ref: invoice.id, subject: "pago con un precio sin reconocer",
-            text: `${ends.length ? `Se registró su pago de $${amountMxn} MXN` : `Stripe cobró $${amountMxn} MXN, sin un periodo que registrar`} (factura ${invoice.id}). Su plan y sus módulos no cambiaron, porque ${price.kind === "foreign" ? "el precio es el pactado con otro cliente" : price.reason}. Precio: ${price.priceId}. Revisa su suscripción en Stripe y el precio en Admin → Planes.`,
+            text: `${ends.length ? `Se registró su pago de $${amountMxn} MXN` : `Stripe cobró $${amountMxn} MXN, sin un periodo que registrar`} (factura ${invoice.id}). Su plan y sus módulos no cambiaron, porque ${price.reason}. Precio: ${price.priceId}. Revisa su suscripción en Stripe y el precio en Admin → Planes.`,
             metadata: { invoice: invoice.id, subscription: subscription.id, priceId: price.priceId, amountMxn },
           });
         }

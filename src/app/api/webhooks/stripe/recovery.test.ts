@@ -137,7 +137,7 @@ describe("precio sin reconocer", () => {
     expect(notifyAdmins).toHaveBeenCalledTimes(2);
   });
 
-  it("un precio de dos planes es ambiguo: no adivina, salvo que Reymen anotara el plan al contratar", async () => {
+  it("un precio de dos planes es ambiguo: no cambia el plan ni con metadatos", async () => {
     db.tables.planRevision.push({ id: "r1", planId: "plan_business", version: 2, snapshot: { stripePriceId: "price_viejo" } });
     expect((await plansForPriceId("price_viejo")).sort()).toEqual(["business", "professional"]);
     expect(await planForPriceId("price_viejo")).toBeNull();
@@ -147,7 +147,7 @@ describe("precio sin reconocer", () => {
     expect([payments().length, org().plan]).toEqual([1, "starter"]);
     expect(lastAlert()).toContain("varios planes");
     await send("customer.subscription.updated", sub("price_viejo", { metadata: { organizationId: "org_1", plan: "business" } }));
-    expect(org().plan).toBe("business");
+    expect(org().plan).toBe("starter");
   });
 
   it("si la suscripción cambia de estado con un precio sin reconocer, el estado se actualiza y avisa una vez", async () => {
@@ -185,7 +185,7 @@ describe("precio pactado y de otra organización", () => {
     expect(notifyAdmins).not.toHaveBeenCalled();
   });
 
-  it("el precio pactado con otro cliente no liga una suscripción nueva; si es la ya ligada, registra el pago y avisa", async () => {
+  it("el precio pactado con otro cliente no liga una suscripción nueva; si es la ya ligada, rechaza el pago y avisa", async () => {
     db.tables.stripeContractPrice.push({ id: "c1", organizationId: "org_2", amountCents: 75000, stripePriceId: "price_de_dos" });
     const s = sub("price_de_dos");
     org().stripeSubscriptionId = null;
@@ -196,8 +196,8 @@ describe("precio pactado y de otra organización", () => {
     quiet.mockRestore();
     org().stripeSubscriptionId = "sub_1";
     expect(await send("invoice.paid", invoice("in_2", 31))).toBe(200);
-    expect([payments().length, org().plan]).toEqual([1, "professional"]);
-    expect(lastAlert()).toContain("pactado con otro cliente");
+    expect([payments().length, org().plan]).toEqual([0, "professional"]);
+    expect(lastAlert()).toContain("No se registró");
   });
 });
 

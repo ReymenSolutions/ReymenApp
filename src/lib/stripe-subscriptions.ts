@@ -23,9 +23,6 @@ export async function resolveSubscriptionPrice(organizationId: string, subscript
   if (contract) return { kind: "contract" };
   const plans = await plansForPriceId(priceId);
   if (plans.length === 1) return { kind: "plan", plan: plans[0] };
-  // Con un precio de varios planes solo vale el plan que Reymen anotó al contratar.
-  const contracted = subscription.metadata?.plan;
-  if (contracted && plans.includes(contracted)) return { kind: "plan", plan: contracted };
   return { kind: "unknown", priceId, reason: plans.length ? `el precio es o fue de varios planes (${plans.join(", ")})` : "el precio no es ni fue de ningún plan" };
 }
 
