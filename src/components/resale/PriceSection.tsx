@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { ScarcityForm, emptyScarcity, scarcityComplete, toScarcityPayload, type ScarcityValue } from "./ScarcityForm";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
-import { useUnsavedForm, useResaleHasUnsavedChanges } from "./UnsavedChanges";
+import { useUnsavedForm, useResaleHasUnsavedChanges, useResaleReview } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Calc = { newPriceReference: string | null; marketCeiling: string | null; profitableFloor: string | null; suggestedListPrice: string | null; suggestedFloorPrice: string | null; steps: string[]; confidence: string; flags: string[]; costTotal: string | null };
@@ -40,6 +40,7 @@ export function PriceSection(props: Parameters<typeof PriceSectionContent>[0]) {
 function PriceSectionContent(props: { lang: Lang; productId: string; version: number; soldOut?: boolean; lost?: boolean; condition: string; hasCost: boolean; minProfitSet: boolean; approved: Approved | null; calc: Calc; evidence: Ev[]; history: { id: string; list: string | null; floor: string | null; at: string; reason: string | null; profitAtList: string | null; profitAtFloor: string | null; minProfit?: string | null; previousMinProfit?: string | null }[] }) {
   const { lang, calc, approved } = props;
   const t = tr(lang);
+  const { reviewing } = useResaleReview();
   const [mode, setMode] = useState<"view" | "evidence" | "approve">(approved ? "view" : props.evidence.length ? "approve" : "evidence");
   const cost = num(calc.costTotal);
   // Verde solo si la fuente es confiable Y el precio deja la ganancia pedida; si no, amarillo con la explicación.
@@ -67,7 +68,7 @@ function PriceSectionContent(props: { lang: Lang; productId: string; version: nu
             <p className="mt-3 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{props.lost ? t("Pieza dañada o perdida: este precio queda como historial. Si fue un error, deshazlo arriba.", "Damaged or lost item: this price stays as history. If it was a mistake, undo it above.") : t("Producto vendido: este precio queda como historial. Si te llegan más piezas, súmalas en «Corregir datos» y podrás cambiarlo.", "Sold product: this price stays as history. If you get more items, add them in “Edit details” to change it.")}</p>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button className={btnSecondary} onClick={() => setMode("approve")}>{t("Cambiar precio", "Change price")}</button>
+              <button className={btnSecondary} disabled={reviewing} onClick={() => setMode("approve")}>{t("Cambiar precio", "Change price")}</button>
               <button className={btnSoft} onClick={() => setMode("evidence")}>{t("Revisar precio", "Re-check price")}</button>
             </div>
           )}

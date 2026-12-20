@@ -2,6 +2,8 @@
 
 Estado: construido en la rama `claude/reventa-fase1` y probado en local. **No está en producción.** Se despliega primero a TEST.
 
+19-dic-2026 · «Cambiar precio» espera a que «Ver nuevo» termine de actualizar la ficha. Regresión cubierta sin BD y e2e de dos pestañas pendiente de CI.
+
 ## Funcionando (probado)
 
 | Criterio (prompt) | Cómo se probó |
