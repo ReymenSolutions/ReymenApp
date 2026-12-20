@@ -1,5 +1,6 @@
 "use server";
 
+import { approval } from "@/lib/workshop/approval";
 import { parseWorkshopMileage } from "@/lib/workshop/mileage";
 import { createHash } from "node:crypto";
 import { setMaintenanceConsent } from "@/lib/workshop/maintenance-reminders";
@@ -455,19 +456,19 @@ export async function markWorkshopQuoteSent(quoteId: string) {
   revalidatePath("/portal/workshop");
 }
 
-export async function approveWorkshopQuote(quoteId: string, via: string) {
+export async function approveWorkshopQuote(quoteId: string, evidence: unknown) {
   const { orgId, userId } = await requireWorkshopOwner();
-  const medium = z.string().trim().min(2).max(80).safeParse(via);
-  if (!medium.success) throw new UserError("Indica cómo autorizó el cliente");
-  const quote = await prisma.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, select: { enviadaEn: true, vigenciaDias: true, estado: true } });
-  if (!quote || quote.estado !== "ENVIADA" || !quote.enviadaEn) throw new UserError("Solo se puede aprobar una cotización enviada");
+  const medium = approval.safeParse(evidence);
+  if (!medium.success) throw new UserError("Elige el medio y completa la evidencia de autorización.");
+  const quote = await prisma.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, select: { enviadaEn: true, vigenciaDias: true, estado: true, aprobacionDetalle:true, updatedAt:true } });
+  if (!quote || !(quote.estado === "ENVIADA" || (quote.estado === "APROBADA" && !quote.aprobacionDetalle)) || !quote.enviadaEn) throw new UserError("Solo se puede aprobar una cotización enviada");
   if (quote.enviadaEn.getTime() + quote.vigenciaDias * 86_400_000 < Date.now()) {
     await prisma.workshopQuote.updateMany({ where: { id: quoteId, organizationId: orgId, estado: "ENVIADA" }, data: { estado: "VENCIDA" } });
     throw new UserError("La cotización venció; crea una nueva con precios actualizados");
   }
-  const updated = await prisma.workshopQuote.updateMany({ where: { id: quoteId, organizationId: orgId, estado: "ENVIADA" }, data: { estado: "APROBADA", aprobadaEn: new Date(), aprobadaVia: medium.data } });
+  const updated = await prisma.workshopQuote.updateMany({ where: { id: quoteId, organizationId: orgId, estado: quote.estado, updatedAt:quote.updatedAt }, data: { estado: "APROBADA", aprobacionDetalle:medium.data,...(quote.estado === "ENVIADA" ? {aprobadaEn: new Date(), aprobadaVia: medium.data.via} : {}) } });
   if (!updated.count) throw new UserError("Solo se puede aprobar una cotización enviada");
-  await logAudit({ organizationId: orgId, userId, action: "workshop.quote.approved", resource: "WorkshopQuote", resourceId: quoteId, metadata: { via: medium.data } });
+  await logAudit({ organizationId: orgId, userId, action: "workshop.quote.approved", resource: "WorkshopQuote", resourceId: quoteId, metadata: { via: medium.data.via } });
   revalidatePath("/portal/workshop");
 }
 
@@ -484,6 +485,8 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id = ${quoteId} AND "organizationId" = ${orgId} FOR UPDATE`;
     const quote = await tx.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, include: { vehicle: true, items: true } });
     if (!quote || quote.estado !== "APROBADA" || !quote.aprobadaEn || !quote.aprobadaVia) throw new UserError("Solo una cotización aprobada se puede convertir");
+    if (!approval.safeParse(quote.aprobacionDetalle).success)
+      throw new UserError("Elige el medio y completa la evidencia de autorización.");
     if (!quote.enviadaEn || quote.enviadaEn.getTime() + quote.vigenciaDias * 86_400_000 < Date.now()) throw new UserError("La cotización venció; crea una nueva con precios actualizados");
     if (!quote.folio || (!quote.vehicle.placas && !(quote.sinPlacasMotivo && quote.identificacionSinPlacas)) || quote.vehicle.kilometrajeActual === null) throw new UserError("Faltan datos obligatorios del vehículo");
     const year = new Date().getUTCFullYear();

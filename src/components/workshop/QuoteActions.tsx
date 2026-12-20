@@ -14,7 +14,7 @@ import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { getErrorMessage } from "@/lib/user-error";
 
 export function QuoteActions({
-  scope, id, version,
+  scope, id, version, needsEvidence,
   folio,
   estado,
   lang,
@@ -26,6 +26,7 @@ export function QuoteActions({
 }: {
   scope: string;
   version: string;
+  needsEvidence:boolean;
   id: string;
   folio: string | null;
   estado: string;
@@ -45,7 +46,7 @@ export function QuoteActions({
   const refresh = useRefreshSuccess();
   const [preview,setPreview] = useState("");
   const [busy, setBusy] = useState(false);
-  const [via, setVia] = useState("WhatsApp");
+  const [via, setVia] = useState("");
   const [method, setMethod] = useState<
     "EFECTIVO" | "TRANSFERENCIA" | "TARJETA"
   >("EFECTIVO");
@@ -136,33 +137,32 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
           {es ? "Enviar por WhatsApp" : "Send via WhatsApp"}
         </a>
       )}
-      {estado === "ENVIADA" && (
-        <>
-          <select
-            aria-label={es ? "Medio de aprobación" : "Approval method"}
-            value={via}
-            onChange={(event) => setVia(event.target.value)}
-            className={button}
-          >
-            <option>WhatsApp</option>
-            <option>{es ? "En persona" : "In person"}</option>
-            <option>{es ? "Llamada" : "Phone call"}</option>
-          </select>
-          <button
-            className={primary}
-            disabled={busy}
-            onClick={() =>
-              run(
-                () => approveWorkshopQuote(id, via),
-                es ? "Aprobación registrada" : "Approval recorded",
-              )
-            }
-          >
-            {es ? "Registrar aprobación" : "Record approval"}
-          </button>
-        </>
+      {(estado === "ENVIADA" || (estado === "APROBADA" && needsEvidence)) && (
+        <form className="grid w-full min-w-0 gap-2" onSubmit={e=>{
+          e.preventDefault();
+          const evidence = Object.fromEntries(new FormData(e.currentTarget));
+          void run(()=>approveWorkshopQuote(id,evidence),es?"Autorización registrada":"Approval recorded");
+        }}>
+          <label>{es?"Medio de aprobación":"Approval method"}
+            <select name="via" required value={via} onChange={e=>setVia(e.target.value)} className={button}>
+              <option value="">{es?"Selecciona":"Choose"}</option>
+              <option>WhatsApp</option>
+              <option value="En persona">{es?"En persona":"In person"}</option>
+              <option value="Llamada">{es?"Llamada":"Phone call"}</option>
+            </select>
+          </label>
+          {via === "WhatsApp" ? <label>{es?"Referencia o fecha del mensaje":"Message reference or date"}
+            <input className="block w-full min-w-0 rounded border p-2" name="reference" required minLength={3} maxLength={300}/>
+          </label> : via && <>
+            <label>{es?"Quién autorizó":"Approved by"}<input name="name" required minLength={2} maxLength={120} className="block w-full rounded border p-2"/></label>
+            <label>{es?"Fecha y hora del taller":"Workshop date and time"}<input type="datetime-local" name="when" required className="block w-full min-w-0 rounded border p-2"/></label>
+            <label>{es?"Nota":"Note"}<textarea name="note" required minLength={3} maxLength={500} className="block w-full rounded border p-2"/></label>
+            <p>{es?"Pide también confirmación por WhatsApp.":"Ask for WhatsApp confirmation too."}</p>
+          </>}
+          <button className={primary} disabled={busy || !via}>{es?"Registrar aprobación":"Record approval"}</button>
+        </form>
       )}
-      {estado === "APROBADA" && (
+      {estado === "APROBADA" && !needsEvidence && (
         <button
           className={primary}
           disabled={busy}
@@ -186,7 +186,7 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
         <strong>{es ? "Pagada" : "Paid"}</strong>
       )}
       {!order?.canceled && <PaymentReceipt es={es} attempt={attempt} balance={order?.balance ?? total}/>}
-      {!attempt.receipt && !attempt.failed && !attempt.checking && (estado === "APROBADA" || (order && !order.canceled)) &&
+      {!attempt.receipt && !attempt.failed && !attempt.checking && ((estado === "APROBADA" && !needsEvidence) || (order && !order.canceled)) &&
         Number(order?.balance ?? total) > 0 &&
         (confirmPay ? (
           <>

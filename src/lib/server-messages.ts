@@ -7,6 +7,7 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Elige el medio y completa la evidencia de autorización.": "Choose the approval method and provide the supporting details.",
   "La cotización cambió. Revisa la vista previa antes de emitir.": "The quote changed. Review the preview before issuing.",
   "Placas y VIN no coinciden con el mismo vehículo. Revisa ambos.": "The plates and VIN do not match the same vehicle. Check both.",
   "El vehículo cambió. Vuelve a comprobar la ficha.": "Vehicle details changed. Review them again.",

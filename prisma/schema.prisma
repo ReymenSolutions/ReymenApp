@@ -1625,6 +1625,7 @@ model WorkshopQuote {
   aprobadaEn DateTime?
   enviadaEn DateTime?
   aprobadaVia String?
+  aprobacionDetalle Json?
   notas String? @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
