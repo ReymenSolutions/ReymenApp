@@ -31,3 +31,4 @@
 - [x] PDF de orden, solicitud de factura, vigencia/garantía, datos de próximo servicio y catálogo editable de servicios provisionales. Los recordatorios automáticos son de la fase siguiente.
 - [ ] Landing bilingüe y conexión a CRM implementadas con compuerta cerrada; falta el logotipo limpio verificable y la validación del flujo real en navegador antes de publicarla.
 - [ ] Pruebas de aceptación y revisión de seguridad antes de activar `WORKSHOP` en producción.
+- [ ] El mecánico puede deducir el saldo probando importes en el aviso de pago ("El pago supera el saldo pendiente", `reportWorkshopPayment`); limitar intentos o no distinguir el rechazo.
