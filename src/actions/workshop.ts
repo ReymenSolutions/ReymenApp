@@ -1053,21 +1053,34 @@ export async function setWorkshopNextService(vehicleId: string, rawKm: number | 
   revalidatePath("/portal/workshop");
 }
 
-export async function deliverWorkshopOrder(orderId: string, kilometrajeEntrega: number, refaccionesEntregadas: boolean) {
+const deliveryInput = z.object({
+  version: z.string().datetime(), confirmed:z.literal(true), unchanged:z.boolean(),
+  parts:z.enum(["NONE","RETURNED","KEPT"]), mileage:z.number().int().min(0).max(10000000).nullable(),
+  unreadable:z.boolean(), reason:z.string().trim().max(500),
+});
+
+export async function deliverWorkshopOrder(orderId:string, input:z.input<typeof deliveryInput>) {
   const { orgId, userId, assignment } = await requireWorkshopOperator();
-  if (!Number.isInteger(kilometrajeEntrega) || kilometrajeEntrega < 0) throw new UserError("Kilometraje de entrega inválido");
+  const parsed = deliveryInput.safeParse(input);
+  if (!parsed.success) throw new UserError("Confirma kilometraje y piezas antes de entregar.");
+  const { mileage:kilometrajeEntrega, parts, version, unchanged, unreadable, reason } = parsed.data;
+  const refaccionesEntregadas = parts === "NONE" ? null : parts === "RETURNED";
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
-    const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true, creditoAutorizadoNota: true, vehicleId: true, kilometrajeIngreso: true } });
+    const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true, creditoAutorizadoNota: true, vehicleId: true, updatedAt:true, kilometrajeIngreso: true } });
     if (!order || order.estado !== "LISTA_PARA_ENTREGA") throw new UserError("La orden no está lista para entregar");
-    if (order.kilometrajeIngreso !== null && kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
+    if (order.updatedAt.toISOString() !== version) throw new UserError("La orden cambió; recarga antes de continuar");
+    if (unreadable ? kilometrajeEntrega !== null || reason.length < 3 || unchanged :
+        kilometrajeEntrega === null || unchanged !== (order.kilometrajeIngreso === kilometrajeEntrega))
+      throw new UserError("Confirma kilometraje y piezas antes de entregar.");
+    if (kilometrajeEntrega !== null && order.kilometrajeIngreso !== null && kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
     if (order.saldo.gt(0) && (!order.creditoAutorizadoEn || !order.creditoAutorizadoNota)) throw new UserError("Cobra el saldo o registra crédito explícito antes de entregar");
     const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "ENTREGA" } });
     if (!photos) throw new UserError("Sube al menos una foto de entrega");
-    await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { estado: "ENTREGADA", entregadaEn: new Date(), kilometrajeEntrega, refaccionesEntregadas } });
-    await tx.workshopVehicle.update({ where: { id: order.vehicleId }, data: { kilometrajeActual: kilometrajeEntrega } });
+    await tx.workshopWorkOrder.update({ where: { id: orderId }, data: { estado: "ENTREGADA", entregadaEn: new Date(), kilometrajeEntrega, refaccionesEntregadas, sinRefacciones:parts==="NONE", motivoOdometroEntrega:unreadable ? reason : null } });
+    if (kilometrajeEntrega !== null) await tx.workshopVehicle.update({ where: { id: order.vehicleId }, data: { kilometrajeActual: kilometrajeEntrega } });
   });
-  await logAudit({ organizationId: orgId, userId, action: "workshop.order.deliver", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { kilometrajeEntrega, refaccionesEntregadas } });
+  await logAudit({ organizationId: orgId, userId, action: "workshop.order.deliver", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { kilometrajeEntrega, parts, unchanged, unreadable } });
   revalidatePath("/portal/workshop");
   return result;
 }

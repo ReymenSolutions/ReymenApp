@@ -21,8 +21,13 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
   const [creditReason,setCreditReason] = useState("");
   const [creditNote, setCreditNote] = useState("");
   const [deliveryKm, setDeliveryKm] = useState("");
-  const [partsReturned, setPartsReturned] = useState(false);
+  const [parts,setParts] = useState<"NONE"|"RETURNED"|"KEPT"|"">("");
+  const [same,setSame] = useState(false);
+  const [noReading,setNoReading] = useState(false);
+  const [exitReason,setExitReason] = useState("");
+  const mileage = noReading ? null : same ? kilometrajeIngreso : deliveryKm ? Number(deliveryKm) : null;
   const es = lang === "es";
+  const partsLabel = { NONE:es?"No se sustituyeron piezas":"No parts replaced", RETURNED:es?"Piezas entregadas":"Parts returned", KEPT:es?"Piezas no entregadas":"Parts not returned" };
   const button = "rounded-md bg-[#245A9F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1C4A84] disabled:opacity-50";
   const field = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
   const steps: Record<string, [string, string, string, string]> = {
@@ -151,7 +156,25 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
           void run(async ()=>{await authorizeWorkshopCredit(id,creditNote,version,creditReason);setCreditNote("");setCreditReason("");},es?"Crédito registrado":"Credit recorded");
         }}>{canCollectDelivered ? (es?"Corregir crédito":"Correct credit") : (es?"Autorizar crédito":"Authorize credit")}</button>
       </div>}
-      <div className="flex flex-wrap items-center gap-2"><input aria-label={es ? "Kilometraje de entrega" : "Delivery mileage"} className={`${field} max-w-44`} type="number" min={kilometrajeIngreso ?? 0} value={deliveryKm} onChange={(event) => setDeliveryKm(event.target.value)} /><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={partsReturned} onChange={(event) => setPartsReturned(event.target.checked)} />{es ? "Refacciones usadas entregadas" : "Replaced parts handed over"}</label><button className={button} disabled={busy || !deliveryKm} onClick={() => run(() => deliverWorkshopOrder(id, Number(deliveryKm), partsReturned), es ? "Orden entregada" : "Order delivered")}>{es ? "Marcar entregada" : "Mark delivered"}</button></div>
+      <div className="grid min-w-0 gap-2">
+        <label><input type="checkbox" checked={noReading} onChange={e=>{setNoReading(e.target.checked);setSame(false);}}/> {es?"Odómetro no legible al entregar":"Unreadable odometer at delivery"}</label>
+        {noReading ? <label>{es?"Motivo":"Reason"}<input className={field} value={exitReason} onChange={e=>setExitReason(e.target.value)}/></label> : <>
+          {kilometrajeIngreso !== null && <label><input type="checkbox" checked={same} onChange={e=>setSame(e.target.checked)}/> {es?"Sin cambio desde el ingreso":"Unchanged since arrival"} · {kilometrajeIngreso} km</label>}
+          {!same && <label>{es?"Kilometraje de entrega":"Delivery mileage"}<input className={field} type="number" min={kilometrajeIngreso ?? 0} value={deliveryKm} onChange={e=>setDeliveryKm(e.target.value)}/></label>}
+        </>}
+        {(["NONE","RETURNED","KEPT"] as const).map(option=><label key={option}>
+          <input type="radio" name={"parts-"+id} checked={parts===option} onChange={()=>setParts(option)}/> {partsLabel[option]}
+        </label>)}
+        {!same && !noReading && mileage !== null && mileage===kilometrajeIngreso && <p>{es?"Confirma que no cambió el kilometraje.":"Confirm that mileage is unchanged."}</p>}
+        <button className={button} disabled={busy || !parts || (noReading ? exitReason.trim().length<3 : mileage===null || (!same && mileage===kilometrajeIngreso))} onClick={()=>{
+          if (!parts) return;
+          const credit = saldo === undefined ? (es?"Caja comprobará el saldo.":"The register will check the balance.") :
+            (es?"Saldo $":"Balance $")+saldo+" "+(creditTerms ?? "");
+          if(!window.confirm([folio,partsLabel[parts],noReading ? exitReason : mileage+" km",credit,es?"¿Cerrar y entregar?":"Close and deliver?"].join("\n"))) return;
+          void run(()=>deliverWorkshopOrder(id,{version,confirmed:true,parts,unchanged:same,mileage,unreadable:noReading,reason:exitReason}),
+            es?"Orden entregada":"Order delivered");
+        }}>{es?"Marcar entregada":"Mark delivered"}</button>
+      </div>
     </div>}
   </div>;
 }

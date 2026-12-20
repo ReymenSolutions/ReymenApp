@@ -494,7 +494,10 @@ describe("workshop tenant integration", () => {
       auth.mockResolvedValue({ user: { id: ownerId, role: "OWNER", organizationId: orgA.id } });
     }
     expect((await addPhoto("ENTREGA")).status).toBe(201);
-    await expect(deliverWorkshopOrder(order.id, 30001, true)).rejects.toThrow(/saldo/i);
+    const delivery = {version:await orderVersion(order.id),confirmed:true as const,mileage:30001,parts:"RETURNED" as const,unchanged:false,unreadable:false,reason:""};
+    await expect(deliverWorkshopOrder(order.id,{...delivery,mileage:29999})).rejects.toThrow(/menor/);
+    await expect(deliverWorkshopOrder(order.id,{...delivery,mileage:30000})).rejects.toThrow(/Confirma/);
+    await expect(deliverWorkshopOrder(order.id,delivery)).rejects.toThrow(/saldo/i);
     const paymentKey = crypto.randomUUID();
     const payment = await recordWorkshopOrderPayment(order.id, { requestKey: paymentKey, monto: "400.00", metodo: "EFECTIVO" });
     expect((await recordWorkshopOrderPayment(order.id, { requestKey: paymentKey, monto: "400.00", metodo: "EFECTIVO" })).id).toBe(payment.id);
@@ -504,7 +507,7 @@ describe("workshop tenant integration", () => {
     await expect(authorizeWorkshopCredit(order.id,"Cambio sin autorización",creditVersion)).rejects.toThrow("cambió");
     await expect(authorizeWorkshopCredit(order.id,"Cambio sin autorización",await orderVersion(order.id))).rejects.toThrow("motivo");
     await authorizeWorkshopCredit(order.id,"Pago en ocho días",await orderVersion(order.id),"Solicitud escrita del cliente");
-    await deliverWorkshopOrder(order.id, 30001, true);
+    await deliverWorkshopOrder(order.id,{...delivery,version:await orderVersion(order.id)});
     expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).estado).toBe("ENTREGADA");
     await expect(setWorkshopInvoiceRequested(order.id, false)).rejects.toThrow(/no disponible/i);
     await recordWorkshopOrderPayment(order.id, { requestKey: crypto.randomUUID(), monto: "75.60", metodo: "TARJETA" });

@@ -1721,6 +1721,8 @@ model WorkshopWorkOrder {
   entregadaEn DateTime?
   kilometrajeEntrega Int?
   refaccionesEntregadas Boolean?
+  sinRefacciones Boolean?
+  motivoOdometroEntrega String?
   garantiaDias Int @default(90)
   garantiaKm Int @default(5000)
   facturaSolicitada Boolean @default(false)

@@ -7,6 +7,7 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Confirma kilometraje y piezas antes de entregar.": "Confirm mileage and parts before delivery.",
   "Escribe el motivo de la corrección en al menos diez caracteres.": "Enter a correction reason of at least ten characters.",
   "Completa combustible, kilometraje o motivo, daños y objetos de valor. Sube fotos de recepción.": "Complete fuel, mileage or reason, damage and valuables. Upload arrival photos.",
   "Indica el combustible y el kilometraje o el motivo de lectura imposible.": "Enter fuel and mileage or explain why the odometer cannot be read.",
