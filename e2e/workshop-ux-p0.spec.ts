@@ -188,3 +188,18 @@ test("P0-01 · completar placas y km en el mismo borrador", async ({page}) => {
   expect(await db.workshopQuote.count({where:{vehicleId:vehicle.id,folio:{not:null}}})).toBe(1);
   await fits(page);
 });
+
+test("P1-19 · conciliar 51 movimientos de Caja por folio", async ({page}) => {
+  const order = await db.workshopWorkOrder.findFirstOrThrow({where:{organizationId}});
+  const concepto = "PruebaUX19-"+Date.now();
+  await db.workshopCashMovement.createMany({data:Array.from({length:51},()=>({
+    organizationId,workOrderId:order.id,concepto,tipo:"INGRESO" as const,metodo:"TARJETA" as const,monto:"1.21"}))});
+  await page.goto(root+"?tab=cash&status=income&q="+concepto);
+  await expect(page.getByText("Ingresos · $61.71 MXN")).toBeVisible();
+  const items=page.getByRole("listitem").filter({hasText:concepto});
+  await expect(items).toHaveCount(50);
+  await page.getByRole("link",{name:"Siguiente"}).click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText(order.folio);
+  await fits(page);
+});
