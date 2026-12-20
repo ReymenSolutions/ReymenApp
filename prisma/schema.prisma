@@ -10,6 +10,7 @@ datasource db {
 // ─── TENANT ──────────────────────────────────────────────────────
 
 model Organization {
+  mechanicDrafts WorkshopMechanicDraft[]
   fiscalConfigs OrganizationFiscalConfig[]
   fiscalCustomers CustomerFiscalData[]
   workshopInvoices WorkshopInvoice[]
@@ -204,6 +205,7 @@ model Organization {
 // ─── USERS & AUTH ─────────────────────────────────────────────────
 
 model User {
+  mechanicDrafts WorkshopMechanicDraft[]
   markChatSettings MarkChatSettings[]
   markChatPilots MarkChatPilot[] @relation("MarkChatPilotCreator")
   markChatTurns MarkChatTurn[] @relation("MarkChatTurnCreator")
@@ -1649,7 +1651,23 @@ model WorkshopLeadRequest {
   @@index([organizationId, vehicleId])
 }
 
+model WorkshopMechanicDraft {
+  id String @id @default(cuid())
+  organizationId String
+  authorId String
+  requestKey String
+  content Json
+  quoteId String? @unique
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+  quote WorkshopQuote? @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, createdAt])
+}
+
 model WorkshopQuote {
+  mechanicDraft WorkshopMechanicDraft?
   sinPlacasMotivo String?
   identificacionSinPlacas String?
   odometroMotivo String?

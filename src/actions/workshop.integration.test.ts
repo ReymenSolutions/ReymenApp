@@ -80,6 +80,7 @@ describe("workshop tenant integration", () => {
       await prisma.workshopPurchase.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopOrderItem.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopWorkOrder.deleteMany({ where: { organizationId: orgA.id } });
+      await prisma.workshopMechanicDraft.deleteMany({where:{organizationId:orgA.id}});
       await prisma.workshopQuoteItem.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopQuote.deleteMany({ where: { organizationId: orgA.id } });
       await prisma.workshopLeadRequest.deleteMany({ where: { organizationId: orgA.id } });
@@ -581,14 +582,14 @@ describe("workshop tenant integration", () => {
     }
   });
 
-  it("lets mechanics open customer quote PDFs without granting financial actions or cross-org access", async () => {
+  it("impide al mecánico descargar precios incluso mediante el enlace de impresión", async () => {
     const quote = await prisma.workshopQuote.findUniqueOrThrow({ where: { id: quoteId } });
     const order = await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { quoteId } });
     const photo = await prisma.workshopPhoto.findFirstOrThrow({ where: { organizationId: orgA.id } });
     try {
       auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });
-      expect((await downloadQuotePdf(new Request("http://localhost/quote"), { params: Promise.resolve({ id: quote.id }) })).status).toBe(200);
-      expect((await downloadQuotePdf(new Request("http://localhost/quote?print=1"), { params: Promise.resolve({ id: quote.id }) })).headers.get("content-disposition")).toMatch(/^inline;/);
+      expect((await downloadQuotePdf(new Request("http://localhost/quote"), { params: Promise.resolve({ id: quote.id }) })).status).toBe(403);
+      expect((await downloadQuotePdf(new Request("http://localhost/quote?print=1"), { params: Promise.resolve({ id: quote.id }) })).status).toBe(403);
       expect((await downloadOrderPdf(new Request("http://localhost/order"), { params: Promise.resolve({ id: order.id }) })).status).toBe(403);
       await expect(issueWorkshopQuote(quote.id)).rejects.toThrow(/No autorizado/i);
       await expect(setWorkshopInvoiceRequested(order.id, false)).rejects.toThrow(/No autorizado/i);
@@ -884,6 +885,38 @@ describe("workshop tenant integration", () => {
     auth.mockResolvedValue({user:{id:ownerId,role:"AGENT",organizationId:orgA.id}});
     await expect(refundWorkshopOrder(order.id,refund)).rejects.toThrow(/autorizado/i);
     auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});
+  });
+
+  it("separa la propuesta técnica, protege precios y permite cotizarla una sola vez",async()=>{
+    const {saveMechanicDraft,recoverMechanicDraft,searchWorkshopParts}=await import("./workshop");
+    const author=await createTestUser(orgA.id,"AGENT","mechanic-draft");
+    const scope=JSON.stringify([orgA.id,author.id]), key=crypto.randomUUID();
+    const line={tipo:"MANO_DE_OBRA" as const,concepto:"Cambiar filtro",cantidad:"1",unidad:"hora"};
+    const content={vehicle:"UX-232",title:"Servicio",lines:[line]};
+    const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id}});
+    const priced={vehicleId:vehicle.id,servicioTitulo:content.title,items:[{...line,precioUnitarioNeto:"100"}]};
+    try {
+      auth.mockResolvedValue({user:{id:author.id,role:"AGENT",organizationId:orgA.id}});
+      await expect(saveMechanicDraft(scope,key,{...content,lines:priced.items})).rejects.toThrow();
+      const result=await saveMechanicDraft(scope,key,content);
+      expect(await saveMechanicDraft(scope,key,content)).toEqual(result);
+      expect(result).toEqual({id:expect.any(String),label:"Servicio",conflict:false});
+      expect(await recoverMechanicDraft(scope,key)).toEqual({id:result.id,label:"Servicio"});
+      const input={...priced,mechanicDraftId:result.id};
+      await expect(searchWorkshopParts("Filtro",1)).rejects.toThrow(/autorizado/);
+      await expect(createWorkshopQuote(input)).rejects.toThrow(/autorizado/);
+      await expect(markWorkshopQuoteSent(quoteId)).rejects.toThrow(/autorizado/);
+      await expect(convertWorkshopQuote(quoteId)).rejects.toThrow(/autorizado/);
+      auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgB.id}});
+      const other=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgB.id}});
+      await expect(createWorkshopQuote({...input,vehicleId:other.id})).rejects.toThrow();
+      auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});
+      const [one,two]=await Promise.all([createWorkshopQuote(input),createWorkshopQuote(input)]);
+      expect(one.id).toBe(two.id);
+      expect(await prisma.workshopMechanicDraft.findUnique({where:{id:result.id}})).toMatchObject({quoteId:one.id});
+      auth.mockResolvedValue({user:{id:author.id,role:"AGENT",organizationId:orgA.id}});
+      expect(await recoverMechanicDraft(scope,key)).toEqual({id:result.id,label:"Servicio"});
+    } finally {auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});}
   });
 
   it("B4 · emite con los datos actuales sin cambiar las excepciones de un folio anterior",async()=>{

@@ -320,8 +320,8 @@ export function WorkshopGuide({
         <p className="mt-2 text-sm text-slate-600">
           {mechanic
             ? es
-              ? "Como mecánico, trabaja desde tus órdenes asignadas. El administrador prepara la cotización, registra la aprobación y confirma los pagos."
-              : "As a mechanic, work from your assigned orders. The administrator prepares quotes, records approval and confirms payments."
+              ? "En Órdenes puedes preparar una cotización sin precios. Escribe el identificador del vehículo, el trabajo, las piezas y cantidades. Administración revisa el borrador, pone los precios y emite."
+              : "In Orders you can prepare an unpriced quote. Enter the vehicle ID, work, parts and quantities. Office staff review the draft, set prices and issue the quote."
             : es
               ? "El administrador gestiona cotizaciones, precios y caja; el mecánico realiza el trabajo, completa el checklist y sube fotos."
               : "The administrator manages quotes, prices and cash; the mechanic performs the work, completes the checklist and uploads photos."}

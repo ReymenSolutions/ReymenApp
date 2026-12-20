@@ -1,5 +1,6 @@
 "use server";
 
+import { mechanicContent, type MechanicContent } from "@/lib/workshop/mechanic-draft";
 import { identifierKey, placeholderIdentifier } from "@/lib/workshop/vehicle-identity";
 import { completeChecklist } from "@/lib/workshop/reception";
 import { approval } from "@/lib/workshop/approval";
@@ -235,7 +236,44 @@ export async function recoverManualQuote(scope: string, key: string) {
   return row && { id: row.id, label: row.servicioTitulo + " · $" + row.total.toFixed(2) };
 }
 
+async function mechanicSession(scope:string) {
+  const {orgId,userId,assignment}=await requireWorkshopOperator();
+  if (!assignment.mecanicoAsignadoId || !scope) throw new UserError("No autorizado");
+  checkScope(scope,orgId,userId);
+  return {organizationId:orgId,authorId:userId};
+}
+
+export async function recoverMechanicDraft(scope:string,key:string) {
+  const actor=await mechanicSession(scope);
+  const row=await prisma.workshopMechanicDraft.findFirst({where:{...actor,requestKey:z.string().uuid().parse(key)},
+    select:{id:true,content:true}});
+  return row && {id:row.id,label:mechanicContent.parse(row.content).title};
+}
+
+export async function saveMechanicDraft(scope:string,key:string,input:MechanicContent) {
+  const actor=await mechanicSession(scope);
+  const parsed=mechanicContent.safeParse(input);
+  if (!parsed.success) throw new UserError("Revisa el vehículo, el trabajo y las cantidades del borrador.");
+  const requestKey=z.string().uuid().parse(key);
+  const result=await prisma.$transaction(async tx=>{
+    const {organizationId}=actor;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}),hashtext(${requestKey}))`;
+    const prior=await tx.workshopMechanicDraft.findUnique({where:{organizationId_requestKey:{organizationId,requestKey}},
+      select:{id:true,authorId:true,content:true}});
+    if (prior) {
+      if (prior.authorId!==actor.authorId) throw new UserError("No autorizado");
+      const old=mechanicContent.parse(prior.content);
+      return {id:prior.id,label:old.title,conflict:JSON.stringify(old)!==JSON.stringify(parsed.data)};
+    }
+    const row=await tx.workshopMechanicDraft.create({data:{...actor,requestKey,content:parsed.data},select:{id:true}});
+    return {id:row.id,label:parsed.data.title,conflict:false};
+  });
+  revalidatePath("/portal/workshop");
+  return result;
+}
+
 const quoteInput = z.object({
+  mechanicDraftId:z.string().min(1).optional(),
   scope: z.string().optional(),
   creationKey: z.string().uuid().optional(),
   requestVersion: z.string().datetime().optional(),
@@ -269,7 +307,8 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   if (!parsed.success) throw new UserError("Revisa los datos de la cotización");
   const data = parsed.data;
   checkScope(data.scope, orgId, session.user.id);
-  const manual = !edit && !data.requestId;
+  if (data.mechanicDraftId && (edit || data.requestId)) throw new UserError("Revisa los datos de la cotización");
+  const manual = !edit && !data.requestId && !data.mechanicDraftId;
   if (manual && !data.creationKey) throw new UserError("Vuelve a abrir el formulario para crear una cotización.");
   const creationHash = createHash("sha256").update(JSON.stringify({ ...data, scope: undefined, creationKey: undefined, requestVersion: undefined })).digest("hex");
   const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: data.vehicleId, organizationId: orgId }, select: { id: true, customerId: true } });
@@ -286,6 +325,13 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
   }
   const settings = await prisma.workshopSettings.findUnique({ where: { organizationId: orgId } });
   const quote = await prisma.$transaction(async (tx) => {
+    if (data.mechanicDraftId) {
+      await tx.$queryRaw`SELECT id FROM "WorkshopMechanicDraft" WHERE id=${data.mechanicDraftId} AND "organizationId"=${orgId} FOR UPDATE`;
+      const pending=await tx.workshopMechanicDraft.findFirst({where:{id:data.mechanicDraftId,organizationId:orgId},
+        select:{quote:{select:{id:true,organizationId:true,creationHash:true}}}});
+      if (!pending || (pending.quote && pending.quote.organizationId!==orgId)) throw new UserError("Revisa los datos de la cotización");
+      if (pending.quote) return {id:pending.quote.id,created:false,conflict:pending.quote.creationHash!==creationHash};
+    }
     if (manual && data.creationKey) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${JSON.stringify([orgId,data.creationKey])}))`;
       const prior = await tx.workshopQuote.findUnique({ where: { organizationId_creationKey: { organizationId: orgId, creationKey: data.creationKey } } });
@@ -349,6 +395,11 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       })) },
     };
     const saved = edit ? await tx.workshopQuote.update({where:{id:edit.id},data:{...payload,...(vehicleChanged ? {sinPlacasMotivo:null,identificacionSinPlacas:null,odometroMotivo:null,excepcionPorId:null} : {}),creationHash:linkedEdit ? null : undefined,vigenciaDias:undefined,garantiaDias:undefined,garantiaKm:undefined},select:{id:true}}) : await tx.workshopQuote.create({data:payload,select:{id:true}});
+    if (data.mechanicDraftId) {
+      const linked=await tx.workshopMechanicDraft.updateMany({
+        where:{id:data.mechanicDraftId,organizationId:orgId,quoteId:null},data:{quoteId:saved.id}});
+      if (!linked.count) throw new UserError("Revisa los datos de la cotización");
+    }
     // Solo la solicitud ya validada (alta) y siempre dentro de la organización: al editar no se toca ninguna.
     if (data.requestId && !edit) await tx.workshopLeadRequest.updateMany({ where: { id: data.requestId, organizationId: orgId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };

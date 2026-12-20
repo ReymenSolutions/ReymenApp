@@ -30,7 +30,7 @@ const blankLine = (): Line => ({
 });
 
 export function CreateQuoteForm({
-  scope, lang,
+  technical, scope, lang,
   vehicles,
   parts,
   services,
@@ -39,6 +39,7 @@ export function CreateQuoteForm({
   requestId, requestVersion,
   edit,
 }: {
+  technical?:{id:string;lines:Pick<Line,"tipo"|"concepto"|"cantidad"|"unidad">[]};
   scope: string;
   lang: string;
   vehicles: {
@@ -79,7 +80,7 @@ export function CreateQuoteForm({
     tiempoEstimado: string;
   };
 }) {
-  const [items, setItems] = useState<Line[]>(edit?.items ?? [blankLine()]);
+  const [items, setItems] = useState<Line[]>(edit?.items ?? technical?.lines.map(line=>({...blankLine(),...line})) ?? [blankLine()]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
   const [conflict, setConflict] = useState<{id:string; label?:string}>();
@@ -89,7 +90,7 @@ export function CreateQuoteForm({
     initialVehicleId ?? "",
   );
   const router = useRouter();
-  const manual = !edit && !requestId;
+  const manual = !technical && !edit && !requestId;
   const attempt = useWorkshopAttempt(manual ? scope : "", "quote", "", recoverManualQuote);
   const es = lang === "es";
   const field =
@@ -120,7 +121,7 @@ export function CreateQuoteForm({
       const creationKey = manual ? await attempt.begin(separate) : undefined;
       if (separate) setConflict(undefined);
       const payload = {
-        scope, creationKey,
+        scope, creationKey, mechanicDraftId:technical?.id,
         vehicleId: String(data.get("vehicleId") ?? ""),
         requestId, requestVersion,
         incluyeIva,
@@ -476,7 +477,7 @@ export function CreateQuoteForm({
         </button>
       </div>
         {conflict && <div role="alert" className="w-full break-words rounded-lg border border-amber-500 p-3 text-sm">
-          {manual ? <p>{es?"Ya se guardó otra cotización. Conservamos lo que escribiste.":"Another quote was saved. Your entries are still here."} {conflict.label}</p> : <p>{es ? "Hay otra cotización para esta solicitud. Tus cambios siguen aquí y no se guardaron." : "This request already has a different quote. Your changes are still here and were not saved."}</p>}
+          {manual ? <p>{es?"Ya se guardó otra cotización. Conservamos lo que escribiste.":"Another quote was saved. Your entries are still here."} {conflict.label}</p> : <p>{es ? "Ya se guardó otra cotización para este trabajo. Tus cambios siguen aquí y no se guardaron." : "A different quote was saved for this job. Your changes are still here and were not saved."}</p>}
           <a className="underline" target="_blank" rel="noopener" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + conflict.id}>
             {manual ? (es?"Abrir la guardada":"Open saved quote") : (es ? "Comparar en otra pestaña" : "Compare in a new tab")}
           </a>

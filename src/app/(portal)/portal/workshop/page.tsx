@@ -1,3 +1,5 @@
+import { MechanicDraftForm } from "@/components/workshop/MechanicDraftForm";
+import { mechanicContent } from "@/lib/workshop/mechanic-draft";
 import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import { phoneKey } from "@/lib/phone";
 import { OrderProfit } from "@/components/workshop/OrderProfit";
@@ -99,6 +101,10 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     prisma.customer.findMany({ where: { organizationId: ctx.organizationId, ...createdAt, AND: [contactFilter, ...(client ? [{ OR: [{ name: { contains: client, mode: "insensitive" as const } }, { phone: { contains: client } }] }] : [])], ...(vehicle ? { workshopVehicles: { some: { OR: [{ marca: { contains: vehicle, mode: "insensitive" } }, { modelo: { contains: vehicle, mode: "insensitive" } }, { placas: { contains: vehicle, mode: "insensitive" } }, { identificacionAlterna: { contains: vehicle, mode: "insensitive" } }, { vin: { contains: vehicle, mode: "insensitive" } }] } } } : {}) }, select: { id: true, name: true, phone: true, postalCode: true, leadId: true, createdAt: true, lead: { select: { workshopRequests: { select: { id: true, marca: true, modelo: true, anio: true, placas: true, kilometraje: true, servicioFalla: true, createdAt: true }, take: 3, orderBy: { createdAt: "desc" } } } }, workshopVehicles: { select: { id: true, marca: true, modelo: true, anio: true, placas: true, vin:true, identificacionAlterna:true }, take: 5, orderBy: { createdAt: "desc" } } }, take: 50, orderBy: { createdAt: "desc" } }),
     prisma.lead.findMany({ where: { organizationId: ctx.organizationId, deletedAt: null, customers: { none: { organizationId: ctx.organizationId } }, ...createdAt, AND: [contactFilter, ...(client ? [{ OR: [{ name: { contains: client, mode: "insensitive" as const } }, { phone: { contains: client } }] }] : [])], ...(vehicle ? { workshopRequests: { some: { OR: [{ marca: { contains: vehicle, mode: "insensitive" } }, { modelo: { contains: vehicle, mode: "insensitive" } }, { placas: { contains: vehicle, mode: "insensitive" } }, { vehicle: { OR: [{ identificacionAlterna: { contains: vehicle, mode: "insensitive" } }, { vin: { contains: vehicle, mode: "insensitive" } }] } }] } } } : {}) }, select: { id: true, name: true, phone: true, email: true, source: true, status: true, createdAt: true, workshopRequests: { select: { id: true, marca: true, modelo: true, anio: true, placas: true, kilometraje: true, servicioFalla: true, createdAt: true }, take: 3, orderBy: { createdAt: "desc" } } }, take: 50, orderBy: { createdAt: "desc" } }),
   ]) : [[], []];
+
+  const technical = ctx.canManageFinancials && tab.id==="quotes" && !query.quoteId
+    ? await prisma.workshopMechanicDraft.findMany({where:{organizationId:ctx.organizationId,quoteId:null},
+        select:{id:true,content:true,createdAt:true,author:{select:{name:true}}},orderBy:[{createdAt:"asc"},{id:"asc"}]}) : [];
 
   const readyPromise = tab.id === "panel" ? prisma.workshopWorkOrder.count({where:{organizationId:ctx.organizationId,estado:"LISTA_PARA_ENTREGA"}}) : null;
 
@@ -246,6 +252,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       <div className="space-y-5">
       {tab.id === "guide" && <WorkshopGuide es={es} canManageFinancials={ctx.canManageFinancials} mechanic={!!ctx.mechanicId}/>}
       {tab.id === "panel" && periodFilters}
+      {ctx.mechanicId && tab.id==="orders" && <MechanicDraftForm key={ctx.attemptScope} scope={ctx.attemptScope} es={es}/>}
       {ctx.mechanicId && tab.id === "orders" && <section className="space-y-3"><h2 className="text-xl font-bold">{es ? "Mis trabajos de hoy" : "My jobs today"}</h2>
       {unassigned.length > 0 && <details><summary>{es ? "Trabajos disponibles" : "Available jobs"} ({unassigned.length})</summary>{unassigned.map(o=><form key={o.id} action={takeWorkshopOrder} className="flex items-center justify-between border-b p-2"><input type="hidden" name="id" value={o.id}/>{o.vehicle.modelo} · {vehicleLabel(o.vehicle,es)}<button className="rounded bg-blue-700 p-2 text-[#fff]">{es ? "Tomar trabajo" : "Take job"}</button></form>)}</details>}</section>}
       {showSearch && !ctx.mechanicId && tab.id !== "quotes" && <>{periodFilters}<WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab={tab.id} values={filterValues} /></>}
@@ -253,6 +260,15 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id === "vehicles" && ctx.canManageFinancials && <div id="new-vehicle"><CreateVehicleForm lang={ctx.lang} customers={customers} /></div>}
       {tab.id === "quotes" && !query.quoteId && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href="/portal/workshop/quotes/new" className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>
+        {technical.length>0 && <section className="space-y-2 rounded border bg-white p-3">
+          <h3 className="font-semibold">{es?"Borradores del mecánico por cotizar":"Mechanic drafts awaiting pricing"} ({technical.length})</h3>
+          {technical.map(d=>{
+            const content=mechanicContent.parse(d.content);
+            return <Link key={d.id} className="block break-words p-2 text-blue-800 underline" href={"/portal/workshop/quotes/new?mechanicDraftId="+d.id}>
+              {content.vehicle} · {content.title} · {d.author.name} · {d.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}
+            </Link>;
+          })}
+        </section>}
         <WorkshopQuoteSections lang={ctx.lang} view={quoteView} pending={pendingRequests} />
         {periodFilters}
         <WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab="quotes" view={quoteView} values={filterValues} statusFilter={quoteView === "mine"} />

@@ -276,3 +276,24 @@ test("M2 · ambas personas cambian los mismos km",async({page})=>{
   await expect(tab.getByLabel("Kilometraje de ingreso")).toHaveValue("150");
   await tab.close();
 });
+
+test("El mecánico prepara trabajo sin acceder a los precios y administración lo recibe",async({page,browser})=>{
+  const tech=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:390,height:844}});
+  try {
+    await login(tech,"mechanic");
+    await tech.goto(root+"?tab=orders");
+    await tech.getByText("Preparar cotización sin precios").click();
+    await tech.getByLabel("Placas, VIN u otra identificación del auto").fill("TEST000");
+    await tech.getByLabel("Trabajo solicitado").fill("Propuesta técnica UX");
+    await tech.getByLabel("Descripción",{exact:true}).fill("Ajustar frenos");
+    await tech.getByLabel("Unidad",{exact:true}).fill("hora");
+    await expect(tech.locator("body")).not.toContainText(/Precio unitario|Costo unitario|Margen/);
+    await fits(tech);
+    await tech.getByRole("button",{name:"Enviar a revisión interna"}).click();
+    await expect(tech.getByRole("status").filter({hasText:"Propuesta técnica UX"})).toBeVisible();
+    await page.goto(root+"?tab=quotes");
+    await page.getByRole("link",{name:/Propuesta técnica UX/}).click();
+    await expect(page.getByText("1 hora · Ajustar frenos")).toBeVisible();
+    await fits(page);
+  } finally {await tech.close();}
+});
