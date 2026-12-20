@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getStripeClient } from "@/lib/stripe";
-import { alertBilling, isForAnotherOrg, resolveSubscriptionPrice, type SubscriptionPrice } from "@/lib/stripe-subscriptions";
+import { alertBilling, isChargingStatus, isForAnotherOrg, isStillCharging, resolveSubscriptionPrice, type SubscriptionPrice } from "@/lib/stripe-subscriptions";
 import { reconcilePlanEntitlements } from "@/lib/plan-entitlements";
 import { getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
@@ -40,8 +40,8 @@ export async function POST(req: NextRequest) {
             typeof session.subscription === "string" ? session.subscription : session.subscription.id;
           const subscription = await stripe.subscriptions.retrieve(subscriptionId);
           const subscriptionCustomer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
-          if (subscriptionCustomer !== customerId) throw new Error("Subscription customer mismatch");
-          await syncSubscription(owner, subscription, event.created, true);
+          if (subscription.id !== subscriptionId || subscriptionCustomer !== customerId) throw new Error("Subscription customer mismatch");
+          await syncSubscription(stripe, owner, subscription, event.created, true);
         }
         break;
       }
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
           where: { stripeCustomerId: subscription.customer as string },
           select: ORG,
         });
-        if (org) await syncSubscription(org, subscription, event.created);
+        if (org) await syncSubscription(stripe, org, subscription, event.created);
         break;
       }
       case "customer.subscription.deleted": {
@@ -89,18 +89,28 @@ export async function POST(req: NextRequest) {
         if (!customerId || !subscriptionId || !invoice.id) break;
         const org = await prisma.organization.findFirst({ where: { stripeCustomerId: customerId }, select: ORG });
         if (!org) break;
-        if (org.stripeSubscriptionId && org.stripeSubscriptionId !== subscriptionId) break;
         if (invoice.currency !== "mxn") throw new Error("Unsupported invoice currency");
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const subscriptionCustomer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
-        if (subscriptionCustomer !== customerId) throw new Error("Invoice subscription customer mismatch");
+        if (subscription.id !== subscriptionId || subscriptionCustomer !== customerId) throw new Error("Invoice subscription customer mismatch");
         const amountMxn = (invoice.amount_paid ?? 0) / 100;
+        // Otra suscripción de este cliente, distinta de la guardada: el pago no se suma, pero alguien tiene que verlo.
+        if (org.stripeSubscriptionId && org.stripeSubscriptionId !== subscription.id) {
+          const recorded = await prisma.billingPayment.findUnique({ where: { organizationId_externalRef: { organizationId: org.id, externalRef: invoice.id } }, select: { id: true } });
+          // El reenvío de una factura ya registrada de una suscripción que terminó no es un problema.
+          if (!recorded || isChargingStatus(subscription.status)) await alertBilling(org, {
+            action: "billing.payment_other_subscription", ref: invoice.id, subject: "pago de otra suscripción",
+            text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}) de la suscripción ${subscription.id}, pero la guardada es ${org.stripeSubscriptionId}. Puede estar pagando dos veces. Este pago ${recorded ? "ya estaba registrado" : "no extendió su vigencia"}. Revisa en Stripe cuál se queda, cancela la otra y decide si corresponde un reembolso.`,
+            metadata: { invoice: invoice.id, subscription: subscription.id, saved: org.stripeSubscriptionId, amountMxn },
+          });
+          break;
+        }
         const price = await resolveSubscriptionPrice(org.id, subscription);
         const saved = org.stripeSubscriptionId === subscription.id;
         // Es de este cliente si ya estaba ligada o si Reymen lo anotó al contratar. Sin eso, un precio que no se reconoce puede
         // ser otro servicio cobrado al mismo cliente: no da acceso.
-        const own = saved || subscription.metadata?.organizationId === org.id;
-        if (isForAnotherOrg(org.id, subscription) || price.kind === "foreign" || (price.kind === "unknown" && !own)) {
+        const own = saved || (subscription.metadata?.organizationId === org.id && (!org.stripeEventAt || org.stripeEventAt.getTime() <= event.created * 1000));
+        if (isForAnotherOrg(org.id, subscription) || price.kind === "foreign" || !own) {
           await alertBilling(org, {
             action: "billing.payment_rejected", ref: invoice.id, subject: "pago sin registrar",
             text: `Stripe cobró $${amountMxn} MXN (factura ${invoice.id}, suscripción ${subscription.id}), pero no se pudo comprobar que sea la mensualidad de este cliente. No se registró ni se extendió su vigencia. Revísalo en Stripe.`,
@@ -116,7 +126,7 @@ export async function POST(req: NextRequest) {
         }).map(line => line.period.end);
         // El pago se registra antes de tocar el plan: si algo falla después, quien ya pagó no se queda sin vigencia.
         if (ends.length) {
-          const out = await recordPayment(org.id, { amountMxn, method: "STRIPE", periodEnd: new Date(Math.max(...ends) * 1000), externalRef: invoice.id });
+          const out = await recordPayment(org.id, { amountMxn, method: "STRIPE", stripeBinding: { subscriptionId, customerId, eventAt: new Date(event.created * 1000) }, periodEnd: new Date(Math.max(...ends) * 1000), externalRef: invoice.id });
           if (out.applied) await logAudit({ organizationId: org.id, action: "billing.payment", resource: "Organization", resourceId: org.id, metadata: { source: "stripe", invoice: invoice.id, periodEnd: out.periodEnd.toISOString() } });
         }
         if (price.kind === "unknown") {
@@ -126,7 +136,7 @@ export async function POST(req: NextRequest) {
             metadata: { invoice: invoice.id, subscription: subscription.id, priceId: price.priceId, amountMxn },
           });
         }
-        await applySubscriptionToOrg(org.id, subscription, event.created, price);
+        await applySubscriptionToOrg(stripe, org.id, subscription, event.created, price);
         break;
       }
       case "invoice.payment_failed": {
@@ -150,10 +160,10 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ received: true });
 }
 
-const ORG = { id: true, name: true, stripeSubscriptionId: true } as const;
+const ORG = { id: true, name: true, stripeSubscriptionId: true, stripeEventAt: true } as const;
 
 /** Alta o cambio de una suscripción. `contracted`: viene de la página de pago que creó Reymen para esta organización. */
-async function syncSubscription(org: { id: string; name: string; stripeSubscriptionId: string | null }, subscription: Stripe.Subscription, eventCreatedSec: number, contracted = false) {
+async function syncSubscription(stripe: Stripe, org: { id: string; name: string; stripeSubscriptionId: string | null }, subscription: Stripe.Subscription, eventCreatedSec: number, contracted = false) {
   const price = await resolveSubscriptionPrice(org.id, subscription);
   if (price.kind === "foreign") throw new Error("Custom price organization mismatch");
   const otherOrg = isForAnotherOrg(org.id, subscription);
@@ -166,11 +176,23 @@ async function syncSubscription(org: { id: string; name: string; stripeSubscript
     });
     if (!own) return;
   }
-  await applySubscriptionToOrg(org.id, subscription, eventCreatedSec, price);
+  await applySubscriptionToOrg(stripe, org.id, subscription, eventCreatedSec, price);
 }
 
-async function applySubscriptionToOrg(orgId: string, subscription: Stripe.Subscription, eventCreatedSec: number, price: SubscriptionPrice) {
-  const saved = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { plan: true } });
+async function applySubscriptionToOrg(stripe: Stripe, orgId: string, subscription: Stripe.Subscription, eventCreatedSec: number, price: SubscriptionPrice) {
+  const saved = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { id: true, name: true, plan: true, stripeSubscriptionId: true } });
+  if (saved.stripeSubscriptionId !== subscription.id) {
+    // Una suscripción terminada nunca ocupa el lugar de la vigente, ni una segunda el de la que sigue cobrando.
+    if (["canceled", "incomplete_expired"].includes(subscription.status)) return;
+    if (saved.stripeSubscriptionId && await isStillCharging(stripe, saved.stripeSubscriptionId)) {
+      if (isChargingStatus(subscription.status)) await alertBilling(saved, {
+        action: "billing.second_subscription", ref: subscription.id, subject: "dos suscripciones activas",
+        text: `Tiene dos suscripciones cobrando en Stripe: ${saved.stripeSubscriptionId} (la guardada) y ${subscription.id}. Reymen conserva la guardada y no cambió nada. Cancela la que sobre en Stripe y decide si corresponde un reembolso.`,
+        metadata: { saved: saved.stripeSubscriptionId, second: subscription.id },
+      });
+      return;
+    }
+  }
   // Solo un precio de catálogo reconocido cambia el plan. Con precio pactado, o sin reconocer, se conserva el que tiene.
   const fromCatalog = price.kind === "plan";
   const plan = fromCatalog ? price.plan : saved.plan;
@@ -183,7 +205,9 @@ async function applySubscriptionToOrg(orgId: string, subscription: Stripe.Subscr
   const eventAt = new Date(eventCreatedSec * 1000);
   const applied = await prisma.$transaction(async tx => {
   await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${orgId} FOR UPDATE`;
-  const current = await tx.organization.findUniqueOrThrow({ where: { id: orgId }, select: { plan: true, customPlan: true, customMonthlyPriceMxn: true } });
+  const current = await tx.organization.findUniqueOrThrow({ where: { id: orgId }, select: { plan: true, customPlan: true, customMonthlyPriceMxn: true, stripeSubscriptionId: true } });
+  // Otro evento ligó otra suscripción mientras se consultaba a Stripe: se falla para que Stripe reintente con lo nuevo.
+  if (current.stripeSubscriptionId !== saved.stripeSubscriptionId) throw new Error("Subscription changed while processing");
   const result = await tx.organization.updateMany({
     where: { id: orgId, OR: [{ stripeEventAt: null }, { stripeEventAt: { lte: eventAt } }] },
     data: {

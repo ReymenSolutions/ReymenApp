@@ -23,6 +23,12 @@ Quien ya contrató sigue pagando en Stripe el precio con el que entró. Por eso 
 - **Precio sin reconocer:** si el pago es de la suscripción de ese cliente, se registra y extiende la vigencia, sin cambiar plan ni módulos, y se avisa a administración. Si no se puede comprobar que la suscripción sea suya, no se registra y también se avisa.
 - **Límite:** si se cambia `STRIPE_PRICE_<LLAVE>` directamente en el servidor, el valor anterior no queda guardado en ningún lado. Los pagos se registran igual, con aviso en cada factura. Para evitarlo, cambia el precio en Admin → Planes.
 
+### Una sola suscripción por cliente
+
+- **Al contratar**, Reymen cierra las páginas de pago abiertas de ese cliente y pregunta a Stripe si ya hay una suscripción que no se haya reflejado. Con un candado por organización, dos solicitudes a la vez no crean dos páginas.
+- **Si aun así hay dos cobrando** (por ejemplo, una creada a mano en Stripe), Reymen conserva la guardada, no suma los pagos de la otra y avisa a administración: una vez por la suscripción y una por cada pago. No cancela ni reembolsa nada; eso se decide en Stripe.
+- **Cambio legítimo:** si la guardada ya terminó en Stripe, el evento de alta puede ligar la nueva. Una factura distinta nunca sustituye la guardada. Si llegó primero, verificar el alta y reenviar la factura.
+
 ## Precio pactado y Stripe
 
 1. Administración guarda el precio mensual en **A la medida** o **Cambiar plan → Precio mensual pactado**.

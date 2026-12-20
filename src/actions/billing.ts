@@ -5,6 +5,8 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { customContractPrice } from "@/lib/stripe-contracts";
 import { getStripeClient, isStripeConfigured, stripePriceIdFor } from "@/lib/stripe";
+import { isChargingStatus, resolveSubscriptionPrice } from "@/lib/stripe-subscriptions";
+import type Stripe from "stripe";
 import type { UserRole } from "@prisma/client";
 import { getAppUrl } from "@/lib/app-url";
 import { getPlans } from "@/lib/plans";
@@ -35,6 +37,30 @@ async function getOrCreateStripeCustomer(orgId: string): Promise<string> {
   return customer.id;
 }
 
+const LIVE_STATUSES = ["active", "trialing", "past_due", "unpaid", "incomplete"];
+
+/**
+ * Deja a lo más una forma de contratar: cierra las páginas de pago abiertas y, después, comprueba que ninguna haya terminado en
+ * una suscripción que Reymen todavía no conoce. En ese orden: si una se paga justo antes de cerrarla, se ve en la segunda parte.
+ */
+async function closePreviousCheckouts(stripe: Stripe, orgId: string, customer: string) {
+  const open = await stripe.checkout.sessions.list({ customer, status: "open", limit: 100 });
+  if (open.has_more) throw new UserError("Ya hay un pago en proceso. Espera unos minutos y actualiza la página");
+  for (const session of open.data) {
+    if (session.mode !== "subscription" || session.metadata?.organizationId !== orgId) continue;
+    // Stripe rechaza cerrar una página que ya se pagó.
+    await stripe.checkout.sessions.expire(session.id).catch(() => { throw new UserError("Ya hay un pago en proceso. Espera unos minutos y actualiza la página"); });
+  }
+  const existing = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
+  if (existing.has_more) throw new UserError("Ya hay un pago en proceso. Espera unos minutos y actualiza la página");
+  for (const subscription of existing.data) {
+    if (!isChargingStatus(subscription.status) && subscription.status !== "unpaid") continue;
+    // Otro servicio cobrado al mismo cliente no impide contratar.
+    const ours = subscription.metadata?.organizationId === orgId || (await resolveSubscriptionPrice(orgId, subscription)).kind !== "unknown";
+    if (ours) throw new UserError("Ya tienes una suscripción en Stripe. Actualiza la página en unos minutos; si no aparece, escríbenos desde Solicitudes");
+  }
+}
+
 /** Starts a Stripe Checkout session to subscribe the org to a paid plan. Returns the URL to redirect to. */
 /** Amount is resolved server-side from the catalog or the saved custom agreement. */
 export async function createCheckoutSession(plan: string): Promise<{ url: string }> {
@@ -49,7 +75,7 @@ export async function createCheckoutSession(plan: string): Promise<{ url: string
   if (custom && plan !== org.plan) throw new UserError("Elige tu plan personalizado vigente");
   const amountCents = Math.round(Number(custom ? org.customMonthlyPriceMxn : chosen.priceMxn) * 100);
   if (custom && (!org.customMonthlyPriceMxn || amountCents <= 0)) throw new UserError("Configura primero el precio mensual pactado");
-  if (org.stripeSubscriptionId && ["active", "trialing", "past_due", "unpaid", "incomplete"].includes(org.stripeSubscriptionStatus ?? "")) throw new UserError("Administra tu suscripción actual desde el portal de pagos");
+  if (org.stripeSubscriptionId && LIVE_STATUSES.includes(org.stripeSubscriptionStatus ?? "")) throw new UserError("Administra tu suscripción actual desde el portal de pagos");
   const priceId = custom ? await customContractPrice(org.id, amountCents) : await stripePriceIdFor(plan);
   if (!priceId) throw new UserError(`No hay un precio de Stripe configurado para el plan ${plan}`);
 
@@ -59,18 +85,24 @@ export async function createCheckoutSession(plan: string): Promise<{ url: string
   const customerId = await getOrCreateStripeCustomer(session.user.organizationId!);
   const baseUrl = getAppUrl();
 
-  // Re-read the agreement after external price creation, before authorizing checkout.
-  const current = await prisma.organization.findUniqueOrThrow({ where: { id: org.id } });
-  if (current.plan !== org.plan || current.customPlan !== org.customPlan || String(current.customMonthlyPriceMxn) !== String(org.customMonthlyPriceMxn)) throw new UserError("El acuerdo cambió; actualiza antes de contratar");
-  const checkoutSession = await stripe.checkout.sessions.create({
-    customer: customerId,
-    mode: "subscription",
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${baseUrl}/portal/settings?billing=success`,
-    cancel_url: `${baseUrl}/portal/settings?billing=cancelled`,
-    metadata: { organizationId: session.user.organizationId!, plan },
-    subscription_data: { metadata: { organizationId: org.id } },
-  });
+  // El candado evita que dos solicitudes a la vez creen dos páginas de pago.
+  const checkoutSession = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${org.id} FOR UPDATE`;
+    // Re-read the agreement after external price creation, before authorizing checkout.
+    const current = await tx.organization.findUniqueOrThrow({ where: { id: org.id } });
+    if (current.plan !== org.plan || current.customPlan !== org.customPlan || String(current.customMonthlyPriceMxn) !== String(org.customMonthlyPriceMxn)) throw new UserError("El acuerdo cambió; actualiza antes de contratar");
+    if (current.stripeSubscriptionId && LIVE_STATUSES.includes(current.stripeSubscriptionStatus ?? "")) throw new UserError("Administra tu suscripción actual desde el portal de pagos");
+    await closePreviousCheckouts(stripe, org.id, customerId);
+    return stripe.checkout.sessions.create({
+      customer: customerId,
+      mode: "subscription",
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${baseUrl}/portal/settings?billing=success`,
+      cancel_url: `${baseUrl}/portal/settings?billing=cancelled`,
+      metadata: { organizationId: org.id, plan },
+      subscription_data: { metadata: { organizationId: org.id, plan } },
+    });
+  }, { timeout: 30_000 });
 
   if (!checkoutSession.url) throw new UserError("No se pudo crear la sesión de pago");
   return { url: checkoutSession.url };

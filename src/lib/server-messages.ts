@@ -238,6 +238,8 @@ const EN: Record<string, string> = {
   "El precio de Stripe no coincide con la mensualidad del plan en MXN": "The Stripe price does not match the plan’s monthly MXN price",
   "Plan no disponible": "Plan unavailable",
   "Tu precio pactado requiere una cotización de pago": "Your agreed price requires a payment quote",
+  "Ya hay un pago en proceso. Espera unos minutos y actualiza la página": "A payment is already in progress. Wait a few minutes and refresh the page",
+  "Ya tienes una suscripción en Stripe. Actualiza la página en unos minutos; si no aparece, escríbenos desde Solicitudes": "You already have a subscription in Stripe. Refresh the page in a few minutes; if it does not show up, write to us from Requests",
   "Administra tu suscripción actual desde el portal de pagos": "Manage your existing subscription from the billing portal",
   "Responde desde el panel privado de Lía para este piloto": "Reply from the private Lía panel for this pilot",
   "El piloto privado usa su propio envío revisado": "The private pilot uses its own reviewed sender",

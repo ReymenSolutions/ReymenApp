@@ -26,6 +26,20 @@ export async function resolveSubscriptionPrice(organizationId: string, subscript
   return { kind: "unknown", priceId, reason: plans.length ? `el precio es o fue de varios planes (${plans.join(", ")})` : "el precio no es ni fue de ningún plan" };
 }
 
+/** Estados en los que Stripe cobra o va a cobrar cada mes. */
+const CHARGING = ["active", "trialing", "past_due"];
+export const isChargingStatus = (status: string | null | undefined) => CHARGING.includes(status ?? "");
+
+/** Se pregunta a Stripe y no a lo guardado: la baja de la suscripción anterior puede no haber llegado todavía. */
+export async function isStillCharging(stripe: Stripe, subscriptionId: string): Promise<boolean> {
+  try {
+    return isChargingStatus((await stripe.subscriptions.retrieve(subscriptionId)).status);
+  } catch (error) {
+    if ((error as { code?: string }).code === "resource_missing") return false;
+    throw error;
+  }
+}
+
 /** Reymen anota la organización al contratar. Si la suscripción dice otra, no es de este cliente. */
 export const isForAnotherOrg = (organizationId: string, subscription: Stripe.Subscription) =>
   !!subscription.metadata?.organizationId && subscription.metadata.organizationId !== organizationId;

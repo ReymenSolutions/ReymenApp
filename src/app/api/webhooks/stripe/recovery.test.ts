@@ -201,6 +201,58 @@ describe("precio pactado y de otra organización", () => {
   });
 });
 
+describe("dos suscripciones", () => {
+  const second = (extra: Partial<Sub> = {}) => sub("price_business", { id: "sub_2", ...extra });
+
+  it("la segunda no reemplaza a la que sigue cobrando; avisa de la suscripción y de cada pago, una vez", async () => {
+    sub("price_viejo");
+    for (let i = 0; i < 2; i++) {
+      expect(await send("customer.subscription.created", second())).toBe(200);
+      expect(await send("invoice.paid", invoice("in_2", 31, {}, "sub_2"))).toBe(200);
+    }
+    expect(org()).toMatchObject({ stripeSubscriptionId: "sub_1", plan: "professional" });
+    expect([payments().length, paidUntil()]).toEqual([0, (T0 + DAY) * 1000]);
+    expect(notifyAdmins.mock.calls.map(([m]) => m.subject)).toEqual(["Cobranza: dos suscripciones activas (Cliente Uno)", "Cobranza: pago de otra suscripción (Cliente Uno)"]);
+    expect(lastAlert()).toMatch(/in_2.*sub_2.*guardada es sub_1/);
+  });
+
+  it("las dos páginas de pago: gana la primera que llega, aunque la otra también mande su factura", async () => {
+    Object.assign(org(), { stripeSubscriptionId: null, stripeSubscriptionStatus: null });
+    sub("price_viejo");
+    second();
+    const done = (subscription: string) => send("checkout.session.completed", { metadata: { organizationId: "org_1" }, subscription, customer: "cus_1" });
+    await done("sub_1");
+    await done("sub_2");
+    await send("invoice.paid", invoice("in_2", 31, {}, "sub_2"));
+    await send("invoice.paid", invoice("in_1", 31));
+    expect(org()).toMatchObject({ stripeSubscriptionId: "sub_1", plan: "professional" });
+    expect(payments().map((p) => p.externalRef)).toEqual(["in_1"]);
+    expect(notifyAdmins).toHaveBeenCalledTimes(2);
+  });
+
+  it("una factura distinta no sustituye a la guardada aunque haya terminado en Stripe", async () => {
+    for (const ended of ["canceled", "no existe"]) {
+      Object.assign(org(), { stripeSubscriptionId: "sub_1", stripeSubscriptionStatus: "active", plan: "professional", stripeEventAt: null });
+      if (ended === "canceled") sub("price_viejo", { status: "canceled" }); else subs.delete("sub_1");
+      second();
+      expect(await send("invoice.paid", invoice(`in_${ended}`, 31, {}, "sub_2"))).toBe(200);
+      expect(org()).toMatchObject({ stripeSubscriptionId: "sub_1", plan: "professional" });
+    }
+    expect(payments()).toHaveLength(0);
+    expect(notifyAdmins).toHaveBeenCalledTimes(2);
+  });
+
+  it("un aviso atrasado de una suscripción terminada no desplaza a la vigente, y reenviar su factura no alarma", async () => {
+    sub("price_viejo");
+    payments().push({ id: "p0", organizationId: "org_1", externalRef: "in_0", periodEnd: new Date(T0 * 1000) });
+    const old = second({ id: "sub_0", status: "canceled" });
+    expect(await send("customer.subscription.updated", old)).toBe(200);
+    expect(await send("invoice.paid", invoice("in_0", 1, {}, "sub_0"))).toBe(200);
+    expect(org().stripeSubscriptionId).toBe("sub_1");
+    expect(notifyAdmins).not.toHaveBeenCalled();
+  });
+});
+
 describe("orden y reintentos", () => {
   it("un evento atrasado registra su pago, pero no acorta la vigencia ni regresa el plan", async () => {
     sub("price_business");

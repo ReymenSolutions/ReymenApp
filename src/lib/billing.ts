@@ -58,6 +58,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type RecordPaymentInput = {
   amountMxn: number;
   method: PaymentMethod;
+  stripeBinding?: { subscriptionId: string; customerId: string; eventAt: Date };
   /** Meses que cubre el pago (1 por defecto). Ignorado si se manda `periodEnd`. */
   months?: number;
   /** Vencimiento resultante cuando el pagador ya lo sabe (Stripe manda el fin de periodo). */
@@ -80,12 +81,23 @@ export async function recordPayment(organizationId: string, input: RecordPayment
 
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
-    const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { billingPeriodEnd: true } });
+    const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { billingPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, stripeEventAt: true } });
     if (!org) throw new UserError("Cliente no encontrado");
     const externalRef = input.externalRef?.trim() || null;
     if (externalRef) {
       const dup = await tx.billingPayment.findUnique({ where: { organizationId_externalRef: { organizationId, externalRef } }, select: { periodEnd: true } });
       if (dup) return { applied: false, periodEnd: dup.periodEnd };
+    }
+    // Dos primeras facturas simultáneas no pueden reservar suscripciones distintas.
+    const binding = input.stripeBinding;
+    if (binding) {
+      if (org.stripeCustomerId !== binding.customerId || (org.stripeSubscriptionId && org.stripeSubscriptionId !== binding.subscriptionId)) {
+        throw new Error("Stripe binding changed while processing");
+      }
+      if (!org.stripeSubscriptionId) {
+        if (org.stripeEventAt && org.stripeEventAt > binding.eventAt) throw new Error("Stale Stripe binding");
+        await tx.organization.update({ where: { id: organizationId }, data: { stripeSubscriptionId: binding.subscriptionId } });
+      }
     }
     const current = org.billingPeriodEnd;
     const start = current && current > now ? current : now;

@@ -20,7 +20,8 @@ vi.mock("stripe", () => ({
     customers = { create: customersCreate };
     products = { create: vi.fn().mockResolvedValue({ id: "prod_custom" }) };
     prices = { retrieve: pricesRetrieve, create: vi.fn().mockResolvedValue({ id: "price_custom" }) };
-    checkout = { sessions: { create: checkoutSessionsCreate } };
+    checkout = { sessions: { create: checkoutSessionsCreate, list: vi.fn().mockResolvedValue({ data: [] }), expire: vi.fn() } };
+    subscriptions = { list: vi.fn().mockResolvedValue({ data: [] }) };
     billingPortal = { sessions: { create: billingPortalSessionsCreate } };
   },
 }));
@@ -81,7 +82,7 @@ describe("billing actions", () => {
     pricesRetrieve.mockResolvedValueOnce({ active: true, currency: "mxn", recurring: { interval: "month", interval_count: 1 }, unit_amount: 75050 });
     try {
       await createCheckoutSession("professional");
-      expect(checkoutSessionsCreate).toHaveBeenCalledWith(expect.objectContaining({ line_items: [{ price: "price_custom", quantity: 1 }], subscription_data: { metadata: { organizationId: org.id } } }));
+      expect(checkoutSessionsCreate).toHaveBeenCalledWith(expect.objectContaining({ line_items: [{ price: "price_custom", quantity: 1 }], subscription_data: { metadata: { organizationId: org.id, plan: "professional" } } }));
     } finally { await prisma.organization.update({ where: { id: org.id }, data: { customPlan: false, customMonthlyPriceMxn: null } }); }
   });
 

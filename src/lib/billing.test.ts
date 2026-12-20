@@ -104,3 +104,20 @@ describe("pagos y avisos (base de datos)", () => {
     await prisma.organization.update({ where: { id: org.id }, data: { stripeSubscriptionStatus: null } });
   });
 });
+
+it("dos primeras facturas simultáneas solo ligan y pagan una suscripción", async () => {
+  const org = await createTestOrg("Concurrent invoices");
+  try {
+    const customerId = "cus_" + org.id;
+    await prisma.organization.update({ where: { id: org.id }, data: { stripeCustomerId: customerId } });
+    const results = await Promise.allSettled(["sub_a", "sub_b"].map(subscriptionId =>
+      recordPayment(org.id, { amountMxn: 100, method: "STRIPE", externalRef: subscriptionId,
+        stripeBinding: { customerId, subscriptionId, eventAt: new Date() }, periodEnd: new Date(Date.now() + DAY) })));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    const saved = await prisma.organization.findUniqueOrThrow({ where: { id: org.id } });
+    expect(await prisma.billingPayment.findMany({ where: { organizationId: org.id }, select: { externalRef: true } }))
+      .toEqual([{ externalRef: saved.stripeSubscriptionId }]);
+  } finally {
+    await cleanupOrg(org.id);
+  }
+});
