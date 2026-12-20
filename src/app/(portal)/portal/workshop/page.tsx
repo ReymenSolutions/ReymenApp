@@ -65,7 +65,7 @@ function validityLabel(sentAt: Date | null, days: number, now: Date, es: boolean
   return es ? `Vence en ${remaining} días` : `Expires in ${remaining} days`;
 }
 
-export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; orderId?:string; review?:string; status?: string }> }) {
+export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; partId?: string; orderId?:string; review?:string; status?: string }> }) {
   const ctx = await getWorkshopContext();
   const es = ctx.lang === "es";
   const input = await searchParams;
@@ -197,7 +197,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     ? await prisma.workshopQuote.findMany({ where: quoteWhere, select: quoteSelect, take: 15, skip: (quotePage - 1) * 15, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
     : [];
   const inventoryParts = tab.id === "inventory" && ctx.canManageFinancials
-    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId, ...createdAt, ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" } }, { nombre: { contains: q, mode: "insensitive" } }] } : {}) }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true, stockMinimo: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], skip: (requestPage - 1) * 20, take: 21 })
+    ? await prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId, ...(query.partId ? {id:query.partId} : {}), ...createdAt, ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" } }, { nombre: { contains: q, mode: "insensitive" } }] } : {}) }, select: { id: true, sku: true, nombre: true, unidad: true, costoNeto: true, precioVentaNeto: true, stockMinimo: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], skip: (requestPage - 1) * 20, take: 21 })
     : [];
   const stock = await workshopStocks(prisma, ctx.organizationId, inventoryParts.map((part) => part.id));
   const purchaseParts = tab.id === "purchases" && ctx.canManageFinancials
@@ -281,7 +281,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {tab.id === "settings" && ctx.canInvoice && <Link className="text-blue-800 underline dark:text-blue-200" href="/portal/workshop/invoices?settings=1">{es ? "Facturación · Configurar emisor sandbox" : "Invoicing · Configure sandbox issuer"}</Link>}
       {tab.id === "settings" && ctx.canManageFinancials && <WorkshopServices lang={ctx.lang} services={services.map((service) => ({ ...service, costoNeto: service.costoNeto?.toFixed(2) ?? "", precioVentaNeto: service.precioVentaNeto?.toFixed(2) ?? "" }))} />}
       {tab.id === "inventory" && ctx.canManageFinancials && <CreatePartForm lang={ctx.lang} />}
-      {tab.id === "inventory" && ctx.canManageFinancials && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); return <li key={part.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{part.sku} · {part.nombre}</span><span className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</span></li>; })}</ul></section>}
+      {tab.id === "inventory" && ctx.canManageFinancials && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); return <li id={"part-"+part.id} key={part.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{part.sku} · {part.nombre}</span><span className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</span></li>; })}</ul></section>}
       {tab.id === "inventory" && ctx.canManageFinancials && <nav className="flex flex-wrap gap-4 p-3">
         {requestPage > 1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
         <span>{es?"Página":"Page"} {requestPage}</span>

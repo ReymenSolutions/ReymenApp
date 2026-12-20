@@ -644,7 +644,11 @@ export async function createWorkshopPart(input: z.input<typeof partInput>) {
   try {
     part = await prisma.workshopPart.create({ data: { organizationId: orgId, claveProdServ: d.claveProdServ, claveUnidad: d.claveUnidad, objetoImp: d.objetoImp, sku: d.sku.toUpperCase(), nombre: d.nombre, unidad: d.unidad, costoNeto: cost, precioVentaNeto: price, stockMinimo: min }, select: { id: true } });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new UserError("Ya existe una refacción con ese SKU");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existing=await prisma.workshopPart.findFirst({where:{organizationId:orgId,sku:d.sku.toUpperCase()},select:{id:true}});
+      if (existing) return {id:existing.id,duplicate:true};
+      throw new UserError("Ya existe una refacción con ese SKU");
+    }
     throw error;
   }
   await logAudit({ organizationId: orgId, userId, action: "workshop.part.create", resource: "WorkshopPart", resourceId: part.id });

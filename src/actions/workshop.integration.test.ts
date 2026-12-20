@@ -424,6 +424,7 @@ describe("workshop tenant integration", () => {
   it("derives stock from purchase movements and records paid purchases once in cash", async () => {
     const part = await createWorkshopPart({ sku: "OIL-FILTER", nombre: "Filtro de aceite", unidad: "pza", costoNeto: "50.00", precioVentaNeto: "100.00", stockMinimo: "2" });
     const requestKey = crypto.randomUUID();
+    expect(await createWorkshopPart({sku:"oil-filter",nombre:"Otro filtro",unidad:"pza",costoNeto:"1",precioVentaNeto:"3",stockMinimo:"0"})).toEqual({id:part.id,duplicate:true});
     const input = { requestKey, proveedor: "Proveedor local", paid: true, method: "EFECTIVO" as const, lines: [{ partId: part.id, cantidad: "3", costoUnitarioNeto: "50.00" }] };
     const scope = JSON.stringify([orgA.id,ownerId]);
     const line = {...input.lines[0], cantidad:"1", costoUnitarioNeto:"100.03"};
