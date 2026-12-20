@@ -27,7 +27,7 @@ export function DraftVehicleForm(props: Props) {
     setBusy(true);
     setError("");
     try {
-      await completeDraftVehicle({quoteId,...(version ?? current),noPlates,unreadable,
+      await completeDraftVehicle({quoteId,...(version ?? current),noPlates:missingPlates && noPlates,unreadable:missingMileage && unreadable,
         plates:value("plates"),alternative:value("alternative"),mileage:value("mileage"),
         plateReason:value("plateReason"),mileageReason:value("mileageReason")});
       setVersion(undefined);

@@ -884,4 +884,29 @@ describe("workshop tenant integration", () => {
     auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});
   });
 
+  it("B4 · emite con los datos actuales sin cambiar las excepciones de un folio anterior",async()=>{
+    const {completeDraftVehicle}=await import("./workshop");
+    const v=await prisma.workshopVehicle.create({data:{organizationId:orgA.id,customerId:customerA.id,marca:"Auto",modelo:"UX4"}});
+    const draft=()=>createWorkshopQuote({vehicleId:v.id,creationKey:crypto.randomUUID(),servicioTitulo:"Servicio B4",
+      items:[{tipo:"SERVICIO",concepto:"Ajuste",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100"}]});
+    const fill=async(quoteId:string,missing:boolean)=>{
+      const q=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quoteId},include:{vehicle:true}});
+      await completeDraftVehicle({quoteId,quoteVersion:q.updatedAt.toISOString(),vehicleVersion:q.vehicle.updatedAt.toISOString(),
+        plates:missing?"":"UX-B4-REAL",mileage:missing?"":"4321",unreadable:missing,noPlates:missing,
+        plateReason:"En trámite",mileageReason:"Pantalla apagada",alternative:"UX-B4-ID"});
+    };
+    const prior=await draft();
+    await fill(prior.id,true);
+    await issueWorkshopQuote(prior.id);
+    const a=await draft(), b=await draft();
+    await fill(a.id,true);
+    await fill(b.id,false);
+    await issueWorkshopQuote(a.id);
+    await issueWorkshopQuote(prior.id);
+    expect(await prisma.workshopQuote.findUniqueOrThrow({where:{id:a.id},include:{vehicle:true}})).toMatchObject({
+      vehicle:{placas:"UX-B4-REAL",kilometrajeActual:4321},identificacionSinPlacas:null,sinPlacasMotivo:null,odometroMotivo:null,excepcionPorId:null});
+    expect(await prisma.workshopQuote.findUniqueOrThrow({where:{id:prior.id}})).toMatchObject({
+      identificacionSinPlacas:"UX-B4-ID",odometroMotivo:"Pantalla apagada"});
+    expect((await downloadQuotePdf(new Request("http://localhost/quote"),{params:Promise.resolve({id:a.id})})).status).toBe(200);
+  });
 });

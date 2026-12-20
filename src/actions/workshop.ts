@@ -443,6 +443,8 @@ export async function issueWorkshopQuote(quoteId: string, version?: string) {
   const { orgId, userId } = await requireWorkshopOwner();
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "WorkshopQuote" WHERE id = ${quoteId} AND "organizationId" = ${orgId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "WorkshopVehicle" WHERE "organizationId"=${orgId}
+      AND id=(SELECT "vehicleId" FROM "WorkshopQuote" WHERE id=${quoteId} AND "organizationId"=${orgId}) FOR SHARE`;
     const quote = await tx.workshopQuote.findFirst({ where: { id: quoteId, organizationId: orgId }, include: { customer: true, vehicle: true, items: true } });
     if (!quote) throw new UserError("Cotización no encontrada");
     if (quote.estado !== "BORRADOR") throw new UserError("Solo se puede emitir una cotización en borrador");
@@ -463,7 +465,14 @@ export async function issueWorkshopQuote(quoteId: string, version?: string) {
       update: { lastNumber: { increment: 1 } },
     });
     const folio = `TW-${year}-${String(counter.lastNumber).padStart(4, "0")}`;
-    await tx.workshopQuote.update({ where: { id: quote.id }, data: { folio } });
+    // Al emitir por primera vez, otra captura ya pudo completar el mismo auto.
+    const withPlates=!!quote.vehicle.placas?.trim();
+    const withReading=quote.vehicle.kilometrajeActual !== null;
+    await tx.workshopQuote.update({ where: { id: quote.id }, data: { folio,
+      ...(withPlates ? {sinPlacasMotivo:null,identificacionSinPlacas:null} : {}),
+      ...(withReading ? {odometroMotivo:null} : {}),
+      ...(withPlates && withReading ? {excepcionPorId:null} : {}),
+    } });
     return { id: quote.id, folio, created: true };
   });
   if (result.created) await logAudit({ organizationId: orgId, userId, action: "workshop.quote.issue", resource: "WorkshopQuote", resourceId: quoteId, metadata: { folio: result.folio } });
