@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { phoneKey } from "@/lib/phone";
+import { optedOutKeys } from "@/lib/whatsapp-optout";
 import { vehicleRecommendations, type VehicleRecommendation } from "./recommendations";
 
 type Db = typeof prisma | Prisma.TransactionClient;
@@ -71,11 +72,12 @@ export async function dueMaintenanceReminders(db: Db, organizationId: string, op
     } } } },
     take: 2000,
   });
+  const optedOut = await optedOutKeys(organizationId, db);
   const candidates: { baseKey: string; build: (key: string) => DueReminder }[] = [];
   const es = opts.language.toLowerCase().startsWith("es");
   for (const c of consents) {
     const customer = c.customer;
-    if (customer.organizationId !== organizationId || !customer.phone) continue;
+    if (customer.organizationId !== organizationId || !customer.phone || optedOut.has(phoneKey(customer.phone) ?? "")) continue;
     for (const v of customer.workshopVehicles) {
       const recs = vehicleRecommendations({ lastDeliveredAt: v.orders[0]?.entregadaEn ?? null, nextServiceDate: v.proximoServicioFecha, nextServiceKm: v.proximoServicioKm, currentKm: v.kilometrajeActual, now });
       for (const rec of recs) {

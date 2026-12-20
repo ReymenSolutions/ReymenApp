@@ -13,7 +13,7 @@ import type { StaffRequestView } from '@/lib/workshop/appointment-requests';
 import { AppointmentRequestPanel } from './AppointmentRequestPanel';
 import { ARRIVAL_NOTICE, clock, isArrival, isIncomplete, reason, remindCustomerText, sourceLabel, statusLabel, timeRange, appointmentWhatsapp, dayKey, type AgendaItem } from './presentation';
 import s from './appointments.module.css';
-export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,canAuthorize=false}:{item:AgendaItem;timezone:string;workshop:boolean;canQuote:boolean;request?:StaffRequestView|null;canAuthorize?:boolean}) {
+export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,canAuthorize=false,noticeTrouble=null}:{item:AgendaItem;timezone:string;workshop:boolean;canQuote:boolean;request?:StaffRequestView|null;canAuthorize?:boolean;noticeTrouble?:'uncertain'|'rejected'|null}) {
   const {lang}=usePreferences();const es=lang==='es';const router=useRouter();
   const [status,setStatus]=useState(item.status),[busy,setBusy]=useState(false);
   const update=(value:AppointmentStatus)=>{setStatus(value);router.refresh();};
@@ -22,6 +22,7 @@ export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,
   const arrival=isArrival(item);
   const date=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'full'}).format(new Date(item.startTime));
   const whatsapp=appointmentWhatsapp(item,timezone,es);
+  const phone=item.requester?.phone??item.contact?.phone,otherPhone=item.requester&&item.contact?.phone&&item.contact.phone!==item.requester.phone?item.contact.phone:null;
   const crossesDay=dayKey(item.startTime,timezone)!==dayKey(item.endTime,timezone);
   const endDate=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'medium'}).format(new Date(item.endTime));
   const active=['SCHEDULED','CONFIRMED'].includes(status);
@@ -30,11 +31,12 @@ export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,
     <div className={s.header}><Link className={s.back} href="/portal/appointments">← {es?'Agenda':'Appointments'}</Link></div>
     <h1>{item.title}</h1><p className={s.subtitle}>{es?'Detalle de la cita':'Appointment details'}</p>
     <section className={s.hero}><span className={s.status}>{statusLabel(status,es)}</span><h2 className={s.heroTime}>{timeRange(item,timezone)}</h2><p className={s.heroDate}>{date}</p><div className={s.heroLine}><span>{arrival?(es?'Llegada':'Arrival'):(es?'Inicio':'Start')} {clock(item.startTime,timezone)}</span><span>→</span><span>{arrival?(es?'Fin de recepción':'End of reception'):(es?'Fin':'End')} {clock(item.endTime,timezone)}{crossesDay?` · ${endDate}`:''}</span></div></section>
+    {noticeTrouble&&<p className={s.warning} role="status">{noticeTrouble==='uncertain'?(es?'No sabemos si el último aviso de WhatsApp le llegó al cliente. Escríbele para confirmarlo.':'We don’t know whether the last WhatsApp update reached the customer. Message them to confirm.'):(es?'El último aviso de WhatsApp no salió. Escríbele tú al cliente.':'The last WhatsApp update was not sent. Message the customer yourself.')}</p>}
     {pending&&(request?<AppointmentRequestPanel item={item} request={request} timezone={timezone} canAuthorize={canAuthorize}/>:<section className={s.card}><h2>{es?'Esta cita no está confirmada':'This appointment is not confirmed'}</h2></section>)}
     {workshop&&(car?<section className={s.carBanner}><p className={s.label}>{es?'Auto':'Vehicle'}</p><h2 className={s.carName}>{car}</h2><div className={s.carBottom}>{item.contact?.name&&<p>{item.contact.name}</p>}{item.vehicle.placas&&<span className={s.plate}>{item.vehicle.placas}</span>}</div>{missing&&<p className={s.warning}>{es?'Datos incompletos':'Incomplete details'}</p>}</section>:<section className={s.missing}><h2>{es?'Auto no especificado':'Vehicle not specified'}</h2><p>{es?'Los datos del auto son opcionales en la web. Se pueden completar al recibirlo.':'Vehicle details are optional online and can be completed at reception.'}</p>{item.vehicle.placas&&<p><span className={s.plate}>{item.vehicle.placas}</span></p>}{workshop&&<Link className={s.primary} href="/portal/workshop?tab=vehicles">{es?'Abrir registro de vehículos':'Open vehicle registry'}</Link>}</section>)}
     {(!workshop||!car)&&item.contact?.name&&<section className={s.card} style={{marginBottom:16}}><p className={s.label}>{es?'Cliente':'Customer'}</p><strong>{item.contact.name}</strong></section>}
     <div className={s.dataGrid}>
-      {item.contact?.phone&&<section className={s.card}><p className={s.label}>{es?'Teléfono / WhatsApp':'Phone / WhatsApp'}</p><a href={`tel:${item.contact.phone.replace(/[^+\d]/g,'')}`}>{item.contact.phone}</a></section>}
+      {phone&&<section className={s.card}><p className={s.label}>{es?'Teléfono / WhatsApp':'Phone / WhatsApp'}</p><a href={`tel:${phone.replace(/[^+\d]/g,'')}`}>{phone}</a>{otherPhone&&<p className={s.muted}>{es?`Es el que dejó al pedir esta cita. El contacto guardado tiene ${otherPhone}.`:`This is the number given for this appointment. The saved contact has ${otherPhone}.`}</p>}</section>}
       {sourceLabel(item.source,es)&&<section className={s.card}><p className={s.label}>{es?'Origen':'Source'}</p><strong>{sourceLabel(item.source,es)}</strong></section>}
       {item.contact?.email&&<section className={s.card}><p className={s.label}>Email</p><strong>{item.contact.email}</strong></section>}
     </div>

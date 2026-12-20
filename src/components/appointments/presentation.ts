@@ -3,6 +3,8 @@ export type AgendaItem = {
   id: string; title: string; description: string | null; startTime: string; endTime: string;
   status: AppointmentStatus; source: string | null;
   contact: { id: string; name: string | null; phone: string | null; email: string | null } | null;
+  /** Quién pidió esta cita y con qué teléfono, si fue en el chat. */
+  requester?: { name: string | null; phone: string } | null;
   vehicle: { marca: string | null; modelo: string | null; placas: string | null };
 };
 const ARRIVAL_SOURCES = ['wolf_web', 'wolf_smartcard', 'wolf_chat'];
@@ -46,16 +48,17 @@ export function agendaCounts(items: AgendaItem[], now: string, today: string, ti
 }
 /** Borrador para escribirle a mano. Con `request`, deja claro que la cita no está confirmada. */
 export function appointmentWhatsapp(item: AgendaItem, timezone: string, es: boolean, request?: 'PENDING' | 'PROPOSED') {
-  let phone=item.contact?.phone?.replace(/\D/g,'')??'';
+  const who=item.requester??item.contact;
+  let phone=who?.phone?.replace(/\D/g,'')??'';
   if(!/^\d{10,15}$/.test(phone))return null;
   if(phone.length===10)phone='52'+phone;
   const date=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'long'}).format(new Date(item.startTime));
-  const hello=es?`Hola${item.contact?.name?' '+item.contact.name:''}`:`Hello${item.contact?.name?' '+item.contact.name:''}`,what=`${item.title}, ${date}, ${timeRange(item,timezone)}`;
+  const hello=es?`Hola${who?.name?' '+who.name:''}`:`Hello${who?.name?' '+who.name:''}`,what=`${item.title}, ${date}, ${timeRange(item,timezone)}`;
   if(request){
     const text=request==='PENDING'?(es?`${hello}, recibimos tu solicitud de cita: ${what}. Todavía no está confirmada.`:`${hello}, we received your appointment request: ${what}. It is not confirmed yet.`):(es?`${hello}, te proponemos otra hora para tu cita: ${what}. Quedará confirmada cuando la aceptes en el chat de nuestro sitio.`:`${hello}, we suggest another time for your appointment: ${what}. It will be confirmed once you accept it in our website chat.`);
     return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
   }
-  const message=es?`Hola${item.contact?.name?' '+item.contact.name:''}, te contactamos sobre tu cita: ${item.title}, ${date}, ${timeRange(item,timezone)}.`:`Hello${item.contact?.name?' '+item.contact.name:''}, we are contacting you about your appointment: ${item.title}, ${date}, ${timeRange(item,timezone)}.`;
+  const message=es?`${hello}, te contactamos sobre tu cita: ${item.title}, ${date}, ${timeRange(item,timezone)}.`:`${hello}, we are contacting you about your appointment: ${item.title}, ${date}, ${timeRange(item,timezone)}.`;
   const endDate=dayKey(item.startTime,timezone)!==dayKey(item.endTime,timezone)?` ${es?'Finaliza':'Ends'} ${new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'long'}).format(new Date(item.endTime))}.`:'';
   return `https://wa.me/${phone}?text=${encodeURIComponent(message+endDate)}`;
 }

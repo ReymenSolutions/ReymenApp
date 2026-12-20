@@ -14,6 +14,7 @@ const EN: Record<string, string> = {
   "Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.": "This appointment is awaiting approval. Open it to approve it, suggest another time or decline it.",
   "Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.": "This request is already closed and the customer was told. Create a new appointment.",
   "Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.": "Only someone who approves appointments can reactivate this one. Ask the owner, an administrator or the manager.",
+  "Otra persona cambió esta cita. Recarga la página para ver cómo quedó.": "Someone else changed this appointment. Reload the page to see its current status.",
   // Taller Wolf
   "CSD inválido: comprueba RFC, vigencia, pareja cer/key y contraseña.": "Invalid CSD. Check the RFC, validity dates, certificate and key pair, and password.",
   "Cifrado fiscal inválido.": "Invalid fiscal encryption.",

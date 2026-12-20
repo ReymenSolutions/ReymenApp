@@ -19,6 +19,7 @@ import { processDeliveryOrder } from "./delivery";
 import { UserError } from "./user-error";
 import { sanitizeCustomFields } from "./custom-fields";
 import { getActiveCustomFields } from "./custom-fields-db";
+import { reprocessWhatsappOpt } from "./workshop/appointment-whatsapp";
 
 /**
  * Processing logic for each n8n webhook event type, shared between the
@@ -393,7 +394,9 @@ export type WebhookEventType =
   | "kitchen.ticket_ready"
   | "shift.closed"
   | "order.completed"
-  | "delivery.order";
+  | "delivery.order"
+  | "whatsapp.opt"
+  | "whatsapp.control";
 
 /** Dispatches a stored WebhookEvent's payload to the processor matching its eventType. */
 export async function processWebhookEventPayload(
@@ -435,6 +438,11 @@ export async function processWebhookEventPayload(
       if (!(await hasModule(orgId, "FOOD_OPS"))) throw new Error("El módulo Food no está activo para esta organización");
       await processDeliveryOrder(payload, orgId);
       return;
+    case "whatsapp.opt":
+      return reprocessWhatsappOpt(payload, orgId);
+    case "whatsapp.control":
+      // Una decisión no se aplica tarde: la solicitud sigue en la app y en la campana.
+      throw new Error("La respuesta del dueño por WhatsApp no se reprocesa; debe repetirla o decidir en la app");
     default:
       throw new Error(`Unknown webhook event type: ${eventType}`);
   }

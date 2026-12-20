@@ -18,7 +18,7 @@ vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => ({ allowed: tru
 vi.mock("./maintenance-reminders", () => ({ revokeConsentByPhone: vi.fn(async () => 1) }));
 
 const requests = await import("./appointment-requests");
-const { APPOINTMENT_TEMPLATES, deliverAppointmentNotice, handleInboundWhatsapp, signDecision, whatsappNumber } = await import("./appointment-whatsapp");
+const { APPOINTMENT_TEMPLATES, applyWhatsappOpt, deliverAppointmentNotice, handleInboundWhatsapp, reprocessWhatsappOpt, signDecision, whatsappNumber } = await import("./appointment-whatsapp");
 const { POST } = await import("@/app/api/webhooks/n8n/workshop-whatsapp/route");
 const { revokeConsentByPhone } = await import("./maintenance-reminders");
 
@@ -50,7 +50,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   db.reset();
   outbox = [];
-  fetchMock.mockImplementation(async (url: string, init: { headers: Record<string, string>; body: string }) => { outbox.push({ url, headers: init.headers, body: init.body }); return new Response("{}"); });
+  fetchMock.mockImplementation(async (url: string, init: { headers: Record<string, string>; body: string }) => { outbox.push({ url, headers: init.headers, body: init.body }); return new Response('{"reply":"enviado"}'); });
   vi.stubGlobal("fetch", fetchMock);
   for (const [k, v] of Object.entries({
     ...FLAGS, REYMEN_ENV: "production", NEXT_PUBLIC_APP_URL: "https://app.example.test", AUTH_SECRET: "secreto-de-la-app", WORKSHOP_WOLF_ORG_ID: ORG,
@@ -129,8 +129,8 @@ describe("aviso al dueño", () => {
     for (const n of ["5", "6", "7"]) expect(variables[n]).toMatch(/^rya1\..{60,}$/);
     expect(Math.max(...["5", "6", "7"].map((n) => variables[n].length))).toBeLessThanOrEqual(200);
     expect(outbox[0].url).toMatch(/\/webhook\/reymen-appointment-notice$/);
-    expect(db.tables.auditLog.at(-1)).toMatchObject({ action: "appointment_request.whatsapp_sent", metadata: { audience: "owner", kind: "review", version: 1 } });
-    expect(JSON.stringify(db.tables.auditLog)).not.toMatch(/rya1|8110000001/);
+    expect(db.tables.appointmentNotice).toMatchObject([{ status: "SENT", audience: "owner", kind: "review", version: 1, attempts: 1 }]);
+    expect(JSON.stringify([db.tables.auditLog, db.tables.appointmentNotice])).not.toMatch(/rya1|8110000001/);
   });
 
   it("sin permitir decidir por WhatsApp, solo lleva el enlace", async () => {
@@ -155,22 +155,94 @@ describe("aviso al dueño", () => {
     await deliverAppointmentNotice(event as never, now);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
 
-  it("si n8n lo rechaza se reintenta; si no contesta a tiempo no se repite a ciegas", async () => {
-    await ask();
-    const owner = db.tables.domainEvent.find((e) => e.type === "appointment_request.owner_notice");
-    fetchMock.mockResolvedValueOnce(new Response("", { status: 500 }));
-    await expect(deliverAppointmentNotice(owner as never, now)).rejects.toThrow("appointment_notice_failed");
-    fetchMock.mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
-    await deliverAppointmentNotice(owner as never, now);
-    expect(db.tables.auditLog.at(-1)).toMatchObject({ action: "appointment_request.whatsapp_uncertain" });
+describe("ningún aviso sale dos veces", () => {
+  const later = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  const event = () => db.tables.domainEvent.find((e) => (e.payload as { kind: string }).kind === "approved") as never;
+  const answers = (body: unknown, status = 200) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+  const notice = () => db.tables.appointmentNotice[0];
+  const warnings = () => db.tables.message.filter((m) => String(m.externalId).startsWith("notice:"));
+  beforeEach(async () => { await ask(); await decide({ type: "approve" }); });
+
+  it.each([
+    ["corte de conexión", () => fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }))],
+    ["n8n que no escucha", () => fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))],
+    ["tiempo agotado", () => fetchMock.mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
+    ["502 del proxy", () => answers({}, 502)],
+    ["504 del proxy", () => answers({}, 504)],
+    ["Twilio sin respuesta", () => answers({ reply: "incierto" })],
+    ["respuesta que no se entiende", () => answers({ ok: true })],
+  ])("%s: queda incierto, se avisa al equipo una vez y no se repite", async (_name, fail) => {
+    const unread = Number(db.tables.conversation[0].unreadCount);
+    fail();
+    await deliverAppointmentNotice(event(), now);
+    await deliverAppointmentNotice(event(), later(5));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(notice()).toMatchObject({ status: "UNCERTAIN", audience: "customer" });
+    expect(warnings()).toMatchObject([{ role: "SYSTEM", content: expect.stringContaining("No sabemos si") }]);
+    expect(db.tables.conversation[0].unreadCount).toBe(unread + 1);
+    expect(await requests.customerNoticeTrouble(ORG, { appointmentId: String(visit().id) }, now)).toMatchObject([{ trouble: "uncertain", name: "Luis Prueba" }]);
+    expect(await requests.customerNoticeTrouble("org_otra", {}, now)).toEqual([]);
+    expect((await requests.getAppointmentBellItems(ORG, now)).map((b) => b.label)).toEqual(["Aviso de cita sin confirmar"]);
+  });
+
+  it.each([["500 de n8n, antes de llamar a Twilio", {}, 500], ["flujo apagado", {}, 404], ["rechazo de Twilio", { reply: "rechazado:21211" }, 200]])("%s: se reintenta con otra llave y sale una vez", async (_name, body, status) => {
+    answers(body, status);
+    await expect(deliverAppointmentNotice(event(), now)).rejects.toThrow("appointment_notice_rejected");
+    expect(notice()).toMatchObject({ status: "REJECTED" });
+    expect(await requests.customerNoticeTrouble(ORG, {}, now)).toMatchObject([{ trouble: "rejected" }]);
+    await deliverAppointmentNotice(event(), later(1));
+    await deliverAppointmentNotice(event(), later(2));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const keys = fetchMock.mock.calls.map((c) => JSON.parse((c[1] as { body: string }).body).data.idempotencyKey as string);
+    expect(keys[0]).toMatch(/:approved:1$/);
+    expect(keys[1]).toMatch(/:approved:2$/);
+    expect(notice()).toMatchObject({ status: "SENT", attempts: 2 });
+    expect(await requests.customerNoticeTrouble(ORG, {}, now)).toEqual([]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("se reserva antes de llamar: si el proceso muere a medio envío, no se manda otra vez", async () => {
+    fetchMock.mockImplementationOnce(async () => { expect(notice()).toMatchObject({ status: "SENDING" }); return new Response('{"reply":"enviado"}'); });
+    const save = vi.spyOn(db.client.appointmentNotice, "updateMany").mockRejectedValueOnce(new Error("se cayó la base"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await deliverAppointmentNotice(event(), now);
+    save.mockRestore();
+    await expect(deliverAppointmentNotice(event(), later(1))).rejects.toThrow("appointment_notice_in_progress");
+    expect(await requests.customerNoticeTrouble(ORG, {}, later(3))).toMatchObject([{ trouble: "uncertain" }]);
+    await deliverAppointmentNotice(event(), later(3));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(notice()).toMatchObject({ status: "UNCERTAIN" });
+  });
+
+  it("si la cita vuelve a cambiar, el problema del aviso anterior deja de mostrarse", async () => {
+    answers({ reply: "incierto" });
+    await deliverAppointmentNotice(event(), now);
+    visit().status = "CANCELLED";
+    await requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), change: "status", userId: "u", now });
+    expect(await requests.customerNoticeTrouble(ORG, {}, now)).toEqual([]);
   });
 });
 
 describe("aviso al cliente", () => {
   const toCustomer = () => sent().filter((m) => m.audience === "customer");
+  const changed = (change: "time" | "status" = "status") => requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), change, userId: "u", now });
 
-  it("autorizada, con otra hora, rechazada, reprogramada, cancelada y reactivada; recibida no", async () => {
+  it("no sale si la cita ya no está como dice el texto, aunque la versión sea la misma", async () => {
+    await ask();
+    await decide({ type: "approve" });
+    for (const status of ["SCHEDULED", "CANCELLED", "COMPLETED", "NO_SHOW"]) {
+      visit().status = status;
+      for (const event of db.tables.domainEvent) await deliverAppointmentNotice(event as never, now);
+    }
+    expect(toCustomer()).toEqual([]);
+    visit().status = "CONFIRMED";
+    await tick();
+    expect(toCustomer().map((m) => m.templateKey)).toEqual(["wolf_appt_approved_es"]);
+  });
+
+  it("autorizada, con otra hora, rechazada, reprogramada, cancelada y programada; recibida, atendida y no asistió, no", async () => {
     await ask();
     await tick();
     expect(toCustomer()).toEqual([]);
@@ -180,9 +252,9 @@ describe("aviso al cliente", () => {
     await tick();
     request().status = "APPROVED";
     visit().status = "CONFIRMED";
-    for (const kind of ["rescheduled", "cancelled"] as const) { await requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), kind, userId: "u", now }); await tick(); }
-    for (const status of ["SCHEDULED", "CONFIRMED"]) { visit().status = status; await requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), kind: "restored", userId: "u", now }); await tick(); }
-    expect(toCustomer().map((m) => m.templateKey)).toEqual(["proposed", "rejected", "rescheduled", "cancelled", "restored", "approved"].map((k) => `wolf_appt_${k}_es`));
+    await changed("time"); await tick();
+    for (const status of ["CANCELLED", "SCHEDULED", "CONFIRMED", "COMPLETED", "NO_SHOW"]) { visit().status = status; await changed(); await tick(); }
+    expect(toCustomer().map((m) => m.templateKey)).toEqual(["proposed", "rejected", "rescheduled", "cancelled", "scheduled", "approved"].map((k) => `wolf_appt_${k}_es`));
     expect(toCustomer()[0]).toMatchObject({ to: CLIENT, variables: { 1: expect.stringMatching(/10:00/) } });
   });
 
@@ -191,13 +263,47 @@ describe("aviso al cliente", () => {
     await decide({ type: "approve" });
     await tick();
     expect(toCustomer()).toEqual([]);
-    await requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), kind: "cancelled", userId: "u", now });
     Object.assign(request(), { whatsappConsentAt: now, whatsappConsentPhone: CLIENT });
-    await requests.noteStaffChange(db.client as never, { organizationId: ORG, appointmentId: String(visit().id), kind: "cancelled", userId: "u", now });
+    visit().status = "CANCELLED";
+    await changed();
     expect(await handleInboundWhatsapp({ organizationId: ORG, from: "whatsapp:+5218123456789", text: "Baja.", now })).toEqual({ outcome: "opted_out", reply: null });
     expect(revokeConsentByPhone).toHaveBeenCalledWith(expect.anything(), ORG, CLIENT);
     await tick();
     expect(toCustomer()).toEqual([]);
+  });
+
+  it("marcar la casilla otra vez no anula una BAJA; solo la levanta ALTA desde ese número", async () => {
+    await applyWhatsappOpt(ORG, CLIENT, "out", now);
+    // Otra persona, o la misma, pide una cita y marca la casilla con ese número.
+    await ask();
+    expect(request()).toMatchObject({ whatsappConsentPhone: CLIENT, whatsappRevokedAt: null });
+    expect(await requests.getStaffRequest(ORG, String(visit().id))).toMatchObject({ whatsappAllowed: false });
+    await decide({ type: "approve" });
+    await tick();
+    expect(toCustomer()).toEqual([]);
+    for (const [from, text] of [["+528199990000", "ALTA"], [CLIENT, "Hola"], [CLIENT, "quiero darme de alta mañana"]]) await handleInboundWhatsapp({ organizationId: ORG, from, text, now });
+    await handleInboundWhatsapp({ organizationId: "org_otra", from: CLIENT, text: "ALTA", now });
+    await changed();
+    await tick();
+    expect(toCustomer()).toEqual([]);
+    expect(await handleInboundWhatsapp({ organizationId: ORG, from: CLIENT, text: "Alta", now: new Date(now.getTime() + 1000) })).toEqual({ outcome: "opted_in", reply: null });
+    await changed();
+    await tick();
+    expect(toCustomer()).toHaveLength(1);
+  });
+
+  it("una BAJA reprocesada tarde no pisa un ALTA posterior, ni al revés", async () => {
+    const at = (minute: number) => new Date(now.getTime() + minute * 60_000).toISOString();
+    const active = () => db.tables.whatsappOptOut.filter((o) => !o.liftedAt).length;
+    await reprocessWhatsappOpt({ kind: "out", phone: CLIENT, at: at(1) }, ORG);
+    await reprocessWhatsappOpt({ kind: "in", phone: CLIENT, at: at(3) }, ORG);
+    await reprocessWhatsappOpt({ kind: "out", phone: CLIENT, at: at(2) }, ORG);
+    expect(active()).toBe(0);
+    await reprocessWhatsappOpt({ kind: "out", phone: CLIENT, at: at(5) }, ORG);
+    await reprocessWhatsappOpt({ kind: "in", phone: CLIENT, at: at(4) }, ORG);
+    expect(active()).toBe(1);
+    expect(db.tables.whatsappOptOut).toHaveLength(1);
+    await expect(reprocessWhatsappOpt({ kind: "out" }, ORG)).rejects.toThrow();
   });
 
   it("va al número autorizado para esa cita, aunque el contacto tenga otro", async () => {
@@ -220,14 +326,14 @@ describe("aviso al cliente", () => {
 // ── Nodos de n8n ─────────────────────────────────────────────────────────────
 
 type Item = { json: Record<string, unknown> };
-const flow = JSON.parse(readFileSync("n8n/workflows/reymen-inbox-whatsapp-twilio.json", "utf8")) as { active: boolean; nodes: { name: string; parameters: { jsCode?: string; path?: string } }[] };
+const flow = JSON.parse(readFileSync("n8n/workflows/reymen-inbox-whatsapp-twilio.json", "utf8")) as { active: boolean; settings: Record<string, unknown>; connections: Record<string, { main: { node: string }[][] }>; nodes: { name: string; position: [number, number]; onError?: string; parameters: { jsCode?: string; path?: string; dedupeValue?: string } }[] };
 const CFG = {
   reymenUrl: "https://app.example.test", n8nUrl: "https://n8n.example.test", twilioAccountSid: "ACprueba", twilioAuthToken: TWILIO_TOKEN, secretoReymen: "",
   clientes: [{ nombre: "Wolf", whatsapp: "+528100000000", orgId: ORG, llave: KEY, dueno: "81 1000 0001", plantillasCitas: { wolf_appt_owner_buttons_es: `HX${"a".repeat(32)}` } as Record<string, string> }],
 };
 async function run(name: string, input: Item[], cfg: unknown = CFG, others: Record<string, Item[]> = {}): Promise<Item[]> {
   const code = flow.nodes.find((n) => n.name === name)!.parameters.jsCode!;
-  const group = (items: Item[]) => ({ first: () => items[0], all: () => items });
+  const group = (items: Item[] | undefined) => ({ isExecuted: !!items, first: () => items![0], all: () => items! });
   const pick = (node: string) => group(node === "Configuración" ? [{ json: { cfg } }] : others[node]);
   return new Function("require", "$input", "$", "$env", `return (async function(){\n${code}\n})()`)(() => nodeCrypto, group(input), pick, {});
 }
@@ -235,7 +341,11 @@ const twilioSign = (params: Record<string, string>, token = TWILIO_TOKEN) =>
   nodeCrypto.createHmac("sha1", token).update(`${CFG.n8nUrl}/webhook/reymen-twilio-entrante${Object.keys(params).sort().map((k) => k + params[k]).join("")}`).digest("base64");
 let sid = 0;
 const message = (extra: Record<string, string>) => ({ From: `whatsapp:${OWNER_PHONE}`, To: "whatsapp:+528100000000", Body: "Autorizar", NumMedia: "0", MessageSid: `SM${String(++sid).padStart(32, "0")}`, ...extra });
-const arrive = (params: Record<string, string>, { signature = twilioSign(params), cfg = CFG as unknown } = {}) => run("Entrante → Reymen", [{ json: { cfg, req: { body: params, headers: { "x-twilio-signature": signature } } } }], cfg);
+const arrive = (params: Record<string, string>, { signature = twilioSign(params), cfg = CFG as unknown } = {}) => {
+  const input = [{ json: { cfg, req: { body: params, headers: { "x-twilio-signature": signature } } } }];
+  // En el orden del flujo: primero la rama de control, después la bandeja.
+  return (async () => [...(await run("Control → Reymen", input, cfg)), ...(await run("Entrante → Reymen", input, cfg))])();
+};
 type Delivery = { url: string; orgId: string; body: string; ts: string; sig: string; para: string };
 const post = (d: Delivery, change: Partial<Delivery> = {}) => {
   const { orgId, ts, sig, body } = { ...d, ...change };
@@ -372,6 +482,53 @@ describe("flujo de n8n", () => {
     expect(flow.nodes.map((n) => n.parameters.path)).toContain("reymen-appointment-notice");
   });
 
+  it("la BAJA se manda antes de guardar en el Inbox, y si falla no impide guardarlo pero se ve", async () => {
+    const order = flow.connections["Responder a Twilio"].main[0].map((c) => c.node);
+    expect(order).toEqual(["Control → Reymen", "Entrante → Reymen", "Revisar fallos"]);
+    // n8n recorre las ramas de arriba hacia abajo según su lugar en el lienzo.
+    const heights = order.map((name) => flow.nodes.find((n) => n.name === name)!.position[1]);
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    expect(new Set(heights).size).toBe(3);
+    for (const name of ["Reymen: avisos de citas", "Twilio: responder al dueño"]) expect(flow.nodes.find((n) => n.name === name)!.onError).toBe("continueRegularOutput");
+    const check = (items: Item[]) => run("Revisar fallos", [], CFG, { "Reymen: avisos de citas": items });
+    expect(await check([{ json: { success: true } }])).toEqual([]);
+    await expect(check([{ json: { error: { message: "503" } } }])).rejects.toThrow("Reymen: avisos de citas: 503");
+  });
+
+  it("una BAJA que falla al guardarse se reprocesa después, con su hora original", async () => {
+    const [delivery] = control(await arrive(message({ From: `whatsapp:${CLIENT}`, Body: "BAJA" })));
+    const broken = vi.spyOn(db.client.whatsappOptOut, "create").mockRejectedValueOnce(new Error("se cayó la base"));
+    expect((await post(delivery)).status).toBe(503);
+    broken.mockRestore();
+    expect(db.tables.whatsappOptOut).toEqual([]);
+    const [stored] = db.tables.webhookEvent;
+    expect(stored).toMatchObject({ status: "FAILED", eventType: "whatsapp.opt", payload: { kind: "out", phone: CLIENT, at: now.toISOString() } });
+    const { processWebhookEventPayload } = await import("@/lib/webhook-processors");
+    await processWebhookEventPayload(String(stored.eventType), stored.payload, ORG);
+    expect(db.tables.whatsappOptOut).toMatchObject([{ organizationId: ORG, phoneKey: "8123456789", optedOutAt: now, liftedAt: null }]);
+    await expect(processWebhookEventPayload("whatsapp.control", { type: "button" }, ORG)).rejects.toThrow("no se reprocesa");
+  });
+
+  it("sin poder comprobar que viene de Twilio, se acepta una BAJA pero no un ALTA", async () => {
+    const cfg = { ...CFG, twilioAuthToken: "" };
+    for (const [Body, count] of [["BAJA", 1], ["ALTA", 0]] as const) expect(control(await arrive(message({ From: `whatsapp:${CLIENT}`, Body }), { cfg }))).toHaveLength(count);
+  });
+
+  it("el aviso usa la llave de Reymen para no mandarse dos veces, y dice si salió, se rechazó o no se sabe", async () => {
+    const chain = ["Armar aviso de cita", "Una sola vez", "Twilio: enviar aviso", "Resultado del aviso"];
+    chain.slice(0, -1).forEach((name, i) => expect(flow.connections[name].main[0].map((c) => c.node)).toEqual([chain[i + 1]]));
+    expect(flow.nodes.find((n) => n.name === "Una sola vez")!.parameters.dedupeValue).toBe("={{ $json.idempotencyKey }}");
+    const result = async (json: Record<string, unknown>) => (await run("Resultado del aviso", [{ json }]))[0].json.reply;
+    expect(await result({ statusCode: 201, body: { sid: "SM1" } })).toBe("enviado");
+    expect(await result({ statusCode: 201, body: '{"sid":"SM1"}' })).toBe("enviado");
+    expect(await result({ statusCode: 400, body: { code: 21211 } })).toBe("rechazado:21211");
+    for (const odd of [{ statusCode: 500, body: {} }, { statusCode: 408 }, { statusCode: 200, body: "<html>" }, { error: { message: "ECONNRESET" } }, {}]) expect(await result(odd)).toBe("incierto");
+  });
+
+  it("no guarda las ejecuciones correctas, porque muestran las claves", () => {
+    expect(flow.settings).toMatchObject({ saveDataSuccessExecution: "none", saveDataErrorExecution: "all", saveManualExecutions: false, saveExecutionProgress: false });
+  });
+
   it("un cliente normal entra al Inbox como siempre; su BAJA va también a Reymen", async () => {
     const hello = await arrive(message({ From: "whatsapp:+5218123456789", Body: "Hola" }));
     expect([inbox(hello).length, control(hello).length]).toEqual([1, 0]);
@@ -391,13 +548,14 @@ describe("flujo de n8n", () => {
 
   it("arma la plantilla solo con la firma de Reymen, la plantilla configurada y el mismo dueño", async () => {
     vi.stubEnv("N8N_WEBHOOK_SECRET", "");
-    const body = JSON.stringify({ organizationId: ORG, event: "appointment.notice", data: { to: OWNER_PHONE, audience: "owner", templateKey: "wolf_appt_owner_buttons_es", variables: { 1: "Luis & Ana" } } });
+    const body = JSON.stringify({ organizationId: ORG, event: "appointment.notice", data: { idempotencyKey: "appt:1:v1:owner:review:1", to: OWNER_PHONE, audience: "owner", templateKey: "wolf_appt_owner_buttons_es", variables: { 1: "Luis & Ana" } } });
     const build = (secret: string, cfg: typeof CFG, raw = body) => {
       const ts = String(now.getTime());
       return run("Armar aviso de cita", [{ json: { cfg, req: { headers: { "x-reymen-timestamp": ts, "x-reymen-signature": createWebhookSignature(raw, secret, ts) }, body: JSON.parse(raw) } } }], cfg);
     };
     const cfg = { ...CFG, secretoReymen: "plataforma" };
     const [{ json }] = await build("plataforma", cfg);
+    expect(json.idempotencyKey).toBe("appt:1:v1:owner:review:1");
     const form = new URLSearchParams(String(json.form));
     expect(Object.fromEntries(form)).toEqual({ From: "whatsapp:+528100000000", To: `whatsapp:${OWNER_PHONE}`, ContentSid: `HX${"a".repeat(32)}`, ContentVariables: '{"1":"Luis & Ana"}' });
     await expect(build("otro", cfg)).rejects.toThrow("Firma de Reymen inválida");
@@ -407,7 +565,7 @@ describe("flujo de n8n", () => {
 
   it("contesta solo lo que Reymen pide, a quien escribió", async () => {
     const origin = [{ json: { orgId: ORG, para: OWNER_PHONE } }, { json: { orgId: ORG, para: OWNER_PHONE } }];
-    const items = await run("Respuesta → WhatsApp", [{ json: { conversationId: "c", aiMode: "suggest" } }, { json: { success: true, whatsappReply: "Listo: ok" } }], CFG, { "Entrante → Reymen": origin });
+    const items = await run("Respuesta → WhatsApp", [{ json: { conversationId: "c", aiMode: "suggest" } }, { json: { success: true, whatsappReply: "Listo: ok" } }], CFG, { "Control → Reymen": origin });
     expect(items).toHaveLength(1);
     expect(Object.fromEntries(new URLSearchParams(String(items[0].json.form)))).toEqual({ From: "whatsapp:+528100000000", To: `whatsapp:${OWNER_PHONE}`, Body: "Listo: ok" });
   });

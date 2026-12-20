@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { blueprintWebhook } from "@/lib/workshop/blueprint-webhook";
-import { revokeStatusConsentByPhone } from "@/lib/workshop/appointment-requests";
-import { revokeConsentByPhone } from "@/lib/workshop/maintenance-reminders";
+import { applyWhatsappOpt } from "@/lib/workshop/appointment-whatsapp";
 
-// Baja por palabra clave (BAJA / STOP) recibida por WhatsApp: revoca el permiso de recordatorios y el de avisos de citas.
+// Baja por palabra clave (BAJA / STOP) recibida por WhatsApp: el número entra a la lista de bajas y pierde los permisos que ya había dado.
 export const POST = blueprintWebhook("workshop-consent-revoke", async (orgId, body) => {
-  const revoked = await revokeConsentByPhone(prisma, orgId, body.phone);
-  await revokeStatusConsentByPhone(orgId, body.phone);
+  const { revoked } = typeof body.phone === "string" ? await applyWhatsappOpt(orgId, body.phone, "out") : { revoked: 0 };
   return NextResponse.json({ ok: true, revoked });
 });

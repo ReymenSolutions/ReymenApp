@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
+import { Prisma, type AppointmentRequest } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isTestEnv } from "@/lib/app-env";
 import { getAppUrl } from "@/lib/app-url";
 import type { StoredDomainEvent } from "@/lib/domain-events";
-import { triggerN8nWorkflow } from "@/lib/n8n";
+import { triggerN8nWorkflowSync } from "@/lib/n8n";
 import { can } from "@/lib/permissions";
 import { secretsMatch } from "@/lib/webhook-validator";
-import { AppointmentRequestError, decideAppointmentRequest, formatWhen, mayNotifyByWhatsapp, revokeStatusConsentByPhone } from "./appointment-requests";
+import { isOptedOut, liftOptOut, recordOptOut } from "@/lib/whatsapp-optout";
+import { AppointmentRequestError, decideAppointmentRequest, formatWhen, mayNotifyByWhatsapp, NOTICE_STALE_MS, revokeStatusConsentByPhone } from "./appointment-requests";
 import { revokeConsentByPhone } from "./maintenance-reminders";
 
 // Avisos de citas por WhatsApp (C4) a partir de la bandeja de salida, y respuesta del dueño. Todo apagado por defecto y
@@ -45,8 +48,15 @@ async function owner(organizationId: string): Promise<{ userId: string; phone: s
 // ── Plantillas ───────────────────────────────────────────────────────────────
 
 type Lang = "es" | "en";
-/** Recibida, en revisión, vencida y retirada por el propio cliente se quedan solo en el chat. */
-const CUSTOMER_KINDS = ["approved", "proposed", "rejected", "rescheduled", "cancelled", "restored"];
+/** Avisos que salen por WhatsApp y cómo debe seguir la cita para que su texto sea cierto. Los demás se quedan en el chat. */
+const CUSTOMER_KINDS: Record<string, { request: AppointmentRequest["status"]; appointment: string[] }> = {
+  approved: { request: "APPROVED", appointment: ["CONFIRMED"] },
+  proposed: { request: "PROPOSED", appointment: ["PENDING_APPROVAL"] },
+  rejected: { request: "REJECTED", appointment: ["CANCELLED"] },
+  rescheduled: { request: "APPROVED", appointment: ["SCHEDULED", "CONFIRMED"] },
+  cancelled: { request: "APPROVED", appointment: ["CANCELLED"] },
+  scheduled: { request: "APPROVED", appointment: ["SCHEDULED"] },
+};
 /**
  * Textos propuestos para aprobar en WhatsApp, categoría «utility». Se envían siempre como plantilla: sirve dentro y fuera de
  * las 24 horas. Reglas de WhatsApp: no empezar ni terminar con una variable ni poner dos seguidas. `buttons`: los botones de
@@ -67,8 +77,8 @@ export const APPOINTMENT_TEMPLATES: Record<string, { body: string; buttons?: { t
   wolf_appt_rescheduled_en: { body: "Taller Wolf changed your appointment: it is now {{1}}\nIf it doesn’t work for you, reply to this message.\nTo stop receiving appointment updates, reply STOP." },
   wolf_appt_cancelled_es: { body: "Taller Wolf canceló tu cita del {{1}}\nPuedes pedir otro horario en tallerwolf.com.\nPara no recibir avisos de tus citas, responde BAJA." },
   wolf_appt_cancelled_en: { body: "Taller Wolf cancelled your appointment on {{1}}\nYou can request another time at tallerwolf.com.\nTo stop receiving appointment updates, reply STOP." },
-  wolf_appt_restored_es: { body: "Taller Wolf reactivó tu cita: está programada para el {{1}}\nTodavía no está confirmada.\nPara no recibir avisos de tus citas, responde BAJA." },
-  wolf_appt_restored_en: { body: "Taller Wolf reactivated your appointment: it is scheduled for {{1}}\nIt is not confirmed yet.\nTo stop receiving appointment updates, reply STOP." },
+  wolf_appt_scheduled_es: { body: "Tu cita en Taller Wolf quedó programada para el {{1}}\nTodavía no está confirmada.\nPara no recibir avisos de tus citas, responde BAJA." },
+  wolf_appt_scheduled_en: { body: "Your appointment at Taller Wolf is scheduled for {{1}}\nIt is not confirmed yet.\nTo stop receiving appointment updates, reply STOP." },
 };
 /** WhatsApp rechaza variables vacías, con saltos de línea o con varios espacios seguidos. */
 const variable = (text: string | null | undefined, max = 120) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, max) || "-";
@@ -126,7 +136,7 @@ export async function deliverAppointmentNotice(event: StoredDomainEvent, now = n
   const payload = (event.payload ?? {}) as { kind?: unknown; version?: unknown };
   const request = await prisma.appointmentRequest.findFirst({
     where: { id: event.subjectId, organizationId: event.organizationId },
-    include: { appointment: { select: { id: true, startTime: true, description: true, lead: { select: { name: true } } } }, organization: { select: { timezone: true } } },
+    include: { appointment: { select: { id: true, startTime: true, status: true, description: true, lead: { select: { name: true } } } }, organization: { select: { timezone: true } } },
   });
   // Si la solicitud ya cambió, el aviso vigente es el de la versión nueva.
   if (!request || request.version !== payload.version || request.appointment.startTime <= now) return;
@@ -134,31 +144,83 @@ export async function deliverAppointmentNotice(event: StoredDomainEvent, now = n
 
   let notice: Notice;
   if (toOwner) {
-    if (payload.kind !== "review" || request.status !== "PENDING") return;
+    if (payload.kind !== "review" || request.status !== "PENDING" || appointment.status !== "PENDING_APPROVAL") return;
     const recipient = await owner(event.organizationId);
     if (!recipient) return;
     const { lang, phone } = recipient;
     const reason = (appointment.description ?? "").split("\n").slice(1).join(" · ");
-    const body = [variable(appointment.lead?.name), variable(formatWhen(appointment.startTime, timezone, lang)), variable(reason), appointmentLink(appointment.id)];
+    const body = [variable(request.requesterName ?? appointment.lead?.name), variable(formatWhen(appointment.startTime, timezone, lang)), variable(reason), appointmentLink(appointment.id)];
     const buttons = whatsappDecisionsEnabled();
     const expiresAt = new Date(Math.min(now.getTime() + TOKEN_TTL_MS, appointment.startTime.getTime()));
     const sign = (action: Action) => signDecision({ organizationId: event.organizationId, requestId: request.id, version: request.version, action, phone, expiresAt });
     notice = { to: phone, templateKey: `wolf_appt_owner_${buttons ? "buttons" : "link"}_${lang}`, variables: numbered(buttons ? [...body, sign("approve"), sign("propose"), sign("reject")] : body) };
   } else {
     const to = whatsappNumber(request.whatsappConsentPhone);
-    if (!CUSTOMER_KINDS.includes(String(payload.kind)) || !mayNotifyByWhatsapp(request) || !to) return;
+    const fits = CUSTOMER_KINDS[String(payload.kind)];
+    if (!fits || fits.request !== request.status || !fits.appointment.includes(appointment.status) || !mayNotifyByWhatsapp(request) || !to) return;
+    // La BAJA manda sobre la casilla: el número que se escribe en el chat no está verificado.
+    if (await isOptedOut(event.organizationId, to)) return;
     const lang: Lang = request.lang === "en" ? "en" : "es";
     notice = { to, templateKey: `wolf_appt_${payload.kind}_${lang}`, variables: numbered([variable(formatWhen(appointment.startTime, timezone, lang))]) };
   }
   const audience = toOwner ? "owner" : "customer";
 
-  const result = await triggerN8nWorkflow("reymen-appointment-notice", { organizationId: event.organizationId, event: "appointment.notice", data: { idempotencyKey: event.dedupeKey, audience, ...notice } });
-  // Sin respuesta a tiempo no se sabe si salió: no se repite a ciegas. Un rechazo claro sí se reintenta con la espera de la bandeja.
-  const uncertain = !result.success && /timeout|aborted/i.test(result.error ?? "");
-  if (!result.success && !uncertain) throw new Error(`appointment_notice_failed: ${result.error ?? "unknown"}`);
-  // Ya salió: si falla la bitácora no se reintenta el envío.
-  await prisma.auditLog.create({ data: { organizationId: event.organizationId, action: `appointment_request.whatsapp_${uncertain ? "uncertain" : "sent"}`, resource: "AppointmentRequest", resourceId: request.id, metadata: { audience, kind: String(payload.kind), version: request.version } } })
-    .catch(() => console.error("[appointments] notice was sent but could not be logged", { requestId: request.id }));
+  const claim = await reserveNotice(event, request, audience, String(payload.kind), now);
+  if (!claim) return;
+  const { status, detail } = await sendNotice({ organizationId: event.organizationId, event: "appointment.notice", data: { idempotencyKey: `${event.dedupeKey}:${claim.attempts}`, audience, ...notice } });
+  // Si esto falla, el aviso se queda reservado y cuenta como incierto: nunca se manda otra vez.
+  await closeNotice(claim.id, request, audience, status, detail, now)
+    .catch(() => console.error("[appointments] notice outcome could not be saved", { requestId: request.id }));
+  if (status === "REJECTED") throw new Error(`appointment_notice_rejected: ${detail}`);
+}
+
+type SentRequest = Pick<AppointmentRequest, "id" | "organizationId" | "conversationId" | "version">;
+type Outcome = { status: "SENT" | "UNCERTAIN" | "REJECTED"; detail: string };
+
+/**
+ * Aparta el envío antes de llamar a n8n. Solo se vuelve a intentar lo que se rechazó con claridad. Uno que se quedó a medias
+ * (se cayó el proceso) pasa a incierto: pudo haber salido.
+ */
+async function reserveNotice(event: StoredDomainEvent, request: SentRequest, audience: string, kind: string, now: Date): Promise<{ id: string; attempts: number } | null> {
+  const key = { organizationId: event.organizationId, dedupeKey: event.dedupeKey };
+  const previous = await prisma.appointmentNotice.findUnique({ where: { organizationId_dedupeKey: key } });
+  if (!previous) {
+    try {
+      return await prisma.appointmentNotice.create({ data: { ...key, requestId: request.id, audience, kind, version: request.version, claimedAt: now }, select: { id: true, attempts: true } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+      throw error;
+    }
+  }
+  if (previous.status === "REJECTED") {
+    const { count } = await prisma.appointmentNotice.updateMany({ where: { id: previous.id, status: "REJECTED", attempts: previous.attempts }, data: { status: "SENDING", attempts: { increment: 1 }, claimedAt: now } });
+    return count ? { id: previous.id, attempts: previous.attempts + 1 } : null;
+  }
+  if (previous.status === "SENDING") {
+    if (now.getTime() - previous.claimedAt.getTime() < NOTICE_STALE_MS) throw new Error("appointment_notice_in_progress");
+    await closeNotice(previous.id, request, audience, "UNCERTAIN", "interrupted", now);
+  }
+  return null;
+}
+
+/** El flujo contesta `enviado`, `rechazado:<código>` o `incierto`. Todo lo que no sea una respuesta clara es incierto. */
+async function sendNotice(payload: Parameters<typeof triggerN8nWorkflowSync>[1]): Promise<Outcome> {
+  const result = await triggerN8nWorkflowSync("reymen-appointment-notice", payload, 15_000);
+  const detail = (result.success ? result.reply ?? "" : result.error ?? "unknown").slice(0, 200);
+  if (result.success) return { status: detail === "enviado" ? "SENT" : detail.startsWith("rechazado") ? "REJECTED" : "UNCERTAIN", detail };
+  // n8n falla con 500 o 4xx antes de llamar a Twilio (firma, plantilla, flujo apagado). Un 502, 503 o 504 no dice si llegó.
+  const code = Number(/^n8n returned (\d{3})$/.exec(detail)?.[1] ?? 0);
+  return { status: code === 500 || (code >= 400 && code < 500 && code !== 408) ? "REJECTED" : "UNCERTAIN", detail };
+}
+
+/** Guarda cómo terminó. Si un aviso al cliente queda incierto, se dice en su conversación, una vez. */
+async function closeNotice(id: string, request: SentRequest, audience: string, status: Outcome["status"], detail: string, now: Date) {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.appointmentNotice.updateMany({ where: { id, status: "SENDING" }, data: { status, detail } });
+    if (!count || status !== "UNCERTAIN" || audience !== "customer" || !request.conversationId) return;
+    await tx.message.create({ data: { conversationId: request.conversationId, role: "SYSTEM", externalId: `notice:${id}`, createdAt: now, content: "No sabemos si el último aviso de WhatsApp sobre su cita le llegó al cliente. No se vuelve a mandar solo: escríbele para confirmarlo." } });
+    await tx.conversation.update({ where: { id: request.conversationId }, data: { unreadCount: { increment: 1 }, archivedAt: null } });
+  });
 }
 
 // ── Entrada ──────────────────────────────────────────────────────────────────
@@ -171,9 +233,34 @@ const REPLY = {
   changed: { es: "No se hizo ningún cambio: esa solicitud ya cambió o venció. Revísala en la app:", en: "Nothing was changed: that request has already changed or expired. Check it in the app:" },
   text: { es: "No se hizo ningún cambio: los mensajes escritos no deciden una cita. Usa los botones del aviso o la app:", en: "Nothing was changed: typed messages don’t decide an appointment. Use the buttons or the app:" },
 } as const;
-const OPT_OUT = /^\W*(baja|stop|unsubscribe)\W*$/i;
 
-export type InboundOutcome = "approved" | "rejected" | "repeated" | "propose" | "changed" | "text" | "invalid" | "unauthorized" | "opted_out" | "ignored";
+/** BAJA / STOP y ALTA / START, solas en el mensaje. */
+export function optMessage(text: string | undefined): "out" | "in" | null {
+  const word = /^\W*(baja|stop|unsubscribe|alta|start)\W*$/i.exec(text ?? "")?.[1]?.toLowerCase();
+  return !word ? null : word === "alta" || word === "start" ? "in" : "out";
+}
+
+/**
+ * Baja o alta de un número, pedida desde ese mismo número. Primero la lista, en la misma transacción que retira los permisos
+ * ya dados. El alta solo quita el bloqueo: para recibir avisos de una cita todavía hace falta marcar su casilla.
+ */
+export async function applyWhatsappOpt(organizationId: string, phone: string, kind: "out" | "in", at = new Date()): Promise<{ revoked: number }> {
+  if (kind === "in") { await liftOptOut(prisma, organizationId, phone, at); return { revoked: 0 }; }
+  return prisma.$transaction(async (tx) => {
+    if (!(await recordOptOut(tx, organizationId, phone, at))) return { revoked: 0 };
+    await revokeStatusConsentByPhone(organizationId, phone, at, tx);
+    return { revoked: await revokeConsentByPhone(tx, organizationId, phone) };
+  });
+}
+
+const storedOpt = z.object({ kind: z.enum(["out", "in"]), phone: z.string().min(8).max(40), at: z.string().datetime() });
+/** Reproceso de una BAJA que falló: vale desde que se pidió, no desde que se reintentó. */
+export async function reprocessWhatsappOpt(payload: unknown, organizationId: string): Promise<void> {
+  const { kind, phone, at } = storedOpt.parse(payload);
+  await applyWhatsappOpt(organizationId, phone, kind, new Date(at));
+}
+
+export type InboundOutcome = "approved" | "rejected" | "repeated" | "propose" | "changed" | "text" | "invalid" | "unauthorized" | "opted_out" | "opted_in" | "ignored";
 /** `reply`: texto que n8n le contesta a quien escribió, dentro de su ventana de 24 horas. Null = no se contesta nada. */
 export type InboundResult = { outcome: InboundOutcome; reply: string | null };
 
@@ -186,11 +273,11 @@ export async function handleInboundWhatsapp(input: { organizationId: string; fro
   const { organizationId, button, text = "", now = new Date() } = input;
   const from = whatsappNumber(input.from);
   if (!from) return { outcome: "ignored", reply: null };
-  if (!button && OPT_OUT.test(text)) {
-    // La baja vale siempre, aunque los avisos estén apagados.
-    await revokeStatusConsentByPhone(organizationId, from, now);
-    await revokeConsentByPhone(prisma, organizationId, from);
-    return { outcome: "opted_out", reply: null };
+  const opt = button ? null : optMessage(text);
+  if (opt) {
+    // Vale siempre, aunque los avisos estén apagados.
+    await applyWhatsappOpt(organizationId, from, opt, now);
+    return { outcome: opt === "out" ? "opted_out" : "opted_in", reply: null };
   }
   if (!whatsappDecisionsEnabled()) return { outcome: "ignored", reply: null };
   const recipient = await owner(organizationId);

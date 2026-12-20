@@ -67,6 +67,9 @@ Decisiones provisionales del 19 dic 2026, tomadas a petición del usuario para c
 - **El número y el usuario que autoriza se fijan en el servidor**, no en la base ni en n8n. El permiso se comprueba en cada respuesta.
 - **«Proponer otra hora» abre la app**, porque hay que elegir un horario libre. El texto escrito nunca decide.
 - **Siempre plantilla, también dentro de las 24 horas:** un solo camino, sin depender de cuándo escribió el cliente por última vez.
+- **Ante la duda, no se repite un aviso.** Si se corta la conexión no se sabe si salió; es mejor que una persona escriba a que el cliente reciba dos mensajes.
+- **La BAJA manda sobre cualquier casilla.** El número que se escribe en el chat no está verificado; solo quien tiene ese WhatsApp puede levantarla, con ALTA.
+- **«Atendida» y «No asistió» no se mandan por WhatsApp:** se dicen en el chat. Cuestan un mensaje y no ayudan al cliente.
 - **Tres interruptores separados** (dueño, cliente y botones), para encender y apagar cada uno sin afectar a los demás. En TEST no sale nada.
 - **El contacto con una cita en pie no cambia desde el chat.** Puede ser otra persona en el mismo navegador; el equipo ve la nota y decide.
 

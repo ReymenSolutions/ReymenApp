@@ -35,7 +35,7 @@ config = {
     },
     "networks": {"proxy-net": {"external": True, "name": "proxy-net"}},
 }
-# Preserve only the two validated booking settings from the existing generated overlay.
+# Preserve only validated Wolf settings from the existing generated overlay.
 # Never copy environment files or unrelated credentials into this public-site override.
 existing = root / "docker/docker-compose.wolf-production.yml"
 if existing.exists():
@@ -48,6 +48,24 @@ if existing.exists():
             "WORKSHOP_WOLF_BOOKING_ENABLED": "true",
             "WORKSHOP_WOLF_ARRIVAL_SERVICE_ID": service_id,
         })
+    # Citas del chat y avisos por WhatsApp. Un valor raro detiene el proceso: perderlo en silencio apagaría algo encendido.
+    SWITCH = r"true|false"
+    kept = {
+        "WORKSHOP_WOLF_CHAT_BOOKING_ENABLED": SWITCH,
+        "WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS": r"[0-9]{1,2}([.][0-9]{1,2})?",
+        "WORKSHOP_WOLF_WHATSAPP_OWNER_ENABLED": SWITCH,
+        "WORKSHOP_WOLF_WHATSAPP_DECISIONS_ENABLED": SWITCH,
+        "WORKSHOP_WOLF_WHATSAPP_CUSTOMER_ENABLED": SWITCH,
+        "WORKSHOP_WOLF_OWNER_WHATSAPP": r"[+]?[0-9]{10,15}",
+        "WORKSHOP_WOLF_OWNER_USER_ID": r"[a-z0-9]{10,40}",
+    }
+    for name, pattern in kept.items():
+        value = previous.get(name)
+        if value in (None, ""):
+            continue
+        if previous.get("WORKSHOP_WOLF_ORG_ID") != org_id or not isinstance(value, str) or not re.fullmatch(pattern, value):
+            raise SystemExit(f"{name} does not match the production organization or has an invalid value")
+        config["services"]["app"]["environment"][name] = value
 
 path = Path(destination)
 if path.is_symlink():

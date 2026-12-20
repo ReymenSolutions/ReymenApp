@@ -205,7 +205,7 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   let remindCustomer = false;
   const tellCustomer = existing.request?.status === "APPROVED" && existing.startTime.getTime() !== start.getTime();
   await bookSlot(organizationId, {
-    ...(tellCustomer ? { afterSave: async (tx) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: existing.id, kind: "rescheduled", userId: session.user.id }); } } : {}),
+    ...(tellCustomer ? { afterSave: async (tx) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: existing.id, change: "time", userId: session.user.id }); } } : {}),
     title: existing.title,
     description: existing.description ?? undefined,
     serviceId: existing.serviceId ?? undefined,
@@ -254,10 +254,10 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
   const organizationId = session.user.organizationId;
   const userId = session.user.id;
   let remindCustomer = false;
-  const note = (kind: "cancelled" | "restored") => async (tx: Prisma.TransactionClient) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: apt.id, kind, userId }); };
+  const note = async (tx: Prisma.TransactionClient) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: apt.id, change: "status", userId }); };
   if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status)) {
     await bookSlot(organizationId, {
-      ...(apt.request ? { afterSave: note("restored") } : {}),
+      ...(apt.request ? { afterSave: note } : {}),
       title: apt.title,
       serviceId: apt.serviceId ?? undefined,
       start: apt.startTime,
@@ -265,10 +265,11 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
       excludeAppointmentId: apt.id,
       reactivateAs: status,
     });
-  } else if (apt.request && status === "CANCELLED" && apt.status !== status) {
+  } else if (apt.request && apt.status !== status) {
     await prisma.$transaction(async (tx) => {
-      await tx.appointment.update({ where: { id: appointmentId }, data: { status } });
-      await note("cancelled")(tx);
+      const { count } = await tx.appointment.updateMany({ where: { id: appointmentId, organizationId, status: apt.status }, data: { status } });
+      if (!count) throw new UserError("Otra persona cambió esta cita. Recarga la página para ver cómo quedó.");
+      await note(tx);
     });
   } else {
     await prisma.appointment.update({

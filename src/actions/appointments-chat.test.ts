@@ -64,7 +64,7 @@ describe("cambiar una cita ya autorizada del chat", () => {
     await fromChat();
     await updateAppointmentStatus("cita", "CANCELLED");
     expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: true });
-    expect(notices().at(-1)).toMatch(/^El taller reactivó tu cita: está programada para el .*Todavía no está confirmada\.$/);
+    expect(notices().at(-1)).toMatch(/^El taller dejó tu cita programada para el .*Todavía no está confirmada\.$/);
     expect(await view()).toMatchObject({ status: "scheduled", live: true });
   });
 
@@ -87,7 +87,28 @@ describe("cambiar una cita ya autorizada del chat", () => {
   it("«no asistió» no se confunde con una cancelación del taller", async () => {
     await fromChat();
     expect(await updateAppointmentStatus("cita", "NO_SHOW")).toEqual({ success: true, remindCustomer: false });
-    expect(await view()).toMatchObject({ status: "no_show", live: false });
+    expect(await view()).toMatchObject({ status: "no_show", live: false, version: 3 });
+    expect(notices()).toEqual([expect.stringContaining("registró que no llegaste")]);
+  });
+
+  it("todo cambio de estado sube la versión y queda en la conversación con su propio texto", async () => {
+    await fromChat();
+    const seen: [string, number, boolean][] = [];
+    for (const status of ["SCHEDULED", "CONFIRMED", "COMPLETED"] as const) {
+      const { remindCustomer } = await updateAppointmentStatus("cita", status);
+      const now = await view();
+      seen.push([now!.status, now!.version, remindCustomer]);
+    }
+    expect(seen).toEqual([["scheduled", 3, true], ["confirmed", 4, true], ["completed", 5, false]]);
+    expect(notices()).toEqual([expect.stringContaining("Todavía no está confirmada"), expect.stringContaining("Tu cita quedó confirmada"), expect.stringContaining("como atendida")]);
+  });
+
+  it("si otra persona la cambió al mismo tiempo, no se pisa ni se avisa", async () => {
+    await fromChat();
+    const real = db.client.appointment.findFirst;
+    vi.spyOn(db.client.appointment, "findFirst").mockImplementationOnce(async (args) => { const seen = await real(args); db.tables.appointment[0].status = "CANCELLED"; return seen; });
+    await expect(updateAppointmentStatus("cita", "SCHEDULED")).rejects.toThrow("Otra persona cambió esta cita");
+    expect(db.tables.appointment[0].status).toBe("CANCELLED");
     expect(notices()).toEqual([]);
   });
 

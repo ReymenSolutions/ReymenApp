@@ -2,6 +2,20 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## Avisos de WhatsApp: correcciones antes de encenderlos (19 dic 2026)
+
+Rama `claude/wolf-whatsapp-avisos`, desde `74ff8143`. Sigue **todo apagado**.
+
+- **BAJA:** hay una lista por organización y teléfono que se consulta al enviar. Marcar la casilla del chat no la anula, porque ese número no está verificado; solo la levanta un ALTA o START desde el mismo número. También la respetan los recordatorios de mantenimiento, los de citas y los seguimientos por WhatsApp. Si una BAJA falla al guardarse, el reloj de reintentos la aplica con su hora original. En n8n se manda antes de guardar en el Inbox.
+- **Duplicados:** cada envío se reserva antes de llamar a n8n. Solo se reintenta un rechazo claro; cualquier corte de conexión queda incierto y no se repite. El equipo lo ve en la conversación, en la ficha de la cita y en la campana. n8n usa la llave de cada intento para no mandarlo dos veces y contesta si Twilio lo aceptó, lo rechazó o no se sabe.
+- **Estado:** todo cambio de estado de una cita autorizada sube la versión y queda en la conversación. «Atendida» y «No asistió» se dicen solo en el chat. Al enviar se comprueba que la cita siga como dice el texto.
+- **Ficha:** WhatsApp y teléfono son los que dejó quien pidió esa cita; si el contacto guardado tiene otro, se dice.
+- **Despliegue:** `render-wolf-production.py` conserva las citas del chat y los avisos, y se detiene si un valor no es válido.
+- **n8n:** el flujo ya no guarda las ejecuciones correctas, porque muestran las claves. Vale también para los demás negocios que usan ese flujo.
+- **Aviso de privacidad:** [propuesta por aprobar](AVISO_PRIVACIDAD_PROPUESTA.md), sin publicar.
+
+Migración aditiva `20270107090000_appointment_notices`. **NO PROBADO (local):** PostgreSQL, un n8n real (en especial el orden de las ramas y el nodo «Una sola vez») y Twilio.
+
 ## C4: WhatsApp listo para conectarse (19 dic 2026)
 
 Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).

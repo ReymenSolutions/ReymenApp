@@ -27,7 +27,7 @@ export function AppointmentRequestPanel({ item, request, timezone, canAuthorize 
   const date = (iso: string) => new Intl.DateTimeFormat(es ? 'es-MX' : 'en-US', { timeZone: timezone, dateStyle: 'full' }).format(new Date(iso));
   const when = `${date(item.startTime)}, ${timeRange(item, timezone)}`;
   const whatsapp = appointmentWhatsapp(item, timezone, es, request.status);
-  const who = item.contact?.name || (es ? 'El cliente' : 'The customer');
+  const who = item.requester?.name || item.contact?.name || (es ? 'El cliente' : 'The customer');
 
   const open = (next: Step) => { setStep(next); setDay(''); setSlots(null); setSlot(''); setLoadError(''); };
   async function loadSlots(value: string) {

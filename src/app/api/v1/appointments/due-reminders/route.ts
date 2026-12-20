@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { phoneKey } from "@/lib/phone";
+import { optedOutKeys } from "@/lib/whatsapp-optout";
 import { authenticateOrgRequest } from "@/lib/api-key-auth";
 
 // Orígenes de las reservas públicas del taller. El cliente solo aceptó que se le contacte para gestionar esa cita y el
@@ -29,6 +31,7 @@ export async function GET(req: NextRequest) {
   }
 
   const now = new Date();
+  const optedOut = await optedOutKeys(orgId);
 
   const dueByRule = await Promise.all(
     rules.map(async (rule) => {
@@ -49,7 +52,7 @@ export async function GET(req: NextRequest) {
         include: { lead: { select: { name: true, phone: true, organizationId: true } } },
       });
 
-      return appointments.map((apt) => ({
+      return appointments.filter((apt) => rule.channel === "email" || !optedOut.has(phoneKey(apt.lead?.phone) ?? "")).map((apt) => ({
         appointmentId: apt.id,
         ruleId: rule.id,
         channel: rule.channel,

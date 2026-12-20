@@ -32,17 +32,18 @@ En esta parte **no sale nada** de Reymen: TEST no puede enviar WhatsApp. Es a pr
 - *Pide una tarjeta o dice «Upgrade»:* **⚠️ DETENERSE.** La cuenta de prueba no la necesita.
 - *Ya pasaron 30 días:* la cuenta de prueba vence. Avísale a Claude.
 
-### Paso 2. Abre el sandbox de WhatsApp
+### Paso 2. Abre la prueba de WhatsApp
 
-El sandbox es un número de Twilio compartido, solo para pruebas.
+Twilio presta un número compartido, solo para pruebas. Las cuentas de prueba nuevas lo abren así:
 
-1. En el menú busca **Messaging → Try it out → Send a WhatsApp message**.
-2. Acepta las condiciones si las pide.
+1. En el menú abre **Messaging**.
+2. En **Popular channels** busca **WhatsApp** y toca **Try out WhatsApp**.
+3. Si pide aceptar condiciones, acéptalas y toca **Continue**.
 
-**Debes ver:** un número de Estados Unidos (`+1 415 523 8886`), un código QR y una palabra que empieza con `join`.
+**Debes ver:** un número de Twilio, un código QR y un mensaje que empieza con `join`. **Anota ese número:** lo usarás en el paso 5.
 
 **Pasa si…**
-- *No aparece:* Twilio está cambiando sus pantallas. Busca **Try out WhatsApp** en la página de inicio, o abre la consola anterior (Legacy Console).
+- *No aparece «Try out WhatsApp»:* tu cuenta usa la consola anterior (Legacy Console). Ahí se llama **Try WhatsApp**: acepta las condiciones y toca **Confirm**. El número es `+1 415 523 8886`.
 
 ### Paso 3. Une tu celular
 
@@ -74,12 +75,17 @@ El sandbox es un número de Twilio compartido, solo para pruebas.
 | `n8nUrl` | La dirección de n8n, sin `/` al final | La barra del navegador |
 | `twilioAccountSid` | Account SID | Página de inicio de Twilio |
 | `twilioAuthToken` | Auth Token 🔑 | Página de inicio de Twilio, botón para mostrarlo |
-| `whatsapp` | `+14155238886` | El número del sandbox |
+| `whatsapp` | El número que anotaste en el paso 2, con `+` | En la consola anterior es `+14155238886` |
 | `orgId` y `llave` 🔑 | ID y llave de conexión de Taller Wolf | En apptest: Admin → Clientes → Taller Wolf → botón de webhook |
 
 Deja `dueno` y las plantillas vacíos.
 
 🔑 = clave. Se pega aquí y en ningún otro lugar.
+
+**⚠️ Cuidado con Executions.** n8n guarda ahí lo que pasó por el flujo, y en el cuadro «Configuración» **se ven las claves**. El flujo ya viene ajustado para no guardar las ejecuciones correctas, pero las que fallan sí se guardan.
+- No mandes capturas de Executions sin tapar las claves.
+- Solo debe entrar a n8n quien pueda ver esas claves.
+- En los tres puntos → **Settings**, comprueba que **Save successful production executions** diga **Do not save**.
 
 Guarda el cuadro y el flujo. Después actívalo con el interruptor de arriba.
 
@@ -90,9 +96,13 @@ Guarda el cuadro y el flujo. Después actívalo con el interruptor de arriba.
 
 ### Paso 6. Dile a Twilio a dónde mandar los mensajes
 
-1. En la pantalla del sandbox abre **Sandbox settings**.
-2. En **When a message comes in** pega `https://TU-N8N/webhook/reymen-twilio-entrante`, con la dirección de tu n8n.
-3. Elige **POST** y guarda.
+La dirección que vas a pegar es `https://TU-N8N/webhook/reymen-twilio-entrante`, con la dirección de tu n8n.
+
+1. En «Try out WhatsApp» abre la pestaña **Inbound**.
+2. En **Auto-Reply settings** elige **Custom** y agrega la dirección como webhook, con **POST**.
+3. Guarda.
+
+En la consola anterior es **Sandbox settings → When a message comes in**.
 
 **Debes ver:** la dirección guardada al recargar la página.
 
@@ -163,7 +173,7 @@ Repite los pasos 5 y 6 de la Parte A, con estos cambios:
 - `whatsapp`: el número nuevo.
 - `orgId` y `llave`: los de Taller Wolf en **producción**, no los de apptest.
 - `dueno`: el WhatsApp de quien autoriza las citas.
-- En **Twilio: enviar WhatsApp**, crea la credencial «Twilio» con el Account SID y el Auth Token 🔑.
+- Crea la credencial «Twilio» con el Account SID y el Auth Token 🔑, y elígela en los **tres** cuadros de Twilio que envían: **enviar WhatsApp**, **responder al dueño** y **enviar aviso**.
 - La dirección del paso 6 se pega en el número nuevo, no en el sandbox.
 
 **Debes ver:** un mensaje de prueba entra al Inbox, y lo que contestas llega a tu celular.
@@ -201,15 +211,17 @@ Para empezar bastan `wolf_appt_owner_link_es` y, si el dueño usa la app en ingl
 
 Lo hace quien administra el servidor, con permiso de Reynol. Se enciende **uno por uno**, y cada interruptor se puede volver a apagar solo. En TEST no sale nada aunque se enciendan.
 
+**⚠️ DETENERSE: desde aquí se paga por mensaje.** Cada aviso que sale le cuesta al negocio: lo de Twilio más lo de Meta (ver «Cuánto cuesta»). Cada respuesta que llega también cuenta en Twilio. Reynol debe aprobarlo antes de cada interruptor.
+
 | Orden | Interruptor | Qué hace |
 |---|---|---|
-| 1 | `WORKSHOP_WOLF_WHATSAPP_OWNER_ENABLED` | El dueño recibe cada solicitud nueva, con un enlace a la app |
-| 2 | `WORKSHOP_WOLF_WHATSAPP_CUSTOMER_ENABLED` | El chat muestra la casilla del permiso. El cliente que la marque recibe los avisos de esa cita |
-| 3 | `WORKSHOP_WOLF_WHATSAPP_DECISIONS_ENABLED` | El aviso del dueño lleva botones para autorizar o rechazar desde WhatsApp |
+| 1 | `WORKSHOP_WOLF_WHATSAPP_OWNER_ENABLED` ⚠️ | El dueño recibe cada solicitud nueva, con un enlace a la app |
+| 2 | `WORKSHOP_WOLF_WHATSAPP_CUSTOMER_ENABLED` ⚠️ | El chat muestra la casilla del permiso. El cliente que la marque recibe los avisos de esa cita |
+| 3 | `WORKSHOP_WOLF_WHATSAPP_DECISIONS_ENABLED` ⚠️ | El aviso del dueño lleva botones para autorizar o rechazar desde WhatsApp |
 
 El primero necesita además `WORKSHOP_WOLF_OWNER_WHATSAPP` (el mismo número que `dueno`) y `WORKSHOP_WOLF_OWNER_USER_ID` (el usuario de Reymen que autoriza citas).
 
-**Antes del segundo:** el taller debe aprobar el texto del permiso, y el aviso de privacidad debe decir que los avisos viajan por Twilio y WhatsApp.
+**Antes del segundo:** el taller debe aprobar el texto del permiso, y el aviso de privacidad debe decir que los avisos viajan por Twilio y WhatsApp ([propuesta por aprobar](AVISO_PRIVACIDAD_PROPUESTA.md)).
 
 **Por qué el tercero va al final.** Un botón en WhatsApp decide sin pedir la contraseña de Reymen: quien tenga el teléfono desbloqueado puede tocarlo. El enlace, en cambio, pide iniciar sesión. Recomendamos empezar con el enlace.
 
@@ -224,10 +236,13 @@ Escribir «sí» o «autorizar» no decide nada: Reymen contesta con el enlace. 
 **Para comprobarlo:** pide una cita de prueba en el chat. El aviso sale en la siguiente vuelta del reloj de Reymen, que corre cada 5 minutos.
 
 **Pasa si…**
-- *No llega:* en n8n, **Executions** dice por qué. Lo más común es que falte una plantilla o que `dueno` no coincida. Reymen lo reintenta solo durante unas dos horas y media.
+- *No llega:* en n8n, **Executions** muestra los que fallaron. Lo más común es que falte una plantilla o que `dueno` no coincida. Si Twilio o n8n lo rechazan, Reymen lo reintenta durante unas dos horas y media.
+- *La cita dice «No sabemos si el último aviso de WhatsApp le llegó al cliente»:* se cortó la conexión a la mitad. Reymen no lo repite, para no mandarlo dos veces. Escríbele tú con el botón de WhatsApp de la cita.
 - *Mientras tanto:* la solicitud siempre está en la campana y en **Citas → Ver por autorizar**. WhatsApp es un extra.
 
-**Si un cliente ya no quiere avisos:** responde BAJA o STOP, y se detienen los de sus citas y los recordatorios de mantenimiento.
+**Si un cliente ya no quiere avisos:** responde BAJA o STOP. Su número queda en una lista y no recibe avisos de citas, recordatorios ni seguimientos por WhatsApp, aunque alguien vuelva a marcar la casilla con ese número.
+
+**Si quiere volver a recibirlos:** debe escribir ALTA o START **desde su propio WhatsApp**. Nadie puede hacerlo por él desde Reymen. El equipo sí puede contestarle a mano.
 
 ---
 
@@ -404,20 +419,20 @@ To stop receiving appointment updates, reply STOP.
 
 Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
 
-**wolf_appt_restored_es** · idioma Spanish (MEX) · tipo Text
+**wolf_appt_scheduled_es** · idioma Spanish (MEX) · tipo Text
 
 ```text
-Taller Wolf reactivó tu cita: está programada para el {{1}}
+Tu cita en Taller Wolf quedó programada para el {{1}}
 Todavía no está confirmada.
 Para no recibir avisos de tus citas, responde BAJA.
 ```
 
 Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
 
-**wolf_appt_restored_en** · idioma English (US) · tipo Text
+**wolf_appt_scheduled_en** · idioma English (US) · tipo Text
 
 ```text
-Taller Wolf reactivated your appointment: it is scheduled for {{1}}
+Your appointment at Taller Wolf is scheduled for {{1}}
 It is not confirmed yet.
 To stop receiving appointment updates, reply STOP.
 ```

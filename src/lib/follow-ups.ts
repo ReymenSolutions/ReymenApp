@@ -1,5 +1,7 @@
 import { prisma } from "./prisma";
 import type { FollowUpLog } from "@prisma/client";
+import { phoneKey } from "./phone";
+import { optedOutKeys } from "./whatsapp-optout";
 
 export interface DueFollowUp {
   leadId: string;
@@ -23,6 +25,7 @@ export interface DueFollowUp {
 export async function getDueFollowUps(orgId: string, now = new Date()): Promise<DueFollowUp[]> {
   const rules = await prisma.followUpRule.findMany({ where: { organizationId: orgId, isActive: true } });
   if (rules.length === 0) return [];
+  const optedOut = await optedOutKeys(orgId);
 
   const dueByRule = await Promise.all(
     rules.map(async (rule) => {
@@ -52,6 +55,7 @@ export async function getDueFollowUps(orgId: string, now = new Date()): Promise<
 
       return candidates
         .filter((c) => {
+          if (rule.channel !== "email" && optedOut.has(phoneKey(c.phone) ?? "")) return false;
           const leadLogs = logsByLead.get(c.id) ?? [];
           if (leadLogs.length === 0) return true; // never attempted — the delayMinutes cutoff above already applies
           if (leadLogs.length >= rule.maxAttempts) return false;

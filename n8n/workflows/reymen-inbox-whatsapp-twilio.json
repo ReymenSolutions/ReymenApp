@@ -56,7 +56,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// CONFIGURACIÓN. Es lo único que se edita en este flujo; sirve a uno o a varios clientes de Reymen.\n// - reymenUrl: dirección de Reymen. n8nUrl: dirección PÚBLICA de este n8n (la que ve Twilio), sin \"/\" al final.\n// - twilioAccountSid: consola de Twilio. El token NO va aquí para enviar: va en la credencial \"Twilio\" de n8n.\n// - twilioAuthToken: el mismo Auth Token, SOLO para comprobar que los avisos que llegan son de Twilio (recomendado).\n// - clientes: un renglón por negocio. whatsapp = su número de WhatsApp en Twilio (+52…); orgId y llave en Reymen:\n//   Admin → Clientes → (cliente) → botón de webhook. La llave es secreta: no exportes ni compartas este flujo con ella.\n// - dueno y plantillasCitas: solo Taller Wolf, para los avisos de citas (docs/workshop/WHATSAPP_CONEXION.md). dueno = WhatsApp\n//   de quien autoriza, el mismo que en Reymen. Cada plantilla aprobada lleva su Content SID (HX…). Otros negocios los dejan vacíos.\nconst cfg = {\n  reymenUrl: 'https://app.reymen.mx',\n  n8nUrl: 'https://n8n.tu-dominio.mx',\n  twilioAccountSid: 'ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',\n  twilioAuthToken: '',\n  // El mismo valor que N8N_WEBHOOK_SECRET de Reymen. Déjalo vacío si n8n permite leer variables de entorno.\n  secretoReymen: '',\n  clientes: [\n    { nombre: 'Mi negocio', whatsapp: '+528100000000', orgId: 'PEGA_AQUI_EL_ID_DE_LA_ORGANIZACION', llave: 'PEGA_AQUI_LA_LLAVE_DE_CONEXION',\n      dueno: '',\n      plantillasCitas: {\n        wolf_appt_owner_link_es: '',\n        wolf_appt_owner_link_en: '',\n        wolf_appt_owner_buttons_es: '',\n        wolf_appt_owner_buttons_en: '',\n        wolf_appt_approved_es: '',\n        wolf_appt_approved_en: '',\n        wolf_appt_proposed_es: '',\n        wolf_appt_proposed_en: '',\n        wolf_appt_rejected_es: '',\n        wolf_appt_rejected_en: '',\n        wolf_appt_rescheduled_es: '',\n        wolf_appt_rescheduled_en: '',\n        wolf_appt_cancelled_es: '',\n        wolf_appt_cancelled_en: '',\n        wolf_appt_restored_es: '',\n        wolf_appt_restored_en: '',\n      } },\n  ],\n};\n// Qué webhook despertó al flujo: cada uno sigue su camino en el siguiente nodo.\nconst ruta = $('Twilio: mensaje entrante').isExecuted ? 'entrante' : $('Reymen: enviar WhatsApp').isExecuted ? 'saliente' : $('Reymen: aviso de cita').isExecuted ? 'aviso' : 'estado';\nconst item = $input.first();\nreturn [{ json: { ruta, cfg, req: item.json }, binary: item.binary }];\n"
+        "jsCode": "// CONFIGURACIÓN. Es lo único que se edita en este flujo; sirve a uno o a varios clientes de Reymen.\n// - reymenUrl: dirección de Reymen. n8nUrl: dirección PÚBLICA de este n8n (la que ve Twilio), sin \"/\" al final.\n// - twilioAccountSid: consola de Twilio. El token NO va aquí para enviar: va en la credencial \"Twilio\" de n8n.\n// - twilioAuthToken: el mismo Auth Token, SOLO para comprobar que los avisos que llegan son de Twilio (recomendado).\n// - clientes: un renglón por negocio. whatsapp = su número de WhatsApp en Twilio (+52…); orgId y llave en Reymen:\n//   Admin → Clientes → (cliente) → botón de webhook. La llave es secreta: no exportes ni compartas este flujo con ella.\n// - dueno y plantillasCitas: solo Taller Wolf, para los avisos de citas (docs/workshop/WHATSAPP_CONEXION.md). dueno = WhatsApp\n//   de quien autoriza, el mismo que en Reymen. Cada plantilla aprobada lleva su Content SID (HX…). Otros negocios los dejan vacíos.\nconst cfg = {\n  reymenUrl: 'https://app.reymen.mx',\n  n8nUrl: 'https://n8n.tu-dominio.mx',\n  twilioAccountSid: 'ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',\n  twilioAuthToken: '',\n  // El mismo valor que N8N_WEBHOOK_SECRET de Reymen. Déjalo vacío si n8n permite leer variables de entorno.\n  secretoReymen: '',\n  clientes: [\n    { nombre: 'Mi negocio', whatsapp: '+528100000000', orgId: 'PEGA_AQUI_EL_ID_DE_LA_ORGANIZACION', llave: 'PEGA_AQUI_LA_LLAVE_DE_CONEXION',\n      dueno: '',\n      plantillasCitas: {\n        wolf_appt_owner_link_es: '',\n        wolf_appt_owner_link_en: '',\n        wolf_appt_owner_buttons_es: '',\n        wolf_appt_owner_buttons_en: '',\n        wolf_appt_approved_es: '',\n        wolf_appt_approved_en: '',\n        wolf_appt_proposed_es: '',\n        wolf_appt_proposed_en: '',\n        wolf_appt_rejected_es: '',\n        wolf_appt_rejected_en: '',\n        wolf_appt_rescheduled_es: '',\n        wolf_appt_rescheduled_en: '',\n        wolf_appt_cancelled_es: '',\n        wolf_appt_cancelled_en: '',\n        wolf_appt_scheduled_es: '',\n        wolf_appt_scheduled_en: '',\n      } },\n  ],\n};\n// Qué webhook despertó al flujo: cada uno sigue su camino en el siguiente nodo.\nconst ruta = $('Twilio: mensaje entrante').isExecuted ? 'entrante' : $('Reymen: enviar WhatsApp').isExecuted ? 'saliente' : $('Reymen: aviso de cita').isExecuted ? 'aviso' : 'estado';\nconst item = $input.first();\nreturn [{ json: { ruta, cfg, req: item.json }, binary: item.binary }];\n"
       },
       "id": "b9ce5ee9-1c03-5b4e-97d5-a2c9019d99da",
       "name": "Configuración",
@@ -198,7 +198,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst crypto = require('crypto');\n// Firma de Reymen (entrada /api/webhooks/n8n/*): sha256= + HMAC-SHA256 hex de \"<timestamp>.<cuerpo>\" con la llave del cliente.\nfunction firmar(llave, body) {\n  const ts = String(Date.now());\n  return { ts, sig: 'sha256=' + crypto.createHmac('sha256', llave).update(ts + '.' + body).digest('hex') };\n}\n// Cuerpo crudo que llegó al webhook (opción \"Raw Body\"), para verificar firmas byte por byte.\nfunction crudo(item) {\n  return item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64').toString('utf8') : JSON.stringify(item.json.body || {});\n}\n// Secreto de plataforma de Reymen (N8N_WEBHOOK_SECRET). n8n 2.x no deja leer variables de entorno desde el código\n// salvo que se permita (N8N_BLOCK_ENV_ACCESS_IN_NODE=false); por eso también se puede poner en Configuración.\nfunction secretoPlataforma(cfg) {\n  if (cfg && cfg.secretoReymen) return cfg.secretoReymen;\n  try { return $env.N8N_WEBHOOK_SECRET || ''; } catch (e) { return ''; }\n}\n// Verifica que el aviso venga de Reymen (firma de plataforma con N8N_WEBHOOK_SECRET y hora dentro de ±5 min).\nfunction verificarReymen(item, secret) {\n  if (!secret) throw new Error('Falta el secreto de Reymen: ponlo en Configuración → secretoReymen (el mismo N8N_WEBHOOK_SECRET de Reymen)');\n  const h = item.json.headers || {};\n  const raw = crudo(item);\n  const ts = String(h['x-reymen-timestamp'] || '');\n  const sig = String(h['x-reymen-signature'] || '');\n  const esperado = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60 * 1000 || sig.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(esperado))) {\n    throw new Error('Firma de Reymen inválida');\n  }\n  return JSON.parse(raw);\n}\n\n// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Firma de Twilio (X-Twilio-Signature): base64 de HMAC-SHA1 de la URL pública + cada parámetro (ordenados) con el Auth Token.\nfunction twilioValido(cfg, url, params, firma) {\n  if (!cfg.twilioAuthToken) return true; // sin token configurado no se verifica (ver la guía)\n  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('');\n  const esperado = crypto.createHmac('sha1', cfg.twilioAuthToken).update(Buffer.from(data, 'utf-8')).digest('base64');\n  return !!firma && firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Mensaje que un cliente final escribió al WhatsApp del negocio → conversación en la bandeja de Reymen.\nconst { cfg, req } = $input.first().json;\nconst p = req.body || {};\nconst url = cfg.n8nUrl + '/webhook/reymen-twilio-entrante';\nif (!twilioValido(cfg, url, p, (req.headers || {})['x-twilio-signature'])) throw new Error('Firma de Twilio inválida');\nconst numeroNegocio = e164(p.To);\nconst c = cfg.clientes.find((x) => e164(x.whatsapp) === numeroNegocio);\nif (!c) throw new Error('El número ' + numeroNegocio + ' no está en Configuración → clientes');\nconst de = e164(p.From);\nconst media = Number(p.NumMedia || 0);\nconst texto = String(p.Body || '').trim();\nconst salida = [];\nconst enviar = (ruta, datos, eventId) => {\n  const body = JSON.stringify(datos);\n  const f = firmar(c.llave, body);\n  salida.push({ json: { url: cfg.reymenUrl + ruta, orgId: c.orgId, body, ts: f.ts, sig: f.sig, eventId, para: de } });\n};\n// Botón de un aviso de cita: no es conversación. Sin poder comprobar que viene de Twilio no se acepta ninguna decisión.\nconst boton = String(p.ButtonPayload || '');\nconst esDecision = boton.startsWith('rya1.');\nif (esDecision && !cfg.twilioAuthToken) throw new Error('Falta twilioAuthToken en Configuración: sin comprobar la firma de Twilio no se acepta ninguna decisión');\nconst contenido = texto || (media > 0 ? '📎 Envió un archivo (' + (p.MediaContentType0 || 'adjunto') + '). Ábrelo en WhatsApp.' : '');\nif (!p.MessageSid) return [];\nif (contenido && !esDecision) {\n  enviar('/api/webhooks/n8n/conversations', {\n    channel: 'whatsapp',\n    contactPhone: de || String(p.From || '').replace(/^whatsapp:/, ''),\n    contactName: p.ProfileName || undefined,\n    message: { role: 'USER', content: contenido, externalId: p.MessageSid },\n  }, 'twilio:' + p.MessageSid);\n}\n// Solo el negocio con avisos de citas (dueno): Reymen revisa el botón, el texto del dueño y la baja de un cliente.\nconst esBaja = /^\\W*(baja|stop|unsubscribe)\\W*$/i.test(texto);\nconst esDueno = !!cfg.twilioAuthToken && de === e164(c.dueno);\nif (c.dueno && de && (esDecision || esBaja || (esDueno && texto))) {\n  enviar('/api/webhooks/n8n/workshop-whatsapp', { from: de, messageSid: p.MessageSid, ...(esDecision ? { button: boton } : { text: texto.slice(0, 500) }) }, 'twilio-control:' + p.MessageSid);\n}\nreturn salida;\n"
+        "jsCode": "\nconst crypto = require('crypto');\n// Firma de Reymen (entrada /api/webhooks/n8n/*): sha256= + HMAC-SHA256 hex de \"<timestamp>.<cuerpo>\" con la llave del cliente.\nfunction firmar(llave, body) {\n  const ts = String(Date.now());\n  return { ts, sig: 'sha256=' + crypto.createHmac('sha256', llave).update(ts + '.' + body).digest('hex') };\n}\n// Cuerpo crudo que llegó al webhook (opción \"Raw Body\"), para verificar firmas byte por byte.\nfunction crudo(item) {\n  return item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64').toString('utf8') : JSON.stringify(item.json.body || {});\n}\n// Secreto de plataforma de Reymen (N8N_WEBHOOK_SECRET). n8n 2.x no deja leer variables de entorno desde el código\n// salvo que se permita (N8N_BLOCK_ENV_ACCESS_IN_NODE=false); por eso también se puede poner en Configuración.\nfunction secretoPlataforma(cfg) {\n  if (cfg && cfg.secretoReymen) return cfg.secretoReymen;\n  try { return $env.N8N_WEBHOOK_SECRET || ''; } catch (e) { return ''; }\n}\n// Verifica que el aviso venga de Reymen (firma de plataforma con N8N_WEBHOOK_SECRET y hora dentro de ±5 min).\nfunction verificarReymen(item, secret) {\n  if (!secret) throw new Error('Falta el secreto de Reymen: ponlo en Configuración → secretoReymen (el mismo N8N_WEBHOOK_SECRET de Reymen)');\n  const h = item.json.headers || {};\n  const raw = crudo(item);\n  const ts = String(h['x-reymen-timestamp'] || '');\n  const sig = String(h['x-reymen-signature'] || '');\n  const esperado = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60 * 1000 || sig.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(esperado))) {\n    throw new Error('Firma de Reymen inválida');\n  }\n  return JSON.parse(raw);\n}\n\n// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Firma de Twilio (X-Twilio-Signature): base64 de HMAC-SHA1 de la URL pública + cada parámetro (ordenados) con el Auth Token.\nfunction twilioValido(cfg, url, params, firma) {\n  if (!cfg.twilioAuthToken) return true; // sin token configurado no se verifica (ver la guía)\n  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('');\n  const esperado = crypto.createHmac('sha1', cfg.twilioAuthToken).update(Buffer.from(data, 'utf-8')).digest('base64');\n  return !!firma && firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Mensaje que un cliente final escribió al WhatsApp del negocio → conversación en la bandeja de Reymen.\nconst { cfg, req } = $input.first().json;\nconst p = req.body || {};\nconst url = cfg.n8nUrl + '/webhook/reymen-twilio-entrante';\nif (!twilioValido(cfg, url, p, (req.headers || {})['x-twilio-signature'])) throw new Error('Firma de Twilio inválida');\nconst numeroNegocio = e164(p.To);\nconst c = cfg.clientes.find((x) => e164(x.whatsapp) === numeroNegocio);\nif (!c) throw new Error('El número ' + numeroNegocio + ' no está en Configuración → clientes');\nconst media = Number(p.NumMedia || 0);\nconst texto = String(p.Body || '').trim();\nconst contenido = texto || (media > 0 ? '📎 Envió un archivo (' + (p.MediaContentType0 || 'adjunto') + '). Ábrelo en WhatsApp.' : '');\n// El botón de un aviso de cita no es conversación: lo atiende «Control → Reymen».\nif (!contenido || !p.MessageSid || String(p.ButtonPayload || '').startsWith('rya1.')) return [];\nconst body = JSON.stringify({\n  channel: 'whatsapp',\n  contactPhone: e164(p.From) || String(p.From || '').replace(/^whatsapp:/, ''),\n  contactName: p.ProfileName || undefined,\n  message: { role: 'USER', content: contenido, externalId: p.MessageSid },\n});\nconst f = firmar(c.llave, body);\nreturn [{ json: { url: cfg.reymenUrl + '/api/webhooks/n8n/conversations', orgId: c.orgId, body, ts: f.ts, sig: f.sig, eventId: 'twilio:' + p.MessageSid } }];\n"
       },
       "id": "e509ce1b-020a-51ee-b821-84f4fb8167d3",
       "name": "Entrante → Reymen",
@@ -363,7 +363,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst crypto = require('crypto');\n// Firma de Reymen (entrada /api/webhooks/n8n/*): sha256= + HMAC-SHA256 hex de \"<timestamp>.<cuerpo>\" con la llave del cliente.\nfunction firmar(llave, body) {\n  const ts = String(Date.now());\n  return { ts, sig: 'sha256=' + crypto.createHmac('sha256', llave).update(ts + '.' + body).digest('hex') };\n}\n// Cuerpo crudo que llegó al webhook (opción \"Raw Body\"), para verificar firmas byte por byte.\nfunction crudo(item) {\n  return item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64').toString('utf8') : JSON.stringify(item.json.body || {});\n}\n// Secreto de plataforma de Reymen (N8N_WEBHOOK_SECRET). n8n 2.x no deja leer variables de entorno desde el código\n// salvo que se permita (N8N_BLOCK_ENV_ACCESS_IN_NODE=false); por eso también se puede poner en Configuración.\nfunction secretoPlataforma(cfg) {\n  if (cfg && cfg.secretoReymen) return cfg.secretoReymen;\n  try { return $env.N8N_WEBHOOK_SECRET || ''; } catch (e) { return ''; }\n}\n// Verifica que el aviso venga de Reymen (firma de plataforma con N8N_WEBHOOK_SECRET y hora dentro de ±5 min).\nfunction verificarReymen(item, secret) {\n  if (!secret) throw new Error('Falta el secreto de Reymen: ponlo en Configuración → secretoReymen (el mismo N8N_WEBHOOK_SECRET de Reymen)');\n  const h = item.json.headers || {};\n  const raw = crudo(item);\n  const ts = String(h['x-reymen-timestamp'] || '');\n  const sig = String(h['x-reymen-signature'] || '');\n  const esperado = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60 * 1000 || sig.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(esperado))) {\n    throw new Error('Firma de Reymen inválida');\n  }\n  return JSON.parse(raw);\n}\n\n// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Firma de Twilio (X-Twilio-Signature): base64 de HMAC-SHA1 de la URL pública + cada parámetro (ordenados) con el Auth Token.\nfunction twilioValido(cfg, url, params, firma) {\n  if (!cfg.twilioAuthToken) return true; // sin token configurado no se verifica (ver la guía)\n  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('');\n  const esperado = crypto.createHmac('sha1', cfg.twilioAuthToken).update(Buffer.from(data, 'utf-8')).digest('base64');\n  return !!firma && firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Aviso de una cita de Taller Wolf → plantilla aprobada por WhatsApp. Reymen decide a quién, cuál y con qué datos.\n// Si algo falla, el flujo responde error y Reymen lo reintenta.\nconst { cfg } = $input.first().json;\nconst reymen = verificarReymen({ json: $input.first().json.req, binary: $input.first().binary }, secretoPlataforma(cfg));\nconst d = reymen.data || {};\nconst c = cfg.clientes.find((x) => x.orgId === reymen.organizationId);\nif (!c) throw new Error('La organización ' + reymen.organizationId + ' no está en Configuración → clientes');\nconst to = e164(d.to);\nif (!to) throw new Error('Teléfono inválido');\nif (d.audience === 'owner' && to !== e164(c.dueno)) throw new Error('El WhatsApp del dueño no es el mismo en Reymen y en Configuración → dueno');\nconst contentSid = (c.plantillasCitas || {})[d.templateKey];\nif (!/^HX[0-9a-fA-F]{32}$/.test(contentSid || '')) throw new Error('Falta la plantilla ' + d.templateKey + ' en Configuración → plantillasCitas');\nconst form = formulario({ From: 'whatsapp:' + e164(c.whatsapp), To: 'whatsapp:' + to, ContentSid: contentSid, ContentVariables: JSON.stringify(d.variables || {}) });\nreturn [{ json: { twilioUrl: twilioUrl(cfg, c), form } }];\n"
+        "jsCode": "\nconst crypto = require('crypto');\n// Firma de Reymen (entrada /api/webhooks/n8n/*): sha256= + HMAC-SHA256 hex de \"<timestamp>.<cuerpo>\" con la llave del cliente.\nfunction firmar(llave, body) {\n  const ts = String(Date.now());\n  return { ts, sig: 'sha256=' + crypto.createHmac('sha256', llave).update(ts + '.' + body).digest('hex') };\n}\n// Cuerpo crudo que llegó al webhook (opción \"Raw Body\"), para verificar firmas byte por byte.\nfunction crudo(item) {\n  return item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64').toString('utf8') : JSON.stringify(item.json.body || {});\n}\n// Secreto de plataforma de Reymen (N8N_WEBHOOK_SECRET). n8n 2.x no deja leer variables de entorno desde el código\n// salvo que se permita (N8N_BLOCK_ENV_ACCESS_IN_NODE=false); por eso también se puede poner en Configuración.\nfunction secretoPlataforma(cfg) {\n  if (cfg && cfg.secretoReymen) return cfg.secretoReymen;\n  try { return $env.N8N_WEBHOOK_SECRET || ''; } catch (e) { return ''; }\n}\n// Verifica que el aviso venga de Reymen (firma de plataforma con N8N_WEBHOOK_SECRET y hora dentro de ±5 min).\nfunction verificarReymen(item, secret) {\n  if (!secret) throw new Error('Falta el secreto de Reymen: ponlo en Configuración → secretoReymen (el mismo N8N_WEBHOOK_SECRET de Reymen)');\n  const h = item.json.headers || {};\n  const raw = crudo(item);\n  const ts = String(h['x-reymen-timestamp'] || '');\n  const sig = String(h['x-reymen-signature'] || '');\n  const esperado = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60 * 1000 || sig.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(esperado))) {\n    throw new Error('Firma de Reymen inválida');\n  }\n  return JSON.parse(raw);\n}\n\n// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Firma de Twilio (X-Twilio-Signature): base64 de HMAC-SHA1 de la URL pública + cada parámetro (ordenados) con el Auth Token.\nfunction twilioValido(cfg, url, params, firma) {\n  if (!cfg.twilioAuthToken) return true; // sin token configurado no se verifica (ver la guía)\n  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('');\n  const esperado = crypto.createHmac('sha1', cfg.twilioAuthToken).update(Buffer.from(data, 'utf-8')).digest('base64');\n  return !!firma && firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Aviso de una cita de Taller Wolf → plantilla aprobada por WhatsApp. Reymen decide a quién, cuál y con qué datos.\n// Un error aquí es un rechazo claro: todavía no se llamó a Twilio y Reymen lo reintenta.\nconst { cfg } = $input.first().json;\nconst reymen = verificarReymen({ json: $input.first().json.req, binary: $input.first().binary }, secretoPlataforma(cfg));\nconst d = reymen.data || {};\nconst c = cfg.clientes.find((x) => x.orgId === reymen.organizationId);\nif (!c) throw new Error('La organización ' + reymen.organizationId + ' no está en Configuración → clientes');\nconst to = e164(d.to);\nif (!to) throw new Error('Teléfono inválido');\nif (d.audience === 'owner' && to !== e164(c.dueno)) throw new Error('El WhatsApp del dueño no es el mismo en Reymen y en Configuración → dueno');\nconst contentSid = (c.plantillasCitas || {})[d.templateKey];\nif (!/^HX[0-9a-fA-F]{32}$/.test(contentSid || '')) throw new Error('Falta la plantilla ' + d.templateKey + ' en Configuración → plantillasCitas');\nconst form = formulario({ From: 'whatsapp:' + e164(c.whatsapp), To: 'whatsapp:' + to, ContentSid: contentSid, ContentVariables: JSON.stringify(d.variables || {}) });\nif (!d.idempotencyKey) throw new Error('Falta idempotencyKey');\nreturn [{ json: { twilioUrl: twilioUrl(cfg, c), form, idempotencyKey: d.idempotencyKey } }];\n"
       },
       "id": "44f7a0ca-73fb-5dd9-955a-f42440990070",
       "name": "Armar aviso de cita",
@@ -376,7 +376,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Reymen dice si hay que contestarle algo a quien escribió (hoy, solo al dueño). Acaba de escribir: cabe texto libre.\nconst cfg = $('Configuración').first().json.cfg;\nconst enviados = $('Entrante → Reymen').all();\nreturn $input.all().flatMap((r, i) => {\n  const texto = r.json && r.json.whatsappReply;\n  const origen = enviados[i] && enviados[i].json;\n  const c = origen && cfg.clientes.find((x) => x.orgId === origen.orgId);\n  if (!texto || !c || !origen.para) return [];\n  return [{ json: { twilioUrl: twilioUrl(cfg, c), form: formulario({ From: 'whatsapp:' + e164(c.whatsapp), To: 'whatsapp:' + origen.para, Body: texto }) } }];\n});\n"
+        "jsCode": "// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Reymen dice si hay que contestarle algo a quien escribió (hoy, solo al dueño). Acaba de escribir: cabe texto libre.\nconst cfg = $('Configuración').first().json.cfg;\nconst enviados = $('Control → Reymen').all();\nreturn $input.all().flatMap((r, i) => {\n  const texto = r.json && r.json.whatsappReply;\n  const origen = enviados[i] && enviados[i].json;\n  const c = origen && cfg.clientes.find((x) => x.orgId === origen.orgId);\n  if (!texto || !c || !origen.para) return [];\n  return [{ json: { twilioUrl: twilioUrl(cfg, c), form: formulario({ From: 'whatsapp:' + e164(c.whatsapp), To: 'whatsapp:' + origen.para, Body: texto }) } }];\n});\n"
       },
       "id": "63090b61-8b44-5aa6-aaf2-6bf59656ee53",
       "name": "Respuesta → WhatsApp",
@@ -384,7 +384,164 @@
       "typeVersion": 2,
       "position": [
         1480,
-        0
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst crypto = require('crypto');\n// Firma de Reymen (entrada /api/webhooks/n8n/*): sha256= + HMAC-SHA256 hex de \"<timestamp>.<cuerpo>\" con la llave del cliente.\nfunction firmar(llave, body) {\n  const ts = String(Date.now());\n  return { ts, sig: 'sha256=' + crypto.createHmac('sha256', llave).update(ts + '.' + body).digest('hex') };\n}\n// Cuerpo crudo que llegó al webhook (opción \"Raw Body\"), para verificar firmas byte por byte.\nfunction crudo(item) {\n  return item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64').toString('utf8') : JSON.stringify(item.json.body || {});\n}\n// Secreto de plataforma de Reymen (N8N_WEBHOOK_SECRET). n8n 2.x no deja leer variables de entorno desde el código\n// salvo que se permita (N8N_BLOCK_ENV_ACCESS_IN_NODE=false); por eso también se puede poner en Configuración.\nfunction secretoPlataforma(cfg) {\n  if (cfg && cfg.secretoReymen) return cfg.secretoReymen;\n  try { return $env.N8N_WEBHOOK_SECRET || ''; } catch (e) { return ''; }\n}\n// Verifica que el aviso venga de Reymen (firma de plataforma con N8N_WEBHOOK_SECRET y hora dentro de ±5 min).\nfunction verificarReymen(item, secret) {\n  if (!secret) throw new Error('Falta el secreto de Reymen: ponlo en Configuración → secretoReymen (el mismo N8N_WEBHOOK_SECRET de Reymen)');\n  const h = item.json.headers || {};\n  const raw = crudo(item);\n  const ts = String(h['x-reymen-timestamp'] || '');\n  const sig = String(h['x-reymen-signature'] || '');\n  const esperado = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\n  if (!ts || Math.abs(Date.now() - Number(ts)) > 5 * 60 * 1000 || sig.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(esperado))) {\n    throw new Error('Firma de Reymen inválida');\n  }\n  return JSON.parse(raw);\n}\n\n// Teléfono a formato internacional (+52 + 10 dígitos para México; otros países ya con su lada).\nfunction e164(raw) {\n  const s = String(raw || '').replace(/^whatsapp:/, '');\n  const d = s.replace(/\\D/g, '');\n  if (d.length === 10) return '+52' + d;\n  if (d.length === 13 && d.startsWith('521')) return '+52' + d.slice(3);\n  if (s.trim().startsWith('+') && d.length >= 11) return '+' + d;\n  if (d.length === 12 && d.startsWith('52')) return '+' + d;\n  return null;\n}\n// Firma de Twilio (X-Twilio-Signature): base64 de HMAC-SHA1 de la URL pública + cada parámetro (ordenados) con el Auth Token.\nfunction twilioValido(cfg, url, params, firma) {\n  if (!cfg.twilioAuthToken) return true; // sin token configurado no se verifica (ver la guía)\n  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('');\n  const esperado = crypto.createHmac('sha1', cfg.twilioAuthToken).update(Buffer.from(data, 'utf-8')).digest('base64');\n  return !!firma && firma.length === esperado.length && crypto.timingSafeEqual(Buffer.from(firma), Buffer.from(esperado));\n}\n// Cuerpo application/x-www-form-urlencoded para Twilio. (El código de n8n 2.x no trae URLSearchParams.)\nconst formulario = (campos) => Object.entries(campos).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');\nconst twilioUrl = (cfg, c) => 'https://api.twilio.com/2010-04-01/Accounts/' + (c.twilioAccountSid || cfg.twilioAccountSid) + '/Messages.json';\n\n// Solo el negocio con avisos de citas (dueno): botón o texto del dueño, y BAJA o ALTA de un cliente. Va ANTES de guardar en la\n// bandeja, para que una baja no dependa de que lo demás funcione.\nconst { cfg, req } = $input.first().json;\nconst p = req.body || {};\nconst url = cfg.n8nUrl + '/webhook/reymen-twilio-entrante';\nif (!twilioValido(cfg, url, p, (req.headers || {})['x-twilio-signature'])) throw new Error('Firma de Twilio inválida');\nconst numeroNegocio = e164(p.To);\nconst c = cfg.clientes.find((x) => e164(x.whatsapp) === numeroNegocio);\nif (!c) throw new Error('El número ' + numeroNegocio + ' no está en Configuración → clientes');\nconst de = e164(p.From);\nconst texto = String(p.Body || '').trim();\nconst boton = String(p.ButtonPayload || '');\nconst esDecision = boton.startsWith('rya1.');\nif (esDecision && !cfg.twilioAuthToken) throw new Error('Falta twilioAuthToken en Configuración: sin comprobar la firma de Twilio no se acepta ninguna decisión');\nconst esBaja = /^\\W*(baja|stop|unsubscribe)\\W*$/i.test(texto);\n// Levantar una baja y hablar como el dueño exigen comprobar que el mensaje viene de Twilio. Una baja, no: solo detiene envíos.\nconst comprobado = !!cfg.twilioAuthToken;\nconst esAlta = comprobado && /^\\W*(alta|start)\\W*$/i.test(texto);\nconst esDueno = comprobado && de === e164(c.dueno);\nif (!c.dueno || !p.MessageSid || !de || !(esDecision || esBaja || esAlta || (esDueno && texto))) return [];\nconst body = JSON.stringify({ from: de, messageSid: p.MessageSid, ...(esDecision ? { button: boton } : { text: texto.slice(0, 500) }) });\nconst f = firmar(c.llave, body);\nreturn [{ json: { url: cfg.reymenUrl + '/api/webhooks/n8n/workshop-whatsapp', orgId: c.orgId, body, ts: f.ts, sig: f.sig, eventId: 'twilio-control:' + p.MessageSid, para: de } }];\n"
+      },
+      "id": "3a1e9e17-fc5a-5c94-8862-db0acb9b6be7",
+      "name": "Control → Reymen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-reymen-orgid",
+              "value": "={{ $json.orgId }}"
+            },
+            {
+              "name": "x-reymen-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-reymen-signature",
+              "value": "={{ $json.sig }}"
+            },
+            {
+              "name": "x-reymen-event-id",
+              "value": "={{ $json.eventId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "04011404-bddd-556f-befb-ca41556eebb0",
+      "name": "Reymen: avisos de citas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        -240
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.twilioUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twilioApi",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "={{ $json.form }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "a92db31c-0d02-5c1f-ac6d-79118a7796dd",
+      "name": "Twilio: responder al dueño",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1720,
+        -240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Va al final: si falló el aviso de una baja o la respuesta al dueño, la ejecución queda marcada con error para que se vea.\nconst fallos = [];\nfor (const nombre of ['Reymen: avisos de citas', 'Twilio: responder al dueño']) {\n  if (!$(nombre).isExecuted) continue;\n  for (const r of $(nombre).all()) if (r.json && r.json.error) fallos.push(nombre + ': ' + String(r.json.error.message || 'sin respuesta').slice(0, 200));\n}\nif (fallos.length) throw new Error(fallos.join(' | '));\nreturn [];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "name": "Revisar fallos",
+      "id": "6755f4b0-a949-5b58-9183-78f530c28a7c",
+      "position": [
+        1000,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.idempotencyKey }}",
+        "options": {
+          "historySize": 10000
+        }
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "name": "Una sola vez",
+      "id": "d28d5537-698b-5fe7-8fff-1fbb01279551",
+      "position": [
+        1000,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.twilioUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twilioApi",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "={{ $json.form }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e977d5b0-1198-5b9e-9456-ebbbbb55dd91",
+      "name": "Twilio: enviar aviso",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        900
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Le dice a Reymen cómo terminó: enviado (Twilio lo aceptó), rechazado (no salió) o incierto (no se sabe, no se repite).\nconst r = $input.first().json || {};\nconst codigo = Number(r.statusCode || 0);\nlet cuerpo = r.body || {};\nif (typeof cuerpo === 'string') { try { cuerpo = JSON.parse(cuerpo); } catch (e) { cuerpo = {}; } }\nlet reply = 'incierto';\nif (codigo >= 200 && codigo < 300 && cuerpo.sid) reply = 'enviado';\nelse if (codigo >= 400 && codigo < 500 && codigo !== 408) reply = 'rechazado:' + (cuerpo.code || codigo);\nreturn [{ json: { reply } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "name": "Resultado del aviso",
+      "id": "8caf3eaf-dab4-5a68-b470-b2388a67106e",
+      "position": [
+        1480,
+        900
       ]
     }
   ],
@@ -469,7 +626,17 @@
       "main": [
         [
           {
+            "node": "Control → Reymen",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Entrante → Reymen",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Revisar fallos",
             "type": "main",
             "index": 0
           }
@@ -524,18 +691,7 @@
       "main": [
         [
           {
-            "node": "Twilio: enviar WhatsApp",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Reymen: guardar en la bandeja": {
-      "main": [
-        [
-          {
-            "node": "Respuesta → WhatsApp",
+            "node": "Una sola vez",
             "type": "main",
             "index": 0
           }
@@ -546,7 +702,51 @@
       "main": [
         [
           {
-            "node": "Twilio: enviar WhatsApp",
+            "node": "Twilio: responder al dueño",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Control → Reymen": {
+      "main": [
+        [
+          {
+            "node": "Reymen: avisos de citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reymen: avisos de citas": {
+      "main": [
+        [
+          {
+            "node": "Respuesta → WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Una sola vez": {
+      "main": [
+        [
+          {
+            "node": "Twilio: enviar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: enviar aviso": {
+      "main": [
+        [
+          {
+            "node": "Resultado del aviso",
             "type": "main",
             "index": 0
           }
@@ -556,7 +756,11 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
   },
   "pinData": {}
 }

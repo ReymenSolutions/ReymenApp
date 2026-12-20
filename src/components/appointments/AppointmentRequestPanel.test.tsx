@@ -37,6 +37,20 @@ describe('decidir una cita por autorizar', () => {
     expect(screen.getByText(/solo.*si vuelve a abrir el chat/)).toBeVisible();
   });
 
+  it('WhatsApp y teléfono son los de esta solicitud, no los del contacto guardado', () => {
+    render(<AppointmentDetail item={{ ...item, requester: { name: 'Ana Otra', phone: '+528199990000' } }} timezone="America/Monterrey" workshop canQuote={false} request={request} canAuthorize />);
+    const url = new URL(screen.getByRole('link', { name: 'Escribir por WhatsApp' }).getAttribute('href')!);
+    expect(url.pathname).toBe('/528199990000');
+    expect(url.searchParams.get('text')).toContain('Hola Ana Otra');
+    expect(screen.getByRole('link', { name: '+528199990000' })).toHaveAttribute('href', 'tel:+528199990000');
+    expect(screen.getByText(/El contacto guardado tiene \+528123456789/)).toBeVisible();
+  });
+
+  it.each([['uncertain', /No sabemos si el último aviso/], ['rejected', /no salió/]] as const)('avisa al equipo de un aviso %s', (trouble, text) => {
+    render(<AppointmentDetail item={{ ...item, status: 'CONFIRMED' }} timezone="America/Monterrey" workshop canQuote={false} noticeTrouble={trouble} />);
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+  });
+
   it('autorizar pide confirmación y un doble toque manda una sola decisión con la versión vista', async () => {
     let finish!: () => void;
     mocks.decide.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));

@@ -1,7 +1,7 @@
 // Base en memoria para probar la lógica del chat y de sus citas sin PostgreSQL. Cubre solo las consultas que usan y
 // respeta las llaves únicas. No simula candados ni concurrencia: eso lo prueban las pruebas de integración.
 type Row = Record<string, unknown>;
-const TABLES = ["organization", "conversation", "message", "lead", "service", "availabilityRule", "appointment", "appointmentRequest", "auditLog", "domainEvent", "user", "webhookEvent"] as const;
+const TABLES = ["organization", "conversation", "message", "lead", "service", "availabilityRule", "appointment", "appointmentRequest", "auditLog", "domainEvent", "user", "webhookEvent", "appointmentNotice", "whatsappOptOut"] as const;
 type Table = (typeof TABLES)[number];
 
 /** Relación → [tabla, campo propio, campo de la otra]. */
@@ -9,19 +9,24 @@ const RELATIONS: Partial<Record<Table, Record<string, [Table, string, string]>>>
   message: { conversation: ["conversation", "conversationId", "id"] },
   appointment: { service: ["service", "serviceId", "id"], lead: ["lead", "leadId", "id"], request: ["appointmentRequest", "id", "appointmentId"] },
   appointmentRequest: { appointment: ["appointment", "appointmentId", "id"], organization: ["organization", "organizationId", "id"] },
+  appointmentNotice: { request: ["appointmentRequest", "requestId", "id"] },
 };
 const DEFAULTS: Partial<Record<Table, Row>> = {
   conversation: { status: "OPEN", aiHandled: true, assignedToId: null, leadId: null, channelConnectionId: null, contactPhone: null, contactHandle: null, escalatedAt: null, unreadCount: 0, subject: null },
   message: { externalId: null, metadata: null },
   lead: { phone: null, email: null, deletedAt: null, externalId: null, metadata: null, doNotContact: false },
   appointment: { status: "SCHEDULED", leadId: null, serviceId: null, source: null },
-  appointmentRequest: { status: "PENDING", version: 1, reviewNoticeAt: null, decidedAt: null, decidedById: null, whatsappConsentAt: null, whatsappConsentPhone: null, whatsappRevokedAt: null },
+  appointmentRequest: { status: "PENDING", version: 1, reviewNoticeAt: null, decidedAt: null, decidedById: null, whatsappConsentAt: null, whatsappConsentPhone: null, whatsappRevokedAt: null, requesterName: null, requesterPhone: null },
+  appointmentNotice: { status: "SENDING", attempts: 1, detail: null },
+  whatsappOptOut: { liftedAt: null },
 };
 const UNIQUE: Partial<Record<Table, string[][]>> = {
   message: [["conversationId", "externalId"]],
   lead: [["organizationId", "externalId"]],
   appointmentRequest: [["organizationId", "requestKey"], ["appointmentId"]],
   domainEvent: [["organizationId", "dedupeKey"]],
+  appointmentNotice: [["organizationId", "dedupeKey"]],
+  whatsappOptOut: [["organizationId", "phoneKey"]],
   webhookEvent: [["organizationId", "source", "externalEventId"], ["organizationId", "source", "replayKey"]],
 };
 

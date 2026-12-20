@@ -5,9 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ingestWebhookEvent } from "@/lib/webhook-ingest";
 import { isTimestampFresh, verifyWebhookSignature } from "@/lib/webhook-validator";
-import { handleInboundWhatsapp } from "@/lib/workshop/appointment-whatsapp";
+import { handleInboundWhatsapp, optMessage } from "@/lib/workshop/appointment-whatsapp";
 
-// Mensajes de WhatsApp que n8n no manda solo al Inbox: botones y textos del dueño, y BAJA de un cliente. Siempre exige la
+// Mensajes de WhatsApp que n8n no manda solo al Inbox: botones y textos del dueño, y BAJA o ALTA de un cliente. Siempre exige la
 // firma con la llave de la organización, también fuera de producción. Contesta qué responder, si hay algo que responder.
 
 const MAX_BODY_BYTES = 4 * 1024;
@@ -35,10 +35,12 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return reply({ error: "invalid" }, 400);
   const { from, messageSid, button, text } = parsed.data;
 
-  // Un mismo mensaje de WhatsApp cuenta una vez. No se guardan el teléfono, el texto ni la clave del botón.
+  // Un mismo mensaje de WhatsApp cuenta una vez. No se guardan el texto ni la clave del botón. De una BAJA sí se guardan el
+  // número y la hora: si falla, el reloj de reintentos la aplica después.
+  const now = new Date(), opt = button ? null : optMessage(text);
   const result = await ingestWebhookEvent(
-    { organizationId, source: "workshop-whatsapp", eventType: "whatsapp.control", externalEventId: messageSid, replayKey: signature, payload: { type: button ? "button" : "text" } },
-    () => handleInboundWhatsapp({ organizationId, from, button, text }),
+    { organizationId, source: "workshop-whatsapp", eventType: opt ? "whatsapp.opt" : "whatsapp.control", externalEventId: messageSid, replayKey: signature, payload: opt ? { kind: opt, phone: from, at: now.toISOString() } : { type: button ? "button" : "text" } },
+    () => handleInboundWhatsapp({ organizationId, from, button, text, now }),
   );
   if (result.outcome === "failed") return reply({ error: "server" }, 503);
   if (result.outcome === "duplicate") return reply({ success: true, duplicate: true, whatsappReply: null });
