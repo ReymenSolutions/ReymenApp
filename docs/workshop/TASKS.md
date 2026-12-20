@@ -1,5 +1,9 @@
 # Trabajo pendiente
 
+- [ ] Mensualidad: Lance corre la Parte A de [MENSUALIDAD_GUIA.md](MENSUALIDAD_GUIA.md) (solo lectura) y con eso se decide si hace falta crear precios.
+- [ ] Antes de reemplazar cualquier precio de Stripe ya ligado a un plan: corregir H1 de [MENSUALIDAD_HALLAZGOS.md](MENSUALIDAD_HALLAZGOS.md). Los pagos de quienes tienen el precio anterior dejarían de registrarse. Después, H2 a H5.
+- [ ] Mensualidad de Wolf: falta que Reynol defina monto, IVA, fecha de inicio, forma de pago y módulos.
+
 - [ ] C4: volver a poner en el formulario del chat la casilla del permiso de avisos (hoy `whatsappConsent` va en falso), entregar por WhatsApp los avisos de citas de la bandeja de salida, revisando de nuevo el permiso antes de cada envío, y permitir decidir con botones usando `decideAppointmentRequest`.
 - [ ] Antes de activar las citas del chat en producción: conservar `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` y `WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS` en `deploy/render-wolf-production.py`.
 - [ ] Definir con Reynol cuánto tiempo se conservan solicitudes, chats y fotos, y después construir el borrado. El aviso de privacidad ya no promete plazos (19 dic 2026); hoy nada se borra de forma automática. El reloj de automatizaciones puede hacerlo.
