@@ -88,6 +88,7 @@ test("P0-08 · la recarga recupera el único borrador manual", async ({page}) =>
   await loseReply(page);
   await page.getByRole("button",{name:"Guardar borrador"}).click();
   await expect.poll(() => db.workshopQuote.count({where:{organizationId,servicioTitulo:"Servicio UX-08"}})).toBe(1);
+  page.once("dialog",d=>d.accept());
   await page.reload();
   await expect(page.getByRole("link",{name:"Abrir cotización"})).toBeVisible();
   await page.getByRole("button",{name:"Crear otra cotización"}).click();
@@ -207,16 +208,18 @@ test("P1-19 · conciliar 51 movimientos de Caja por folio", async ({page}) => {
 });
 
 test("P1-20 · revisar una compra pagada y volver sin egreso", async ({page}) => {
-  const part = await db.workshopPart.findFirstOrThrow({where:{organizationId},orderBy:{nombre:"asc"}});
+  const part = await db.workshopPart.create({data:{organizationId,sku:"UX-20",nombre:"AA Prueba UX20",unidad:"pza",costoNeto:10,precioVentaNeto:20}});
   await page.goto(root+"?tab=purchases&view=paid");
   await page.locator("input[name=proveedor]").fill("Revisión UX20");
   await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
   await page.getByLabel("Costo unitario neto").fill("100.03");
-  const prompt=page.waitForEvent("dialog");
+  const prompt=page.waitForEvent("dialog").then(async dialog=>{
+    const message=dialog.message();
+    await dialog.dismiss();
+    return message;
+  });
   await page.getByRole("button",{name:"Guardar compra"}).click();
-  const dialog=await prompt;
-  const message=dialog.message();
-  await dialog.dismiss();
+  const message=await prompt;
   expect(message).toMatch(/Subtotal \$100.03[\s\S]+IVA \$16.00[\s\S]+Total \$116.03 MXN[\s\S]+Efectivo/);
   await expect(page.getByRole("button",{name:"Guardar compra"})).toBeEnabled();
   expect(await db.workshopPurchase.count({where:{organizationId,proveedor:"Revisión UX20"}})).toBe(0);
@@ -225,6 +228,7 @@ test("P1-20 · revisar una compra pagada y volver sin egreso", async ({page}) =>
 for (const quote of [true,false]) test("B1 · dos pestañas con "+(quote?"cotizaciones":"compras")+" distintas", async ({page})=>{
   const tab=await page.context().newPage();
   const vehicle=await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  if (!quote) await db.workshopPart.create({data:{organizationId,sku:"B1-UX",nombre:"AA Filtro B1",unidad:"pza",costoNeto:10,precioVentaNeto:20}});
   const path=quote?"/quotes/new?vehicleId="+vehicle.id:"?tab=purchases";
   const name=quote?"Guardar borrador":"Guardar compra";
   for (const [i,p] of [page,tab].entries()){
@@ -324,4 +328,32 @@ test("P2-23 · deshacer y volver a mis cotizaciones con filtros",async({page})=>
   page.once("dialog",d=>d.accept());
   await page.getByRole("link",{name:"Volver a cotizaciones"}).click();
   await page.waitForURL(/view=mine&q=UX23/);
+});
+
+for (const quote of [true,false]) test("B1 · corregir el importe tras perder la respuesta de "+(quote?"cotización":"compra"),async({page})=>{
+  const title="UX B1 pérdida";
+  if (quote) {
+    const vehicle=await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+    await page.goto(root+"/quotes/new?vehicleId="+vehicle.id);
+    await fillDraft(page,title,"100");
+  } else {
+    const part=await db.workshopPart.create({data:{organizationId,sku:"B1-PERDIDA",nombre:"AA B1 pérdida",unidad:"pza",costoNeto:100,precioVentaNeto:200}});
+    await page.goto(root+"?tab=purchases&view=paid");
+    await page.locator("[name=proveedor]").fill(title);
+    await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
+    page.on("dialog",d=>d.accept());
+  }
+  const save=page.getByRole("button",{name:quote?"Guardar borrador":"Guardar compra"});
+  await loseReply(page,quote?0:1);
+  await save.click();
+  const count=()=>quote?db.workshopQuote.count({where:{organizationId,servicioTitulo:title}}):
+    db.workshopPurchase.count({where:{organizationId,proveedor:title}});
+  await expect.poll(count).toBe(1);
+  const amount=page.getByLabel(quote?"Precio unitario neto":"Costo unitario neto",{exact:true});
+  await amount.fill("101");
+  await save.click();
+  await expect(page.getByRole("link",{name:"Abrir la guardada"})).toBeVisible();
+  await expect(amount).toHaveValue("101");
+  expect(await count()).toBe(1);
+  await fits(page);
 });
