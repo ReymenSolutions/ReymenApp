@@ -221,3 +221,29 @@ test("P1-20 · revisar una compra pagada y volver sin egreso", async ({page}) =>
   await expect(page.getByRole("button",{name:"Guardar compra"})).toBeEnabled();
   expect(await db.workshopPurchase.count({where:{organizationId,proveedor:"Revisión UX20"}})).toBe(0);
 });
+
+for (const quote of [true,false]) test("B1 · dos pestañas con "+(quote?"cotizaciones":"compras")+" distintas", async ({page})=>{
+  const tab=await page.context().newPage();
+  const vehicle=await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  const path=quote?"/quotes/new?vehicleId="+vehicle.id:"?tab=purchases";
+  const name=quote?"Guardar borrador":"Guardar compra";
+  for (const [i,p] of [page,tab].entries()){
+    await p.goto(root+path);
+    if(quote) await fillDraft(p,"Prueba B1-"+i,"120");
+    else {
+      await p.locator("[name=proveedor]").fill("Prueba B1-"+i);
+      await p.getByLabel("Refacción",{exact:true}).selectOption({index:1});
+      p.on("dialog",d=>d.accept());
+    }
+  }
+  const count=()=>quote?db.workshopQuote.count({where:{organizationId,servicioTitulo:{startsWith:"Prueba B1-"}}}):
+    db.workshopPurchase.count({where:{organizationId,proveedor:{startsWith:"Prueba B1-"}}});
+  await page.getByRole("button",{name}).click();
+  await expect.poll(count).toBe(1);
+  await tab.getByRole("button",{name}).click();
+  await expect(tab.getByRole("link",{name:"Abrir la guardada"})).toBeVisible();
+  await expect(quote?tab.getByLabel("Concepto",{exact:true}):tab.locator("[name=proveedor]")).toHaveValue("Prueba B1-1");
+  await tab.getByRole("button",{name:"Guardar esta como otra"}).click();
+  await expect.poll(count).toBe(2);
+  await tab.close();
+});

@@ -405,7 +405,7 @@ describe("workshop tenant integration", () => {
     expect(await previewWorkshopPurchase(scope,[line,line])).toEqual({subtotal:"200.06",iva:"32.01",total:"232.07"});
     const [first, concurrent] = await Promise.all([createWorkshopPurchase(input), createWorkshopPurchase(input)]);
     expect(concurrent.id).toBe(first.id);
-    await expect(createWorkshopPurchase({...input, paid:false})).rejects.toThrow("otra compra");
+    await expect(createWorkshopPurchase({...input, paid:false})).resolves.toMatchObject({id:first.id,conflict:true});
     const retry = await createWorkshopPurchase(input);
     expect(retry.id).toBe(first.id);
     expect(await getWorkshopPartStock(part.id)).toBe("3");
@@ -805,7 +805,7 @@ describe("workshop tenant integration", () => {
     const input={creationKey:crypto.randomUUID(),vehicleId:vehicle.id,servicioTitulo:"Servicio para corregir",incluyeIva:true,items:[{tipo:"SERVICIO" as const,concepto:"Revisión",cantidad:"1",unidad:"serv.",precioUnitarioNeto:"100",costoUnitarioNeto:"20"}]};
     const [quote,retry] = await Promise.all([createWorkshopQuote(input),createWorkshopQuote(input)]);
     expect(retry.id).toBe(quote.id);
-    await expect(createWorkshopQuote({...input,servicioTitulo:"Otro servicio"})).rejects.toThrow("otra cotización");
+    await expect(createWorkshopQuote({...input,servicioTitulo:"Otro servicio"})).resolves.toMatchObject({id:quote.id,conflict:true});
     const another = await createWorkshopQuote({...input,creationKey:crypto.randomUUID()});
     expect(another.id).not.toBe(quote.id);
     const initial=await prisma.workshopQuote.findUniqueOrThrow({where:{id:quote.id}});

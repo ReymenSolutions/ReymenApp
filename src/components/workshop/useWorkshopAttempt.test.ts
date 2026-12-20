@@ -24,3 +24,16 @@ it("separa recibos por persona, organización, orden y operación", async () => 
   const keys = await Promise.all(slots.map(([org,user,kind,target]) => claimAttempt(attemptSlot(JSON.stringify([org,user]),kind,target))));
   expect(new Set(keys).size).toBe(5);
 });
+
+it.each(["purchase","quote"])("conserva la clave de %s hasta elegir otra captura",async kind=>{
+  const recover=vi.fn(async()=>null);
+  const tab=()=>renderHook(()=>useWorkshopAttempt("A",kind,"",recover));
+  const a=tab(), b=tab();
+  const key=await a.result.current.begin();
+  expect(await b.result.current.begin()).toBe(key);
+  expect(await b.result.current.begin()).toBe(key);
+  const next=await b.result.current.begin(true);
+  expect(next).not.toBe(key);
+  expect(await b.result.current.begin()).toBe(next);
+  expect(await a.result.current.begin()).toBe(key);
+});

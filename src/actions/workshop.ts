@@ -269,9 +269,9 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${JSON.stringify([orgId,data.creationKey])}))`;
       const prior = await tx.workshopQuote.findUnique({ where: { organizationId_creationKey: { organizationId: orgId, creationKey: data.creationKey } } });
       if (prior) {
-        if (prior.creadoPorId !== session.user.id || prior.creationHash !== creationHash)
+        if (prior.creadoPorId !== session.user.id)
           throw new UserError("Este intento ya guardó otra cotización. Revisa el borrador antes de iniciar otra.");
-        return { id: prior.id, created: false };
+        return { id: prior.id, created: false, conflict:prior.creationHash !== creationHash, label:prior.servicioTitulo+" · $"+prior.total.toFixed(2) };
       }
     }
     let vehicleChanged = false;
@@ -332,7 +332,7 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
     if (data.requestId && !edit) await tx.workshopLeadRequest.updateMany({ where: { id: data.requestId, organizationId: orgId }, data: { viewedAt: new Date(), viewedById: session.user.id } });
     return { id: saved.id, created: true };
   });
-  if ("conflict" in quote && quote.conflict) return { id: quote.id, conflict: true };
+  if ("conflict" in quote && quote.conflict) return { id: quote.id, conflict: true, label:"label" in quote ? quote.label : undefined };
   if (quote.created) await logAudit({ organizationId: orgId, userId: session.user.id, action: edit ? "workshop.quote.edit" : "workshop.quote.create", resource: "WorkshopQuote", resourceId: quote.id });
   revalidatePath("/portal/workshop");
   return { id: quote.id };
@@ -620,9 +620,9 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   const lookup = async (db: Prisma.TransactionClient) => {
     const prior = await db.workshopPurchase.findUnique({ where: { organizationId_requestKey: { organizationId: orgId, requestKey: d.requestKey } } });
     if (!prior) return null;
-    if (prior.creadoPorId !== userId || prior.requestHash !== requestHash)
+    if (prior.creadoPorId !== userId)
       throw new UserError("Este intento ya guardó otra compra. Revisa el resultado antes de iniciar una nueva.");
-    return { id: prior.id, warning: false };
+    return { id: prior.id, warning: false, conflict:prior.requestHash !== requestHash, label:[prior.proveedor,prior.folioProveedor,"$"+prior.total.toFixed(2)].filter(Boolean).join(" · ") };
   };
   const already = await lookup(prisma);
   if (already) return already;

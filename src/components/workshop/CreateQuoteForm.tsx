@@ -81,7 +81,7 @@ export function CreateQuoteForm({
   const [items, setItems] = useState<Line[]>(edit?.items ?? [blankLine()]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
-  const [conflict, setConflict] = useState("");
+  const [conflict, setConflict] = useState<{id:string; label?:string}>();
   const [busy, setBusy] = useState(false);
   const [incluyeIva, setIncluyeIva] = useState(edit?.incluyeIva ?? true);
   const [selectedVehicleId, setSelectedVehicleId] = useState(
@@ -115,8 +115,11 @@ export function CreateQuoteForm({
     const data = new FormData(form);
     setBusy(true);
     try {
+      const separate = manual && !!conflict && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name")==="separate";
+      const creationKey = manual ? await attempt.begin(separate) : undefined;
+      if (separate) setConflict(undefined);
       const payload = {
-        scope, creationKey: manual ? await attempt.begin() : undefined,
+        scope, creationKey,
         vehicleId: String(data.get("vehicleId") ?? ""),
         requestId, requestVersion,
         incluyeIva,
@@ -135,7 +138,7 @@ export function CreateQuoteForm({
             updatedAt: edit.updatedAt,
           })
         : await createWorkshopQuote(payload);
-      if ("conflict" in saved && saved.conflict) { setConflict(saved.id); return; }
+      if ("conflict" in saved && saved.conflict) { setConflict({id:saved.id,label:saved.label}); return; }
       if (payload.creationKey) attempt.complete(payload.creationKey, {id: saved.id, label: payload.servicioTitulo});
       router.push("/portal/workshop?tab=quotes&view=mine&quoteId=" + saved.id);
       router.refresh();
@@ -453,12 +456,6 @@ export function CreateQuoteForm({
             {es ? "Atrás" : "Back"}
           </button>
         )}
-        {conflict && <div role="alert" className="w-full break-words rounded-lg border border-amber-500 p-3 text-sm">
-          <p>{es ? "Hay otra cotización para esta solicitud. Tus cambios siguen aquí y no se guardaron." : "This request already has a different quote. Your changes are still here and were not saved."}</p>
-          <a className="underline" target="_blank" rel="noopener" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + conflict}>
-            {es ? "Comparar en otra pestaña" : "Compare in a new tab"}
-          </a>
-        </div>}
         <button
           disabled={busy || attempt.checking || vehicles.length === 0}
           className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
@@ -476,6 +473,13 @@ export function CreateQuoteForm({
                 : "Save draft"}
         </button>
       </div>
+        {conflict && <div role="alert" className="w-full break-words rounded-lg border border-amber-500 p-3 text-sm">
+          {manual ? <p>{es?"Ya se guardó otra cotización. Conservamos lo que escribiste.":"Another quote was saved. Your entries are still here."} {conflict.label}</p> : <p>{es ? "Hay otra cotización para esta solicitud. Tus cambios siguen aquí y no se guardaron." : "This request already has a different quote. Your changes are still here and were not saved."}</p>}
+          <a className="underline" target="_blank" rel="noopener" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + conflict.id}>
+            {manual ? (es?"Abrir la guardada":"Open saved quote") : (es ? "Comparar en otra pestaña" : "Compare in a new tab")}
+          </a>
+          {manual && <button type="submit" name="separate" className={field} disabled={busy}>{es?"Guardar esta como otra":"Save this as another quote"}</button>}
+        </div>}
     </form>
   );
 }

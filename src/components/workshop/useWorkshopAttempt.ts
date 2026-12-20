@@ -12,10 +12,10 @@ export function attemptSlot(scope: string, kind: string, target: string) {
   return JSON.stringify(["workshop-v1", scope, kind, target]);
 }
 
-export async function claimAttempt(slot: string, previous?: string) {
+export async function claimAttempt(slot: string, previous?: string, separate = false) {
   const claim = () => {
     const current = localStorage.getItem(slot);
-    if (previous !== undefined && current !== previous)
+    if (!separate && previous !== undefined && current !== previous)
       throw new UserError("Otra pestaña cambió el intento. Recarga para revisar el resultado.");
     if (current && previous === undefined) return current;
     const key = crypto.randomUUID();
@@ -51,9 +51,10 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
     return () => { live = false; };
   }, [scope, slot, target, recover, reload]);
   const receipt = saved?.slot === slot ? saved.receipt : undefined;
-  async function begin() {
+  async function begin(separate = false) {
     if (!scope) throw new UserError("La sesión cambió. Recarga antes de continuar.");
-    const key = active.current?.slot === slot ? active.current.key : await claimAttempt(slot);
+    const previous = active.current?.slot === slot ? active.current.key : undefined;
+    const key = separate && previous ? await claimAttempt(slot, previous, true) : previous ?? await claimAttempt(slot);
     active.current = { slot, key };
     return key;
   }

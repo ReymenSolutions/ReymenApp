@@ -12,6 +12,7 @@ const blank = (): PurchaseLine => ({ partId: "", cantidad: "1", costoUnitarioNet
 
 export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }: { scope: string; initiallyPaid?: boolean; lang: string; parts: { id: string; sku: string; nombre: string; costoNeto: string; unidad: string; precioVentaNeto: string }[] }) {
   const [lines, setLines] = useState<PurchaseLine[]>([blank()]);
+  const [conflict,setConflict] = useState<{id:string;label:string}>();
   const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState(initiallyPaid);
   const attempt = useWorkshopAttempt(scope, "purchase", "", recoverPurchase);
@@ -25,7 +26,9 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
     const data = new FormData(form);
     setBusy(true);
     try {
-      const requestKey = await attempt.begin();
+      const separate = !!conflict && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name")==="separate";
+      const requestKey = await attempt.begin(separate);
+      if (separate) setConflict(undefined);
       const payload = {
         scope, requestKey, proveedor: String(data.get("proveedor") ?? ""), folioProveedor: String(data.get("folioProveedor") ?? ""),
         paid, method: paid ? String(data.get("method")) as "EFECTIVO" | "TRANSFERENCIA" | "TARJETA" : undefined,
@@ -46,6 +49,10 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
         if (!window.confirm(es ? "Ya hay una compra con este proveedor y folio. ¿Registrar otra compra?" : "This supplier reference already exists. Record another purchase?")) return;
         saved = await createWorkshopPurchase({ ...payload, confirmReference: true });
       }
+      if ("conflict" in saved && saved.conflict) {
+        setConflict({id:saved.id,label:saved.label});
+        return;
+      }
       attempt.complete(requestKey, { id: saved.id, label: [payload.proveedor, payload.folioProveedor].filter(Boolean).join(" · ") });
       setLines([blank()]); setPaid(initiallyPaid);
       refresh(es ? "Compra registrada" : "Purchase recorded");
@@ -65,5 +72,10 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={paid} onChange={(event) => setPaid(event.target.checked)} />{es ? "Pagada ahora (registrar egreso de caja)" : "Paid now (record cash egress)"}</label>
     {paid && <select className={field} name="method" aria-label={es ? "Método de pago" : "Payment method"}><option value="EFECTIVO">{es ? "Efectivo" : "Cash"}</option><option value="TRANSFERENCIA">{es ? "Transferencia" : "Bank transfer"}</option><option value="TARJETA">{es ? "Tarjeta" : "Card"}</option></select>}
     <div><button disabled={busy || attempt.checking} className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? (es ? "Guardando…" : "Saving…") : (es ? "Guardar compra" : "Save purchase")}</button></div>
+    {conflict && <div role="alert" className="grid gap-2 rounded border border-amber-500 p-3 text-sm [overflow-wrap:anywhere]">
+      <p>{es?"Ya se guardó otra compra. Conservamos lo que escribiste.":"Another purchase was saved. Your entries are still here."} {conflict.label}</p>
+      <a target="_blank" rel="noopener" className="underline" href={"/portal/workshop?tab=purchases&purchaseId="+conflict.id+"#purchase-"+conflict.id}>{es?"Abrir la guardada":"Open saved purchase"}</a>
+      <button type="submit" name="separate" className={field} disabled={busy}>{es?"Guardar esta como otra":"Save this as another purchase"}</button>
+    </div>}
   </form>;
 }
