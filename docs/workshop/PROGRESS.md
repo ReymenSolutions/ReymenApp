@@ -26,7 +26,7 @@ Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, co
 - **Respuesta del dueño** (`/api/webhooks/n8n/workshop-whatsapp`): usa el mismo servicio que la app. Cada botón lleva una clave firmada por Reymen, que n8n no puede fabricar.
 - **Permiso del cliente:** la casilla del chat aparece sola cuando se encienden los avisos al cliente. Viene sin marcar y es opcional.
 - **BAJA / STOP** llega ahora desde el flujo de WhatsApp, y vale aunque los avisos estén apagados.
-- **Otros negocios que usan el mismo flujo** no cambian: lo nuevo solo se activa con `dueno` en su renglón.
+- **Otros negocios que usan el mismo flujo** también procesan BAJA y ALTA. Los botones de citas requieren `dueno` y firma de Twilio.
 
 Probado en local con dobles, incluido el código de los nodos de n8n. **NO PROBADO (local):** un n8n real, Twilio, WhatsApp, la aprobación de las plantillas y el recorrido con PostgreSQL.
 

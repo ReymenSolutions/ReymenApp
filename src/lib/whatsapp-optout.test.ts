@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createTestOrg, cleanupOrg } from "@/test/helpers";
 import { GET } from "@/app/api/v1/appointments/due-reminders/route";
@@ -7,6 +7,8 @@ import { prisma } from "./prisma";
 import { getDueFollowUps } from "./follow-ups";
 import { isOptedOut } from "./whatsapp-optout";
 import { applyWhatsappOpt } from "./workshop/appointment-whatsapp";
+
+vi.mock("@/lib/auth", () => ({ auth: async () => null }));
 
 const phone = "+525512345678";
 const oldFormat = "+5215512345678";
