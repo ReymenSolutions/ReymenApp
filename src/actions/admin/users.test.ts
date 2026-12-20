@@ -246,3 +246,22 @@ describe("admin createUserAsAdmin / deleteUserAsAdmin", () => {
     await expect(deleteUserAsAdmin(target.id)).rejects.toThrow(/no autorizado/i);
   });
 });
+
+describe("admin deleteUserAsAdmin con borradores del taller", () => {
+  it("no elimina a quien tiene borradores técnicos y conserva el borrador", async () => {
+    const org = await createTestOrg("Drafts Org");
+    const admin = await createTestUser(null, "ADMIN", "drafts-admin");
+    const author = await createTestUser(org.id, "AGENT", "drafts-author");
+    const draft = await prisma.workshopMechanicDraft.create({ data: { organizationId: org.id, authorId: author.id, requestKey: crypto.randomUUID(), content: {} } });
+    authMock.mockResolvedValue(fakeSession({ id: admin.id, role: "ADMIN", organizationId: null }));
+    try {
+      await expect(deleteUserAsAdmin(author.id)).rejects.toThrow(/Desactívalo/);
+      expect(await prisma.workshopMechanicDraft.count({ where: { id: draft.id } })).toBe(1);
+      expect(await prisma.user.count({ where: { id: author.id } })).toBe(1);
+    } finally {
+      await prisma.workshopMechanicDraft.delete({ where: { id: draft.id } });
+      await cleanupOrg(org.id);
+      await prisma.user.deleteMany({ where: { id: admin.id } });
+    }
+  });
+});

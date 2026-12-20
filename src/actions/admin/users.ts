@@ -292,6 +292,8 @@ export async function deleteUserAsAdmin(userId: string) {
   const activeSuperAdmins = await prisma.user.count({ where: { role: "SUPER_ADMIN", isActive: true } });
   const blocked = checkUserDelete({ actor: { id: session.user.id, role: session.user.role }, target: { id: target.id, role: target.role, isActive: target.isActive }, activeSuperAdmins });
   if (blocked) throw new UserError(blocked);
+  if (await prisma.workshopMechanicDraft.count({ where: { authorId: userId } }))
+    throw new UserError("Este usuario tiene borradores técnicos del taller y no se puede eliminar. Desactívalo para quitarle el acceso sin perder esos registros.");
 
   await prisma.user.delete({ where: { id: userId } });
   invalidateSessionCache(userId);
