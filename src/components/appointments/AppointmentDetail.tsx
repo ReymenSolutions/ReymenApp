@@ -17,7 +17,25 @@ export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,
   const {lang}=usePreferences();const es=lang==='es';const router=useRouter();
   const [status,setStatus]=useState(item.status),[busy,setBusy]=useState(false);
   const update=(value:AppointmentStatus)=>{setStatus(value);router.refresh();};
-  async function change(value:AppointmentStatus){if(busy)return;setBusy(true);try{const result=await updateAppointmentStatus(item.id,value);update(value);toast.success(es?'Estado actualizado':'Status updated',result?.remindCustomer?{description:remindCustomerText(es),duration:10000}:undefined);}catch(error){toast.error(getErrorMessage(error,es?'No se pudo actualizar':'Could not update'));}finally{setBusy(false);}}
+  async function change(value:AppointmentStatus) {
+    if (busy) return;
+    const cancel=value==="CANCELLED";
+    if (cancel && !window.confirm([
+      es?"¿Cancelar esta cita?":"Cancel this appointment?", date, timeRange(item,timezone),
+      item.contact?.name || item.title,
+      workshop ? [car,item.vehicle.placas].filter(Boolean).join(" · ") || (es?"Auto sin especificar":"Vehicle unspecified") : ""
+    ].filter(Boolean).join("\n"))) return;
+    setBusy(true);
+    try {
+      const result=cancel ? await updateAppointmentStatus(item.id,value,{status,startTime:item.startTime,endTime:item.endTime})
+        : await updateAppointmentStatus(item.id,value);
+      update(value);
+      toast.success(es?'Estado actualizado':'Status updated',result?.remindCustomer?{description:remindCustomerText(es),duration:10000}:undefined);
+    } catch(error) {
+      if (cancel) router.refresh();
+      toast.error(getErrorMessage(error,es?'No se pudo actualizar':'Could not update'));
+    } finally { setBusy(false); }
+  }
   const car=[item.vehicle.marca,item.vehicle.modelo].filter(Boolean).join(' '),missing=isIncomplete(item),motivo=reason(item);
   const arrival=isArrival(item);
   const date=new Intl.DateTimeFormat(es?'es-MX':'en-US',{timeZone:timezone,dateStyle:'full'}).format(new Date(item.startTime));
@@ -39,7 +57,7 @@ export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,
       {item.contact?.email&&<section className={s.card}><p className={s.label}>Email</p><strong>{item.contact.email}</strong></section>}
     </div>
     <section className={`${s.card} ${s.reason}`}><h2 className={s.label}>{es?'Motivo':'Reason'}{!motivo?` · ${es?'Sin descripción':'No description'}`:''}</h2><p>{motivo|| (es?'El cliente no describió qué necesita su auto.':'The customer did not describe what their vehicle needs.')}</p>{arrival&&item.description?.includes(ARRIVAL_NOTICE)&&<p className={s.muted}>{ARRIVAL_NOTICE}</p>}</section>
-    {!pending&&<><div className={s.stateRow}><span>{es?'Cambiar estado':'Change status'}</span><AppointmentStatusSelect key={`${item.id}:${status}`} appointmentId={item.id} currentStatus={status} onStatusChange={update} disabled={busy} onPendingChange={setBusy}/></div>
+    {!pending&&<><div className={s.stateRow}><span>{es?'Cambiar estado':'Change status'}</span><AppointmentStatusSelect onCancel={active?()=>change("CANCELLED"):undefined} key={`${item.id}:${status}`} appointmentId={item.id} currentStatus={status} onStatusChange={update} disabled={busy} onPendingChange={setBusy}/></div>
     <section className={s.actions} data-appointment-id={item.id} aria-label={es?`Acciones de la cita de ${item.contact?.name||item.title}`:`Actions for ${item.contact?.name||item.title}`}><h2>{es?'Acciones de esta cita':'Appointment actions'}</h2><p className={s.actionContext}>{item.contact?.name||item.title} · {date} · {timeRange(item,timezone)}</p>{item.source==='wolf_chat'&&active&&<p className={s.warning}>{es?'Se pidió en el chat del sitio. Si la cambias o la cancelas: ':'Requested in the website chat. If you change or cancel it: '}{remindCustomerText(es)}</p>}<div className={s.actionPrimary}><button className={s.primary} disabled={busy||status!=='SCHEDULED'} onClick={()=>change('CONFIRMED')}>{status==='CONFIRMED'?(es?'Confirmada':'Confirmed'):(es?'Confirmar':'Confirm')}</button>{whatsapp?<a className={s.secondary} href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>:<button className={s.secondary} disabled title={es?'No hay un teléfono válido para contactar':'No valid contact phone'}>WhatsApp</button>}</div><div className={s.actionSecondary}>{active&&<RescheduleAppointmentDialog disabled={busy} timezone={timezone} appointmentId={item.id} currentStart={new Date(item.startTime)} currentEnd={new Date(item.endTime)} triggerLabel={es?'Reprogramar':'Reschedule'}/>}{active&&<button disabled={busy} onClick={()=>change('CANCELLED')}>{es?'Cancelar':'Cancel'}</button>}{workshop&&canQuote&&<Link href="/portal/workshop/quotes/new">{es?'Nueva cotización':'New quote'}</Link>}</div>{workshop&&canQuote&&<p className={s.shortcutNote}>{es?'La cotización se crea en el flujo de Talleres, seleccionando el vehículo.':'The quote is created in the Workshop flow by selecting a vehicle.'}</p>}</section></>}
   </div>;
 }

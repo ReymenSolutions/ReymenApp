@@ -227,7 +227,8 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   return { success: true, remindCustomer };
 }
 
-export async function updateAppointmentStatus(appointmentId: string, status: AppointmentStatus) {
+export async function updateAppointmentStatus(appointmentId: string, status: AppointmentStatus,
+  seen?:{status:AppointmentStatus;startTime:string;endTime:string}) {
   const session = await auth();
   if (!session?.user.organizationId) throw new UserError("No autorizado");
   await assertModuleEnabled(session.user.organizationId, "CRM");
@@ -265,10 +266,18 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
       excludeAppointmentId: apt.id,
       reactivateAs: status,
     });
-  } else if (apt.request && status === "CANCELLED" && apt.status !== status) {
+  } else if (status === "CANCELLED") {
+    const stale = "La cita cambió. Revisa la fecha y el estado antes de cancelar.";
+    if (!seen || !BLOCKING_STATUSES.includes(apt.status) || seen.status !== apt.status ||
+        new Date(seen.startTime).getTime() !== apt.startTime.getTime() ||
+        new Date(seen.endTime).getTime() !== apt.endTime.getTime()) throw new UserError(stale);
     await prisma.$transaction(async (tx) => {
-      await tx.appointment.update({ where: { id: appointmentId }, data: { status } });
-      await note("cancelled")(tx);
+      const changed = await tx.appointment.updateMany({
+        where: { id:appointmentId, organizationId, status:apt.status, startTime:apt.startTime, endTime:apt.endTime },
+        data: { status },
+      });
+      if (changed.count !== 1) throw new UserError(stale);
+      if (apt.request) await note("cancelled")(tx);
     });
   } else {
     await prisma.appointment.update({

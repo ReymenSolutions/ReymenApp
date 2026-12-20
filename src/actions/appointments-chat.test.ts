@@ -19,6 +19,7 @@ const { getCustomerRequest } = await import("@/lib/workshop/appointment-requests
 
 const NINE = new Date("2030-01-07T15:00:00Z"), TEN = new Date("2030-01-07T16:00:00Z");
 const half = (d: Date) => new Date(d.getTime() + 30 * 60_000);
+const seen = (start=NINE)=>({status:"CONFIRMED" as const,startTime:start.toISOString(),endTime:half(start).toISOString()});
 const move = (to: Date) => rescheduleAppointment({ appointmentId: "cita", startTime: to.toISOString(), endTime: half(to).toISOString() });
 const notices = () => db.tables.message.map((m) => String(m.content));
 const view = () => getCustomerRequest("org_a", "web:s");
@@ -54,7 +55,7 @@ describe("cambiar una cita ya autorizada del chat", () => {
 
   it("cancelarla avisa, y reactivarla vuelve a avisar", async () => {
     await fromChat();
-    expect(await updateAppointmentStatus("cita", "CANCELLED")).toEqual({ success: true, remindCustomer: true });
+    expect(await updateAppointmentStatus("cita", "CANCELLED",seen())).toEqual({ success: true, remindCustomer: true });
     expect(await view()).toMatchObject({ status: "cancelled", live: false });
     expect(await updateAppointmentStatus("cita", "CONFIRMED")).toEqual({ success: true, remindCustomer: true });
     expect(notices()).toEqual([expect.stringContaining("El taller canceló tu cita"), expect.stringContaining("Tu cita quedó confirmada")]);
@@ -62,7 +63,7 @@ describe("cambiar una cita ya autorizada del chat", () => {
 
   it("reactivarla como Programada no dice que está confirmada, ni en el aviso ni al consultarla", async () => {
     await fromChat();
-    await updateAppointmentStatus("cita", "CANCELLED");
+    await updateAppointmentStatus("cita", "CANCELLED",seen());
     expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: true });
     expect(notices().at(-1)).toMatch(/^El taller reactivó tu cita: está programada para el .*Todavía no está confirmada\.$/);
     expect(await view()).toMatchObject({ status: "scheduled", live: true });
@@ -71,7 +72,7 @@ describe("cambiar una cita ya autorizada del chat", () => {
   it("reactivar una que pasó por autorización exige poder autorizar; cancelarla, o reactivar una normal, no", async () => {
     role = "AGENT";
     await fromChat();
-    await updateAppointmentStatus("cita", "CANCELLED");
+    await updateAppointmentStatus("cita", "CANCELLED",seen());
     for (const status of ["SCHEDULED", "CONFIRMED"] as const) await expect(updateAppointmentStatus("cita", status)).rejects.toThrow("Solo quien autoriza citas puede reactivar esta");
     expect(db.tables.appointment[0].status).toBe("CANCELLED");
     expect(notices()).toHaveLength(1);
@@ -79,7 +80,7 @@ describe("cambiar una cita ya autorizada del chat", () => {
     role = "MANAGER";
     expect(await updateAppointmentStatus("cita", "CONFIRMED")).toEqual({ success: true, remindCustomer: true });
     role = "AGENT";
-    await updateAppointmentStatus("cita", "CANCELLED");
+    await updateAppointmentStatus("cita", "CANCELLED",seen());
     db.tables.appointmentRequest.splice(0);
     expect(await updateAppointmentStatus("cita", "SCHEDULED")).toEqual({ success: true, remindCustomer: false });
   });
@@ -94,14 +95,24 @@ describe("cambiar una cita ya autorizada del chat", () => {
   it("si el aviso no se puede guardar, el cambio tampoco", async () => {
     await fromChat();
     vi.spyOn(db.client.message, "create").mockRejectedValueOnce(new Error("db"));
-    await expect(updateAppointmentStatus("cita", "CANCELLED")).rejects.toThrow("db");
+    await expect(updateAppointmentStatus("cita", "CANCELLED",seen())).rejects.toThrow("db");
     expect(db.tables.appointment[0].status).toBe("CONFIRMED");
   });
 
   it("una cita sin solicitud del chat funciona igual que siempre", async () => {
     expect(await move(TEN)).toEqual({ success: true, remindCustomer: false });
-    expect(await updateAppointmentStatus("cita", "CANCELLED")).toEqual({ success: true, remindCustomer: false });
+    expect(await updateAppointmentStatus("cita", "CANCELLED",seen(TEN))).toEqual({ success: true, remindCustomer: false });
     expect(db.tables.message).toHaveLength(0);
     expect(db.tables.appointment[0]).toMatchObject({ status: "CANCELLED", startTime: TEN });
   });
+});
+
+it("rechaza el horario anterior y no deja aviso de cancelación",async()=>{
+  await fromChat();
+  await move(TEN);
+  await expect(updateAppointmentStatus("cita","CANCELLED",seen())).rejects.toThrow(/cambió/);
+  await expect(updateAppointmentStatus("cita","CANCELLED",{...seen(TEN),status:"SCHEDULED"})).rejects.toThrow(/cambió/);
+  await expect(updateAppointmentStatus("cita","CANCELLED")).rejects.toThrow(/cambió/);
+  expect(notices()).toHaveLength(1);
+  expect(db.tables.appointment[0].status).toBe("CONFIRMED");
 });

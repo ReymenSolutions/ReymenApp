@@ -108,7 +108,7 @@ describe("appointments actions", () => {
 
     await createAppointment({ title: "Se va a cancelar", startTime: start.toISOString(), endTime: end.toISOString() });
     const cancelled = await prisma.appointment.findFirstOrThrow({ where: { organizationId: org.id, title: "Se va a cancelar" } });
-    await updateAppointmentStatus(cancelled.id, "CANCELLED");
+    await updateAppointmentStatus(cancelled.id, "CANCELLED",{status:cancelled.status,startTime:cancelled.startTime.toISOString(),endTime:cancelled.endTime.toISOString()});
 
     const result = await createAppointment({ title: "Reemplazo", startTime: start.toISOString(), endTime: end.toISOString() });
     expect(result.success).toBe(true);
@@ -288,7 +288,7 @@ describe("appointments actions", () => {
       const end = new Date(start.getTime() + 30 * 60 * 1000);
       await createAppointment({ title: "Se cancela", startTime: start.toISOString(), endTime: end.toISOString() });
       const apt = await prisma.appointment.findFirstOrThrow({ where: { organizationId: org.id, title: "Se cancela" } });
-      await updateAppointmentStatus(apt.id, "CANCELLED");
+      await updateAppointmentStatus(apt.id, "CANCELLED",{status:apt.status,startTime:apt.startTime.toISOString(),endTime:apt.endTime.toISOString()});
 
       await expect(
         rescheduleAppointment({ appointmentId: apt.id, startTime: start.toISOString(), endTime: end.toISOString() })
