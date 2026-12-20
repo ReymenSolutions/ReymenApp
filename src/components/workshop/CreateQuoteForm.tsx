@@ -2,7 +2,8 @@
 
 import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import { WorkshopPartPicker } from "./WorkshopPartPicker";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useWorkshopAttempt } from "./useWorkshopAttempt";
@@ -30,7 +31,7 @@ const blankLine = (): Line => ({
 });
 
 export function CreateQuoteForm({
-  technical, scope, lang,
+  back="/portal/workshop?tab=quotes&view=pending", technical, scope, lang,
   vehicles,
   parts,
   services,
@@ -39,6 +40,7 @@ export function CreateQuoteForm({
   requestId, requestVersion,
   edit,
 }: {
+  back?:string;
   technical?:{id:string;lines:Pick<Line,"tipo"|"concepto"|"cantidad"|"unidad">[]};
   scope: string;
   lang: string;
@@ -81,6 +83,14 @@ export function CreateQuoteForm({
   };
 }) {
   const [items, setItems] = useState<Line[]>(edit?.items ?? technical?.lines.map(line=>({...blankLine(),...line})) ?? [blankLine()]);
+  const [dirty,setDirty]=useState(false);
+  const [removed,setRemoved]=useState<{index:number;line:Line}[]>([]);
+  useEffect(()=>{
+    if (!dirty) return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
   const [conflict, setConflict] = useState<{id:string; label?:string}>();
@@ -141,6 +151,7 @@ export function CreateQuoteForm({
           })
         : await createWorkshopQuote(payload);
       if ("conflict" in saved && saved.conflict) { setConflict({id:saved.id,label:saved.label}); return; }
+      setDirty(false);
       if (payload.creationKey) attempt.complete(payload.creationKey, {id: saved.id, label: payload.servicioTitulo});
       router.push("/portal/workshop?tab=quotes&view=mine&quoteId=" + saved.id);
       router.refresh();
@@ -153,20 +164,25 @@ export function CreateQuoteForm({
     }
   }
 
+  const goBack=<Link href={back} className="text-sm font-semibold text-blue-800 underline" onClick={e=>{
+    if (busy || (dirty && !window.confirm(es?"Hay cambios sin guardar. ¿Salir y perderlos?":"Unsaved changes. Leave and discard them?"))) e.preventDefault();
+  }}>← {es?"Volver a cotizaciones":"Back to quotes"}</Link>;
   if (manual && attempt.checking) return <p role="status">{es?"Consultando el último intento…":"Checking last attempt…"}</p>;
   if (manual && attempt.failed) return <button onClick={attempt.retry}>{es ? "Volver a consultar el borrador" : "Check the draft again"}</button>;
   if (manual && attempt.receipt) return <div className="grid gap-4 break-words rounded-lg border p-4">
+    {goBack}
     <p role="status">{es ? "Cotización guardada" : "Saved quote"} · {attempt.receipt.label}</p>
     <a className="underline" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + attempt.receipt.id}>{es ? "Abrir cotización" : "Open quote"}</a>
     <button className={field} onClick={attempt.another}>{es ? "Crear otra cotización" : "Create another quote"}</button>
   </div>;
   return (
     <form
-      onSubmit={submit}
+      onSubmit={submit} onChange={()=>setDirty(true)}
       className="space-y-4 rounded-card border border-slate-200 bg-white p-4 shadow-card"
     >
+      {goBack}
       <h2 className="text-xl font-semibold">
-        {step} / 4 ·{" "}
+        {step} / 3 ·{" "}
         {
           (es
             ? ["Auto que llegó", "Servicio", "Precio"]
@@ -426,11 +442,11 @@ export function CreateQuoteForm({
                   <button
                     type="button"
                     className="text-left text-xs text-blue-800"
-                    onClick={() =>
-                      setItems((current) =>
-                        current.filter((_, i) => i !== index),
-                      )
-                    }
+                    onClick={() => {
+                      setDirty(true);
+                      setRemoved(old=>[...old,{index,line:item}]);
+                      setItems(current=>current.filter((_,i)=>i!==index));
+                    }}
                   >
                     {es ? "Quitar línea" : "Remove line"}
                   </button>
@@ -442,10 +458,15 @@ export function CreateQuoteForm({
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-              onClick={() => setItems((current) => [...current, blankLine()])}
+              onClick={() => {setDirty(true);setItems(current=>[...current,blankLine()]);}}
             >
               {es ? "Agregar línea" : "Add line"}
             </button>
+            {removed.length>0 && <button type="button" className="rounded border p-2" onClick={()=>{
+              const last=removed[removed.length-1];
+              setItems(current=>[...current.slice(0,last.index),last.line,...current.slice(last.index)]);
+              setRemoved(current=>current.slice(0,-1));
+            }}>{es?"Deshacer última eliminación":"Undo last removal"}</button>}
           </div>
         </>
       )}

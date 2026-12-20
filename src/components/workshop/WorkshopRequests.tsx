@@ -18,7 +18,7 @@ function relativeTime(date: Date, now: Date, es: boolean) {
   return es ? `hace ${n} ${unit}` : `${n} ${unit} ago`;
 }
 
-export function WorkshopRequests({ lang, requests, canManage, canReview, now }: { lang: string; requests: RequestRow[]; canManage: boolean; canReview: boolean; now: Date }) {
+export function WorkshopRequests({ origin, lang, requests, canManage, canReview, now }: { origin?:string; lang: string; requests: RequestRow[]; canManage: boolean; canReview: boolean; now: Date }) {
   const router = useRouter();
   const refresh = useRefreshSuccess();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function WorkshopRequests({ lang, requests, canManage, canReview, now }: 
           <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700"><p>{es ? "Placas:" : "Plates:"} {request.vehicle ? vehicleLabel(request.vehicle,es) : request.placas || "—"} · {es ? "Kilometraje:" : "Mileage:"} {request.kilometraje == null ? "—" : `${request.kilometraje} km`}</p><Link href={`/portal/leads/${request.lead.id}`} className="font-semibold text-blue-800 underline">{es ? "Ver contacto en CRM" : "View CRM contact"}</Link></div>
         </details>
         <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
-          {canManage && <Link href={`/portal/workshop/quotes/new?requestId=${encodeURIComponent(request.id)}`} className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]">{es ? "Cotizar" : "Quote"}</Link>}
+          {canManage && <Link href={`/portal/workshop/quotes/new?requestId=${encodeURIComponent(request.id)}&origin=${origin??""}`} className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]">{es ? "Cotizar" : "Quote"}</Link>}
           {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50">WhatsApp</a>}
           {canManage && <button type="button" disabled={busyId !== null} onClick={() => discard(request.id)} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">{es ? "Descartar" : "Discard"}</button>}
         </div>

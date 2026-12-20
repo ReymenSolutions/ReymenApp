@@ -20,13 +20,13 @@ const button =
   "min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50";
 
 export function QuoteCorrections({
-  scope, id,
+  origin, scope, id,
   es,
   draft,
   closed,
   converted,
 }: {
-  scope:string; id: string;
+  origin:string; scope:string; id: string;
   es: boolean;
   draft: boolean;
   closed: boolean;
@@ -43,7 +43,7 @@ export function QuoteCorrections({
         const key=await attempt.begin();
         const copy = await reviseWorkshopQuote(id,key,scope);
         attempt.complete(key,{id:copy.id,label:es?"Revisión":"Revision"});
-        router.push("/portal/workshop/quotes/new?editId=" + copy.id);
+        router.push("/portal/workshop/quotes/new?editId=" + copy.id+"&origin="+origin);
       } else {
         await closeWorkshopQuote(id, reason);
         router.refresh();
@@ -77,7 +77,7 @@ export function QuoteCorrections({
         {draft ? (
           <Link
             className={button}
-            href={"/portal/workshop/quotes/new?editId=" + id}
+            href={"/portal/workshop/quotes/new?editId=" + id+"&origin="+origin}
           >
             {es ? "Editar borrador" : "Edit draft"}
           </Link>

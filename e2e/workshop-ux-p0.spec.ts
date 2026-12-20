@@ -309,3 +309,19 @@ test("P2-22 · llegar al cliente 51 sin desbordar el ancho",async({page})=>{
   await expect(page.getByText(/1 . 51 clientes/)).toBeVisible();
   await fits(page);
 });
+
+test("P2-23 · deshacer y volver a mis cotizaciones con filtros",async({page})=>{
+  const vehicle=await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
+  await page.goto(root+"/quotes/new?vehicleId="+vehicle.id+"&origin="+encodeURIComponent(root+"?tab=quotes&view=mine&q=UX23"));
+  await fillDraft(page,"UX23","180");
+  await page.getByRole("button",{name:"Agregar línea"}).click();
+  await page.getByRole("button",{name:"Quitar línea"}).first().click();
+  await page.getByRole("button",{name:"Deshacer última eliminación"}).click();
+  await expect(page.getByLabel("Concepto",{exact:true}).first()).toHaveValue("UX23");
+  page.once("dialog",d=>d.dismiss());
+  await page.getByRole("link",{name:"Volver a cotizaciones"}).click();
+  await expect(page.getByLabel("Concepto",{exact:true}).first()).toHaveValue("UX23");
+  page.once("dialog",d=>d.accept());
+  await page.getByRole("link",{name:"Volver a cotizaciones"}).click();
+  await page.waitForURL(/view=mine&q=UX23/);
+});
