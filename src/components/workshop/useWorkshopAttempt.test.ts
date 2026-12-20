@@ -37,3 +37,18 @@ it.each(["purchase","quote"])("conserva la clave de %s hasta elegir otra captura
   expect(await b.result.current.begin()).toBe(next);
   expect(await a.result.current.begin()).toBe(key);
 });
+
+it("al reintentar descarta el recibo del abono anterior si cambió en otra pestaña",async()=>{
+  const key=await claimAttempt(attemptSlot("A","payment","order"));
+  const recover=vi.fn(async (_scope:string,attempt:string)=>attempt===key?{id:"a",label:"Abono A"}:null);
+  const open=()=>renderHook(()=>useWorkshopAttempt("A","payment","order",recover));
+  const a=open(), b=open();
+  await waitFor(()=>expect(b.result.current.receipt?.id).toBe("a"));
+  await act(()=>a.result.current.another());
+  await act(()=>b.result.current.another());
+  expect(b.result.current.failed).toBe(true);
+  act(()=>b.result.current.retry());
+  await waitFor(()=>expect(b.result.current.checking).toBe(false));
+  expect(b.result.current.receipt).toBeUndefined();
+  expect(await b.result.current.begin()).toBe(await a.result.current.begin());
+});

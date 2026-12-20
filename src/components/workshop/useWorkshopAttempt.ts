@@ -39,11 +39,11 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
     async function read() {
       try {
         const key = localStorage.getItem(slot);
-        if (!key) return;
+        if (!key) { active.current=null; if (live) setSaved(undefined); return; }
         active.current = { slot, key };
         setChecking(true);
         const receipt = await recover(scope, key, target);
-        if (live && receipt) setSaved({ slot, key, receipt });
+        if (live) setSaved(receipt ? { slot, key, receipt } : undefined);
       } catch { if (live) setFailed(true); }
       finally { if (live) setChecking(false); }
     }
@@ -67,7 +67,7 @@ export function useWorkshopAttempt(scope: string, kind: string, target: string, 
     } catch { setFailed(true); }
   }
   function complete(key: string, result: Receipt) { setSaved({ slot, key, receipt: result }); }
-  function retry() { setFailed(false); setReload(n => n + 1); }
+  function retry() { setSaved(undefined); setChecking(true); setFailed(false); setReload(n => n + 1); }
   return { begin, complete, another, receipt, failed, retry, checking };
 }
 
