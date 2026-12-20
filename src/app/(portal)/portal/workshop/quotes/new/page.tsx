@@ -1,4 +1,4 @@
-import { mechanicContent } from "@/lib/workshop/mechanic-draft";
+import { isDiscardedDraft, readDraft } from "@/lib/workshop/mechanic-draft";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getWorkshopContext } from "@/lib/workshop/context";
@@ -16,9 +16,9 @@ export default async function NewWorkshopQuotePage({ searchParams }: { searchPar
   const technical=mechanicDraftId && !editId && !requestId
     ? await prisma.workshopMechanicDraft.findFirst({where:{id:mechanicDraftId,organizationId:ctx.organizationId},
       select:{id:true,content:true,quoteId:true}}) : null;
-  if (mechanicDraftId && !technical) redirect("/portal/workshop?tab=quotes");
+  if (mechanicDraftId && (!technical || isDiscardedDraft(technical.content))) redirect("/portal/workshop?tab=quotes");
   if (technical?.quoteId) redirect("/portal/workshop?tab=quotes&view=mine&quoteId="+technical.quoteId);
-  const draft=technical ? mechanicContent.parse(technical.content) : null;
+  const draft=technical ? readDraft(technical.content) : null;
   const edit = editId ? await prisma.workshopQuote.findFirst({where:{id:editId,organizationId:ctx.organizationId,estado:"BORRADOR",folio:null,cerradaEn:null},include:{items:true}}) : null;
   if(editId && !edit) redirect("/portal/workshop?tab=quotes&view=mine");
   const request = requestId ? await prisma.workshopLeadRequest.findFirst({ where: { id: requestId, organizationId: ctx.organizationId }, select: { id: true, updatedAt:true, vehicleId: true, discardedAt: true, quote: { select: { id: true } }, marca: true, modelo: true, anio: true, servicioFalla: true, lead: { select: { name: true, phone: true } } } }) : null;

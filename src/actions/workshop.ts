@@ -1,6 +1,6 @@
 "use server";
 
-import { mechanicContent, type MechanicContent } from "@/lib/workshop/mechanic-draft";
+import { isDiscardedDraft, mechanicContent, readDraft, type MechanicContent } from "@/lib/workshop/mechanic-draft";
 import { identifierKey, placeholderIdentifier } from "@/lib/workshop/vehicle-identity";
 import { completeChecklist } from "@/lib/workshop/reception";
 import { approval } from "@/lib/workshop/approval";
@@ -247,7 +247,7 @@ export async function recoverMechanicDraft(scope:string,key:string) {
   const actor=await mechanicSession(scope);
   const row=await prisma.workshopMechanicDraft.findFirst({where:{...actor,requestKey:z.string().uuid().parse(key)},
     select:{id:true,content:true}});
-  return row && {id:row.id,label:mechanicContent.parse(row.content).title};
+  return row && {id:row.id,label:readDraft(row.content).title};
 }
 
 export async function saveMechanicDraft(scope:string,key:string,input:MechanicContent) {
@@ -262,14 +262,33 @@ export async function saveMechanicDraft(scope:string,key:string,input:MechanicCo
       select:{id:true,authorId:true,content:true}});
     if (prior) {
       if (prior.authorId!==actor.authorId) throw new UserError("No autorizado");
-      const old=mechanicContent.parse(prior.content);
-      return {id:prior.id,label:old.title,conflict:JSON.stringify(old)!==JSON.stringify(parsed.data)};
+      const old=readDraft(prior.content);
+      // Un borrador descartado no cuenta como enviado: se ofrece guardarlo como otro.
+      return {id:prior.id,label:old.title,conflict:isDiscardedDraft(prior.content) || JSON.stringify(old)!==JSON.stringify(parsed.data)};
     }
     const row=await tx.workshopMechanicDraft.create({data:{...actor,requestKey,content:parsed.data},select:{id:true}});
     return {id:row.id,label:parsed.data.title,conflict:false};
   });
   revalidatePath("/portal/workshop");
   return result;
+}
+
+/** Lo descarta su autor o quien pone precios. No borra: marca quién y cuándo. */
+export async function discardMechanicDraft(draftId:string) {
+  const {orgId,userId,assignment}=await requireWorkshopOperator();
+  const id=z.string().min(1).parse(draftId);
+  const changed=await prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT id FROM "WorkshopMechanicDraft" WHERE id=${id} AND "organizationId"=${orgId} FOR UPDATE`;
+    const row=await tx.workshopMechanicDraft.findFirst({where:{id,organizationId:orgId,...(assignment.mecanicoAsignadoId ? {authorId:userId} : {})},
+      select:{content:true,quoteId:true}});
+    if (!row) throw new UserError("No autorizado");
+    if (row.quoteId) throw new UserError("Este borrador ya se cotizó.");
+    if (isDiscardedDraft(row.content)) return false;
+    await tx.workshopMechanicDraft.update({where:{id},data:{content:{...readDraft(row.content),discarded:{at:new Date().toISOString(),by:userId}}}});
+    return true;
+  });
+  if (changed) await logAudit({organizationId:orgId,userId,action:"workshop.draft.discard",resource:"WorkshopMechanicDraft",resourceId:id});
+  revalidatePath("/portal/workshop");
 }
 
 const quoteInput = z.object({
@@ -328,8 +347,9 @@ export async function createWorkshopQuote(input: z.input<typeof quoteInput>, edi
     if (data.mechanicDraftId) {
       await tx.$queryRaw`SELECT id FROM "WorkshopMechanicDraft" WHERE id=${data.mechanicDraftId} AND "organizationId"=${orgId} FOR UPDATE`;
       const pending=await tx.workshopMechanicDraft.findFirst({where:{id:data.mechanicDraftId,organizationId:orgId},
-        select:{quote:{select:{id:true,organizationId:true,creationHash:true}}}});
+        select:{content:true,quote:{select:{id:true,organizationId:true,creationHash:true}}}});
       if (!pending || (pending.quote && pending.quote.organizationId!==orgId)) throw new UserError("Revisa los datos de la cotización");
+      if (isDiscardedDraft(pending.content)) throw new UserError("Este borrador fue descartado.");
       if (pending.quote) return {id:pending.quote.id,created:false,conflict:pending.quote.creationHash!==creationHash};
     }
     if (manual && data.creationKey) {
@@ -1037,10 +1057,10 @@ export async function reportWorkshopPayment(orderId:string,input:z.input<typeof 
   revalidatePath("/portal/workshop");
 }
 
-export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string}) {
+export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string;acknowledged?:string[]}) {
   const {orgId,userId,role}=await requireWorkshopOwner();
   if(typeof confirm!=="boolean") throw new UserError("Revisa el pago");
-  await prisma.$transaction(async tx=>{
+  const warning = await prisma.$transaction(async tx=>{
     const where={id:noticeId,organizationId:orgId};
     const related=await tx.workshopPaymentNotice.findFirstOrThrow({where,select:{orderId:true}});
     await lockPaymentOrder(tx,orgId,related.orderId);
@@ -1052,13 +1072,21 @@ export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, co
       if (!["OWNER","ADMIN"].includes(role)) throw new UserError("No autorizado");
       const reason = correctionReason.safeParse(correction.reason);
       if (!reason.success) throw new UserError("Escribe el motivo de la corrección en al menos diez caracteres.");
+      // Con la orden bloqueada: un cobro manual igual y posterior al aviso puede ser el mismo dinero.
+      const manual=await tx.workshopCashMovement.findMany({where:{organizationId:orgId,workOrderId:notice.orderId,tipo:"INGRESO",
+        monto:notice.amount,createdAt:{gt:notice.createdAt},
+        OR:[{requestKey:null},{NOT:{requestKey:{startsWith:"workshop-notice:"}}}]},select:{id:true}});
+      const seen=new Set(Array.isArray(correction.acknowledged) ? correction.acknowledged : []);
+      if (manual.some(m=>!seen.has(m.id))) return {duplicates:manual.map(m=>m.id)};
       await tx.auditLog.create({data:{organizationId:orgId,userId,resource:"WorkshopPaymentNotice",resourceId:noticeId,
         action:"workshop.payment.correct",metadata:{previousConfirmed:false,previousAt:notice.reviewedAt.toISOString(),
-          previousUserId:notice.reviewedById,reason:reason.data,orderId:notice.orderId}}});
+          previousUserId:notice.reviewedById,reason:reason.data,orderId:notice.orderId,
+          acknowledgedCashIds:manual.map(m=>m.id)}}});
     } else if (correction) throw new UserError("Revisa el pago");
     if(confirm) await postOrderPayment(tx,orgId,userId,notice.orderId,notice.amount,{requestKey:`workshop-notice:${notice.id}`,monto:notice.amount.toFixed(2),metodo:notice.method},notice);
     await tx.workshopPaymentNotice.update({where:{id:noticeId},data:{confirmed:confirm,reviewedAt:new Date(),reviewedById:userId}});
   });
+  if (warning) return warning;
   revalidatePath("/portal/workshop");
 }
 
@@ -1182,6 +1210,13 @@ export async function deliverWorkshopOrder(orderId:string, input:z.input<typeof 
         kilometrajeEntrega === null || unchanged !== (order.kilometrajeIngreso === kilometrajeEntrega))
       throw new UserError("Confirma kilometraje y piezas antes de entregar.");
     if (kilometrajeEntrega !== null && order.kilometrajeIngreso !== null && kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
+    if (kilometrajeEntrega !== null && order.kilometrajeIngreso === null) {
+      // Sin lectura al ingresar, el piso es la lectura actual del vehículo.
+      await tx.$queryRaw`SELECT id FROM "WorkshopVehicle" WHERE id=${order.vehicleId} AND "organizationId"=${orgId} FOR UPDATE`;
+      const vehicle = await tx.workshopVehicle.findFirst({ where: { id: order.vehicleId, organizationId: orgId }, select: { kilometrajeActual: true } });
+      if (vehicle && vehicle.kilometrajeActual !== null && kilometrajeEntrega < vehicle.kilometrajeActual)
+        throw new UserError("El kilometraje de entrega no puede ser menor al actual del vehículo.");
+    }
     if (order.saldo.gt(0) && (!order.creditoAutorizadoEn || !order.creditoAutorizadoNota)) throw new UserError("Cobra el saldo o registra crédito explícito antes de entregar");
     const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "ENTREGA" } });
     if (!photos) throw new UserError("Sube al menos una foto de entrega");

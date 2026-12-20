@@ -781,6 +781,34 @@ describe("workshop tenant integration", () => {
       } finally { useOwner(); }
     });
 
+    it("sin lectura de ingreso, no baja el kilometraje del vehículo al entregar", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      await prisma.workshopVehicle.update({ where: { id: (await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).vehicleId }, data: { kilometrajeActual: 5000 } });
+      const saved = await prisma.workshopWorkOrder.update({ where: { id: order.id }, data: { estado: "LISTA_PARA_ENTREGA", saldo: 0, kilometrajeIngreso: null, odometroIlegible: true, motivoOdometro: "Pantalla apagada" } });
+      const input = { version: saved.updatedAt.toISOString(), confirmed: true as const, unchanged: false, parts: "NONE" as const, unreadable: false, reason: "" };
+      await expect(deliverWorkshopOrder(order.id, { ...input, mileage: 4999 })).rejects.toThrow("actual del vehículo");
+      // Igual al actual pasa esta regla y se detiene en la siguiente (foto de entrega).
+      await expect(deliverWorkshopOrder(order.id, { ...input, mileage: 5000 })).rejects.toThrow("foto de entrega");
+    });
+
+    it("advierte un cobro manual igual antes de recuperar un aviso descartado", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      await prisma.workshopWorkOrder.update({ where: { id: order.id }, data: { mecanicoAsignadoId: ownerId } });
+      const pay = () => ({ monto: "20.00", metodo: "EFECTIVO" as const, requestKey: crypto.randomUUID() });
+      await reportWorkshopPayment(order.id, pay());
+      const notice = await prisma.workshopPaymentNotice.findFirstOrThrow({ where: { orderId: order.id } });
+      await reviewWorkshopPayment(notice.id, false);
+      await recordWorkshopOrderPayment(order.id, pay());
+      const reviewed = await prisma.workshopPaymentNotice.findUniqueOrThrow({ where: { id: notice.id } });
+      const correction = { version: reviewed.reviewedAt!.toISOString(), reason: "Comprobante recuperado" };
+      const count = () => prisma.workshopCashMovement.count({ where: { workOrderId: order.id } });
+      const warning = await reviewWorkshopPayment(notice.id, true, correction);
+      expect(warning?.duplicates).toHaveLength(1);
+      expect(await count()).toBe(1);
+      await reviewWorkshopPayment(notice.id, true, { ...correction, acknowledged: warning!.duplicates });
+      expect(await count()).toBe(2);
+    });
+
     it("reminds at 24 hours, snoozes for a day, and combines late pickup with pending collection", async () => {
       const order = await convertWorkshopQuote((await approvedQuote()).id);
       const now = new Date();
@@ -918,6 +946,39 @@ describe("workshop tenant integration", () => {
       auth.mockResolvedValue({user:{id:author.id,role:"AGENT",organizationId:orgA.id}});
       expect(await recoverMechanicDraft(scope,key)).toEqual({id:result.id,label:"Servicio"});
     } finally {auth.mockResolvedValue({user:{id:ownerId,role:"OWNER",organizationId:orgA.id}});}
+  });
+
+  it("descarta borradores técnicos sin borrarlos y pagina los pendientes",async()=>{
+    const {saveMechanicDraft,discardMechanicDraft}=await import("./workshop");
+    const {listPendingDrafts}=await import("@/lib/workshop/pending-drafts");
+    const author=await createTestUser(orgA.id,"AGENT","discard-author");
+    const other=await createTestUser(orgA.id,"AGENT","discard-other");
+    const scope=JSON.stringify([orgA.id,author.id]);
+    const content={vehicle:"UX-DESC",title:"Servicio",lines:[{tipo:"SERVICIO" as const,concepto:"Ajuste",cantidad:"1",unidad:"serv."}]};
+    const as=(id:string,role:string,organizationId=orgA.id)=>auth.mockResolvedValue({user:{id,role,organizationId}});
+    try {
+      as(author.id,"AGENT");
+      const ids:string[]=[];
+      const key=crypto.randomUUID();
+      ids.push((await saveMechanicDraft(scope,key,content)).id);
+      for (let i=0;i<20;i++) ids.push((await saveMechanicDraft(scope,crypto.randomUUID(),content)).id);
+      expect(await listPendingDrafts(prisma,orgA.id,author.id,2)).toMatchObject({total:21,page:2,pages:2,drafts:[expect.anything()]});
+      expect((await listPendingDrafts(prisma,orgA.id,other.id,1)).total).toBe(0);
+      as(other.id,"AGENT");
+      await expect(discardMechanicDraft(ids[0])).rejects.toThrow("No autorizado");
+      as(ownerId,"OWNER",orgB.id);
+      await expect(discardMechanicDraft(ids[0])).rejects.toThrow("No autorizado");
+      as(author.id,"AGENT");
+      await discardMechanicDraft(ids[0]);
+      expect((await saveMechanicDraft(scope,key,content)).conflict).toBe(true);
+      as(ownerId,"OWNER");
+      await discardMechanicDraft(ids[1]);
+      expect(await listPendingDrafts(prisma,orgA.id,author.id,2)).toMatchObject({total:19,page:1,pages:1});
+      expect(await prisma.workshopMechanicDraft.count({where:{authorId:author.id}})).toBe(21);
+      const vehicle=await prisma.workshopVehicle.findFirstOrThrow({where:{organizationId:orgA.id}});
+      await expect(createWorkshopQuote({vehicleId:vehicle.id,mechanicDraftId:ids[0],servicioTitulo:"Servicio",
+        items:[{...content.lines[0],precioUnitarioNeto:"100"}]})).rejects.toThrow("descartado");
+    } finally { as(ownerId,"OWNER"); await prisma.workshopMechanicDraft.deleteMany({where:{authorId:author.id}}); }
   });
 
   it("B4 · emite con los datos actuales sin cambiar las excepciones de un folio anterior",async()=>{

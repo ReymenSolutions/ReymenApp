@@ -12,3 +12,15 @@ export const mechanicContent = z.object({
   }).strict()).min(1).max(100)
 }).strict();
 export type MechanicContent=z.infer<typeof mechanicContent>;
+
+// El descarte se guarda dentro del contenido: se conserva el registro sin migración.
+export function isDiscardedDraft(content:unknown) {
+  return !!content && typeof content==="object" && "discarded" in content;
+}
+
+export function readDraft(content:unknown):MechanicContent {
+  if (!isDiscardedDraft(content)) return mechanicContent.parse(content);
+  const rest={...content as Record<string,unknown>};
+  delete rest.discarded;
+  return mechanicContent.parse(rest);
+}
