@@ -148,7 +148,7 @@ test("otra persona en el mismo navegador: ve la cita guardada, pero conversa y d
   // No se le manda a un formulario que no puede abrir.
   await expect(back.locator("#chat-alert")).toContainText("ya hay una cita en pie");
   await expect(back.locator("#chat-alert").getByRole("link", { name: "Ir a Agendar cita" })).toBeVisible();
-  await back.locator("#chat-alert").getByRole("button", { name: "Dejar mi WhatsApp" }).click();
+  await back.locator("#chat-alert").getByRole("button", { name: "Llamar o dejar datos" }).click();
   await back.locator("#chat-name").fill("Ana Otra");
   await back.locator("#chat-phone").fill("81 9999 0000");
   await back.locator("#chat-consent").check();
@@ -263,7 +263,7 @@ test("si no se puede consultar el estado, ofrece Agendar cita o WhatsApp; al vol
   const alert = page.locator("#chat-alert");
   await expect(alert).toContainText("No pudimos abrir el formulario");
   await expect(alert.getByRole("link", { name: "Ir a Agendar cita" })).toHaveAttribute("href", "agendar.html");
-  await expect(alert.getByRole("button", { name: "Dejar mi WhatsApp" })).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Llamar o dejar datos" })).toBeVisible();
   state.down = false;
   await page.locator("#chat-input").fill("Quiero una cita");
   await page.locator("#chat-input").press("Enter");
