@@ -169,6 +169,7 @@ describe("ningún aviso sale dos veces", () => {
     ["corte de conexión", () => fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }))],
     ["n8n que no escucha", () => fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))],
     ["tiempo agotado", () => fetchMock.mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
+    ["500 ambiguo de n8n", () => answers({}, 500)],
     ["502 del proxy", () => answers({}, 502)],
     ["504 del proxy", () => answers({}, 504)],
     ["Twilio sin respuesta", () => answers({ reply: "incierto" })],
@@ -187,7 +188,23 @@ describe("ningún aviso sale dos veces", () => {
     expect((await requests.getAppointmentBellItems(ORG, now)).map((b) => b.label)).toEqual(["Aviso de cita sin confirmar"]);
   });
 
-  it.each([["500 de n8n, antes de llamar a Twilio", {}, 500], ["flujo apagado", {}, 404], ["rechazo de Twilio", { reply: "rechazado:21211" }, 200]])("%s: se reintenta con otra llave y sale una vez", async (_name, body, status) => {
+  it.each(["BAJA", "versión", "estado"])("descarta el aviso si cambia %s durante la reserva", async (change) => {
+    const create = db.client.appointmentNotice.create;
+    const spy = vi.spyOn(db.client.appointmentNotice, "create").mockImplementationOnce(async (args) => {
+      const result = await create(args);
+      if (change === "BAJA") db.tables.whatsappOptOut.push({ organizationId: ORG, phoneKey: "8123456789", liftedAt: null });
+      if (change === "versión") request().version = Number(request().version) + 1;
+      if (change === "estado") visit().status = "CANCELLED";
+      return result;
+    });
+    await deliverAppointmentNotice(event(), now);
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.tables.appointmentNotice).toHaveLength(0);
+  });
+
+  it.each([["flujo apagado", {}, 404], ["rechazo de Twilio", { reply: "rechazado:21211" }, 200]])("%s: se reintenta con otra llave y sale una vez", async (_name, body, status) => {
     answers(body, status);
     await expect(deliverAppointmentNotice(event(), now)).rejects.toThrow("appointment_notice_rejected");
     expect(notice()).toMatchObject({ status: "REJECTED" });
@@ -390,7 +407,8 @@ describe("respuesta del dueño, de Twilio a Reymen", () => {
     await expect(arrive(params, { signature: twilioSign(params, "otro") })).rejects.toThrow("Firma de Twilio inválida");
     await expect(arrive(params, { signature: "" })).rejects.toThrow("Firma de Twilio inválida");
     await expect(arrive({ ...params, From: "whatsapp:+528110000001" , Body: "cambiado" }, { signature: twilioSign(params) })).rejects.toThrow("Firma de Twilio inválida");
-    await expect(arrive(params, { cfg: { ...CFG, twilioAuthToken: "" } })).rejects.toThrow("Falta twilioAuthToken");
+    const items = await arrive(params, { cfg: { ...CFG, twilioAuthToken: "" } });
+    expect([inbox(items).length, control(items).length]).toEqual([1, 0]);
     untouched();
   });
 
@@ -497,7 +515,7 @@ describe("flujo de n8n", () => {
 
   it("una BAJA que falla al guardarse se reprocesa después, con su hora original", async () => {
     const [delivery] = control(await arrive(message({ From: `whatsapp:${CLIENT}`, Body: "BAJA" })));
-    const broken = vi.spyOn(db.client.whatsappOptOut, "create").mockRejectedValueOnce(new Error("se cayó la base"));
+    const broken = vi.spyOn(db.client.whatsappOptOut, "createMany").mockRejectedValueOnce(new Error("se cayó la base"));
     expect((await post(delivery)).status).toBe(503);
     broken.mockRestore();
     expect(db.tables.whatsappOptOut).toEqual([]);
@@ -538,11 +556,11 @@ describe("flujo de n8n", () => {
     expect(await (await post(control(bye)[0])).json()).toMatchObject({ outcome: "opted_out", whatsappReply: null });
   });
 
-  it("un negocio sin avisos de citas no cambia", async () => {
+  it("un negocio sin dueño recibe bajas y altas y conserva la bandeja", async () => {
     const cfg = { ...CFG, clientes: [{ nombre: "Otro", whatsapp: "+528100000000", orgId: "org_otra", llave: "otra-llave" }] };
-    for (const Body of ["Hola", "BAJA"]) {
+    for (const Body of ["Hola", "BAJA", "ALTA", "START"]) {
       const items = await arrive(message({ Body }), { cfg });
-      expect([inbox(items).length, control(items).length]).toEqual([1, 0]);
+      expect([inbox(items).length, control(items).length]).toEqual([1, Body === "Hola" ? 0 : 1]);
     }
   });
 

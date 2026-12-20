@@ -7,20 +7,27 @@ import { prisma } from "@/lib/prisma";
 
 type Db = typeof prisma | Prisma.TransactionClient;
 
-/** `at`: cuándo lo pidió. Una BAJA atrasada no pisa un ALTA posterior. Devuelve si la baja queda vigente. */
-export async function recordOptOut(db: Db, organizationId: string, phone: string, at: Date): Promise<boolean> {
+/** Conserva también la primera ALTA. En empate prevalece ALTA. El INSERT y el
+ * UPDATE condicional se ejecutan en la transacción que revoca los permisos. */
+export async function recordWhatsappOpt(tx: Prisma.TransactionClient, organizationId: string, phone: string, kind: "in" | "out", at: Date): Promise<boolean> {
   const key = phoneKey(phone);
   if (!key) return false;
-  const row = await db.whatsappOptOut.findUnique({ where: { organizationId_phoneKey: { organizationId, phoneKey: key } } });
-  if (row?.liftedAt && row.liftedAt >= at) return false;
-  if (row) await db.whatsappOptOut.update({ where: { id: row.id }, data: { optedOutAt: at, liftedAt: null } });
-  else await db.whatsappOptOut.create({ data: { organizationId, phoneKey: key, optedOutAt: at } });
-  return true;
-}
-
-export async function liftOptOut(db: Db, organizationId: string, phone: string, at: Date): Promise<void> {
-  const key = phoneKey(phone);
-  if (key) await db.whatsappOptOut.updateMany({ where: { organizationId, phoneKey: key, liftedAt: null, optedOutAt: { lte: at } }, data: { liftedAt: at } });
+  const identity = { organizationId, phoneKey: key };
+  const liftedAt = kind === "in" ? at : null;
+  const inserted = await tx.whatsappOptOut.createMany({
+    data: [{ ...identity, optedOutAt: at, liftedAt }], skipDuplicates: true,
+  });
+  if (inserted.count) return true;
+  // PostgreSQL vuelve a evaluar el filtro al obtener el bloqueo de la fila.
+  const changed = await tx.whatsappOptOut.updateMany({
+    where: {
+      ...identity,
+      optedOutAt: kind === "in" ? { lte: at } : { lt: at },
+      OR: [{ liftedAt: null }, { liftedAt: { lt: at } }],
+    },
+    data: kind === "in" ? { liftedAt } : { optedOutAt: at, liftedAt: null },
+  });
+  return changed.count > 0;
 }
 
 export async function isOptedOut(organizationId: string, phone: string | null | undefined, db: Db = prisma): Promise<boolean> {

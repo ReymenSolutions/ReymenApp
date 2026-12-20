@@ -8,7 +8,7 @@ import type { StoredDomainEvent } from "@/lib/domain-events";
 import { triggerN8nWorkflowSync } from "@/lib/n8n";
 import { can } from "@/lib/permissions";
 import { secretsMatch } from "@/lib/webhook-validator";
-import { isOptedOut, liftOptOut, recordOptOut } from "@/lib/whatsapp-optout";
+import { isOptedOut, recordWhatsappOpt } from "@/lib/whatsapp-optout";
 import { AppointmentRequestError, decideAppointmentRequest, formatWhen, mayNotifyByWhatsapp, NOTICE_STALE_MS, revokeStatusConsentByPhone } from "./appointment-requests";
 import { revokeConsentByPhone } from "./maintenance-reminders";
 
@@ -167,6 +167,19 @@ export async function deliverAppointmentNotice(event: StoredDomainEvent, now = n
 
   const claim = await reserveNotice(event, request, audience, String(payload.kind), now);
   if (!claim) return;
+  // La reserva pudo esperar a otra transacción. Descarta el aviso si cambió
+  // la cita o su permiso antes de entregar el mensaje al proveedor.
+  const current = await prisma.appointmentRequest.findFirst({
+    where: { id: request.id, organizationId: event.organizationId },
+    include: { appointment: { select: { status: true, startTime: true } } },
+  });
+  if (!current || current.version !== request.version || current.status !== request.status ||
+      current.appointment.status !== appointment.status || current.appointment.startTime.getTime() !== appointment.startTime.getTime() ||
+      (!toOwner && (!mayNotifyByWhatsapp(current) || whatsappNumber(current.whatsappConsentPhone) !== notice.to ||
+        await isOptedOut(event.organizationId, notice.to)))) {
+    await prisma.appointmentNotice.deleteMany({ where: { id: claim.id, attempts: claim.attempts, status: "SENDING" } });
+    return;
+  }
   const { status, detail } = await sendNotice({ organizationId: event.organizationId, event: "appointment.notice", data: { idempotencyKey: `${event.dedupeKey}:${claim.attempts}`, audience, ...notice } });
   // Si esto falla, el aviso se queda reservado y cuenta como incierto: nunca se manda otra vez.
   await closeNotice(claim.id, request, audience, status, detail, now)
@@ -208,9 +221,9 @@ async function sendNotice(payload: Parameters<typeof triggerN8nWorkflowSync>[1])
   const result = await triggerN8nWorkflowSync("reymen-appointment-notice", payload, 15_000);
   const detail = (result.success ? result.reply ?? "" : result.error ?? "unknown").slice(0, 200);
   if (result.success) return { status: detail === "enviado" ? "SENT" : detail.startsWith("rechazado") ? "REJECTED" : "UNCERTAIN", detail };
-  // n8n falla con 500 o 4xx antes de llamar a Twilio (firma, plantilla, flujo apagado). Un 502, 503 o 504 no dice si llegó.
+  // Incluso un 500 puede ocurrir después de que Twilio haya aceptado el aviso.
   const code = Number(/^n8n returned (\d{3})$/.exec(detail)?.[1] ?? 0);
-  return { status: code === 500 || (code >= 400 && code < 500 && code !== 408) ? "REJECTED" : "UNCERTAIN", detail };
+  return { status: code >= 400 && code < 500 && code !== 408 ? "REJECTED" : "UNCERTAIN", detail };
 }
 
 /** Guarda cómo terminó. Si un aviso al cliente queda incierto, se dice en su conversación, una vez. */
@@ -245,9 +258,8 @@ export function optMessage(text: string | undefined): "out" | "in" | null {
  * ya dados. El alta solo quita el bloqueo: para recibir avisos de una cita todavía hace falta marcar su casilla.
  */
 export async function applyWhatsappOpt(organizationId: string, phone: string, kind: "out" | "in", at = new Date()): Promise<{ revoked: number }> {
-  if (kind === "in") { await liftOptOut(prisma, organizationId, phone, at); return { revoked: 0 }; }
   return prisma.$transaction(async (tx) => {
-    if (!(await recordOptOut(tx, organizationId, phone, at))) return { revoked: 0 };
+    if (!(await recordWhatsappOpt(tx, organizationId, phone, kind, at)) || kind === "in") return { revoked: 0 };
     await revokeStatusConsentByPhone(organizationId, phone, at, tx);
     return { revoked: await revokeConsentByPhone(tx, organizationId, phone) };
   });

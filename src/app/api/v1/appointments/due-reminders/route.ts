@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
         include: { lead: { select: { name: true, phone: true, organizationId: true } } },
       });
 
-      return appointments.filter((apt) => rule.channel === "email" || !optedOut.has(phoneKey(apt.lead?.phone) ?? "")).map((apt) => ({
+      return appointments.filter((apt) => rule.channel.trim().toLowerCase() !== "whatsapp" || !optedOut.has(phoneKey(apt.lead?.phone) ?? "")).map((apt) => ({
         appointmentId: apt.id,
         ruleId: rule.id,
         channel: rule.channel,

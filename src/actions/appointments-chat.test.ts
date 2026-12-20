@@ -48,7 +48,10 @@ describe("cambiar una cita ya autorizada del chat", () => {
   it("guardar la misma hora o el mismo estado no avisa de nada", async () => {
     await fromChat();
     expect(await move(NINE)).toEqual({ success: true, remindCustomer: false });
+    const write = vi.spyOn(db.client.appointment, "update");
     expect(await updateAppointmentStatus("cita", "CONFIRMED")).toEqual({ success: true, remindCustomer: false });
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
     expect(notices()).toEqual([]);
   });
 

@@ -127,6 +127,20 @@ export function createFakeChatDb() {
       findMany: async (a: Args = {}) => find(a).slice(0, a.take).map((r) => read(name, r, a)),
       count: async (a: Args = {}) => find(a).length,
       create,
+      createMany: async ({ data }: { data: Row[] }) => {
+        let count = 0;
+        for (const item of data) {
+          if (UNIQUE[name]?.some((keys) => rows.some((r) => keys.every((k) => r[k] === item[k])))) continue;
+          await create({ data: item });
+          count++;
+        }
+        return { count };
+      },
+      deleteMany: async ({ where }: { where: Row }) => {
+        const list = find({ where });
+        for (const row of list) rows.splice(rows.indexOf(row), 1);
+        return { count: list.length };
+      },
       upsert: async (a: { where: Row; create: Row; update: Row }) => {
         const row = find({ where: byKey(a.where) })[0];
         return row ? { ...apply(row, a.update) } : create({ data: a.create });

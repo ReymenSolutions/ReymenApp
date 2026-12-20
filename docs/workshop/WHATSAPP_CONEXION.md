@@ -4,6 +4,8 @@ Guía para Lance. Un paso a la vez: haz uno, comprueba lo que debes ver y sigue 
 
 **Hoy todo está apagado.** El proveedor previsto es Twilio (decisión provisional). Falta que Reynol elija el número.
 
+**Antes de importar el flujo en n8n**, pide al equipo técnico que primero aplique la migración de la base de datos y después instale el código nuevo de Reymen. Cuando te confirme ambos pasos, importa el flujo. Conserva la configuración de todos los negocios. BAJA y ALTA funcionan también sin dueño configurado. Para aceptar ALTA hace falta el Auth Token de Twilio.
+
 ## Reglas
 
 - **Nunca pegues una clave en el chat**, ni con Claude ni con nadie, ni en una captura. Las claves van solo en n8n.
@@ -118,7 +120,7 @@ En la consola anterior es **Sandbox settings → When a message comes in**.
 **Debes ver:** el canal WhatsApp en **Sugerir**. El asistente propone un texto y una persona decide si lo envía. Déjalo así.
 
 **Pasa si…**
-- *No aparece el mensaje:* en n8n abre **Executions** y mira el último intento.
+- *No aparece el mensaje:* envía otro mensaje con la hora actual y búscalo en la bandeja de Reymen. En n8n, **Executions** solo guarda los fallos. Si aparece uno a esa hora, revisa el motivo.
   - «Firma de Twilio inválida»: el Auth Token o `n8nUrl` no coinciden. Vuelve a copiarlos.
   - «no está en Configuración»: revisa el número en `whatsapp`.
   - Error `401`: el `orgId` o la `llave` están mal copiados.

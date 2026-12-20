@@ -55,7 +55,7 @@ export async function getDueFollowUps(orgId: string, now = new Date()): Promise<
 
       return candidates
         .filter((c) => {
-          if (rule.channel !== "email" && optedOut.has(phoneKey(c.phone) ?? "")) return false;
+          if (rule.channel.trim().toLowerCase() === "whatsapp" && optedOut.has(phoneKey(c.phone) ?? "")) return false;
           const leadLogs = logsByLead.get(c.id) ?? [];
           if (leadLogs.length === 0) return true; // never attempted — the delayMinutes cutoff above already applies
           if (leadLogs.length >= rule.maxAttempts) return false;

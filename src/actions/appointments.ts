@@ -265,7 +265,9 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
       excludeAppointmentId: apt.id,
       reactivateAs: status,
     });
-  } else if (apt.request && apt.status !== status) {
+  } else if (apt.status === status) {
+    return { success: true, remindCustomer: false };
+  } else if (apt.request) {
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.appointment.updateMany({ where: { id: appointmentId, organizationId, status: apt.status }, data: { status } });
       if (!count) throw new UserError("Otra persona cambió esta cita. Recarga la página para ver cómo quedó.");
