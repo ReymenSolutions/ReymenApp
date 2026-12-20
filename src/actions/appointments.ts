@@ -13,6 +13,7 @@ import type { AppointmentStatus } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
 import { appointmentOverlaps, BLOCKING_APPOINTMENT_STATUSES } from "@/lib/appointments/overlap";
 import { assertOrgLead } from "@/lib/org-guards";
+import { can } from "@/lib/permissions";
 import { noteStaffChange } from "@/lib/workshop/appointment-requests";
 
 // Only these statuses represent a live, upcoming commitment that occupies a
@@ -242,6 +243,10 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
   }
   if (BLOCKING_STATUSES.includes(status) && apt.request && apt.request.status !== "APPROVED") {
     throw new UserError("Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.");
+  }
+  // Volver a poner en pie una cita que pasó por autorización es decidirla otra vez.
+  if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status) && apt.request && !can(session.user.role, "appointments:authorize")) {
+    throw new UserError("Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.");
   }
 
   // Volver a ocupar un horario (cancelada/no asistió → agendada/confirmada) exige el mismo control de solapamiento y de

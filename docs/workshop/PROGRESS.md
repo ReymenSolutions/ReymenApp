@@ -2,6 +2,34 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## C4: WhatsApp listo para conectarse (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).
+
+- **Canal de WhatsApp:** usa el flujo que ya existía (`n8n/workflows/reymen-inbox-whatsapp-twilio.json`). En «Agente IA» queda en Sugerir aunque el chat del sitio esté en Automático; ahora hay una prueba que lo fija.
+- **Avisos de citas** (`src/lib/workshop/appointment-whatsapp.ts`): el reloj los toma de la bandeja de salida y n8n los envía como plantilla. Antes de cada envío se vuelven a leer la versión, el estado y el permiso, y el mensaje va al teléfono autorizado para esa cita, no al actual del contacto. Un aviso de más de un día no sale.
+- **Si n8n rechaza un aviso**, la bandeja lo reintenta. Si no contesta a tiempo, no se repite, para no mandar dos: queda en la bitácora como incierto.
+- **Respuesta del dueño** (`/api/webhooks/n8n/workshop-whatsapp`): usa el mismo servicio que la app. Cada botón lleva una clave firmada por Reymen, que n8n no puede fabricar.
+- **Permiso del cliente:** la casilla del chat aparece sola cuando se encienden los avisos al cliente. Viene sin marcar y es opcional.
+- **BAJA / STOP** llega ahora desde el flujo de WhatsApp, y vale aunque los avisos estén apagados.
+- **Otros negocios que usan el mismo flujo** no cambian: lo nuevo solo se activa con `dueno` en su renglón.
+
+Probado en local con dobles, incluido el código de los nodos de n8n. **NO PROBADO (local):** un n8n real, Twilio, WhatsApp, la aprobación de las plantillas y el recorrido con PostgreSQL.
+
+**Límite conocido:** «enviado» significa que Twilio lo aceptó. Si después no se entrega, se ve en Twilio, no en Reymen.
+
+## Citas del chat: cuatro correcciones antes de los avisos (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar.
+
+- **Dos personas en el mismo navegador.** La sesión guardada de una cita sirve solo para verla, responderla o cancelarla. Conversar o dejar datos empieza una sesión nueva. Si ahí mismo alguien pide otra cita mientras la primera sigue en pie, la ventana lo dice y manda a Agendar cita o a dejar su WhatsApp.
+- **El contacto con una cita en pie no cambia desde el chat.** Si en esa conversación dejan otro nombre u otro número, el contacto queda igual, el equipo ve una nota con los datos nuevos y recibe el aviso de mensaje. Si lo que dejaron fue otra solicitud de cita, su ficha dice quién la pidió. También aplica a quien solo corrige su propio número: el equipo lo confirma y lo cambia.
+- **Tope por teléfono.** Cada solicitud guarda el teléfono con el que se pidió (`phoneKey`, migración aditiva `20270104090000_appointment_request_phone`). Alternar números ya no reinicia la cuenta.
+- **Lo que corrigió el equipo no se pisa** cuando el visitante vuelve a escribir: la conversación nueva copia los datos actuales del contacto y no los modifica.
+- **Reactivar como Programada** tiene su propio texto, en el aviso y en la tarjeta del chat: dice que todavía no está confirmada. Reactivar una cita que pasó por autorización exige el permiso de autorizar citas; cancelarla, no.
+
+**NO PROBADO (local):** la migración y `appointment-requests.integration.test.ts`, que necesitan PostgreSQL.
+
 ## C1: chat con IA en tallerwolf.com (19 dic 2026)
 
 Rama `claude/wolf-chat-web`, sin publicar. El chat de muestra del ZIP v8 se conectó a `/api/public/chat`; sigue siendo el único del sitio.

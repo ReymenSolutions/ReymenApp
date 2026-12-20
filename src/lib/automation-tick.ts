@@ -13,6 +13,7 @@ import { notifyTaskReminder } from "@/lib/push";
 import { expireReservations } from "./resale/inventory";
 import { escalateUnansweredChats, reconcileChatContacts } from "./workshop/web-chat";
 import { processAppointmentRequests } from "./workshop/appointment-requests";
+import { deliverAppointmentNotice } from "@/lib/workshop/appointment-whatsapp";
 
 // Llave del candado del reloj de automatizaciones (cualquier entero fijo; solo debe ser única en la base).
 const TICK_LOCK_KEY = 7_204_001;
@@ -31,7 +32,7 @@ export async function runAutomationTick(now: Date = new Date(), opts: { organiza
       if (!locked) return { ran: false as const, reason: "locked" as const };
       // Lo que lo dispara la hora (no un hecho) se convierte en eventos antes de procesar la bandeja.
       await runClockDetectors(now, { organizationId: opts.organizationId });
-      const outbox = await processDomainEvents({ now, organizationId: opts.organizationId, consumers: [consumeCustomerContactEvent, consumeLoyaltyEvent, (event) => runAutomationsForEvent(event, now), attributeEvent, consumeWalletEvent] });
+      const outbox = await processDomainEvents({ now, organizationId: opts.organizationId, consumers: [consumeCustomerContactEvent, consumeLoyaltyEvent, (event) => runAutomationsForEvent(event, now), attributeEvent, consumeWalletEvent, (event) => deliverAppointmentNotice(event, now)] });
       const orgs = await prisma.organizationModule.findMany({ where: { module: "CRM", status: "ACTIVE", organization: billingAccessWhere(now), ...(opts.organizationId ? { organizationId: opts.organizationId } : {}) }, select: { organizationId: true } });
       for (const org of orgs) {
         try { await syncCustomerContacts(org.organizationId); }

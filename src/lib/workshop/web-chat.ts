@@ -98,16 +98,34 @@ type ChatContact = { sessionId: string; name: string; phone: string; consent: { 
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const PENDING_CONTACT_KEY = "contact-pending";
 
+type KeptContact = { name: string | null; phone: string | null };
+/** `kept`: los datos nuevos no se aplicaron, porque el contacto tiene una cita en pie; trae los que siguen vigentes. */
+type ChatLead = { id: string; created: boolean; kept?: KeptContact };
+
+/** Con una solicitud abierta o una cita por atender, otro nombre u otro número pueden ser de otra persona. */
+async function keepForAppointment(tx: Tx, organizationId: string, lead: KeptContact & { id: string }, contact: ChatContact, now: Date): Promise<KeptContact | undefined> {
+  if (lead.name === contact.name && lead.phone === contact.phone) return undefined;
+  const held = await tx.appointment.findFirst({ where: { organizationId, leadId: lead.id, endTime: { gt: now }, status: { in: ["PENDING_APPROVAL", "SCHEDULED", "CONFIRMED"] } }, select: { id: true } });
+  return held ? { name: lead.name, phone: lead.phone } : undefined;
+}
+
+/** Para el equipo: alguien dejó otros datos en el chat de una persona que tiene una cita en pie. */
+export async function noteKeptContact(tx: Tx, conversationId: string, key: string, kept: KeptContact, name: string, phone: string, at = new Date()) {
+  await tx.message.create({ data: { conversationId, role: "SYSTEM", externalId: `kept:${key}`, createdAt: at, content: `Dejaron otros datos en este chat: ${name}, ${phone}. Puede ser otra persona. El contacto sigue como ${[kept.name, kept.phone].filter(Boolean).join(", ") || "estaba"} porque tiene una cita en pie; confírmalo antes de cambiarlo.` } });
+}
+
 /**
  * Contacto del CRM de una sesión del chat, con llave estable `webchat:<sesión>`. Si ya existe, se actualiza con el último
- * dato que dejó la persona, salvo que el equipo haya corregido el teléfono a mano. Nunca toca a otro contacto que tenga
- * ese teléfono: no está verificado, y el equipo puede fusionarlos. Devuelve null si no existe y no se puede crear.
+ * dato que dejó la persona, salvo que el equipo haya corregido el teléfono a mano o que tenga una cita en pie. Nunca toca a
+ * otro contacto que tenga ese teléfono: no está verificado, y el equipo puede fusionarlos. Null = no existe y no se puede crear.
  */
-export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: string | null, contact: ChatContact, mayCreate: boolean): Promise<{ id: string; created: boolean } | null> {
+export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: string | null, contact: ChatContact, mayCreate: boolean, now = new Date()): Promise<ChatLead | null> {
   const externalId = `webchat:${contact.sessionId}`;
   const metadata = { channel: "webchat", chatPhone: contact.phone, consent: contact.consent };
-  const keyed = await tx.lead.findFirst({ where: { organizationId, externalId }, select: { id: true, phone: true, metadata: true, deletedAt: true } });
+  const keyed = await tx.lead.findFirst({ where: { organizationId, externalId }, select: { id: true, name: true, phone: true, metadata: true, deletedAt: true } });
   if (keyed && !keyed.deletedAt) {
+    const kept = await keepForAppointment(tx, organizationId, keyed, contact, now);
+    if (kept) return { id: keyed.id, created: false, kept };
     const previous = asObject(keyed.metadata);
     if (!keyed.phone || keyed.phone === previous.chatPhone) {
       await tx.lead.update({ where: { id: keyed.id }, data: { name: contact.name, phone: contact.phone, phoneKey: phoneKey(contact.phone), metadata: { ...previous, ...metadata } as Prisma.InputJsonValue } });
@@ -115,7 +133,8 @@ export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadI
     return { id: keyed.id, created: false };
   }
   // El equipo fusionó el contacto del chat con otro: se respeta ese y el dato nuevo queda en la conversación.
-  if (linkedLeadId && (await tx.lead.findFirst({ where: { id: linkedLeadId, organizationId, deletedAt: null }, select: { id: true } }))) return { id: linkedLeadId, created: false };
+  const linked = linkedLeadId ? await tx.lead.findFirst({ where: { id: linkedLeadId, organizationId, deletedAt: null }, select: { id: true, name: true, phone: true } }) : null;
+  if (linked) return { id: linked.id, created: false, kept: await keepForAppointment(tx, organizationId, linked, contact, now) };
   if (!mayCreate) return null;
   if (keyed) await tx.lead.update({ where: { id: keyed.id }, data: { externalId: null } });
   const lead = await tx.lead.create({
@@ -206,11 +225,13 @@ export async function saveChatContact(
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt, lastMessagePreview: messagePreview(content), lastMessageRole: "USER", unreadCount: { increment: 1 }, archivedAt: null } });
 
     const lead = await upsertChatLead(tx, organizationId, conversation.leadId, { sessionId, name, phone, consent }, mayCreate);
+    if (lead?.kept) await noteKeptContact(tx, conversationId, operationId, lead.kept, name, phone);
+    const shown = lead?.kept ?? { name, phone };
     await tx.conversation.update({
       where: { id: conversationId },
       data: {
         status: "ESCALATED", aiHandled: false, escalatedAt: conversation.escalatedAt ?? new Date(),
-        contactName: name, contactPhone: phone, phoneKey: phoneKey(phone), leadId: lead?.id ?? null,
+        contactName: shown.name, contactPhone: shown.phone, phoneKey: phoneKey(shown.phone), leadId: lead?.id ?? null,
       },
     });
     if (!lead && hasCrm && !(await tx.message.findFirst({ where: { conversationId, externalId: PENDING_CONTACT_KEY }, select: { id: true } }))) {
@@ -229,7 +250,7 @@ export async function saveChatContact(
 
 /**
  * El equipo cerró la conversación y el visitante volvió a escribir en la misma pestaña: la nueva conversación hereda el
- * nombre, el teléfono y el contacto vigentes de su sesión. Sin esto el taller recibiría un «Visitante web» sin a dónde
+ * contacto de su sesión con los datos que tenga hoy, que el equipo pudo corregir; aquí solo se leen. Sin esto el taller recibiría un «Visitante web» sin a dónde
  * escribirle, aunque en la ventana se le prometió que le escribirán.
  */
 export async function linkSessionContact(organizationId: string, conversationId: string, handle: string): Promise<void> {
@@ -239,8 +260,10 @@ export async function linkSessionContact(organizationId: string, conversationId:
     if (!contact || (await lockConversation(tx, organizationId, conversationId)).contactPhone) return;
     const previous = await tx.conversation.findFirst({ where: { id: contact.conversationId, organizationId }, select: { leadId: true } });
     // No crea contactos: si el suyo sigue pendiente por cupo, reconcileChatContacts liga también esta conversación.
-    const lead = await upsertChatLead(tx, organizationId, previous?.leadId ?? null, { sessionId: handle.slice(4), name: contact.name, phone: contact.phone, consent: contact.consent }, false);
-    await tx.conversation.update({ where: { id: conversationId }, data: { contactName: contact.name, contactPhone: contact.phone, phoneKey: phoneKey(contact.phone), leadId: lead?.id ?? null } });
+    const current = (where: Prisma.LeadWhereInput) => tx.lead.findFirst({ where: { ...where, organizationId, deletedAt: null }, select: { id: true, name: true, phone: true } });
+    const lead = (await current({ externalId: `webchat:${handle.slice(4)}` })) ?? (previous?.leadId ? await current({ id: previous.leadId }) : null);
+    const { name, phone } = lead ?? contact;
+    await tx.conversation.update({ where: { id: conversationId }, data: { contactName: name, contactPhone: phone, phoneKey: phoneKey(phone), leadId: lead?.id ?? null } });
   });
 }
 

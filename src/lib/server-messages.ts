@@ -13,6 +13,7 @@ const EN: Record<string, string> = {
   "Las citas del taller no están configuradas. Revisa Citas → Configurar.": "The shop's appointments are not set up. Check Appointments → Configure.",
   "Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.": "This appointment is awaiting approval. Open it to approve it, suggest another time or decline it.",
   "Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.": "This request is already closed and the customer was told. Create a new appointment.",
+  "Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.": "Only someone who approves appointments can reactivate this one. Ask the owner, an administrator or the manager.",
   // Taller Wolf
   "Revisa los cobros con importe cero o negativo.": "Check payments with a zero or negative amount.",
   "Cobro con tarjeta": "Card payment",

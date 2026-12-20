@@ -38,7 +38,7 @@ describe("POST /api/workshop/public/appointment-requests", () => {
   });
 
   it("consulta, pide y responde con la organización del servidor y la sesión del chat", async () => {
-    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: true, request: null });
+    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: true, whatsappNotices: false, request: null });
     expect(mocks.status).toHaveBeenCalledWith("org_wolf", `web:${sessionId}`);
     const res = await send(create);
     expect(await res.json()).toEqual({ request: { status: "pending" }, contactVersion: 1 });
@@ -51,7 +51,7 @@ describe("POST /api/workshop/public/appointment-requests", () => {
   it("apagado, se puede seguir viendo y respondiendo; sin organización de Wolf, no", async () => {
     mocks.available.mockResolvedValue(false);
     mocks.status.mockResolvedValue({ status: "proposed" });
-    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: false, request: { status: "proposed" } });
+    expect(await (await send({ action: "status", sessionId })).json()).toEqual({ enabled: false, whatsappNotices: false, request: { status: "proposed" } });
     expect((await send({ action: "answer", sessionId, requestId: "r1", version: 2, accept: false })).status).toBe(200);
     mocks.org.mockResolvedValue(null);
     expect((await send({ action: "status", sessionId })).status).toBe(404);

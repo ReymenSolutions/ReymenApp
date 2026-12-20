@@ -226,7 +226,8 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
       </form>
       <form class="chat-contact" id="chat-booking" aria-labelledby="chat-booking-title" novalidate hidden>
         ${tag("h4", "cb.title", "Pide tu cita", "Request your appointment", 'id="chat-booking-title" tabindex="-1"')}
-        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. La respuesta sale en este chat: vuelve a abrirlo para verla. Por ahora no mandamos avisos por WhatsApp.", "We hold the time while the shop reviews your request. The answer appears in this chat: open it again to see it. For now we don’t send WhatsApp updates.")}
+        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. La respuesta sale en este chat: vuelve a abrirlo para verla.", "We hold the time while the shop reviews your request. The answer appears in this chat: open it again to see it.")}
+        ${tag("p", "cb.noWa", "Por ahora no mandamos avisos por WhatsApp.", "For now we don’t send WhatsApp updates.", 'id="chat-b-nowa"')}
         <label for="chat-b-date">${tag("span", "cb.date", "Día de llegada", "Arrival date")}</label>
         <input id="chat-b-date" type="date" aria-describedby="chat-b-time-error">
         <label for="chat-b-time">${tag("span", "cb.time", "Horario de llegada", "Arrival time")}</label>
@@ -247,6 +248,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
         <div class="chat-trap" aria-hidden="true"><input id="chat-b-web" type="text" tabindex="-1" autocomplete="off"></div>
         <label class="chat-consent"><input id="chat-b-consent" type="checkbox" aria-describedby="chat-b-consent-error">${tag("span", "cb.consent", 'Acepto el uso de mis datos para gestionar esta cita. <a href="privacidad.html">Aviso de privacidad</a>', 'I consent to using my details to manage this appointment. <a href="privacidad.html">Privacy notice</a>')}</label>
         <p class="chat-field-error" id="chat-b-consent-error"></p>
+        <label class="chat-consent" id="chat-b-wa-row" hidden><input id="chat-b-wa" type="checkbox">${tag("span", "cb.wa", "Quiero recibir por WhatsApp los avisos de esta cita: si la confirman, la cambian o la cancelan. Es opcional y puedo responder BAJA.", "Send me WhatsApp updates about this appointment: if it is confirmed, changed or cancelled. This is optional and I can reply STOP.")}</label>
         <p class="chat-contact-status" id="chat-booking-status" role="alert"></p>
         <div class="chat-contact-actions">
           ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-booking-back" type="button"')}

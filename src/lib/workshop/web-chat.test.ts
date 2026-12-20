@@ -419,6 +419,19 @@ describe("WhatsApp del visitante de Wolf", () => {
       expect(db.tables.lead[1].phone).toBe("+528100000009");
     });
 
+    it("la nueva copia lo que el equipo corrigió en el contacto y no lo pisa con lo que dejó en el chat", async () => {
+      await leave({ ...A, ...op(1, 0) });
+      Object.assign(db.tables.lead[0], { name: "Luis Corregido" });
+      close();
+      await say({ message: "¿Siguen ahí?" });
+      expect(db.tables.lead).toMatchObject([{ name: "Luis Corregido", phone: "+528111110000" }]);
+      expect(db.tables.conversation[1]).toMatchObject({ contactName: "Luis Corregido", contactPhone: "+528111110000", leadId: db.tables.lead[0].id });
+      db.tables.lead[0].phone = "+528100000009";
+      db.tables.conversation[1].status = "RESOLVED";
+      await say({ message: "Hola otra vez", messageId: undefined });
+      expect(db.tables.conversation[2]).toMatchObject({ contactPhone: "+528100000009", phoneKey: "8100000009" });
+    });
+
     it("quien no dejó sus datos, otra sesión y reymen.mx siguen sin teléfono", async () => {
       await leave({ ...A, ...op(1, 0) });
       close();
@@ -466,6 +479,25 @@ describe("WhatsApp del visitante de Wolf", () => {
     await leave({ contact: "81 9999 0000" });
     expect(db.tables.lead[1].phone).toBe("+528100000000");
     expect(db.tables.message.at(-1)!.content).toContain("+528199990000");
+  });
+
+  it("otra persona en el mismo chat no cambia el contacto de quien tiene una cita en pie; queda nota y aviso", async () => {
+    await leave({ ...A, ...op(1, 0) });
+    const soon = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    const visit = await db.client.appointment.create({ data: { organizationId: WOLF_ORG.id, leadId: db.tables.lead[0].id, status: "PENDING_APPROVAL", startTime: soon(24), endTime: soon(25) } });
+    const unread = Number(db.tables.conversation[0].unreadCount);
+    expect((await leave({ ...B, name: "Ana Otra", ...op(2, 1) })).status).toBe(200);
+    expect(db.tables.lead).toMatchObject([{ name: "Luis Prueba", phone: "+528111110000" }]);
+    expect(db.tables.conversation).toMatchObject([{ contactName: "Luis Prueba", contactPhone: "+528111110000", status: "ESCALATED", unreadCount: unread + 1 }]);
+    const notes = () => db.tables.message.filter((m) => m.role === "SYSTEM" && String(m.content).startsWith("Dejaron otros datos"));
+    expect(notes()).toMatchObject([{ content: expect.stringMatching(/Ana Otra, \+528122220000.*Luis Prueba, \+528111110000/) }]);
+    // Reintentar el mismo envío no repite la nota.
+    await leave({ ...B, name: "Ana Otra", ...op(2, 1) });
+    expect(notes()).toHaveLength(1);
+    // Sin cita en pie, corregir el dato vuelve a funcionar.
+    db.tables.appointment.find((a) => a.id === visit.id)!.status = "CANCELLED";
+    await leave({ ...B, name: "Luis Prueba", ...op(3, 2) });
+    expect(db.tables.lead).toMatchObject([{ name: "Luis Prueba", phone: "+528122220000" }]);
   });
 
   it("con el plan lleno queda pendiente a la vista y se concilia una sola vez cuando hay cupo, con el último teléfono", async () => {
