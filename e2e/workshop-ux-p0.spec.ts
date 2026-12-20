@@ -297,3 +297,15 @@ test("El mecánico prepara trabajo sin acceder a los precios y administración l
     await fits(page);
   } finally {await tech.close();}
 });
+
+test("P2-22 · llegar al cliente 51 sin desbordar el ancho",async({page})=>{
+  await db.customer.createMany({data:Array.from({length:51},(_,i)=>({
+    organizationId,name:"Contacto UX22 "+i,phone:"81880000"+String(i).padStart(2,"0"),phoneKey:"81880000"+String(i).padStart(2,"0")
+  }))});
+  await page.goto(root+"?tab=contacts&q=UX22");
+  await expect(page.getByText(/50 . 51 clientes/)).toBeVisible();
+  await fits(page);
+  await page.getByRole("link",{name:"Siguiente"}).click();
+  await expect(page.getByText(/1 . 51 clientes/)).toBeVisible();
+  await fits(page);
+});
