@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({useRouter: () => ({refresh: vi.fn()})}));
 
 it("conserva B mientras hay error y bloquea el avance hasta guardar", async () => {
   const version = new Date(0).toISOString();
-  render(<OrderOperations scope="a" quoteId="q" version={version} id="o" estado="DIAGNOSTICO" kilometrajeIngreso={1} nivelCombustible="medio" fallaReportada="Falla" diagnostico="A" checklist={{}} canManageFinancials={false} lang="es"/>);
+  render(<OrderOperations folio="WO" scope="a" quoteId="q" version={version} id="o" estado="DIAGNOSTICO" kilometrajeIngreso={1} nivelCombustible="medio" fallaReportada="Falla" diagnostico="A" checklist={{}} canManageFinancials={false} lang="es"/>);
   mocks.save.mockRejectedValueOnce(Error("red"));
   const field = screen.getByLabelText(/Qué encontraste/);
   const start = screen.getByRole("button",{name:"Iniciar reparación"});

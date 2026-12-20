@@ -364,7 +364,7 @@ async function requireWorkshopOwner() {
   const orgId = session?.user.organizationId;
   if (!orgId || !["OWNER", "ADMIN", "SUPER_ADMIN"].includes(session.user.role)) throw new UserError("No autorizado");
   await assertModuleEnabled(orgId, "WORKSHOP");
-  return { orgId, userId: session.user.id };
+  return { orgId, userId: session.user.id, role: session.user.role };
 }
 
 const identityInput = z.object({
@@ -986,13 +986,25 @@ export async function settleWorkshopQuote(quoteId:string, input:z.input<typeof p
   return receipt;
 }
 
-export async function authorizeWorkshopCredit(orderId: string, note: string) {
-  const { orgId, userId } = await requireWorkshopOwner();
-  const parsed = z.string().trim().min(10).max(1000).safeParse(note);
-  if (!parsed.success) throw new UserError("Registra el motivo y condiciones del crédito");
-  const result = await prisma.workshopWorkOrder.updateMany({ where: { id: orderId, organizationId: orgId, estado: "LISTA_PARA_ENTREGA", saldo: { gt: 0 } }, data: { creditoAutorizadoEn: new Date(), creditoAutorizadoNota: parsed.data } });
-  if (!result.count) throw new UserError("No hay saldo pendiente en una orden lista para entrega");
-  await logAudit({ organizationId: orgId, userId, action: "workshop.order.credit", resource: "WorkshopWorkOrder", resourceId: orderId });
+export async function authorizeWorkshopCredit(orderId:string,note:string,version:string,reason?:string) {
+  const {orgId,userId,role} = await requireWorkshopOwner();
+  const terms = z.string().trim().min(10).max(1000).safeParse(note);
+  if (!terms.success) throw new UserError("Registra el motivo y condiciones del crédito");
+  await prisma.$transaction(async tx=>{
+    await lockPaymentOrder(tx,orgId,orderId);
+    const row = await tx.workshopWorkOrder.findFirst({where:{id:orderId,organizationId:orgId,estado:"LISTA_PARA_ENTREGA",saldo:{gt:0}}});
+    if (!row) throw new UserError("No hay saldo pendiente en una orden lista para entrega");
+    if (row.updatedAt.toISOString() !== version) throw new UserError("La orden cambió; recarga antes de continuar");
+    const correction = row.creditoAutorizadoEn !== null;
+    if (correction && !["OWNER","ADMIN"].includes(role)) throw new UserError("No autorizado");
+    const why = correctionReason.safeParse(reason);
+    if (correction && !why.success) throw new UserError("Escribe el motivo de la corrección en al menos diez caracteres.");
+    await tx.workshopWorkOrder.update({where:{id:orderId},data:{creditoAutorizadoEn:new Date(),creditoAutorizadoNota:terms.data,
+      updatedAt:new Date(Math.max(Date.now(),row.updatedAt.getTime()+1))}});
+    await tx.auditLog.create({data:{organizationId:orgId,userId,action:correction?"workshop.order.credit.correct":"workshop.order.credit",
+      resource:"WorkshopWorkOrder",resourceId:orderId,metadata:{previous:row.creditoAutorizadoNota,approvedAt:row.creditoAutorizadoEn?.toISOString()??null,
+        terms:terms.data,reason:why.success ? why.data : null}}});
+  });
   revalidatePath("/portal/workshop");
 }
 

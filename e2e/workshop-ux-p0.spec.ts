@@ -59,6 +59,7 @@ test("P0-03 · recuperar abono y registrar otro deliberadamente", async ({page})
   const card = page.locator("#order-"+id);
   const pay = async () => {
     await card.getByLabel("Monto del pago").fill("200");
+    page.once("dialog",dialog=>dialog.accept());
     await card.getByRole("button",{name:"Registrar pago",exact:true}).click();
   };
   const balance = async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id}})).saldo.toString();

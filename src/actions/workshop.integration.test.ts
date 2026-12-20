@@ -499,7 +499,11 @@ describe("workshop tenant integration", () => {
     const payment = await recordWorkshopOrderPayment(order.id, { requestKey: paymentKey, monto: "400.00", metodo: "EFECTIVO" });
     expect((await recordWorkshopOrderPayment(order.id, { requestKey: paymentKey, monto: "400.00", metodo: "EFECTIVO" })).id).toBe(payment.id);
     expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).saldo.toFixed(2)).toBe("75.60");
-    await authorizeWorkshopCredit(order.id, "Pago restante en siete días");
+    const creditVersion = await orderVersion(order.id);
+    await authorizeWorkshopCredit(order.id, "Pago restante en siete días",creditVersion);
+    await expect(authorizeWorkshopCredit(order.id,"Cambio sin autorización",creditVersion)).rejects.toThrow("cambió");
+    await expect(authorizeWorkshopCredit(order.id,"Cambio sin autorización",await orderVersion(order.id))).rejects.toThrow("motivo");
+    await authorizeWorkshopCredit(order.id,"Pago en ocho días",await orderVersion(order.id),"Solicitud escrita del cliente");
     await deliverWorkshopOrder(order.id, 30001, true);
     expect((await prisma.workshopWorkOrder.findUniqueOrThrow({ where: { id: order.id } })).estado).toBe("ENTREGADA");
     await expect(setWorkshopInvoiceRequested(order.id, false)).rejects.toThrow(/no disponible/i);
