@@ -20,7 +20,27 @@
       copied: "Dirección copiada", saved: "Preferencia guardada", savedMap: "Preferencia guardada: mapa permitido", cleared: "Preferencias borradas",
       req: "Este dato es necesario.", name: "Escribe tu nombre.", phone: "Escribe un teléfono de 10 dígitos.", year: "Escribe el año con 4 dígitos (2018).",
       km: "Escribe solo números (85000).", plates: "Escribe las placas sin símbolos.", issue: "Describe el servicio o la falla con al menos 5 caracteres.", consent: "Necesitas aceptar el aviso de privacidad para continuar.",
-      chatSoon: "¡Gracias por escribir! Muy pronto podré responderte aquí. Mientras tanto, escríbenos por WhatsApp y te atendemos en minutos.",
+      chatYou: "Tú: ", chatBot: "Asistente: ", chatTyping: "El asistente está escribiendo", chatLeave: "Dejar mi WhatsApp", chatSending: "Enviando datos…",
+      chatHandoff: "Esta consulta la atiende mejor una persona del taller. Deja tu WhatsApp para que te escriban.",
+      chatOff: "El asistente no está disponible en este momento. Deja tu WhatsApp y tu mensaje llegará al taller.",
+      chatLimit: "Llegaste al límite de mensajes por ahora. Tu texto sigue aquí; intenta más tarde o deja tu WhatsApp.",
+      chatError: "No pudimos confirmar el envío. Tu mensaje sigue aquí; revisa tu conexión e intenta otra vez o deja tu WhatsApp.",
+      chatSaved: "Recibimos tus datos. Una persona del taller te escribirá por WhatsApp.", chatMore: "Tu mensaje llegó al taller. Una persona te escribirá por WhatsApp.",
+      chatPhone: "Escribe un WhatsApp de 10 a 15 dígitos.", chatConsent: "Acepta el uso de tus datos para que podamos contactarte.",
+      bookChoose: "Elige un horario", bookLoading: "Consultando horarios…", bookEmpty: "No hay horarios libres ese día. Prueba otra fecha.", bookDate: "Elige una fecha dentro de los próximos 30 días.",
+      bookTimesError: "No pudimos consultar los horarios. Elige la fecha otra vez o deja tu WhatsApp.", bookPick: "Elige día y horario.", bookSending: "Apartando tu horario…",
+      bookTaken: "Ese horario acaba de ocuparse. Elige otro; tus datos siguen aquí.", bookError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
+      bookUnknown: "No pudimos abrir el formulario. Pide tu cita en la página Agendar cita o deja tu WhatsApp.", bookPage: "Ir a Agendar cita", apptOther: "En este navegador ya hay una cita en pie: es la de arriba. Para pedir otra, usa la página Agendar cita o deja tu WhatsApp.",
+      bookOff: "Por ahora no podemos apartar horarios aquí. Deja tu WhatsApp y el taller te escribirá.", bookDone: "Recibimos tu solicitud de cita. La respuesta del taller saldrá arriba, en este chat: vuelve a abrirlo desde este mismo navegador para verla.",
+      appt_pending: "Solicitud para el {w}: falta que el taller la autorice. Todavía no está confirmada.", apptInReview: "Tu solicitud para el {w} está en revisión. Todavía no está confirmada.",
+      appt_proposed: "El taller te propone otra hora: {w}. Quedará confirmada cuando la aceptes.", appt_confirmed: "Tu cita está confirmada para el {w}. Es tu horario de llegada; no garantiza atención inmediata.",
+      appt_scheduled: "Tu cita está programada para el {w}. Todavía no está confirmada.",
+      appt_rejected: "El taller no puede recibirte el {w}. Puedes pedir otro horario.", appt_withdrawn: "Cancelaste tu solicitud para el {w}.", appt_expired: "Tu solicitud para el {w} venció sin confirmarse. Puedes pedir otro horario.", appt_cancelled: "El taller canceló la cita del {w}. Puedes pedir otro horario.",
+      apptMoved: "El taller cambió tu cita: ahora es el {w}. Es tu horario de llegada; no garantiza atención inmediata.", appt_no_show: "El taller registró que no llegaste a tu cita del {w}. Puedes pedir otro horario.",
+      apptAccept: "Aceptar esta hora", apptCancel: "Cancelar solicitud", apptCancelSure: "Sí, cancelar", apptAgain: "Pedir otro horario", apptChanged: "La solicitud cambió mientras respondías. Revisa arriba cómo quedó.", apptAnswerError: "No pudimos confirmar tu respuesta. Intenta otra vez o llama al 871 107 9931.",
+      chatContactConflict: "No guardamos este número: ya teníamos uno más reciente, terminado en {n}. Si el correcto es el que escribiste, envíalo otra vez.",
+      chatContactBad: "Revisa tu nombre y tu WhatsApp e intenta otra vez.", chatContactLimit: "Hay demasiados envíos por ahora. Tus datos siguen aquí; intenta más tarde o llama al 871 107 9931.",
+      chatContactError: "No pudimos confirmar el envío. Tus datos siguen aquí; intenta otra vez o llama al 871 107 9931.",
       bot: "Intenta de nuevo en unos segundos.", wait: "Espera {s} s para enviar otra cotización.", sending: "Enviando solicitud…", sent: "Solicitud recibida. Taller Wolf se pondrá en contacto contigo.", sendError: "No pudimos recibir tu solicitud. Revisa los datos o escríbenos por WhatsApp.", sendLimited: "Hay un límite temporal de solicitudes. Intenta más tarde o escríbenos por WhatsApp.", sendUnconfirmed: "No pudimos confirmar el envío. Es posible que ya haya llegado; antes de intentarlo otra vez, escríbenos por WhatsApp.",
       mapTitle: "Mapa: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     },
@@ -31,7 +51,27 @@
       copied: "Address copied", saved: "Preference saved", savedMap: "Preference saved: map allowed", cleared: "Preferences cleared",
       req: "This field is required.", name: "Enter your name.", phone: "Enter a 10-digit phone number.", year: "Enter the year with 4 digits (2018).",
       km: "Numbers only (85000).", plates: "Enter the plate without symbols.", issue: "Describe the service or issue using at least 5 characters.", consent: "You need to accept the privacy notice to continue.",
-      chatSoon: "Thanks for writing! I’ll be able to answer here very soon. In the meantime, message us on WhatsApp and we’ll help you in minutes.",
+      chatYou: "You: ", chatBot: "Assistant: ", chatTyping: "The assistant is typing", chatLeave: "Leave my WhatsApp", chatSending: "Sending details…",
+      chatHandoff: "Someone from the shop can help you better with this. Leave your WhatsApp and they will message you.",
+      chatOff: "The assistant is not available right now. Leave your WhatsApp and your message will reach the shop.",
+      chatLimit: "You have reached the message limit for now. Your text is still here; try later or leave your WhatsApp.",
+      chatError: "We could not confirm delivery. Your message is still here; check your connection and try again, or leave your WhatsApp.",
+      chatSaved: "We received your details. Someone from the shop will message you on WhatsApp.", chatMore: "Your message reached the shop. Someone will message you on WhatsApp.",
+      chatPhone: "Enter a WhatsApp number with 10 to 15 digits.", chatConsent: "Accept the use of your details so we can contact you.",
+      bookChoose: "Choose a time", bookLoading: "Loading times…", bookEmpty: "No times are available that day. Try another date.", bookDate: "Choose a date within the next 30 days.",
+      bookTimesError: "We could not load the times. Choose the date again or leave your WhatsApp.", bookPick: "Choose a day and time.", bookSending: "Holding your time…",
+      bookTaken: "That time was just taken. Choose another; your details are still here.", bookError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
+      bookUnknown: "We could not open the form. Request your appointment on the booking page or leave your WhatsApp.", bookPage: "Go to Book a visit", apptOther: "There is already an active appointment in this browser: it is the one above. To request another, use the booking page or leave your WhatsApp.",
+      bookOff: "We can’t hold times here right now. Leave your WhatsApp and the shop will message you.", bookDone: "We received your appointment request. The shop’s answer will appear above, in this chat: open it again from this same browser to see it.",
+      appt_pending: "Request for {w}: the shop still has to approve it. It is not confirmed yet.", apptInReview: "Your request for {w} is under review. It is not confirmed yet.",
+      appt_proposed: "The shop suggests another time: {w}. It will be confirmed once you accept it.", appt_confirmed: "Your appointment is confirmed for {w}. This is your arrival time; it does not guarantee immediate service.",
+      appt_scheduled: "Your appointment is scheduled for {w}. It is not confirmed yet.",
+      appt_rejected: "The shop can’t see you on {w}. You can request another time.", appt_withdrawn: "You cancelled your request for {w}.", appt_expired: "Your request for {w} expired without being confirmed. You can request another time.", appt_cancelled: "The shop cancelled the appointment on {w}. You can request another time.",
+      apptMoved: "The shop changed your appointment: it is now {w}. This is your arrival time; it does not guarantee immediate service.", appt_no_show: "The shop recorded that you did not arrive for your appointment on {w}. You can request another time.",
+      apptAccept: "Accept this time", apptCancel: "Cancel request", apptCancelSure: "Yes, cancel", apptAgain: "Request another time", apptChanged: "The request changed while you were answering. Check its status above.", apptAnswerError: "We could not confirm your answer. Try again or call 871 107 9931.",
+      chatContactConflict: "We did not save this number: we already had a more recent one ending in {n}. If the one you typed is correct, send it again.",
+      chatContactBad: "Check your name and WhatsApp number and try again.", chatContactLimit: "There are too many submissions right now. Your details are still here; try later or call 871 107 9931.",
+      chatContactError: "We could not confirm delivery. Your details are still here; try again or call 871 107 9931.",
       bot: "Please try again in a few seconds.", wait: "Wait {s} s before sending another quote.", sending: "Sending request…", sent: "Request received. Taller Wolf will contact you.", sendError: "We could not receive your request. Check the details or message us on WhatsApp.", sendLimited: "There is a temporary request limit. Try again later or message us on WhatsApp.", sendUnconfirmed: "We could not confirm delivery. Your request may have arrived; please message us on WhatsApp before trying again.",
       mapTitle: "Map: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L."
     }
@@ -593,7 +633,7 @@
         for (var attempt = 0; attempt < 2 && !confirmed && !rejected; attempt++) {
           try {
             var response = await fetch("/api/workshop/public/inquiries", {
-              method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body
+              method: "POST", redirect: "error", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body
             });
             var result = await response.json().catch(function () { return null; });
             confirmed = response.ok && result && result.success === true;
@@ -620,39 +660,463 @@
     });
   }
 
-  /* ---------- Chatbot (por ahora solo la interfaz; se conecta después) ---------- */
+  /* ---------- Chat: conversa con /api/public/chat y deja el WhatsApp en /api/public/leads ---------- */
   var chat = $("#chat");
   if (chat) {
-    var fab = $("#chat-fab"), panel = $("#chat-panel"), log = $("#chat-log"), chatForm = $("#chat-form"), input = $("#chat-input");
+    var fab = $("#chat-fab"), panel = $("#chat-panel"), log = $("#chat-log"), quick = $("#chat-quick"), foot = $("#chat-foot");
+    var chatForm = $("#chat-form"), input = $("#chat-input"), chatSend = chatForm.querySelector("button"), alertBox = $("#chat-alert");
+    var contact = $("#chat-contact"), contactSend = contact.querySelector('button[type="submit"]'), contactStatus = $("#chat-contact-status");
+    var nameInput = $("#chat-name"), phoneInput = $("#chat-phone"), messageInput = $("#chat-message"), chatConsent = $("#chat-consent");
+    var CHAT_KEY = "tw-chat", CHAT_TIMEOUT_MS = 45000, CHAT_KEEP = 60, chatBusy = false, contactBusy = false;
+
+    var newSession = function () {
+      return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    };
+    // Dura lo que la pestaña. Se valida al leer: el contenido solo se usa como texto.
+    // apptSid: sesión con la que se pidió la cita, si no es la de esta conversación.
+    var chatState = { sid: "", apptSid: "", items: [], draft: "", contacted: false, pending: null, contactVersion: 0, apptSeen: "" };
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
+      if (kept && /^[a-f0-9]{32}$/.test(kept.sid)) {
+        chatState.sid = kept.sid;
+        if (/^[a-f0-9]{32}$/.test(kept.apptSid)) chatState.apptSid = kept.apptSid;
+        chatState.draft = typeof kept.draft === "string" ? kept.draft.slice(0, 500) : "";
+        chatState.contacted = kept.contacted === true;
+        if (typeof kept.apptSeen === "string") chatState.apptSeen = kept.apptSeen;
+        if (Number.isInteger(kept.contactVersion) && kept.contactVersion > 0) chatState.contactVersion = kept.contactVersion;
+        if (kept.pending && /^[a-f0-9]{32}$/.test(kept.pending.id) && typeof kept.pending.text === "string") chatState.pending = { id: kept.pending.id, text: kept.pending.text };
+        if (Array.isArray(kept.items)) chatState.items = kept.items.filter(function (i) {
+          return i && (i.who === "me" || i.who === "bot") && (typeof i.text === "string" || (typeof i.key === "string" && typeof T.es[i.key] === "string"));
+        }).slice(-CHAT_KEEP);
+      }
+    } catch (e) { /* sin almacenamiento, la conversación vive solo en esta página */ }
+    if (!chatState.sid) {
+      // Vuelve quien pidió una cita y cerró la pestaña: su sesión se recupera solo para ver, responder o cancelar esa cita.
+      // Conversar y dejar datos empieza de nuevo: en el mismo navegador puede estar otra persona.
+      try { var saved = JSON.parse(store.get("tw-appt")); if (saved && /^[a-f0-9]{32}$/.test(saved.sid) && saved.until > Date.now()) chatState.apptSid = saved.sid; else store.del("tw-appt"); } catch (e) {}
+      chatState.sid = newSession();
+    }
+    var apptSession = function () { return chatState.apptSid || chatState.sid; };
+    var keepChat = function () {
+      chatState.items = chatState.items.slice(-CHAT_KEEP);
+      try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(chatState)); } catch (e) {}
+    };
+
+    // Todo mensaje entra como nodo de texto: lo que mande el servidor nunca se interpreta como HTML.
+    var fillMsg = function (p, item) {
+      var who = document.createElement("span");
+      who.className = "chat-sr";
+      who.textContent = t(item.who === "me" ? "chatYou" : "chatBot");
+      p.textContent = "";
+      p.appendChild(who);
+      p.appendChild(document.createTextNode(item.key ? t(item.key) : item.text));
+    };
+    var shown = [];
+    var draw = function (item) {
+      var p = document.createElement("p");
+      p.className = "msg " + item.who;
+      fillMsg(p, item);
+      log.appendChild(p);
+      shown.push({ p: p, item: item });
+      log.scrollTop = log.scrollHeight;
+      return p;
+    };
+    var addMsg = function (item) { chatState.items.push(item); keepChat(); return draw(item); };
+
+    var showAlert = function (key) {
+      alertBox.textContent = "";
+      alertBox.hidden = !key;
+      if (!key) return;
+      alertBox.setAttribute("data-key", key);
+      var text = document.createElement("span"), leave = document.createElement("button");
+      text.textContent = t(key);
+      leave.type = "button";
+      leave.textContent = t("chatLeave");
+      leave.addEventListener("click", function () { openContact(false); });
+      alertBox.appendChild(text);
+      if (key === "bookUnknown" || key === "apptOther") {
+        var page = document.createElement("a");
+        page.href = "agendar.html";
+        page.textContent = t("bookPage");
+        alertBox.appendChild(page);
+      }
+      alertBox.appendChild(leave);
+    };
+    var setContactStatus = function (key, ending) {
+      contactStatus.setAttribute("data-key", key || "");
+      contactStatus.setAttribute("data-ending", ending || "");
+      contactStatus.textContent = key ? t(key).replace("{n}", ending || "") : "";
+    };
+    /** Una cosa a la vez en la ventana: conversación, dejar el WhatsApp o pedir la cita. */
+    var showView = function (view) {
+      contact.hidden = view !== "contact";
+      $("#chat-booking").hidden = view !== "booking";
+      chatForm.hidden = foot.hidden = view !== "chat";
+      if (view !== "chat") showAlert(null);
+      quick.hidden = view !== "chat" || chatState.items.length > 0;
+      log.scrollTop = log.scrollHeight;
+    };
+    var showContact = function (open) { showView(open ? "contact" : "chat"); };
+    // auto: lo abrió el chat y no la persona, así que se enfoca el título (no abre el teclado del celular).
+    var openContact = function (auto) {
+      if (input.value.trim() && !messageInput.value) messageInput.value = input.value;
+      setContactStatus(null);
+      showContact(true);
+      if (!panel.hidden) (auto ? $("#chat-contact-title") : nameInput).focus();
+    };
+    // Los avisos ya visibles cambian con el idioma.
+    langListeners.push(function () {
+      shown.forEach(function (s) { fillMsg(s.p, s.item); });
+      if (!alertBox.hidden) showAlert(alertBox.getAttribute("data-key"));
+      setContactStatus(contactStatus.getAttribute("data-key"), contactStatus.getAttribute("data-ending"));
+      $$(".chat-field-error", contact).forEach(function (e) { if (e.getAttribute("data-key")) e.textContent = t(e.getAttribute("data-key")); });
+    });
+
     var setChat = function (open) {
       chat.classList.toggle("open", open);
       panel.hidden = !open;
       fab.setAttribute("aria-expanded", String(open));
-      if (open) setTimeout(function () { input.focus(); }, 60);
+      if (!open) { fab.focus(); return; }
+      log.scrollTop = log.scrollHeight;
+      refreshAppt();
+      var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+      (!contact.hidden ? $("#chat-contact-title") : !booking.hidden ? $("#chat-booking-title") : touch ? $("#chat-title") : input).focus();
     };
     fab.addEventListener("click", function () { setChat(panel.hidden); });
-    $("#chat-close").addEventListener("click", function () { setChat(false); fab.focus(); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { setChat(false); fab.focus(); } });
-    var add = function (cls, text) {
-      var p = document.createElement("p");
-      p.className = "msg " + cls;
-      if (text != null) p.textContent = text;
-      log.appendChild(p);
+    $("#chat-close").addEventListener("click", function () { setChat(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) setChat(false); });
+
+    // status 0: sin respuesta (red caída o tiempo agotado).
+    var postJson = async function (url, body) {
+      var control = new AbortController(), timer = setTimeout(function () { control.abort(); }, CHAT_TIMEOUT_MS);
+      try {
+        var res = await fetch(url, { method: "POST", redirect: "error", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: control.signal });
+        return { status: res.status, data: await res.json().catch(function () { return null; }) };
+      } catch (e) {
+        return { status: 0, data: null };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    var send = async function (raw) {
+      var text = (raw || "").trim().slice(0, 500);
+      if (!text || chatBusy) return;
+      chatBusy = true;
+      showAlert(null);
+      quick.hidden = true;
+      // Si la página se cierra a medio envío, el texto vuelve a aparecer al regresar.
+      chatState.draft = text;
+      // El mismo texto reintentado lleva el mismo identificador: si el primero sí llegó, el servidor no lo repite.
+      if (!chatState.pending || chatState.pending.text !== text) chatState.pending = { id: newSession(), text: text };
+      var mine = addMsg({ who: "me", text: text });
+      input.value = "";
+      input.readOnly = true;
+      chatSend.disabled = true;
+      var typing = document.createElement("p"), typingLabel = document.createElement("span");
+      typing.className = "msg bot typing";
+      typingLabel.className = "chat-sr";
+      typingLabel.textContent = t("chatTyping");
+      typing.appendChild(typingLabel);
+      for (var i = 0; i < 3; i++) typing.appendChild(document.createElement("i"));
+      log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
-      return p;
+
+      var result = await postJson("/api/public/chat", { sessionId: chatState.sid, messageId: chatState.pending.id, message: text, lang: lang }), data = result.data;
+      typing.remove();
+      input.readOnly = false;
+      chatSend.disabled = false;
+      chatBusy = false;
+      var ok = result.status === 200 && data;
+      if (ok && typeof data.reply === "string" && data.reply.trim()) {
+        chatState.draft = "";
+        chatState.pending = null;
+        addMsg({ who: "bot", text: data.reply.trim() });
+        followAppt(data.topic);
+        return;
+      }
+      if (ok && data.handoff === true) {
+        chatState.draft = "";
+        chatState.pending = null;
+        addMsg({ who: "bot", key: chatState.contacted ? "chatMore" : "chatHandoff" });
+        if (!chatState.contacted && contact.hidden) openContact(true);
+        return;
+      }
+      // No se entregó (o no se sabe): el texto regresa al cuadro para no perderlo.
+      mine.remove();
+      shown = shown.filter(function (s) { return s.p !== mine; });
+      chatState.items.pop();
+      input.value = text;
+      if (result.status === 409) chatState.pending = null;
+      keepChat();
+      if (!contact.hidden) { if (!messageInput.value) messageInput.value = text; return; }
+      if (result.status === 503) { addMsg({ who: "bot", key: "chatOff" }); openContact(true); return; }
+      showAlert(result.status === 429 ? "chatLimit" : "chatError");
     };
-    var send = function (text) {
-      text = (text || "").trim();
-      if (!text) return;
-      add("me", text);
-      var quick = $("#chat-quick"); if (quick) quick.hidden = true;
-      var typing = add("bot typing");
-      typing.innerHTML = "<i></i><i></i><i></i>";
-      // Aquí se conectará el asistente. Por ahora responde con un aviso.
-      setTimeout(function () { typing.remove(); add("bot", t("chatSoon")); }, 900);
+    chatForm.addEventListener("submit", function (e) { e.preventDefault(); send(input.value); });
+    input.addEventListener("input", function () { chatState.draft = input.value; keepChat(); });
+    $$("button", quick).forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); input.focus(); }); });
+
+    $("#chat-person").addEventListener("click", function () { openContact(false); });
+    $("#chat-contact-back").addEventListener("click", function () { showContact(false); input.focus(); });
+    var contactOp = null;
+    var contactField = function (el, errorId, key) {
+      var error = $(errorId);
+      el.setAttribute("aria-invalid", key ? "true" : "false");
+      error.setAttribute("data-key", key || "");
+      error.textContent = key ? t(key) : "";
+      return !key;
     };
-    chatForm.addEventListener("submit", function (e) { e.preventDefault(); send(input.value); input.value = ""; });
-    $$("#chat-quick button").forEach(function (b) { b.addEventListener("click", function () { send(b.textContent); }); });
+    contact.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (contactBusy) return;
+      setContactStatus(null);
+      var name = nameInput.value.trim(), phone = phoneInput.value.trim(), digits = phone.replace(/\D/g, "").length, message = messageInput.value.trim();
+      var okName = contactField(nameInput, "#chat-name-error", name.length < 2 ? "name" : null);
+      var okPhone = contactField(phoneInput, "#chat-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
+      var okConsent = contactField(chatConsent, "#chat-consent-error", chatConsent.checked ? null : "chatConsent");
+      if (!okName || !okPhone || !okConsent) { (!okName ? nameInput : !okPhone ? phoneInput : chatConsent).focus(); return; }
+      // Reintentar los mismos datos repite la operación. La versión es la que esta pestaña conoce; la nueva la pone el servidor.
+      var signature = JSON.stringify([name, phone, message]);
+      if (!contactOp || contactOp.signature !== signature) contactOp = { id: newSession(), version: chatState.contactVersion, signature: signature };
+      contactBusy = true;
+      contactSend.disabled = true;
+      setContactStatus("chatSending");
+      var body = { name: name, contact: phone, consent: true, source: "webchat", sessionId: chatState.sid, operationId: contactOp.id, contactVersion: contactOp.version, website: $("#chat-web").value };
+      if (message) body.message = message;
+      if (message && chatState.pending && chatState.pending.text === message) body.messageId = chatState.pending.id;
+      var result = await postJson("/api/public/leads", body);
+      contactBusy = false;
+      contactSend.disabled = false;
+      if (result.status === 200 && result.data && result.data.success === true && Number.isInteger(result.data.version)) {
+        setContactStatus(null);
+        // El borrador ya viajó como mensaje; si en el cuadro había otra cosa, se conserva.
+        if (message && input.value.trim() === message) { input.value = ""; chatState.draft = ""; chatState.pending = null; }
+        if (message) addMsg({ who: "me", text: message });
+        chatState.contacted = true;
+        chatState.contactVersion = result.data.version;
+        contactOp = null;
+        contact.reset();
+        addMsg({ who: "bot", key: "chatSaved" });
+        showContact(false);
+        if (!panel.hidden) $("#chat-title").focus();
+        return;
+      }
+      if (result.status === 409) {
+        // No se guardó: hay un dato más reciente (otra pestaña o un envío atrasado). Volver a enviar es confirmarlo.
+        contactOp = null;
+        if (result.data && Number.isInteger(result.data.version)) {
+          chatState.contactVersion = result.data.version;
+          keepChat();
+          setContactStatus("chatContactConflict", String(result.data.phoneEnding || ""));
+          return;
+        }
+      }
+      setContactStatus(result.status === 400 ? "chatContactBad" : result.status === 429 ? "chatContactLimit" : "chatContactError");
+    });
+
+    /* ---------- Cita desde el chat: el servidor valida horario, estado y versión; aquí solo se muestra lo que responde ---------- */
+    var APPT_URL = "/api/workshop/public/appointment-requests", APPT_POLL_MS = 60000;
+    var booking = $("#chat-booking"), bookButton = $("#chat-book"), card = $("#chat-appt"), cardText = $("#chat-appt-text"), cardActions = $("#chat-appt-actions");
+    var bDate = $("#chat-b-date"), bTime = $("#chat-b-time"), bName = $("#chat-b-name"), bPhone = $("#chat-b-phone"), bConsent = $("#chat-b-consent");
+    var bookingStatus = $("#chat-booking-status"), bookingSend = booking.querySelector('button[type="submit"]');
+    var bookingOn = false, appt = null, apptBusy = false, apptAsk = false, bookingOp = null, slotsTurn = 0, slotZone = "America/Monterrey";
+    var apptActive = function () { return !!appt && (appt.status === "pending" || appt.status === "proposed"); };
+    /** Vigente según el servidor: abierta, o confirmada y por llegar. Mientras la haya no se pide otra. */
+    var apptLive = function () { return !!appt && appt.live === true; };
+    var apptDate = function (iso, options) { return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", Object.assign({ timeZone: appt ? appt.timezone : slotZone }, options)).format(new Date(iso)); };
+    var setBookingStatus = function (key, ending) {
+      bookingStatus.setAttribute("data-key", key || "");
+      bookingStatus.setAttribute("data-ending", ending || "");
+      bookingStatus.textContent = key ? t(key).replace("{n}", ending || "") : "";
+    };
+
+    var apptButton = function (key, className, action) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-sm " + className;
+      b.textContent = t(key);
+      b.disabled = apptBusy;
+      b.addEventListener("click", action);
+      cardActions.appendChild(b);
+    };
+    var drawAppt = function () {
+      // Un día después de la cita ya no hace falta recordarla.
+      var show = !!appt && Date.parse(appt.startsAt) > Date.now() - 86400000;
+      card.hidden = !show;
+      bookButton.hidden = !bookingOn || apptLive();
+      cardActions.textContent = "";
+      if (!show) { cardText.textContent = ""; return; }
+      var key = appt.status === "pending" && appt.inReview ? "apptInReview" : (appt.status === "confirmed" || appt.status === "scheduled") && appt.moved ? "apptMoved" : "appt_" + appt.status;
+      var text = (t(key) || "").replace("{w}", apptDate(appt.startsAt, { dateStyle: "full", timeStyle: "short" })).replace(/\.\.(?=\s|$)/g, ".");
+      if (cardText.textContent !== text) cardText.textContent = text;
+      if (appt.status === "proposed") apptButton("apptAccept", "btn-red", function () { answerAppt(true); });
+      if (apptActive()) apptButton(apptAsk ? "apptCancelSure" : "apptCancel", "btn-ghost", function () {
+        if (!apptAsk) { apptAsk = true; drawAppt(); cardActions.lastChild.focus(); return; }
+        answerAppt(false);
+      });
+      else if (bookingOn && !apptLive()) apptButton("apptAgain", "btn-ghost", function () { openBooking(false); });
+    };
+    /** `news`: lo trajo una consulta. Si el taller cambió algo desde la última vez, además se dice en la conversación, una vez. */
+    var setAppt = function (next, news) {
+      if (!next || !appt || next.version !== appt.version) apptAsk = false;
+      appt = next && typeof next.status === "string" && typeof t("appt_" + next.status) === "string" ? next : null;
+      // Para volver a ver la respuesta aunque se cierre la pestaña. Caduca con la cita.
+      if (appt && (apptLive() || appt.status === "confirmed" || appt.status === "scheduled")) store.set("tw-appt", JSON.stringify({ sid: apptSession(), until: Date.parse(appt.startsAt) + 86400000 }));
+      else if (appt) store.del("tw-appt");
+      drawAppt();
+      var seen = appt ? appt.id + ":" + appt.version : "";
+      if (seen === chatState.apptSeen) return;
+      var changed = news && seen && chatState.apptSeen && !card.hidden;
+      chatState.apptSeen = seen;
+      if (changed) addMsg({ who: "bot", text: cardText.textContent }); else keepChat();
+    };
+    /** true = se sabe el estado. Si falla, se conserva lo último que se supo. */
+    var refreshAppt = async function () {
+      var result = await postJson(APPT_URL, { action: "status", sessionId: apptSession() });
+      if (result.status === 404) { bookingOn = false; drawAppt(); return true; }
+      if (result.status !== 200 || !result.data) return false;
+      bookingOn = result.data.enabled === true;
+      // El permiso de avisos solo se pide cuando el servidor dice que se envían.
+      $("#chat-b-wa-row").hidden = result.data.whatsappNotices !== true;
+      $("#chat-b-nowa").hidden = result.data.whatsappNotices === true;
+      setAppt(result.data.request, true);
+      return true;
+    };
+    // La respuesta del chat remite al formulario o al estado: se comprueba antes, y si no se puede abrir se da otra salida.
+    var followAppt = async function (topic) {
+      if (topic !== "appointment_form" && topic !== "appointment_status") return;
+      var known = await refreshAppt();
+      if (!contact.hidden || !booking.hidden) return;
+      if (known && apptLive()) {
+        if (topic === "appointment_form" && apptSession() !== chatState.sid) showAlert("apptOther");
+        card.focus();
+      }
+      else if (known && bookingOn) openBooking(true);
+      else showAlert("bookUnknown");
+    };
+    var answerAppt = async function (accept) {
+      if (apptBusy || !appt) return;
+      apptBusy = true;
+      drawAppt();
+      var result = await postJson(APPT_URL, { action: "answer", sessionId: apptSession(), requestId: appt.id, version: appt.version, accept: accept });
+      apptBusy = false;
+      apptAsk = false;
+      if (result.status === 200 && result.data && result.data.request) setAppt(result.data.request);
+      else { addMsg({ who: "bot", key: result.status === 409 ? "apptChanged" : "apptAnswerError" }); await refreshAppt(); drawAppt(); }
+      card.focus();
+    };
+
+    var resetTimes = function (key) {
+      bTime.textContent = "";
+      bTime.add(new Option(t("bookChoose"), ""));
+      bTime.disabled = true;
+      contactField(bTime, "#chat-b-time-error", key);
+      if (key === "bookLoading") bTime.setAttribute("aria-invalid", "false");
+    };
+    var loadTimes = async function () {
+      var turn = ++slotsTurn, day = bDate.value;
+      resetTimes(day ? "bookLoading" : null);
+      if (!day) return;
+      var status = 0, data = null;
+      try {
+        var res = await fetch("/api/workshop/public/arrival-slots?date=" + encodeURIComponent(day), { cache: "no-store" });
+        status = res.status;
+        data = await res.json();
+      } catch (e) { /* se avisa abajo */ }
+      if (turn !== slotsTurn) return;
+      if (status !== 200 || !data || !Array.isArray(data.slots)) { resetTimes(status === 422 ? "bookDate" : "bookTimesError"); return; }
+      slotZone = data.timezone;
+      resetTimes(data.slots.length ? null : "bookEmpty");
+      data.slots.forEach(function (iso) { bTime.add(new Option(new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", { hour: "numeric", minute: "2-digit", timeZone: slotZone }).format(new Date(iso)), iso)); });
+      bTime.disabled = !data.slots.length;
+    };
+    bDate.addEventListener("change", loadTimes);
+    // auto: lo abrió la respuesta del chat, así que se enfoca el título y no el calendario.
+    var openBooking = async function (auto) {
+      if (!bookingOn || apptLive()) return;
+      setBookingStatus(null);
+      if (!bName.value) bName.value = nameInput.value;
+      if (!bPhone.value) bPhone.value = phoneInput.value;
+      showView("booking");
+      if (!panel.hidden) (auto ? $("#chat-booking-title") : bDate).focus();
+      if (!bDate.min) {
+        try {
+          var range = await (await fetch("/api/workshop/public/arrival-slots", { cache: "no-store" })).json();
+          if (range.today) { bDate.min = range.today; bDate.max = range.maxDate; }
+        } catch (e) { /* el servidor valida la fecha de todos modos */ }
+      }
+    };
+    bookButton.addEventListener("click", function () { openBooking(false); });
+    $("#chat-booking-back").addEventListener("click", function () { showView("chat"); input.focus(); });
+    booking.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (apptBusy) return;
+      setBookingStatus(null);
+      var name = bName.value.trim(), phone = bPhone.value.trim(), digits = phone.replace(/\D/g, "").length;
+      var okTime = !!bTime.value;
+      if (!okTime) contactField(bTime, "#chat-b-time-error", "bookPick");
+      var okName = contactField(bName, "#chat-b-name-error", name.length < 2 ? "name" : null);
+      var okPhone = contactField(bPhone, "#chat-b-phone-error", digits < 10 || digits > 15 ? "chatPhone" : null);
+      var okConsent = contactField(bConsent, "#chat-b-consent-error", bConsent.checked ? null : "chatConsent");
+      if (!okTime || !okName || !okPhone || !okConsent) { (!okTime ? (bTime.disabled ? bDate : bTime) : !okName ? bName : !okPhone ? bPhone : bConsent).focus(); return; }
+      var data = { startsAt: bTime.value, name: name, phone: phone, marca: $("#chat-b-make").value.trim(), modelo: $("#chat-b-model").value.trim(), notes: $("#chat-b-notes").value.trim(), whatsappConsent: !$("#chat-b-wa-row").hidden && $("#chat-b-wa").checked };
+      // El mismo envío repetido lleva la misma llave: si la respuesta se perdió, no se piden dos citas.
+      var signature = JSON.stringify(data);
+      if (!bookingOp || bookingOp.signature !== signature) bookingOp = { id: newSession(), version: chatState.contactVersion, signature: signature };
+      apptBusy = true;
+      bookingSend.disabled = true;
+      setBookingStatus("bookSending");
+      var result = await postJson(APPT_URL, Object.assign({ action: "create", sessionId: chatState.sid, requestKey: bookingOp.id, contactVersion: bookingOp.version, consent: true, lang: lang, website: $("#chat-b-web").value }, data));
+      apptBusy = false;
+      bookingSend.disabled = false;
+      var body = result.data || {};
+      if (result.status === 200 && body.request) {
+        bookingOp = null;
+        chatState.apptSid = chatState.sid;
+        if (Number.isInteger(body.contactVersion)) chatState.contactVersion = body.contactVersion;
+        chatState.contacted = true;
+        addMsg({ who: "bot", key: "bookDone" });
+        setBookingStatus(null);
+        booking.reset();
+        resetTimes(null);
+        showView("chat");
+        setAppt(body.request);
+        card.focus();
+        return;
+      }
+      if (result.status === 409 || result.status === 400) bookingOp = null;
+      if (body.error === "contact_changed" && Number.isInteger(body.version)) {
+        chatState.contactVersion = body.version;
+        keepChat();
+        setBookingStatus("chatContactConflict", String(body.phoneEnding || ""));
+      } else if (body.error === "slot_unavailable" || body.error === "date_invalid") {
+        await loadTimes();
+        setBookingStatus("bookTaken");
+      } else if (body.error === "active_request") {
+        chatState.apptSid = chatState.sid;
+        showView("chat");
+        await refreshAppt();
+        card.focus();
+      } else if (body.error === "capacity" || result.status === 404) {
+        // No se puede apartar aquí; el WhatsApp sí llega al taller.
+        addMsg({ who: "bot", key: "bookOff" });
+        openContact(true);
+      } else setBookingStatus(result.status === 400 ? "chatContactBad" : result.status === 429 ? "chatContactLimit" : "bookError");
+    });
+    langListeners.push(function () {
+      drawAppt();
+      setBookingStatus(bookingStatus.getAttribute("data-key"), bookingStatus.getAttribute("data-ending"));
+      $$(".chat-field-error", booking).forEach(function (e) { if (e.getAttribute("data-key")) e.textContent = t(e.getAttribute("data-key")); });
+      if (bDate.value) loadTimes();
+    });
+    // Mientras haya algo por responder y la ventana esté a la vista, se pregunta cada minuto.
+    setInterval(function () { if (!panel.hidden && !document.hidden && apptLive() && !apptBusy) refreshAppt(); }, APPT_POLL_MS);
+    resetTimes(null);
+
+    chatState.items.forEach(draw);
+    input.value = chatState.draft;
+    quick.hidden = chatState.items.length > 0;
   }
 
   applyLang(lang);

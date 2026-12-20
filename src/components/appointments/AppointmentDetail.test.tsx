@@ -8,6 +8,7 @@ vi.mock('next/link',()=>({default:({href,children,...props}:{href:string;childre
 vi.mock('next/navigation',()=>({useRouter:()=>({refresh:mocks.refresh})}));
 vi.mock('@/context/preferences',()=>({usePreferences:()=>({lang:'es'})}));
 vi.mock('@/actions/appointments',()=>({updateAppointmentStatus:mocks.update,rescheduleAppointment:vi.fn()}));
+vi.mock('@/actions/appointment-requests',()=>({decideAppointment:vi.fn(),getAppointmentProposalSlots:vi.fn()}));
 const item:AgendaItem={id:'appointment-a',title:'Consulta',description:'Consulta inicial',startTime:'2026-12-04T20:00:00Z',endTime:'2026-12-04T20:45:00Z',status:'SCHEDULED',source:'manual',contact:{id:'customer-a',name:'Cliente A',phone:'+12125550123',email:null},vehicle:{marca:null,modelo:null,placas:null}};
 describe('detail actions belong to the opened appointment',()=>{
  it('generic clients have no automotive blocks, local theme control or quote shortcut',()=>{
@@ -31,5 +32,10 @@ describe('detail actions belong to the opened appointment',()=>{
  });
  it('does not offer cancellation or rescheduling for a completed appointment',()=>{
   render(<AppointmentDetail item={{...item,status:'COMPLETED'}} timezone="America/New_York" workshop={false} canQuote={false}/>);expect(screen.queryByRole('button',{name:'Cancelar'})).toBeNull();expect(screen.queryByRole('button',{name:'Reprogramar'})).toBeNull();
+ });
+ it('recuerda avisar por WhatsApp solo en las citas que se pidieron en el chat',()=>{
+  const {unmount}=render(<AppointmentDetail item={item} timezone="America/New_York" workshop={false} canQuote={false}/>);expect(screen.queryByText(/chat del sitio/)).toBeNull();unmount();
+  render(<AppointmentDetail item={{...item,source:'wolf_chat',status:'CONFIRMED'}} timezone="America/New_York" workshop={false} canQuote={false}/>);
+  expect(screen.getByText(/Se pidió en el chat del sitio.*Avísale al cliente por WhatsApp/)).toBeVisible();expect(screen.getByRole('link',{name:'WhatsApp'})).toBeVisible();
  });
 });

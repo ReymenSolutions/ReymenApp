@@ -705,7 +705,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
   mask: url("logo-sm.webp") center / 100% 100% no-repeat luminance;
 }
 
-/* ================= Chatbot (solo interfaz por ahora) ================= */
+/* ================= Chat ================= */
 .chat { position: fixed; right: 20px; bottom: 20px; z-index: 80; }
 .chat-fab {
   position: relative; width: 56px; height: 56px; border-radius: 999px; border: 0; cursor: pointer;
@@ -734,13 +734,16 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
 .chat-avatar img { width: 120%; height: 120%; object-fit: cover; }
 .chat-who { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; flex: 1; }
 .chat-who strong { font-size: 1rem; letter-spacing: .01em; }
-.chat-status { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: rgba(255, 255, 255, .65); }
-.chat-status i { width: 7px; height: 7px; border-radius: 999px; background: #2bd46b; box-shadow: 0 0 0 2px rgba(43, 212, 107, .18); }
-.chat-close { width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; transition: background-color .2s; }
+.chat-status { font-size: .75rem; color: rgba(255, 255, 255, .7); }
+.chat-who strong:focus { outline: none; }
+.chat-close { width: 44px; height: 44px; flex: none; border: 0; border-radius: 999px; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; transition: background-color .2s; }
 .chat-close:hover { background: rgba(255, 255, 255, .1); }
 .chat-close svg { width: 18px; height: 18px; }
-.chat-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
-.msg { margin: 0; max-width: 84%; padding: 10px 13px; border-radius: 16px; font-size: .92rem; line-height: 1.45; animation: msg-in .3s ease both; overflow-wrap: anywhere; }
+/* Siempre visible: no se desplaza con la conversación. */
+.chat-notice { flex: none; margin: 0; padding: 8px 16px; font-size: .8rem; font-weight: 700; line-height: 1.35; color: var(--fg); background: var(--svc-fill); border-bottom: 1px solid var(--line); }
+:root[data-theme="dark"] .chat-notice { background: #1a1a1e; }
+.chat-log { flex: 1; min-height: 110px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+.msg { margin: 0; max-width: 84%; padding: 10px 13px; border-radius: 16px; font-size: .92rem; line-height: 1.45; animation: msg-in .3s ease both; overflow-wrap: anywhere; white-space: pre-line; }
 .msg.bot { align-self: flex-start; background: var(--svc-fill); color: var(--fg); border-bottom-left-radius: 5px; }
 :root[data-theme="dark"] .msg.bot { background: #1a1a1e; }
 .msg.me { align-self: flex-end; background: var(--red); color: #fff; border-bottom-right-radius: 5px; }
@@ -756,15 +759,66 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter
   font: inherit; font-size: .8rem; cursor: pointer; transition: border-color .2s, color .2s;
 }
 .chat-quick button:hover { border-color: var(--red); color: var(--red); }
-.chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.chat-form { display: flex; gap: 8px; padding: 12px 12px 8px; border-top: 1px solid var(--line); }
 .chat-form input {
   flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font: inherit; font-size: .92rem;
   background: var(--bg); color: var(--fg); outline: none; transition: border-color .2s;
 }
 .chat-form input:focus { border-color: var(--red); }
-.chat-form button { width: 42px; height: 42px; flex: none; border: 0; border-radius: 999px; background: var(--red); color: #fff; cursor: pointer; display: grid; place-items: center; transition: background-color .2s; }
+.chat-form button { width: 44px; height: 44px; flex: none; border: 0; border-radius: 999px; background: var(--red); color: #fff; cursor: pointer; display: grid; place-items: center; transition: background-color .2s; }
 .chat-form button:hover { background: var(--red-hover); }
 .chat-form button svg { width: 18px; height: 18px; }
+.chat-form button:disabled, .chat-contact button:disabled { opacity: .55; cursor: progress; }
+.chat-form[hidden], .chat-foot[hidden], .chat-contact[hidden], .chat-alert[hidden], .chat-consent[hidden] { display: none; }
+.chat-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chat-foot { padding: 0 14px 12px; }
+.chat-foot p { margin: 0; font-size: .75rem; line-height: 1.4; color: var(--muted); }
+.chat-foot a, .chat-consent a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.chat-person, .chat-alert button {
+  min-height: 36px; border: 0; padding: 0; background: none; color: var(--fg); font: inherit; font-size: .85rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.chat-alert { margin: 0 12px 10px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 12px; font-size: .85rem; line-height: 1.4; }
+.chat-alert button { display: block; }
+.chat-alert a { display: block; width: fit-content; padding: 8px 0; color: var(--fg); font-weight: 700; }
+.chat-contact { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 14px 16px 0; border-top: 1px solid var(--line); overscroll-behavior: contain; }
+.chat-contact h4 { margin: 0; font-size: 1rem; }
+.chat-contact h4:focus { outline: none; }
+.chat-contact > p { margin: 2px 0 10px; font-size: .85rem; color: var(--muted); }
+.chat-contact > label:not(.chat-consent) { display: block; margin: 0 0 4px; font-size: .8rem; font-weight: 700; }
+.chat-contact > input, .chat-contact textarea {
+  display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 1rem;
+  background: var(--bg); color: var(--fg); outline: none;
+}
+.chat-contact textarea { resize: none; margin-bottom: 10px; }
+.chat-contact > input:focus, .chat-contact textarea:focus { border-color: var(--red); box-shadow: 0 0 0 3px var(--tint); }
+.chat-contact > input[aria-invalid="true"] { border-color: var(--red); }
+.chat-contact > .chat-field-error { margin: 4px 0 8px; color: var(--fg); font-weight: 600; font-size: .8rem; }
+.chat-contact > .chat-contact-status { margin: 0 0 8px; color: var(--fg); }
+.chat-contact > .chat-contact-status:empty { margin: 0; }
+.chat-appt { flex: none; max-height: 45%; overflow-y: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); outline: none; }
+.chat-appt[hidden], .chat-person[hidden] { display: none; }
+.chat-appt p { margin: 0; font-size: .85rem; font-weight: 600; line-height: 1.4; }
+.chat-appt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-appt-actions .btn { flex: 1 1 130px; min-height: 44px; margin-top: 8px; }
+.chat-foot .chat-person:not([hidden]) + .chat-person { margin-left: 16px; }
+.chat-contact > select { display: block; width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 1rem; background: var(--bg); color: var(--fg); }
+.chat-contact > input[type="date"] { min-width: 0; margin-bottom: 10px; }
+.chat-contact > #chat-b-make, .chat-contact > #chat-b-model { margin-bottom: 10px; }
+.chat-contact > .chat-consent + .chat-consent { margin-top: 10px; }
+.chat-consent { display: flex; gap: 10px; align-items: flex-start; font-size: .8rem; line-height: 1.4; cursor: pointer; }
+.chat-consent input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--red); }
+.chat-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* Siempre a la vista, aunque el formulario se desplace. */
+.chat-contact-actions { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 10px 0 14px; background: var(--bg); }
+.chat-contact-actions .btn { flex: 1; min-height: 44px; }
+@media (max-width: 520px) {
+  /* 16 px evita que iPhone acerque la página al enfocar. */
+  .chat-form input { font-size: 1rem; }
+  .chat.open .chat-fab { display: none; }
+  .chat-panel { position: fixed; left: 8px; right: 8px; bottom: 8px; width: auto; height: min(640px, calc(100vh - 16px)); height: min(640px, calc(100dvh - 16px)); }
+  .chat-quick button { min-height: 40px; }
+}
 @media (prefers-reduced-motion: reduce) { .chat-fab, .chat-panel, .msg { animation: none; } }
 body:has(.chat.open) .wa-float { opacity: 0; pointer-events: none; }
 

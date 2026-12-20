@@ -2,6 +2,58 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## C4: WhatsApp listo para conectarse (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).
+
+- **Canal de WhatsApp:** usa el flujo que ya existía (`n8n/workflows/reymen-inbox-whatsapp-twilio.json`). En «Agente IA» queda en Sugerir aunque el chat del sitio esté en Automático; ahora hay una prueba que lo fija.
+- **Avisos de citas** (`src/lib/workshop/appointment-whatsapp.ts`): el reloj los toma de la bandeja de salida y n8n los envía como plantilla. Antes de cada envío se vuelven a leer la versión, el estado y el permiso, y el mensaje va al teléfono autorizado para esa cita, no al actual del contacto. Un aviso de más de un día no sale.
+- **Si n8n rechaza un aviso**, la bandeja lo reintenta. Si no contesta a tiempo, no se repite, para no mandar dos: queda en la bitácora como incierto.
+- **Respuesta del dueño** (`/api/webhooks/n8n/workshop-whatsapp`): usa el mismo servicio que la app. Cada botón lleva una clave firmada por Reymen, que n8n no puede fabricar.
+- **Permiso del cliente:** la casilla del chat aparece sola cuando se encienden los avisos al cliente. Viene sin marcar y es opcional.
+- **BAJA / STOP** llega ahora desde el flujo de WhatsApp, y vale aunque los avisos estén apagados.
+- **Otros negocios que usan el mismo flujo** no cambian: lo nuevo solo se activa con `dueno` en su renglón.
+
+Probado en local con dobles, incluido el código de los nodos de n8n. **NO PROBADO (local):** un n8n real, Twilio, WhatsApp, la aprobación de las plantillas y el recorrido con PostgreSQL.
+
+**Límite conocido:** «enviado» significa que Twilio lo aceptó. Si después no se entrega, se ve en Twilio, no en Reymen.
+
+## Citas del chat: cuatro correcciones antes de los avisos (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar.
+
+- **Dos personas en el mismo navegador.** La sesión guardada de una cita sirve solo para verla, responderla o cancelarla. Conversar o dejar datos empieza una sesión nueva. Si ahí mismo alguien pide otra cita mientras la primera sigue en pie, la ventana lo dice y manda a Agendar cita o a dejar su WhatsApp.
+- **El contacto con una cita en pie no cambia desde el chat.** Si en esa conversación dejan otro nombre u otro número, el contacto queda igual, el equipo ve una nota con los datos nuevos y recibe el aviso de mensaje. Si lo que dejaron fue otra solicitud de cita, su ficha dice quién la pidió. También aplica a quien solo corrige su propio número: el equipo lo confirma y lo cambia.
+- **Tope por teléfono.** Cada solicitud guarda el teléfono con el que se pidió (`phoneKey`, migración aditiva `20270104090000_appointment_request_phone`). Alternar números ya no reinicia la cuenta.
+- **Lo que corrigió el equipo no se pisa** cuando el visitante vuelve a escribir: la conversación nueva copia los datos actuales del contacto y no los modifica.
+- **Reactivar como Programada** tiene su propio texto, en el aviso y en la tarjeta del chat: dice que todavía no está confirmada. Reactivar una cita que pasó por autorización exige el permiso de autorizar citas; cancelarla, no.
+
+**NO PROBADO (local):** la migración y `appointment-requests.integration.test.ts`, que necesitan PostgreSQL.
+
+## C1: chat con IA en tallerwolf.com (19 dic 2026)
+
+Rama `claude/wolf-chat-web`, sin publicar. El chat de muestra del ZIP v8 se conectó a `/api/public/chat`; sigue siendo el único del sitio.
+
+- **Destino:** el endpoint mandaba todo a la organización de Reymen. Ahora Wolf exige que coincidan `WORKSHOP_WOLF_SITE_ORIGIN` y el host que reporta su proxy, y entra a `WORKSHOP_WOLF_ORG_ID`. Si solo coincide uno, o la petición no trae origen, se rechaza con 403; si Wolf no está disponible responde 503. Nunca cae en otra organización.
+- **Cuándo contesta la IA en Wolf:** solo con el canal «Chat web» en Automático. En Sugerir guarda el mensaje y lo deja a una persona. En Apagado responde 503 y la ventana pide el WhatsApp.
+- **WhatsApp del cliente:** entra por `/api/public/leads`, queda en la misma conversación del Inbox (Escalada, con aviso al equipo) y crea su contacto con `doNotContact`, todo en una transacción. El visitante no ocupa cupo del plan antes de eso. Si corrige el teléfono, se actualiza el mismo contacto, salvo que el equipo ya lo haya cambiado a mano; la versión la asigna el servidor, y una pestaña o un reintento atrasados reciben un conflicto visible en vez de un éxito. Con el plan lleno, la conversación queda como pendiente con su teléfono y un aviso, y el reloj de 5 minutos crea el contacto cuando haya cupo. No modifica otros contactos que tengan ese teléfono.
+- **La IA no redacta:** clasifica el mensaje y elige un identificador de un catálogo cerrado (`src/lib/workshop/chat-catalog.ts`), hecho solo con lo publicado en el sitio. El servidor valida el identificador y entrega el texto aprobado en español o inglés. Cualquier otra cosa pasa a una persona. El texto del modelo no llega al visitante ni al Inbox. La ventana muestra siempre que ninguna cita está confirmada hasta que el taller la confirme.
+- **Si el equipo cierra la conversación** y el visitante vuelve a escribir en la misma pestaña, la nueva lleva su nombre, teléfono y contacto vigentes.
+- **Festivos y «¿abren hoy?»** pasan a una persona: el horario publicado no los contesta.
+- **Espera de la IA:** 20 segundos sin reintento, solo en este chat; la ventana espera 45.
+- **Reintentos:** cada mensaje lleva un identificador del navegador; repetirlo devuelve la misma respuesta sin duplicar mensajes.
+- **Una sola respuesta:** el chat ya no entra también a la cola automática, y una respuesta que termina de redactarse cuando la conversación ya la tomó una persona se descarta. Esto corrige también el chat de reymen.mx.
+- **Mensajes sin respuesta:** si un mensaje se guardó y en 10 minutos nadie lo contestó, el reloj lo pasa a una persona.
+- **Límites de Wolf:** 40 mensajes por hora por visitante y 240 entre todos.
+- **Ventana:** celular y escritorio, teclado, lector de pantalla, español e inglés. El texto del servidor se muestra como texto. Si algo falla, el mensaje regresa al cuadro. La conversación se conserva al cambiar de página y se borra al cerrar la pestaña.
+- **Nginx:** rutas exactas para `chat` y `leads`; TEST apunta a `reymen-test-app`.
+
+**Para verlo en TEST:** Wolf necesita los módulos CRM y Agente IA, el canal «Chat web» en Automático, `AI_DRAFT_PROVIDER=mock` y recargar el sitio con `deploy/test/refresh-wolf-site.sh` para aplicar Nginx. La respuesta simulada siempre es la misma.
+
+Probado en local: pruebas unitarias sin base de datos y `e2e/wolf-chat.spec.ts` en Chromium con la API simulada. **NO PROBADO (local):** las pruebas de `src/app/api/public/public-api.test.ts` (requieren PostgreSQL), `nginx -t`, el recorrido con la app real, iPhone/Safari y un lector de pantalla real.
+
+**Pendiente:** revisar con el taller el texto del aviso de privacidad sobre el chat. El aviso ya no promete plazos de conservación ni borrados automáticos, porque el sistema no los aplica; el plazo lo define Reynol. El plazo de 20 días hábiles para responder solicitudes ARCO es un compromiso del taller que ya estaba en el aviso y se conservó.
+
 Incremento de organización de Workshop (27 nov 2026): la pestaña Cotizaciones ahora separa «Nueva cotización» (captura de precios por Owner/Admin) de «Solicitudes recibidas» (bandeja accesible al personal operativo). Las solicitudes web se paginan de 10 en 10 y permanecen consultables tras abrirlas. Abrir el detalle de una solicitud nueva registra `viewedAt` una sola vez; el contador de pendientes baja al actualizar y se consulta cada 30 segundos mientras la pestaña está visible. Owner/Admin/Manager/Agent pueden marcar vista, sin recibir permisos sobre costos ni precios. El estado «Nueva/New» conserva verde; la navegación y las acciones del taller usan rojo. Contactos muestra una tabla con ficha, tipo, origen, vehículo, detalle de solicitudes y enlace al flujo de duplicados/fusión existente en el CRM. Un Lead ya vinculado a Customer se muestra una sola vez como cliente, conservando sus solicitudes web en esa fila. No se modificó la lógica de fusión. Typecheck, lint focalizado y build pasaron; dos pruebas de navegación y conteo pasaron en Vitest. Las pruebas de integración de duplicados no pudieron ejecutarse porque este entorno no tiene PostgreSQL en `localhost:5432`. Falta validar la nueva interacción en TEST real. Pendiente: decidir si el mecánico puede crear un borrador de cotización sin precios; el flujo actual de cotización con precios sigue restringido al administrador por la regla de permisos del piloto.
 
 Incremento posterior a la prueba de formulario del 26 nov 2026: los `datalist` de marca/modelo no abrían un menú utilizable en el navegador móvil del cliente. Se sustituyeron por listas explícitas con buscador en la web v8 y en el formulario de vehículos del portal; se mantiene la opción de escribir una marca/modelo nuevo. El envío confirmado de la web ahora reemplaza el formulario con una tarjeta bilingüe «Solicitud enviada» y botón «Cotizar de nuevo». Se probó localmente en Chromium móvil el despliegue de 27 marcas, 10 modelos de Nissan, ausencia de scroll horizontal y el estado de éxito con reenvío disponible.
@@ -70,7 +122,7 @@ El clon prepara y valida la base candidata antes de sustituir la activa. El sane
 
 El sitio privado de Wolf conserva la IP del visitante cuando la petición llega del proxy de entrada identificado en Docker. El formulario limita a 6 solicitudes por visitante y 120 por organización por hora, y muestra un aviso bilingüe al recibir 429. Las fotos verifican orden, organización y fase antes de procesar el archivo. Se limitan a 30 por orden, 1,000 por organización y 60 intentos por usuario por hora. Cada JPEG nuevo puede ocupar hasta 2 MiB una vez normalizado. El servidor registra rechazos por cuota sin guardar imágenes ni datos del cliente en el log. La cuota se comprueba dentro de la transacción para evitar que dos cargas simultáneas superen el límite.
 
-El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan. Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
+El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan (esos plazos se retiraron del aviso el 19 dic 2026). Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
 
 Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechable, lint y typecheck. La prueba local de Nginx confirmó dos IP distintas a través de la cadena de proxy. Se debe comprobar en el VPS que su proxy de entrada identifica al visitante. Después de actualizar la app de TEST, iniciar `deploy/test/refresh-wolf-site.sh` en el mismo bloque para recargar el sitio privado con el proxy resuelto. Si el contenedor de entrada cambia de IP, volver a ejecutar la recarga.
 
@@ -360,6 +412,20 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 `/api/v1/appointments/due-reminders` ya no entrega citas de contactos con `doNotContact` ni reservas con origen `wolf_web` o `wolf_smartcard`, aunque estén confirmadas. Se mantiene así hasta que exista la autorización del dueño (C2). Las citas sin contacto o sin origen se siguen entregando. Es la única ruta que entrega estos recordatorios: `appointment-reminder-sent` solo registra el envío, `leads/due-followups` ya filtraba `doNotContact` y los recordatorios de mantenimiento usan su propio permiso. El filtro actúa al consultar; no retira mensajes que n8n ya hubiera tomado antes.
 
 La prueba de integración cubre exclusiones, valores nulos y aislamiento por organización. **NO PROBADO (local)**: requiere PostgreSQL.
+
+## C2: citas del chat con autorización del dueño (en curso, 19 dic 2026)
+
+Rama `claude/wolf-citas-autorizacion`. Pieza 1: estado `PENDING_APPROVAL` y tabla `AppointmentRequest` (migración aditiva `20261231090000`). Una cita por autorizar aparta su horario, pero queda fuera de recordatorios, Hoy, inicio y reportes, y no se puede confirmar ni reprogramar con las acciones normales. **NO PROBADO (local):** la migración y las pruebas con PostgreSQL.
+
+Pieza 2: servicio `src/lib/workshop/appointment-requests.ts` (pedir, autorizar, proponer, rechazar, responder) con versión, doble toque, auditoría y avisos en la conversación y en la bandeja de salida. El reloj de 5 minutos avisa una vez que la solicitud sigue en revisión y cierra las que llegan a su hora sin respuesta. Pruebas en memoria, en `appointment-requests.test.ts`; las carreras están en `appointment-requests.integration.test.ts`, **NO PROBADO (local)**.
+
+Pieza 3: en la ficha de la cita, dueño y administradores ven Autorizar, Proponer otra hora y Rechazar, cada una con confirmación (permiso `appointments:authorize`). Citas avisa cuántas esperan autorización y la campana las muestra primero. Gerentes y agentes ven el estado, sin botones.
+
+Pieza 4: el cliente pide la cita dentro del chat. La IA solo detecta la intención; el servidor entrega el texto aprobado, la ventana abre el formulario y el servidor valida horario, datos y versión (`/api/workshop/public/appointment-requests`). Arriba de la conversación ve el estado, acepta otra hora o cancela. Si cierra la pestaña, al volver en el mismo navegador ve la respuesta.
+
+Está **apagado por defecto** (`WORKSHOP_WOLF_CHAT_BOOKING_ENABLED`). Apagado, el chat manda a «Agendar cita», como antes. La activación está en `APPOINTMENTS.md`.
+
+Probado en local: pruebas en memoria y e2e en Chromium con la API simulada (`e2e/wolf-citas.spec.ts`). **NO PROBADO (local):** la migración, `appointment-requests.integration.test.ts` y las demás pruebas con PostgreSQL, `nginx -t`, el panel del portal en navegador (solo con pruebas de componente), el recorrido con la app real e iPhone/Safari.
 
 - 19 dic 2026 · U1 · [Auditoría de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisión estática con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
 

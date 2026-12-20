@@ -29,7 +29,7 @@ export type NormalizedUsage = {
   reasoningTokens: number;
 };
 
-export type ProviderCall = { system: string; messages: ChatTurn[]; model: string; maxOutputTokens: number };
+export type ProviderCall = { system: string; messages: ChatTurn[]; model: string; maxOutputTokens: number; /** Espera máxima, sin reintento. Sin este dato cada proveedor usa la suya. */ timeoutMs?: number };
 
 export type ProviderResult =
   | { refused: true; modelServed: string; usage: NormalizedUsage; externalId?: string }

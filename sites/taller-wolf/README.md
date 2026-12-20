@@ -12,7 +12,7 @@ node herramientas/paginas-v8.js v8
 
 `v8/assets/app.js` contiene las interacciones y envía el formulario a `POST /api/workshop/public/inquiries` en el mismo origen. El endpoint crea una solicitud y un Lead CRM para la organización fijada por el servidor; no crea una cotización con precio ni identifica a un cliente por teléfono sin verificación. Placas y kilometraje son opcionales en la web, pero se exigen junto con el VIN al convertirla en vehículo para cotizar. Los datos enviados aparecen en Workshop → Vehículos y en el resumen del Lead CRM. WhatsApp queda disponible como contacto alternativo.
 
-El servidor del sitio debe servir `v8/` como raíz y pasar únicamente `/api/workshop/public/inquiries` al ReymenApp correspondiente. El ejemplo de Nginx está en `docker/nginx.wolf-site.conf`. El servicio opcional `wolf-site` de `docker/docker-compose.test.yml` usa el perfil `workshop-wolf` y permite abrir la web sin contraseña. La app de Reymen mantiene su autenticación independiente. Configura en la app de **test** `WORKSHOP_WOLF_LANDING_ENABLED=true`, `WORKSHOP_WOLF_ORG_ID` con el ID real de la organización de prueba que tenga `WORKSHOP`, y `WORKSHOP_WOLF_SITE_ORIGIN=https://<dominio-test>`; configura `TEST_WOLF_DOMAIN` en el entorno de Compose. Requiere DNS y TLS del proxy externo. No actives esta compuerta en producción hasta completar las pruebas de aceptación.
+El servidor del sitio debe servir `v8/` como raíz y pasar al ReymenApp correspondiente únicamente las rutas exactas de solicitudes, citas y chat (`/api/workshop/public/inquiries`, `arrival-slots`, `appointments`, `/api/public/chat` y `/api/public/leads`). El ejemplo de Nginx está en `docker/nginx.wolf-site.conf`. El servicio opcional `wolf-site` de `docker/docker-compose.test.yml` usa el perfil `workshop-wolf` y permite abrir la web sin contraseña. La app de Reymen mantiene su autenticación independiente. Configura en la app de **test** `WORKSHOP_WOLF_LANDING_ENABLED=true`, `WORKSHOP_WOLF_ORG_ID` con el ID real de la organización de prueba que tenga `WORKSHOP`, y `WORKSHOP_WOLF_SITE_ORIGIN=https://<dominio-test>`; configura `TEST_WOLF_DOMAIN` en el entorno de Compose. Requiere DNS y TLS del proxy externo. No actives esta compuerta en producción hasta completar las pruebas de aceptación.
 
 En el VPS de prueba, el script `deploy/test/configure-wolf-site.sh` verifica que el DNS del subdominio apunte a la misma IP que `apptest.reymen.mx`, lista las organizaciones Wolf de **test**, exige que `WORKSHOP` esté activo para el ID elegido, guarda la configuración de forma atómica y arranca `wolf-site`. Ejemplo:
 
@@ -38,3 +38,11 @@ Después de actualizar TEST, ejecuta deploy/test/refresh-wolf-site.sh para volve
 La portada anima la imagen completa al cargar. El prompt de herramientas/PROMPT-HERO-16-9.md describe la composición panorámica y los dos recursos que permitirán animar la marca por separado.
 
 La portada actual (3 dic 2026) centra el lobo, el texto y los botones. Fondo: `v8/assets/hero/wolf-engine.webp` (1672 px, ~98 KB) y `wolf-engine-960.webp` para celular, desde el PNG fuente «oscuro2». Marca: `v8/assets/hero/wolf-mark.webp`, creado del logo oficial `taller-wolf-logo-limpio.png` con transparencia real (sin mezcla screen ni la línea del borde del lienzo). Un láser rojo de 2 px cruza WOLF a la mitad (79.4 % del alto del logo), se dibuja al entrar y queda encendido con un destello que lo recorre. Las animaciones usan solo opacity/transform. El auto 3D se retiró de la web (3 dic 2026) junto con three.js y el modelo; quedan en el historial de Git.
+
+## Chat
+
+La ventana está en `herramientas/paginas-v8.js` (función `tail`) y su comportamiento en `v8/assets/app.js`. Habla con `/api/public/chat` y deja el WhatsApp del visitante en `/api/public/leads`, ambos en el mismo origen y sin claves en el sitio. Prueba con la API simulada, desde la raíz del repositorio:
+
+```bash
+E2E_BASE_URL=https://wolf.test npx playwright test e2e/wolf-chat.spec.ts
+```

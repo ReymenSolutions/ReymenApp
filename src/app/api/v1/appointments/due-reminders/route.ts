@@ -4,7 +4,8 @@ import { authenticateOrgRequest } from "@/lib/api-key-auth";
 
 // Orígenes de las reservas públicas del taller. El cliente solo aceptó que se le contacte para gestionar esa cita y el
 // dueño todavía no la autoriza, así que no reciben recordatorios automáticos (docs/workshop/CHAT_IA_CITAS_DISENO.md).
-const SOURCES_PENDING_OWNER_APPROVAL = ["wolf_web", "wolf_smartcard"];
+// Las del chat siguen fuera aun autorizadas: su permiso cubre el estado de la cita, no recordatorios.
+const SOURCES_WITHOUT_REMINDERS = ["wolf_web", "wolf_smartcard", "wolf_chat"];
 
 // Internal n8n query: GET /api/v1/appointments/due-reminders?orgId=xxx
 // n8n polls this on its own schedule (there is no cron inside the platform
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
           // En SQL, NULL NOT IN (...) no es verdadero: sin la rama null, las citas sin origen desaparecerían.
           // Lo mismo con las citas sin contacto ligado.
           AND: [
-            { OR: [{ source: null }, { source: { notIn: SOURCES_PENDING_OWNER_APPROVAL } }] },
+            { OR: [{ source: null }, { source: { notIn: SOURCES_WITHOUT_REMINDERS } }] },
             { OR: [{ leadId: null }, { lead: { is: { doNotContact: false } } }] },
           ],
         },

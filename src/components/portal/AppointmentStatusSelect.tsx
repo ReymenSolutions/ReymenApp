@@ -6,6 +6,7 @@ import { updateAppointmentStatus } from "@/actions/appointments";
 import { usePreferences } from "@/context/preferences";
 import type { AppointmentStatus } from "@prisma/client";
 import { getErrorMessage } from "@/lib/user-error";
+import { remindCustomerText } from "@/components/appointments/presentation";
 
 const OPTIONS_ES: { value: AppointmentStatus; label: string }[] = [
   { value: "SCHEDULED", label: "Programada" },
@@ -46,10 +47,10 @@ export function AppointmentStatusSelect({
     setLoading(true);
     onPendingChange?.(true);
     try {
-      await updateAppointmentStatus(appointmentId, newStatus);
+      const result = await updateAppointmentStatus(appointmentId, newStatus);
       setStatus(newStatus);
       onStatusChange?.(newStatus);
-      toast.success(lang === "es" ? "Estado actualizado" : "Status updated");
+      toast.success(lang === "es" ? "Estado actualizado" : "Status updated", result?.remindCustomer ? { description: remindCustomerText(lang === "es"), duration: 10000 } : undefined);
     } catch (e) {
       toast.error(getErrorMessage(e, "Error"));
     } finally {

@@ -1,6 +1,10 @@
 # Trabajo pendiente
 
-- [ ] Aplicar en el sistema los plazos del aviso de privacidad (3 dic 2026): eliminar o anonimizar las solicitudes web sin orden después de 90 días y las fotos 12 meses después de la entrega. Hoy el aviso lo promete, pero no hay un proceso automático (la plataforma no tiene cron; hacerlo con un endpoint que llame n8n o un script de mantenimiento).
+- [x] (19 dic 2026, ver PROGRESS) C4: avisos de citas por WhatsApp, respuesta del dueño y casilla del permiso, construidos y apagados.
+- [ ] Conectar WhatsApp con [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md): falta que Reynol elija el número, apruebe el gasto y vea la tarifa de Meta para México.
+- [ ] Antes de encender los avisos al cliente: aprobar con el taller el texto del permiso y mencionar a Twilio y WhatsApp en el aviso de privacidad.
+- [ ] Antes de activar las citas del chat en producción: conservar `WORKSHOP_WOLF_CHAT_BOOKING_ENABLED` y `WORKSHOP_WOLF_APPOINTMENT_REVIEW_HOURS` en `deploy/render-wolf-production.py`. Lo mismo con las variables `WORKSHOP_WOLF_WHATSAPP_*` y `WORKSHOP_WOLF_OWNER_*` cuando se enciendan los avisos.
+- [ ] Definir con Reynol cuánto tiempo se conservan solicitudes, chats y fotos, y después construir el borrado. El aviso de privacidad ya no promete plazos (19 dic 2026); hoy nada se borra de forma automática. El reloj de automatizaciones puede hacerlo.
 - [ ] El buzón `ricardo@tallerwolf.com` debe existir antes de publicar el aviso (guía: CORREO-TALLERWOLF.md).
 
 - [x] (3 dic 2026, ver PROGRESS) Desarrollar «Compartir antes y después» desde la orden: seleccionar fotos de recepción, reparación o refacciones y resultado final; agregar descripciones breves; generar un documento con logo de Wolf, vehículo, placa, servicio y etiquetas Antes / Después; permitir revisarlo, descargarlo y compartirlo por WhatsApp. Mantener las fotos originales privadas y validar permisos por organización. El envío automático queda sujeto a la integración de WhatsApp.

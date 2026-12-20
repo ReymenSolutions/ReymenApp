@@ -632,3 +632,31 @@
 .shortcutNote { color:var(--muted); font-size:12px; margin-top:14px!important; line-height:1.5; }
 .client,.vehicleText { overflow-wrap:anywhere; }
 @media(max-width:420px){ .filters{padding:12px;} .filterRow{gap:8px;} .actionPrimary{grid-template-columns:1fr;} }
+/* Citas por autorizar */
+.pendingBanner {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:20px;
+  padding:16px;
+  border:1px solid var(--amber-line);
+  border-radius:16px;
+  background:var(--surface)
+}
+.request {
+  display:grid;
+  gap:10px;
+  margin-bottom:16px;
+  border-color:var(--amber-line)
+}
+.requestActions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px
+}
+.requestActions button {
+  min-height:44px;
+  flex:1 1 160px
+}

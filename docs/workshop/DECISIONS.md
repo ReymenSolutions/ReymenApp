@@ -32,6 +32,44 @@ Respuestas que Reynol le dio a Lance. Siguen pendientes de confirmar los datos q
 - **Mensualidades:** Reynol confirma que **producción ya genera las mensualidades**. Lance tiene luz verde para dejar configurados los precios de los planes también en producción. Hacerlo implica precios **live** en Stripe y ligarlos en `app.reymen.mx` → Admin → Planes. Es un cambio en producción: va paso a paso, sin mezclar claves test/live y sin tocar a Wolf hasta definir qué paga.
 - Sin respuesta todavía: lo de subir la INE a Stripe (verificación de la cuenta live), el número de WhatsApp y el teléfono del dueño, qué paga Wolf, los datos fiscales, el aviso de privacidad, los borradores sin precio y el logotipo.
 
+## 19 dic 2026: chat de tallerwolf.com
+
+- Se usa el endpoint público existente con la organización decidida por el servidor según el origen. No hay otro servidor de chat ni identificadores de organización en el sitio.
+- En Wolf, Sugerir significa que la IA no contesta al visitante. El endpoint sí contesta en Sugerir para reymen.mx; ese comportamiento se conservó y queda por decidir si se iguala.
+- El teléfono del chat no está verificado. Se guarda en el contacto de esa sesión (llave `webchat:<sesión>`), sin unir ni modificar clientes existentes; los duplicados se fusionan desde el CRM.
+- El visitante anónimo no crea contacto. `processConversationEvent` recibe dos opciones apagadas por defecto (`anonymous`, `answeredByCaller`); los demás canales y negocios no cambian.
+- En el chat de Wolf la IA solo clasifica; el visitante lee textos aprobados. Filtrar texto libre no tenía fin: siempre aparecía otra frase que prometía una cita. A cambio, el chat contesta menos y pasa más conversaciones a una persona. El Rulebook no influye en este chat: para cambiar una respuesta se edita el catálogo, junto con el sitio.
+- Una pestaña o un reintento atrasados no cambian el WhatsApp. La persona ve la terminación del vigente y confirma; el número sin confirmar queda anotado en el Inbox.
+- Tope de 240 mensajes por hora para todo el chat de Wolf y de 40 por visitante (IPv6 agrupado por /64), además de los límites por IP y sesión. Son valores provisionales.
+
+## 19 dic 2026: citas del chat con autorización
+
+- El diseño proponía guardar la solicitud como Agendada. Se agregó un estado propio, `PENDING_APPROVAL`: todo lo que ya filtraba por Agendada o Confirmada la excluye sin cambios, y solo el bloqueo de horarios la incluye de forma explícita. Es más difícil que una pantalla futura la trate como cita en firme.
+- El historial de la solicitud está en la bitácora de auditoría, con la versión y las horas de antes y después. No se creó otra tabla de eventos.
+- Aceptar la hora propuesta confirma la cita. El diseño sugería una segunda autorización; se omitió porque el dueño ya eligió esa hora.
+- Una solicitud rechazada, retirada o vencida no se reactiva: el cliente ya recibió esa respuesta. Se crea una cita nueva.
+- Una solicitud abierta por sesión de chat, para que una persona no aparte varios horarios.
+- Con el plan de contactos lleno no se aparta la cita; el chat ofrece dejar el WhatsApp, que sí queda como pendiente.
+- Para que el cliente vea la respuesta si cierra la pestaña, el navegador guarda el identificador de la sesión (`tw-appt`) hasta un día después de la cita. En un equipo compartido, quien abra el chat puede ver y cancelar esa cita.
+
+Decisiones provisionales del 19 dic 2026, tomadas a petición del usuario para cerrar una versión usable. Reynol puede cambiarlas:
+
+- El gerente también autoriza citas: el cliente no debería esperar a que el dueño deje el auto que está revisando.
+- `agendar.html` y SmartCard siguen como Agendada, sin autorización previa; el taller las confirma en Citas.
+- El plazo son 2 horas corridas, también con el taller cerrado. Solo dispara un aviso al cliente; no cancela nada.
+- La hora que propone el taller queda confirmada cuando el cliente la acepta, sin una segunda autorización.
+- WhatsApp será con Twilio, que ya tiene flujo en n8n. Falta el número.
+- TEST sigue en modo simulado, sin clave de IA.
+
+## 19 dic 2026: avisos de citas por WhatsApp
+
+- **El aviso al dueño lleva siempre un enlace a la app; decidir dentro de WhatsApp es un interruptor aparte y apagado.** La clave del botón impide falsificarlo, reenviarlo o usarlo tarde, pero no comprueba quién tiene el teléfono en la mano. La app sí pide iniciar sesión.
+- **El número y el usuario que autoriza se fijan en el servidor**, no en la base ni en n8n. El permiso se comprueba en cada respuesta.
+- **«Proponer otra hora» abre la app**, porque hay que elegir un horario libre. El texto escrito nunca decide.
+- **Siempre plantilla, también dentro de las 24 horas:** un solo camino, sin depender de cuándo escribió el cliente por última vez.
+- **Tres interruptores separados** (dueño, cliente y botones), para encender y apagar cada uno sin afectar a los demás. En TEST no sale nada.
+- **El contacto con una cita en pie no cambia desde el chat.** Puede ser otra persona en el mismo navegador; el equipo ve la nota y decide.
+
 ## 19 dic 2026 — F1, integración fiscal de Wolf
 
 - Partimos de `e259d73` e integramos `5022772` por merge. Reventa conserva las 14 migraciones y el esquema de la rama de TEST. Su última migración es `20261229090000_resale_reply_versions`. La fiscal pasa al final como `20261230090000_workshop_fiscal_sandbox`. La fecha sirve para ordenar los archivos.
