@@ -88,3 +88,5 @@ Rollback: volver a la imagen/commit anterior conservando las columnas/tablas adi
 CI sobre la integración con `main` aprobó 268 archivos y 1846 pruebas unitarias/integración, además de compilación y cuatro grupos de navegador. El grupo restante detectó una importación dinámica incompatible en el propio test y una alta de plan por SQL que omitía invalidar caché. El recorrido se cambió a crear el plan y registrar el pago mediante la interfaz administrativa; los tres casos pasan localmente en 31.3 segundos. CI vuelve a validar ese ajuste de pruebas; no cambió el código de producción para resolverlo.
 
 Con una suscripción de catálogo vigente, Admin bloquea cambiar de plan. Con autorización del cliente, actualizar el precio de la suscripción existente en Stripe y comprobar el plan sincronizado. Sigue disponible pactar un importe para el mismo plan.
+
+Con vigencia futura, el portal muestra la fecha y pide confirmación antes de contratar con tarjeta. El cobro comienza al contratar y los días que se solapan no se acumulan. No se crea un periodo de prueba.
