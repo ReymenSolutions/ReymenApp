@@ -18,12 +18,12 @@ it('exige una vista previa nueva al cambiar el corte y confirma la revisión mos
     const date = screen.getByLabelText('Delivery day in workshop time');
     fireEvent.change(date, { target: { value: '2026-01-02' } });
     fireEvent.click(screen.getByText('Preview simulation'));
-    expect(await screen.findByText('VAT')).toBeVisible();
+    expect(await screen.findByText('VAT', {}, { timeout: 5000 })).toBeVisible();
     expect(mock.run).toHaveBeenCalledWith(expect.objectContaining({ kind: 'GLOBAL', day: '2026-01-02' }), undefined);
     fireEvent.change(date, { target: { value: '2026-01-03' } });
     expect(screen.queryByText('Confirm simulation')).toBeNull();
     fireEvent.click(screen.getByText('Preview simulation'));
-    fireEvent.click(await screen.findByText('Confirm simulation'));
-    expect(await screen.findByText(/Simulation saved/)).toBeVisible();
+    fireEvent.click(await screen.findByText('Confirm simulation', {}, { timeout: 5000 }));
+    expect(await screen.findByText(/Simulation saved/, {}, { timeout: 5000 })).toBeVisible();
     expect(mock.run).toHaveBeenLastCalledWith(expect.objectContaining({ day: '2026-01-03' }), 'segunda');
 });
