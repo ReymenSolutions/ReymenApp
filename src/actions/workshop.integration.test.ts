@@ -92,6 +92,7 @@ describe("workshop tenant integration", () => {
       await cleanupOrg(orgA.id);
     }
     if (orgB) {
+      await prisma.workshopPart.deleteMany({where:{organizationId:orgB.id}});
       await prisma.workshopLeadRequest.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.lead.deleteMany({ where: { organizationId: orgB.id } });
       await prisma.workshopReminderConsent.deleteMany({ where: { organizationId: orgB.id } });
@@ -201,6 +202,11 @@ describe("workshop tenant integration", () => {
       await expect(completeDraftVehicle({...identity,alternative:"UX-01-B"})).rejects.toThrow(/cambió/i);
       await expect(issueWorkshopQuote(linked.id,identity.quoteVersion)).rejects.toThrow("vista previa");
       expect((await issueWorkshopQuote(linked.id)).id).toBe(linked.id);
+      await markWorkshopQuoteSent(linked.id);
+      await approveWorkshopQuote(linked.id,{via:"WhatsApp",reference:"Mensaje UX-14"});
+      const unreadable = await convertWorkshopQuote(linked.id);
+      expect(await prisma.workshopWorkOrder.findUniqueOrThrow({where:{id:unreadable.id}})).toMatchObject({kilometrajeIngreso:null,odometroIlegible:true,motivoOdometro:"Pantalla averiada"});
+      await expect(prisma.workshopWorkOrder.update({where:{id:unreadable.id},data:{motivoOdometro:null}})).rejects.toThrow();
       expect(await prisma.workshopVehicle.findUniqueOrThrow({where:{id:completed.id}})).toMatchObject({placas:null,kilometrajeActual:null,identificacionAlterna:"UX-01-A"});
       expect(await discardWorkshopRequest(optionalRequest.id)).toEqual({updated:false,quoteId:linked.id});
       auth.mockResolvedValue({ user: { id: ownerId, role: "AGENT", organizationId: orgA.id } });

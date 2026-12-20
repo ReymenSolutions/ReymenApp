@@ -105,3 +105,33 @@ Reynol puede cambiar estos criterios. Las decisiones fiscales siguen reservadas 
 - Para aprobación, elegir el medio sin valor inicial. WhatsApp requiere referencia o fecha. Llamada o autorización presencial exige nombre, fecha, hora y nota. Sugerir confirmación por WhatsApp.
 - Solo dueño o administrador corrige un aviso de pago descartado o un crédito autorizado, con motivo y conservación del registro anterior.
 - Para avanzar desde recepción exigir lectura o ilegibilidad, combustible, daños o declaración expresa de que no hay daños, objetos de valor y una foto. En entrega declarar expresamente cuando no se sustituyeron piezas.
+
+### U2 · P1-14 y lectura de ingreso ausente
+
+La autorización posterior de Reynol por coordinación permite quitar la obligatoriedad de WorkshopWorkOrder.kilometrajeIngreso sin alterar lecturas históricas. Primero 20270105094000 agrega una marca, un motivo y un CHECK que se exige a toda escritura nueva sin escanear el histórico (NOT VALID). La migración 20270105094100 contiene exclusivamente DROP NOT NULL. Según [PostgreSQL 16, ALTER TABLE](https://www.postgresql.org/docs/16/sql-altertable.html) y [ATExecDropNotNull en PostgreSQL 16](https://github.com/postgres/postgres/blob/REL_16_STABLE/src/backend/commands/tablecmds.c), la relajación cambia metadatos, sin conversión ni reescritura. Requiere bloqueo exclusivo. Programar una ventana breve y verificar el fichero físico en nube. No se ejecutó localmente.
+
+El ingreso nulo exige marca y motivo. Conversión los copia de la cotización si sigue faltando la lectura. Recepción exige el mismo par cuando se desconoce el dato. El PDF de orden lo señala. Entrega compara con ingreso solo si hay lectura y una nueva lectura real actualiza la ficha. Próximo servicio y recordatorios usan el kilometraje actual del vehículo, que ya distingue null. Las recomendaciones por distancia solo vencen si se conoce la lectura. No hay consumidores directos de kilometrajeIngreso en reportes, exportaciones o n8n en esta revisión del repositorio. Integraciones externas sin comprobar.
+
+**Reversa.** Detener escrituras. Antes de volver a una versión que espera un entero, identificar y resolver las filas nulas con lecturas documentadas y conservar el registro de la excepción. Si no hay evidencia, no retroceder a ese cliente. No sustituir por cero, por lectura de salida ni por un cálculo. Verificar cero filas nulas antes de restaurar la obligación en una migración supervisada. No editar el historial de Prisma ni eliminar columnas.
+
+Ensayo opcional de la transición en una base desechable nueva. Ejecutar con el mismo entorno local de la nube descrito en PROGRESS y con el código de P1-14 o posterior.
+
+```bash
+set -euo pipefail
+createdb ux_odo_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ux_odo_test
+tmp=$(mktemp -d)
+cp prisma/schema.prisma "$tmp/"
+mkdir "$tmp/migrations"
+cp prisma/migrations/migration_lock.toml "$tmp/migrations/"
+for mig in prisma/migrations/2*; do
+  [[ "$mig" < prisma/migrations/20270105094100 ]] && cp -r "$mig" "$tmp/migrations/"
+done
+npx prisma migrate deploy --schema "$tmp/schema.prisma"
+file_id() { psql -XAt "$DATABASE_URL" -c "SELECT pg_relation_filenode('\"WorkshopWorkOrder\"'::regclass)"; }
+before=$(file_id)
+npx prisma migrate deploy
+test -n "$before" && test "$before" = "$(file_id)"
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" -c 'ALTER TABLE "WorkshopWorkOrder" VALIDATE CONSTRAINT "workshop_arrival_mileage"'
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" -c 'SELECT id, "motivoOdometro" FROM "WorkshopWorkOrder" WHERE "kilometrajeIngreso" IS NULL'
+```

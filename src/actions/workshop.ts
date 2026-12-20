@@ -1,5 +1,6 @@
 "use server";
 
+import { completeChecklist } from "@/lib/workshop/reception";
 import { approval } from "@/lib/workshop/approval";
 import { parseWorkshopMileage } from "@/lib/workshop/mileage";
 import { createHash } from "node:crypto";
@@ -488,7 +489,7 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
     if (!approval.safeParse(quote.aprobacionDetalle).success)
       throw new UserError("Elige el medio y completa la evidencia de autorización.");
     if (!quote.enviadaEn || quote.enviadaEn.getTime() + quote.vigenciaDias * 86_400_000 < Date.now()) throw new UserError("La cotización venció; crea una nueva con precios actualizados");
-    if (!quote.folio || (!quote.vehicle.placas && !(quote.sinPlacasMotivo && quote.identificacionSinPlacas)) || quote.vehicle.kilometrajeActual === null) throw new UserError("Faltan datos obligatorios del vehículo");
+    if (!quote.folio || (!quote.vehicle.placas && !(quote.sinPlacasMotivo && quote.identificacionSinPlacas)) || (quote.vehicle.kilometrajeActual === null && !quote.odometroMotivo)) throw new UserError("Faltan datos obligatorios del vehículo");
     const year = new Date().getUTCFullYear();
     const counter = await tx.workshopFolioCounter.upsert({
       where: { organizationId_year_kind: { organizationId: orgId, year, kind: "ORDER" } },
@@ -504,6 +505,8 @@ async function convertApprovedQuote(tx: Prisma.TransactionClient, orgId:string, 
         customerId: quote.customerId,
         vehicleId: quote.vehicleId,
         kilometrajeIngreso: quote.vehicle.kilometrajeActual,
+        odometroIlegible: quote.vehicle.kilometrajeActual === null,
+        motivoOdometro: quote.vehicle.kilometrajeActual === null ? quote.odometroMotivo : null,
         saldo: quote.total,
         garantiaDias: quote.garantiaDias,
         garantiaKm: quote.garantiaKm,
@@ -685,9 +688,11 @@ async function requireWorkshopOperator() {
 
 const receptionInput = z.object({
   version: z.string().datetime(),
-  kilometrajeIngreso: z.number().int().min(0).max(10_000_000),
+  kilometrajeIngreso: z.number().int().min(0).max(10_000_000).nullable(),
+  unreadable: z.boolean().default(false), reason: z.string().trim().max(500).default(""),
+  noDamage: z.boolean().default(false),
   nivelCombustible: z.string().trim().min(1).max(60),
-  fallaReportada: z.string().trim().min(2).max(2000),
+  fallaReportada: z.string().trim().max(2000),
   diagnostico: z.string().trim().max(2000).optional(),
   danosPrevios: z.string().trim().max(2000),
   testigos: z.string().trim().max(2000),
@@ -697,22 +702,23 @@ const receptionInput = z.object({
 export async function saveWorkshopReception(orderId: string, input: z.input<typeof receptionInput>) {
   const { orgId, userId, assignment } = await requireWorkshopOperator();
   const parsed = receptionInput.safeParse(input);
-  if (!parsed.success) throw new UserError("Completa kilometraje, combustible, falla y checklist");
+  if (!parsed.success || (parsed.data.unreadable ? parsed.data.kilometrajeIngreso !== null || parsed.data.reason.length < 3 :
+      parsed.data.kilometrajeIngreso === null)) throw new UserError("Indica el combustible y el kilometraje o el motivo de lectura imposible.");
   const d = parsed.data;
   const where = { ...assignment, id: orderId, organizationId: orgId, estado: { in: ["RECEPCION", "DIAGNOSTICO"] as WorkshopOrderStatus[] } };
   const version = new Date(d.version);
   const updatedAt = new Date(Math.max(Date.now(), version.getTime() + 1));
   const updated = await prisma.workshopWorkOrder.updateMany({
     where: { ...where, updatedAt: version },
-    data: { updatedAt, kilometrajeIngreso: d.kilometrajeIngreso, nivelCombustible: d.nivelCombustible, fallaReportada: d.fallaReportada, diagnostico: d.diagnostico || null, checklistRecepcion: { danosPrevios: d.danosPrevios, testigos: d.testigos, pertenencias: d.pertenencias } },
+    data: { updatedAt, odometroIlegible:d.unreadable, motivoOdometro:d.unreadable ? d.reason : null, kilometrajeIngreso: d.kilometrajeIngreso, nivelCombustible: d.nivelCombustible, fallaReportada: d.fallaReportada, diagnostico: d.diagnostico || null, checklistRecepcion: { sinDanos:d.noDamage ? "yes" : "", danosPrevios: d.noDamage ? "" : d.danosPrevios, testigos: d.testigos, pertenencias: d.pertenencias } },
   });
   if (!updated.count) {
-    const current = await prisma.workshopWorkOrder.findFirst({ where, select: { updatedAt:true, kilometrajeIngreso:true, nivelCombustible:true,
+    const current = await prisma.workshopWorkOrder.findFirst({ where, select: { updatedAt:true, kilometrajeIngreso:true, odometroIlegible:true,motivoOdometro:true,nivelCombustible:true,
       fallaReportada:true, diagnostico:true, checklistRecepcion:true } });
     if (!current) throw new UserError("Orden no disponible para recepción");
     const list = (current.checklistRecepcion ?? {}) as Record<string,string>;
     return { conflict: true as const, version: current.updatedAt.toISOString(), fields: {
-      kilometrajeIngreso: String(current.kilometrajeIngreso), nivelCombustible: current.nivelCombustible ?? "",
+      kilometrajeIngreso: String(current.kilometrajeIngreso ?? ""), unreadable: current.odometroIlegible ? "yes" : "", reason:current.motivoOdometro ?? "", noDamage:list.sinDanos ?? "", nivelCombustible: current.nivelCombustible ?? "",
       fallaReportada: current.fallaReportada ?? "", diagnostico: current.diagnostico ?? "",
       danosPrevios: list.danosPrevios ?? "", testigos: list.testigos ?? "", pertenencias: list.pertenencias ?? "",
     }};
@@ -745,7 +751,11 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
       throw new UserError("La orden cambió. Revisa la recepción y el diagnóstico antes de avanzar.");
     if (next === "DIAGNOSTICO") {
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "RECEPCION" } });
-      if (!photos || !order.checklistRecepcion || !order.nivelCombustible || !order.fallaReportada || (!order.vehicle.placas && !order.quote.identificacionSinPlacas)) throw new UserError("Completa recepción, checklist y fotos antes del diagnóstico");
+      const list = (order.checklistRecepcion ?? {}) as Record<string,string>;
+      if (!photos || !order.nivelCombustible?.trim() || !completeChecklist(list) ||
+        (order.kilometrajeIngreso === null && !(order.odometroIlegible && order.motivoOdometro?.trim())) ||
+        (!order.vehicle.placas && !order.quote.identificacionSinPlacas))
+        throw new UserError("Completa combustible, kilometraje o motivo, daños y objetos de valor. Sube fotos de recepción.");
     }
     if (next === "EN_REPARACION") {
       if (!order.diagnostico?.trim()) throw new UserError("Registra el diagnóstico antes de iniciar el trabajo");
@@ -1038,7 +1048,7 @@ export async function deliverWorkshopOrder(orderId: string, kilometrajeEntrega: 
     await tx.$queryRaw`SELECT id FROM "WorkshopWorkOrder" WHERE id = ${orderId} AND "organizationId" = ${orgId} FOR UPDATE`;
     const order = await tx.workshopWorkOrder.findFirst({ where: { ...assignment, id: orderId, organizationId: orgId }, select: { id: true, estado: true, saldo: true, creditoAutorizadoEn: true, creditoAutorizadoNota: true, vehicleId: true, kilometrajeIngreso: true } });
     if (!order || order.estado !== "LISTA_PARA_ENTREGA") throw new UserError("La orden no está lista para entregar");
-    if (kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
+    if (order.kilometrajeIngreso !== null && kilometrajeEntrega < order.kilometrajeIngreso) throw new UserError("El kilometraje de entrega no puede ser menor al de ingreso");
     if (order.saldo.gt(0) && (!order.creditoAutorizadoEn || !order.creditoAutorizadoNota)) throw new UserError("Cobra el saldo o registra crédito explícito antes de entregar");
     const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "ENTREGA" } });
     if (!photos) throw new UserError("Sube al menos una foto de entrega");

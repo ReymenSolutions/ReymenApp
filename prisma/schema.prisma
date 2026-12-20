@@ -1706,7 +1706,9 @@ model WorkshopWorkOrder {
   estado WorkshopOrderStatus @default(RECEPCION)
   fallaReportada String? @db.Text
   diagnostico String? @db.Text
-  kilometrajeIngreso Int
+  kilometrajeIngreso Int?
+  odometroIlegible Boolean @default(false)
+  motivoOdometro String?
   nivelCombustible String?
   checklistRecepcion Json?
   fotosRecepcion Json?

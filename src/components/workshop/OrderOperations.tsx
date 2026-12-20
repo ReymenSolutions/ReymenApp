@@ -11,7 +11,7 @@ import { getErrorMessage } from "@/lib/user-error";
 
 type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
 
-export function OrderOperations({ version, scope, quoteId, canCollectDelivered = false, id, estado, kilometrajeIngreso, nivelCombustible, fallaReportada, diagnostico, checklist, saldo, facturaSolicitada, canManageFinancials, lang }: { version: string; scope: string; quoteId: string; canCollectDelivered?:boolean; id: string; estado: string; kilometrajeIngreso: number; nivelCombustible: string | null; fallaReportada: string | null; diagnostico: string | null; checklist: { danosPrevios?: string; testigos?: string; pertenencias?: string }; saldo?: string; facturaSolicitada?: boolean; canManageFinancials: boolean; lang: string }) {
+export function OrderOperations({ reason, version, scope, quoteId, canCollectDelivered = false, id, estado, kilometrajeIngreso, nivelCombustible, fallaReportada, diagnostico, checklist, saldo, facturaSolicitada, canManageFinancials, lang }: { version: string; scope: string; quoteId: string; canCollectDelivered?:boolean; id: string; estado: string; kilometrajeIngreso: number | null; reason?:string|null; nivelCombustible: string | null; fallaReportada: string | null; diagnostico: string | null; checklist: { sinDanos?:string; danosPrevios?: string; testigos?: string; pertenencias?: string }; saldo?: string; facturaSolicitada?: boolean; canManageFinancials: boolean; lang: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const attempt = usePaymentReceipt(canManageFinancials ? scope : "", quoteId);
@@ -19,7 +19,7 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
   const [payment, setPayment] = useState("");
   const [method, setMethod] = useState<"EFECTIVO" | "TRANSFERENCIA" | "TARJETA">("EFECTIVO");
   const [creditNote, setCreditNote] = useState("");
-  const [deliveryKm, setDeliveryKm] = useState(String(kilometrajeIngreso));
+  const [deliveryKm, setDeliveryKm] = useState("");
   const [partsReturned, setPartsReturned] = useState(false);
   const es = lang === "es";
   const button = "rounded-md bg-[#245A9F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1C4A84] disabled:opacity-50";
@@ -56,7 +56,8 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
     finally { setBusy(false); }
   }
 
-  const fields = { kilometrajeIngreso: String(kilometrajeIngreso), nivelCombustible: nivelCombustible ?? "",
+  const fields = { kilometrajeIngreso: String(kilometrajeIngreso ?? ""), unreadable:kilometrajeIngreso === null ? "yes" : "",
+    noDamage:checklist.sinDanos ?? "", reason:reason ?? "", nivelCombustible: nivelCombustible ?? "",
     fallaReportada: fallaReportada ?? "", diagnostico: diagnostico ?? "", danosPrevios: checklist.danosPrevios ?? "",
     testigos: checklist.testigos ?? "", pertenencias: checklist.pertenencias ?? "" };
   type Fields = typeof fields;
@@ -64,6 +65,11 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
   const [conflict, setConflict] = useState<{version:string; fields:Fields}>();
   const values = draft?.values ?? fields;
   const editable = ["RECEPCION", "DIAGNOSTICO"].includes(estado);
+  function flag(key:"unreadable"|"noDamage") {
+    return {checked:!!values[key],disabled:busy || !editable,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>setDraft({
+      version:draft?.version ?? version,base:draft?.base ?? fields,values:{...values,[key]:e.target.checked ? "yes" : ""},
+    })};
+  }
   function bind(key: keyof Fields) {
     return { name:key, value:values[key], disabled: busy || !editable,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft({
@@ -75,7 +81,7 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
     if (busy || conflict || !editable) return;
     setBusy(true);
     try {
-      const result = await saveWorkshopReception(id, { ...values, version: draft?.version ?? version, kilometrajeIngreso:Number(values.kilometrajeIngreso) });
+      const result = await saveWorkshopReception(id, { ...values, version: draft?.version ?? version, noDamage:!!values.noDamage, unreadable:!!values.unreadable,kilometrajeIngreso:values.unreadable || !values.kilometrajeIngreso ? null : Number(values.kilometrajeIngreso) });
       if (result.conflict) { setConflict(result); return; }
       setConflict(undefined);
       setDraft(undefined);
@@ -89,20 +95,23 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
     <div className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-slate-900">{es ? step[0] : step[1]}</p><p className="mt-1 text-xs text-slate-600">{es ? step[2] : step[3]}</p></div>
     {canManageFinancials && <a href={`/api/workshop/orders/${id}/pdf`} className="inline-block rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold">{es ? "Descargar orden PDF" : "Download work order PDF"}</a>}
     {(editable || draft) && <form onSubmit={saveReception} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
-      <label className="text-xs font-medium">{es ? "Kilometraje de ingreso" : "Arrival mileage"}<input className={`${field} mt-1`} type="number" {...bind("kilometrajeIngreso")} min="0" max="10000000" required /></label>
+      <label><input type="checkbox" {...flag("unreadable")}/> {es?"Odómetro no legible":"Unreadable odometer"}</label>
+      {values.unreadable ? <label>{es?"Motivo de lectura imposible":"Reason mileage cannot be read"}<input className={field} {...bind("reason")} required minLength={3}/></label> :
+      <label className="text-xs font-medium">{es ? "Kilometraje de ingreso" : "Arrival mileage"}<input className={`${field} mt-1`} type="number" {...bind("kilometrajeIngreso")} min="0" max="10000000" required /></label>}
       <label className="text-xs font-medium">{es ? "Nivel de combustible" : "Fuel level"}<input className={`${field} mt-1`} {...bind("nivelCombustible")} required /></label>
-      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué falla reporta el cliente?" : "What issue did the customer report?"}<input className={`${field} mt-1`} {...bind("fallaReportada")} required /></label>
+      <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué falla reporta el cliente?" : "What issue did the customer report?"}<input className={`${field} mt-1`} {...bind("fallaReportada")} /></label>
       <label className="text-xs font-medium sm:col-span-2">{es ? "¿Qué encontraste al revisar?" : "What did you find?"}<input className={`${field} mt-1`} {...bind("diagnostico")} /></label>
       <details className="sm:col-span-2"><summary className="cursor-pointer text-xs font-semibold text-blue-800">{es ? "Checklist del vehículo: daños, testigos y pertenencias" : "Vehicle checklist: damage, warning lights and belongings"}</summary><div className="mt-2 grid gap-2 sm:grid-cols-3">
-        <label className="text-xs">{es ? "Daños previos" : "Prior damage"}<input className={`${field} mt-1`} {...bind("danosPrevios")} /></label>
+        <label><input type="checkbox" {...flag("noDamage")}/> {es?"Sin daños visibles":"No visible damage"}</label>
+        {!values.noDamage && <label className="text-xs">{es ? "Daños previos" : "Prior damage"}<input className={`${field} mt-1`} {...bind("danosPrevios")} /></label>}
         <label className="text-xs">{es ? "Testigos encendidos" : "Warning lights"}<input className={`${field} mt-1`} {...bind("testigos")} /></label>
-        <label className="text-xs">{es ? "Pertenencias" : "Belongings"}<input className={`${field} mt-1`} {...bind("pertenencias")} /></label>
+        <label className="text-xs">{es ? "Objetos de valor (indica si no hay)" : "Valuables (state if none)"}<input className={`${field} mt-1`} {...bind("pertenencias")} /></label>
       </div></details>
       {!editable && <p role="alert">{es ? "La orden avanzó. Conservamos tu captura para que puedas copiarla." : "The order advanced. Your entries are still here to copy."}</p>}
       {conflict && <div role="alert" className="min-w-0 break-words rounded-lg border border-amber-500 p-3 text-sm sm:col-span-2">
         <p>{es ? "La recepción cambió. Compara lo guardado con tus datos." : "Reception changed. Compare the saved details with your entries."}</p>
         {(Object.keys(values) as (keyof Fields)[]).filter(k => values[k] !== conflict.fields[k]).map(k => <p key={k}>
-          {({kilometrajeIngreso:"Km",nivelCombustible:es?"Combustible":"Fuel",fallaReportada:es?"Falla":"Issue",diagnostico:es?"Diagnóstico":"Diagnosis",danosPrevios:es?"Daños":"Damage",testigos:es?"Testigos":"Warnings",pertenencias:es?"Pertenencias":"Belongings"})[k]} · {conflict.fields[k] || "—"}
+          {({noDamage:es?"Sin daños":"No damage",unreadable:es?"No legible":"Unreadable",reason:es?"Motivo":"Reason",kilometrajeIngreso:"Km",nivelCombustible:es?"Combustible":"Fuel",fallaReportada:es?"Falla":"Issue",diagnostico:es?"Diagnóstico":"Diagnosis",danosPrevios:es?"Daños":"Damage",testigos:es?"Testigos":"Warnings",pertenencias:es?"Pertenencias":"Belongings"})[k]} · {conflict.fields[k] || "—"}
         </p>)}
         <button type="button" className={button} onClick={() => {
           setDraft({version:conflict.version,base:conflict.fields,values:mergeReception(draft?.base ?? fields,values,conflict.fields)});
@@ -127,7 +136,7 @@ export function OrderOperations({ version, scope, quoteId, canCollectDelivered =
       setPayment("");}, es ? "Pago registrado" : "Payment recorded")}>{["RECEPCION","DIAGNOSTICO","ESPERA_AUTORIZACION"].includes(estado) ? (es ? "Registrar anticipo" : "Record deposit") : (es ? "Registrar pago" : "Record payment")}</button></div>}
     {estado === "LISTA_PARA_ENTREGA" && <div className="space-y-2">
       {canManageFinancials && saldo !== undefined && Number(saldo) > 0 && <div className="flex flex-wrap gap-2"><input aria-label={es ? "Condiciones del crédito" : "Credit terms"} className={field} value={creditNote} onChange={(event) => setCreditNote(event.target.value)} placeholder={es ? "Motivo y condiciones del crédito" : "Reason and credit terms"} /><button className={button} disabled={busy || creditNote.trim().length < 10} onClick={() => run(() => authorizeWorkshopCredit(id, creditNote), es ? "Crédito registrado" : "Credit recorded")}>{es ? "Autorizar crédito" : "Authorize credit"}</button></div>}
-      <div className="flex flex-wrap items-center gap-2"><input aria-label={es ? "Kilometraje de entrega" : "Delivery mileage"} className={`${field} max-w-44`} type="number" min={kilometrajeIngreso} value={deliveryKm} onChange={(event) => setDeliveryKm(event.target.value)} /><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={partsReturned} onChange={(event) => setPartsReturned(event.target.checked)} />{es ? "Refacciones usadas entregadas" : "Replaced parts handed over"}</label><button className={button} disabled={busy} onClick={() => run(() => deliverWorkshopOrder(id, Number(deliveryKm), partsReturned), es ? "Orden entregada" : "Order delivered")}>{es ? "Marcar entregada" : "Mark delivered"}</button></div>
+      <div className="flex flex-wrap items-center gap-2"><input aria-label={es ? "Kilometraje de entrega" : "Delivery mileage"} className={`${field} max-w-44`} type="number" min={kilometrajeIngreso ?? 0} value={deliveryKm} onChange={(event) => setDeliveryKm(event.target.value)} /><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={partsReturned} onChange={(event) => setPartsReturned(event.target.checked)} />{es ? "Refacciones usadas entregadas" : "Replaced parts handed over"}</label><button className={button} disabled={busy || !deliveryKm} onClick={() => run(() => deliverWorkshopOrder(id, Number(deliveryKm), partsReturned), es ? "Orden entregada" : "Order delivered")}>{es ? "Marcar entregada" : "Mark delivered"}</button></div>
     </div>}
   </div>;
 }

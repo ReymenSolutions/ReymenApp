@@ -7,6 +7,8 @@
 
 const EN: Record<string, string> = {
   // Taller Wolf
+  "Completa combustible, kilometraje o motivo, daños y objetos de valor. Sube fotos de recepción.": "Complete fuel, mileage or reason, damage and valuables. Upload arrival photos.",
+  "Indica el combustible y el kilometraje o el motivo de lectura imposible.": "Enter fuel and mileage or explain why the odometer cannot be read.",
   "Elige el medio y completa la evidencia de autorización.": "Choose the approval method and provide the supporting details.",
   "La cotización cambió. Revisa la vista previa antes de emitir.": "The quote changed. Review the preview before issuing.",
   "Placas y VIN no coinciden con el mismo vehículo. Revisa ambos.": "The plates and VIN do not match the same vehicle. Check both.",
