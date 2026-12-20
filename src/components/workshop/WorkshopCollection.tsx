@@ -43,7 +43,17 @@ export function ReviewNotice({
     setBusy(true);
     try {
       if (snooze) await postponeWorkshopCollection(id);
-      else await reviewWorkshopPayment(id, confirm, correctionVersion ? {version:correctionVersion,reason} : undefined);
+      else {
+        const correction = correctionVersion ? {version:correctionVersion,reason} : undefined;
+        const result = await reviewWorkshopPayment(id, confirm, correction);
+        if (result?.duplicates && correction) {
+          if (!window.confirm(es
+            ? `Ya hay un cobro manual de $${amount} MXN en esta orden, posterior al aviso. Puede ser el mismo dinero. ¿Registrar otro ingreso de todos modos?`
+            : `This order already has a manual payment of $${amount} MXN recorded after the notice. It may be the same money. Post another income anyway?`)) return;
+          const again = await reviewWorkshopPayment(id, confirm, {...correction,acknowledged:result.duplicates});
+          if (again?.duplicates) throw new Error(es ? "Hubo otro cobro. Vuelve a revisarlo." : "Another payment was recorded. Review it again.");
+        }
+      }
       router.refresh();
     } catch (error) {
       toast.error(

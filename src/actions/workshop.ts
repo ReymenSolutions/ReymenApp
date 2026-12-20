@@ -1037,10 +1037,10 @@ export async function reportWorkshopPayment(orderId:string,input:z.input<typeof 
   revalidatePath("/portal/workshop");
 }
 
-export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string}) {
+export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string;acknowledged?:string[]}) {
   const {orgId,userId,role}=await requireWorkshopOwner();
   if(typeof confirm!=="boolean") throw new UserError("Revisa el pago");
-  await prisma.$transaction(async tx=>{
+  const warning = await prisma.$transaction(async tx=>{
     const where={id:noticeId,organizationId:orgId};
     const related=await tx.workshopPaymentNotice.findFirstOrThrow({where,select:{orderId:true}});
     await lockPaymentOrder(tx,orgId,related.orderId);
@@ -1052,13 +1052,21 @@ export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, co
       if (!["OWNER","ADMIN"].includes(role)) throw new UserError("No autorizado");
       const reason = correctionReason.safeParse(correction.reason);
       if (!reason.success) throw new UserError("Escribe el motivo de la corrección en al menos diez caracteres.");
+      // Con la orden bloqueada: un cobro manual igual y posterior al aviso puede ser el mismo dinero.
+      const manual=await tx.workshopCashMovement.findMany({where:{organizationId:orgId,workOrderId:notice.orderId,tipo:"INGRESO",
+        monto:notice.amount,createdAt:{gt:notice.createdAt},
+        OR:[{requestKey:null},{NOT:{requestKey:{startsWith:"workshop-notice:"}}}]},select:{id:true}});
+      const seen=new Set(Array.isArray(correction.acknowledged) ? correction.acknowledged : []);
+      if (manual.some(m=>!seen.has(m.id))) return {duplicates:manual.map(m=>m.id)};
       await tx.auditLog.create({data:{organizationId:orgId,userId,resource:"WorkshopPaymentNotice",resourceId:noticeId,
         action:"workshop.payment.correct",metadata:{previousConfirmed:false,previousAt:notice.reviewedAt.toISOString(),
-          previousUserId:notice.reviewedById,reason:reason.data,orderId:notice.orderId}}});
+          previousUserId:notice.reviewedById,reason:reason.data,orderId:notice.orderId,
+          acknowledgedCashIds:manual.map(m=>m.id)}}});
     } else if (correction) throw new UserError("Revisa el pago");
     if(confirm) await postOrderPayment(tx,orgId,userId,notice.orderId,notice.amount,{requestKey:`workshop-notice:${notice.id}`,monto:notice.amount.toFixed(2),metodo:notice.method},notice);
     await tx.workshopPaymentNotice.update({where:{id:noticeId},data:{confirmed:confirm,reviewedAt:new Date(),reviewedById:userId}});
   });
+  if (warning) return warning;
   revalidatePath("/portal/workshop");
 }
 

@@ -791,6 +791,24 @@ describe("workshop tenant integration", () => {
       await expect(deliverWorkshopOrder(order.id, { ...input, mileage: 5000 })).rejects.toThrow("foto de entrega");
     });
 
+    it("advierte un cobro manual igual antes de recuperar un aviso descartado", async () => {
+      const order = await convertWorkshopQuote((await approvedQuote()).id);
+      await prisma.workshopWorkOrder.update({ where: { id: order.id }, data: { mecanicoAsignadoId: ownerId } });
+      const pay = () => ({ monto: "20.00", metodo: "EFECTIVO" as const, requestKey: crypto.randomUUID() });
+      await reportWorkshopPayment(order.id, pay());
+      const notice = await prisma.workshopPaymentNotice.findFirstOrThrow({ where: { orderId: order.id } });
+      await reviewWorkshopPayment(notice.id, false);
+      await recordWorkshopOrderPayment(order.id, pay());
+      const reviewed = await prisma.workshopPaymentNotice.findUniqueOrThrow({ where: { id: notice.id } });
+      const correction = { version: reviewed.reviewedAt!.toISOString(), reason: "Comprobante recuperado" };
+      const count = () => prisma.workshopCashMovement.count({ where: { workOrderId: order.id } });
+      const warning = await reviewWorkshopPayment(notice.id, true, correction);
+      expect(warning?.duplicates).toHaveLength(1);
+      expect(await count()).toBe(1);
+      await reviewWorkshopPayment(notice.id, true, { ...correction, acknowledged: warning!.duplicates });
+      expect(await count()).toBe(2);
+    });
+
     it("reminds at 24 hours, snoozes for a day, and combines late pickup with pending collection", async () => {
       const order = await convertWorkshopQuote((await approvedQuote()).id);
       const now = new Date();
