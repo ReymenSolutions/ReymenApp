@@ -1,5 +1,6 @@
 "use server";
 
+import { identifierKey, placeholderIdentifier } from "@/lib/workshop/vehicle-identity";
 import { completeChecklist } from "@/lib/workshop/reception";
 import { approval } from "@/lib/workshop/approval";
 import { parseWorkshopMileage } from "@/lib/workshop/mileage";
@@ -58,6 +59,20 @@ export async function saveWorkshopService(id: string | null, input: z.input<type
   return { id: serviceId };
 }
 
+// Las tres columnas comparten identidad. Serializar también las altas que compiten con el borrador.
+async function reserveIdentifiers(tx:Prisma.TransactionClient, orgId:string, vehicleId:string|null, values:(string|null)[]) {
+  const keys=values.filter((v):v is string=>!!v).map(identifierKey);
+  if (!keys.length) return;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('workshop.identity'), hashtext(${orgId}))`;
+  const matches=await tx.$queryRaw<{id:string}[]>`
+    SELECT id FROM "WorkshopVehicle"
+    WHERE "organizationId"=${orgId} AND id IS DISTINCT FROM ${vehicleId}
+      AND EXISTS (SELECT 1 FROM unnest(ARRAY[placas,vin,"identificacionAlterna"]) AS ids(value)
+        WHERE regexp_replace(upper(value),'[^A-Z0-9]','','g') IN (${Prisma.join(keys)}))
+    LIMIT 1`;
+  if (matches.length) throw new UserError("Esa placa o identificación ya pertenece a otro vehículo.");
+}
+
 const vehicleInput = z.object({
   customerId: z.string().min(1),
   placas: z.string().trim().max(20).optional(),
@@ -91,9 +106,13 @@ export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>)
   }) : null;
   if (existing) throw new UserError("Las placas o el VIN ya están registrados; reutiliza ese vehículo");
 
-  const vehicle = await prisma.workshopVehicle.create({
+  if (plates && placeholderIdentifier(plates)) throw new UserError("Revisa las placas o déjalas vacías");
+  const vehicle = await prisma.$transaction(async tx=>{
+    await reserveIdentifiers(tx,orgId,null,[plates,vin]);
+    return tx.workshopVehicle.create({
     data: { organizationId: orgId, customerId: customer.id, placas: plates, vin, marca: data.marca, modelo: data.modelo, anio: data.anio, kilometrajeActual: mileage?.data ?? null },
     select: { id: true },
+  });
   });
   await logAudit({ organizationId: orgId, userId: session.user.id, action: "workshop.vehicle.create", resource: "WorkshopVehicle", resourceId: vehicle.id });
   revalidatePath("/portal/workshop");
@@ -149,6 +168,7 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
   const platesResult = platesText ? z.string().min(4).max(12).regex(/^[A-Za-z0-9 -]+$/).safeParse(platesText) : null;
   if (platesResult && !platesResult.success) throw new UserError("Revisa las placas o déjalas vacías");
   const plates = platesResult?.data.toUpperCase().replace(/\s+/g, "") ?? null;
+  if (plates && placeholderIdentifier(plates)) throw new UserError("Revisa las placas o déjalas vacías");
   const mileage = parseWorkshopMileage(rawKilometraje?.trim() || String(request.kilometraje ?? ""));
   if (mileage === undefined) throw new UserError("Revisa el kilometraje o déjalo vacío");
   const identifiers = [...(plates ? [{ placas: plates }] : []), ...(vin ? [{ vin }] : [])];
@@ -187,6 +207,7 @@ export async function createWorkshopVehicleFromRequest(requestId: string, rawVin
       await setMaintenanceConsent(tx, orgId, customer.id, true, "web", null, at);
     }
     if (request.leadId !== leadId) await tx.workshopLeadRequest.update({ where: { id: requestId }, data: { leadId } });
+    await reserveIdentifiers(tx,orgId,match?.id ?? null,[plates,vin]);
     if (match) {
       const changed = await tx.workshopVehicle.updateMany({where:{id:match.id,customerId:customer.id,organizationId:orgId,updatedAt:match.updatedAt},
         data:{placas:match.placas || plates,vin:match.vin || vin,kilometrajeActual:mileage ?? match.kilometrajeActual}});
@@ -390,12 +411,13 @@ export async function completeDraftVehicle(raw: z.input<typeof identityInput>) {
       const plates = d.plates.toUpperCase().replace(/\s+/g,"");
       const alternative = d.alternative.toUpperCase().replace(/\s+/g,"");
       const identifier = v.vin || v.identificacionAlterna || alternative;
-      if ((!v.placas && (d.noPlates ? !!plates || d.plateReason.length < 3 || !identifier || !/^[A-Z0-9-]{3,24}$/.test(identifier) || /^(SINPLACAS|NINGUNO|SINVIN|NA|0+|-+)$/.test(identifier)
-        : !/^[A-Z0-9-]{2,20}$/.test(plates) || /^(SINPLACAS?|NOPLATES?|NA|NINGUNA|0+|-+)$/.test(plates))) ||
+      if ((!v.placas && (d.noPlates ? !!plates || d.plateReason.length < 3 || !identifier || !/^[A-Z0-9-]{3,24}$/.test(identifier) || placeholderIdentifier(identifier)
+        : !/^[A-Z0-9-]{2,20}$/.test(plates) || placeholderIdentifier(plates))) ||
         (v.kilometrajeActual === null && (d.unreadable ? !!d.mileage || d.mileageReason.length < 3 :
           !/^\d{1,8}$/.test(d.mileage) || Number(d.mileage) > 10000000)) ||
         (v.placas && (d.noPlates || d.plates)) || (v.kilometrajeActual !== null && (d.unreadable || d.mileage)))
         throw new UserError("Revisa la identificación y los motivos del vehículo.");
+      await reserveIdentifiers(tx,orgId,v.id,[plates,d.noPlates ? identifier : null]);
       const version = new Date(Math.max(Date.now(),v.updatedAt.getTime()+1,q.updatedAt.getTime()+1));
       const result = await tx.workshopVehicle.updateMany({where:{id:v.id,organizationId:orgId,customerId:q.customerId,updatedAt:v.updatedAt},
         data:{updatedAt:version,placas:v.placas || plates || null,

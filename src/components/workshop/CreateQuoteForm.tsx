@@ -1,5 +1,6 @@
 "use client";
 
+import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import { WorkshopPartPicker } from "./WorkshopPartPicker";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -42,7 +43,7 @@ export function CreateQuoteForm({
   lang: string;
   vehicles: {
     id: string;
-    placas: string | null;
+    placas: string | null; identificacionAlterna?:string|null;
     vin: string | null;
     kilometrajeActual: number | null;
     marca: string | null;
@@ -211,7 +212,7 @@ export function CreateQuoteForm({
             <option value="">{es ? "Seleccionar" : "Select"}</option>
             {vehicles.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.marca} {v.modelo} {v.anio} · {v.placas ?? v.vin ?? "—"} ·{" "}
+                {v.marca} {v.modelo} {v.anio} · {vehicleLabel(v,es)} ·{" "}
                 {v.customer.name ?? v.customer.phone}
               </option>
             ))}

@@ -1,3 +1,4 @@
+import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -16,7 +17,7 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
   const pageSize = 20;
   const vehicle = await prisma.workshopVehicle.findFirst({
     where: { id, organizationId: ctx.organizationId },
-    select: { id: true, customerId: true, placas: true, vin: true, marca: true, modelo: true, anio: true, kilometrajeActual: true, proximoServicioKm: true, proximoServicioFecha: true, customer: { select: { name: true } } },
+    select: { id: true, customerId: true, placas: true, identificacionAlterna:true, vin: true, marca: true, modelo: true, anio: true, kilometrajeActual: true, proximoServicioKm: true, proximoServicioFecha: true, customer: { select: { name: true } } },
   });
   if (!vehicle) notFound();
   const lastDelivery = await prisma.workshopWorkOrder.findFirst({
@@ -45,7 +46,7 @@ export default async function WorkshopVehicleHistory({ params, searchParams }: {
     <Link href="/portal/workshop?tab=vehicles" className="text-sm font-medium text-blue-800 underline">{es ? "Volver a vehículos" : "Back to vehicles"}</Link>
     <header className="rounded-xl bg-gradient-to-br from-[#111111] via-[#2B1113] to-[#7F171C] p-6 text-white">
       <p className="text-xs font-semibold uppercase tracking-wider text-[#FF858C]">{es ? "Historial del vehículo" : "Vehicle history"}</p>
-      <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{vehicle.placas ?? vehicle.vin ?? (es ? "Vehículo" : "Vehicle")}</h1>
+      <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{vehicleLabel(vehicle,es)}</h1>
       <p className="mt-2 text-sm text-white/80">{[vehicle.marca, vehicle.modelo, vehicle.anio].filter(Boolean).join(" ")} · VIN {vehicle.vin ?? "—"}</p>
     </header>
     <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card text-sm text-slate-700">

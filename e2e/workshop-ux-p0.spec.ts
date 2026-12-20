@@ -247,3 +247,15 @@ for (const quote of [true,false]) test("B1 · dos pestañas con "+(quote?"cotiza
   await expect.poll(count).toBe(2);
   await tab.close();
 });
+
+test("B2 · identifica y busca dos autos iguales sin placas",async ({page})=>{
+  const customer=await db.customer.findFirstOrThrow({where:{organizationId}});
+  for (const id of ["UX-B2-A","UX-B2-B"])
+    await db.workshopVehicle.create({data:{organizationId,customerId:customer.id,marca:"Nissan",modelo:"Versa",anio:2018,identificacionAlterna:id}});
+  await page.goto(root+"/quotes/new");
+  for (const id of ["UX-B2-A","UX-B2-B"]) await expect(page.locator("[name=vehicleId]")).toContainText("Sin placas · ID "+id);
+  await page.goto(root+"?tab=vehicles&q=UX-B2-B");
+  await expect(page.getByText(/Sin placas · ID UX-B2-B/)).toBeVisible();
+  await expect(page.getByText(/Sin placas · ID UX-B2-A/)).toHaveCount(0);
+  await fits(page);
+});

@@ -199,6 +199,8 @@ describe("workshop tenant integration", () => {
       const identity = {quoteId:linked.id,quoteVersion:old.updatedAt.toISOString(),vehicleVersion:completedVehicle.updatedAt.toISOString(),
         plates:"",mileage:"",noPlates:true,unreadable:true,plateReason:"Registro pendiente",mileageReason:"Pantalla averiada",alternative:""};
       await expect(completeDraftVehicle(identity)).rejects.toThrow(/identificación/i);
+      for(const alternative of ["WOLF-9","3N1CN7AP9ML812345","SIN PLACA","XXX","123"])
+        await expect(completeDraftVehicle({...identity,alternative})).rejects.toThrow(/identificación/);
       await completeDraftVehicle({...identity,alternative:"UX-01-A"});
       await expect(completeDraftVehicle({...identity,alternative:"UX-01-B"})).rejects.toThrow(/cambió/i);
       await expect(issueWorkshopQuote(linked.id,identity.quoteVersion)).rejects.toThrow("vista previa");
