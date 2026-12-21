@@ -10,7 +10,7 @@ import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
 import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 import { normalizeLine, normalizeMultiline } from "@/lib/text";
-import { availableToOffer, latestOfferOrder, readTemplateContext, replyContextKey, type ReplyIntent } from "./reply-context";
+import { availableToOffer, canConfirmPrice, latestOfferOrder, readTemplateContext, replyContextKey, type ReplyIntent } from "./reply-context";
 
 /**
  * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
@@ -244,8 +244,11 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
     // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
     const availableForDraft = hold ? 1 : availableToOffer(p);
     // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
-    const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : requestedIntent;
-    const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, agreedPrice, reservationUntil, reservation });
+    const pricePending = !approved && canConfirmPrice(p, requestedIntent);
+    const intent: ReplyIntent = availableForDraft <= 0 && !pricePending ? "NO_DISPONIBLE" : requestedIntent;
+    const { drafts, escalate } = pricePending
+      ? { drafts: [{ kind: "RESPUESTA", body: "Hola, gracias por escribir. Déjame confirmar el precio y te aviso." }] satisfies Draft[], escalate: true }
+      : draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, agreedPrice, reservationUntil, reservation });
 
     // Una oferta nueva del mismo interesado deja atendidas las anteriores (no se acumulan avisos viejos).
     if (newOffer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id }, "RECHAZADA", tx);
@@ -255,8 +258,8 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
       taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: offerTaskDue(new Date()), priority: "HIGH" }, tx);
     }
     const generatedAt = new Date();
-    if (newOffer && approved) {
-      const belowFloor = newOffer.lt(approved.floorPrice);
+    if (newOffer) {
+      const belowFloor = Boolean(approved && newOffer.lt(approved.floorPrice));
       savedOffer = await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: newOffer, agreedPrice: intent === "OFERTA" ? agreedPrice : null, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", taskId: belowFloor ? taskId : null, createdById: a.userId } });
       if (input.inquiryId) await tx.resaleInquiry.update({ where: { id: input.inquiryId }, data: { status: "OFERTO", lastActivityAt: generatedAt } });
     }
@@ -269,12 +272,13 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
     const replies = [] as { id: string; body: string; kind: Draft["kind"]; ok: boolean; reasons: BlockReason[] }[];
     const holdTotal = reservation?.agreedPrice?.times(reservation.quantity);
     const holdDeposit = reservation?.deposit;
+    const informational = pricePending || intent === "NO_DISPONIBLE";
     for (const d of drafts) {
       const v = validateCustomerMessage(d.body, {
-        // «No disponible» no ofrece nada: se valida con escalera vacía, así cualquier monto queda bloqueado.
-        productStatus: intent === "NO_DISPONIBLE" || (intent === "APARTAR" && reservationUntil) ? "DISPONIBLE" : p.status,
-        available: intent === "NO_DISPONIBLE" ? 1 : availableForDraft,
-        approved: intent === "NO_DISPONIBLE" ? { listPrice: 0, floorPrice: 0, steps: [] } : approved ? { listPrice: approved.listPrice, floorPrice: approved.floorPrice, steps: approved.steps } : null,
+        // Los textos informativos no ofrecen el producto ni un precio.
+        productStatus: informational || (intent === "APARTAR" && reservationUntil) ? "DISPONIBLE" : p.status,
+        available: informational ? 1 : availableForDraft,
+        approved: informational ? { listPrice: 0, floorPrice: 0, steps: [] } : approved ? { listPrice: approved.listPrice, floorPrice: approved.floorPrice, steps: approved.steps } : null,
         unitCost: p.unitCost,
         confirmedAmounts: d.kind === "ACEPTAR" && agreedPrice ? [agreedPrice]
           : intent === "APARTAR" && holdTotal ? [holdTotal, ...(holdDeposit?.gt(0) ? [holdDeposit, holdTotal.minus(holdDeposit)] : [])]

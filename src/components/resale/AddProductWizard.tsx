@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Camera, CircleAlert, CircleCheck, ExternalLink, Link2, Plus, RefreshCw } from "lucide-react";
-import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, isResaleDraftAvailable, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
+import { approveResalePrice, createResaleProduct, findSameTitleResaleProducts, fingerprintResalePhoto, isResaleDraftAvailable, generateResaleDescription, readResalePriceFromLink, researchResalePrice, saveResaleListingDescription, updateResaleProduct } from "@/actions/resale";
 import { getErrorMessage } from "@/lib/user-error";
 import { CONDITION_LABEL, FLAG_LABEL, STATUS_LABEL, fmtMoney, newIdempotencyKey, tr, type Lang } from "@/lib/resale/labels";
 import { cn } from "@/lib/utils";
@@ -42,6 +42,24 @@ export async function uploadResalePhoto(productId: string, file: File) {
   body.append("file", small);
   const res = await fetch(`/api/resale/products/${productId}/photos`, { method: "POST", body });
   if (!res.ok) throw new Error(res.status === 413 ? "photo_too_large" : res.status === 422 ? "photo_limit" : res.status === 400 ? "photo_unsupported" : res.status === 401 || res.status === 403 ? "photo_forbidden" : "photo_failed");
+}
+
+async function creationPhotoHashes(files: File[]) {
+  const hashes = [];
+  for (const file of files) {
+    if (globalThis.crypto?.subtle) {
+      const original = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      hashes.push(Array.from(new Uint8Array(original), (byte) => byte.toString(16).padStart(2, "0")).join(""));
+    }
+    const small = await compressImage(file);
+    if (small.size <= 900 * 1024) {
+      const form = new FormData();
+      form.append("file", small);
+      const normalized = await fingerprintResalePhoto(form);
+      if (normalized) hashes.push(normalized);
+    }
+  }
+  return [...new Set(hashes)];
 }
 
 type Calc = Awaited<ReturnType<typeof researchResalePrice>>;
@@ -122,7 +140,13 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
   const [checkingTitle, setCheckingTitle] = useState(false);
   // Ronda 11: confirmación explícita de «es otro» (en el nombre o al guardar) y llave del alta contra doble toque.
   const [dupConfirmed, setDupConfirmed] = useState(false);
-  const [saveDupes, setSaveDupes] = useState<{ list: DupCandidate[]; profit: string } | null>(null);
+  const [saveDupes, setSaveDupes] = useState<{ list: DupCandidate[]; profit: string; exact: boolean; confirmedExactIds: string[] } | null>(null);
+  const duplicateDialog = useRef<HTMLDialogElement>(null);
+  const saveInFlight = useRef(false);
+  const checkedPhotos = useRef<{ files: File[]; hashes: string[] } | null>(null);
+  useEffect(() => {
+    if (saveDupes) duplicateDialog.current?.showModal();
+  }, [saveDupes]);
   const [createKey, setCreateKey] = useState(() => newIdempotencyKey("alta"));
   // Alta sin terminar (cierre): se guarda en este teléfono para que recargar o perder la señal no la borre.
   const savedDraft = useSyncExternalStore(subscribeDraft, readDraftRaw, () => null);
@@ -258,19 +282,23 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
     go("estado");
   }
 
-  async function saveProduct(profit: string, confirmDuplicate = dupConfirmed) {
+  async function saveProduct(profit: string, confirmDuplicate = dupConfirmed, confirmedExactIds: string[] = []) {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     setBusy(true);
     try {
       let id = productId;
       if (!id) {
-        // Ronda 11: el servidor revisa duplicados al guardar; si hay, no crea nada hasta que ella decida.
+        if (checkedPhotos.current?.files !== photos) {
+          checkedPhotos.current = { files: photos, hashes: await creationPhotoHashes(photos) };
+        }
         const r = await createResaleProduct({
           title, brand: brand || null, variant: variant || null, condition: condition ?? "DESCONOCIDO",
           categoryKind: brand.trim() ? "MODA_MARCA" : "ESTABLE", unitCost: cost || null, extraCosts: extraCosts.trim() || null, minProfitMxn: profit.trim() || null, quantity: qty, identificationConfirmed: true,
           description: description.trim() || null,
-          confirmDuplicate, createKey,
+          confirmDuplicate, createKey, confirmedExactIds, photoHashes: checkedPhotos.current.hashes,
         });
-        if (!r.id) { setSaveDupes({ list: r.duplicates, profit }); return; }
+        if (!r.id) { setSaveDupes({ list: r.duplicates, profit, exact: r.exact, confirmedExactIds }); return; }
         id = r.id;
         setProductVersion(r.version);
         setSavedMinProfit(profit.trim());
@@ -279,7 +307,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       // Si una foto falla, NO se avanza como si nada: se queda aquí con «Reintentar» o «Seguir sin foto».
       if (await uploadAll(id, failedPhotos.length ? failedPhotos : photos)) go("nueva");
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo guardar", "Could not save"))); }
-    finally { setBusy(false); }
+    finally { saveInFlight.current = false; setBusy(false); }
   }
 
   async function retryPhotos() {
@@ -544,15 +572,21 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
       )}
 
       {step === "ganancia" && saveDupes && (
-        <div className={`${card} space-y-2 border-2 border-amber-300`} data-testid="save-duplicate">
-          <p className="text-lg font-black text-amber-900">{t("Ya tienes un producto parecido", "You already have a similar item")}</p>
+        <dialog ref={duplicateDialog} onCancel={(event) => { event.preventDefault(); setSaveDupes(null); }}
+          className={`${card} m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm space-y-2 border-2 border-amber-300 backdrop:bg-black/40`}
+          aria-labelledby="save-duplicate-title" data-testid="save-duplicate">
+          <p id="save-duplicate-title" className="text-lg font-black text-amber-900">{saveDupes.exact ? t("Coinciden la foto, el nombre y el costo", "The photo, name and cost match") : t("Ya tienes un producto parecido", "You already have a similar item")}</p>
           <p className="text-sm text-amber-900">{t("Todavía no guardé nada. ¿Es la misma pieza o es otra?", "Nothing saved yet. Is it the same piece or another one?")}</p>
           <div className="max-h-[24dvh] space-y-2 overflow-y-auto p-1">{saveDupes.list.map((d) => <DupCard key={d.id} d={d} lang={lang} />)}</div>
-          <a href={`/portal/reventa/producto/${saveDupes.list[0]?.id ?? ""}`} className={btnPrimary}>{t("Ver el que ya tengo", "See the one I have")}</a>
-          <button className={btnSecondary} disabled={busy} onClick={() => { const pr = saveDupes.profit; setSaveDupes(null); setDupConfirmed(true); void saveProduct(pr, true); }}>{t("Es otra pieza, crearla", "It's another piece, create it")}</button>
+          {saveDupes.list[0] && <a href={`/portal/reventa/producto/${saveDupes.list[0].id}`} className={btnPrimary}>{t("Ver existente", "View existing")}</a>}
+          <button className={btnSecondary} disabled={busy} onClick={() => {
+            const ids = saveDupes.exact ? [...saveDupes.confirmedExactIds, ...saveDupes.list.map((d) => d.id)] : saveDupes.confirmedExactIds;
+            setSaveDupes(null);
+            void saveProduct(saveDupes.profit, true, ids);
+          }}>{t("Es otra pieza", "It's a different item")}</button>
           {/* Cancelar no crea nada y no borra lo que llevas: puedes cambiar el nombre con «Atrás» o salir. */}
           <button className={btnSoft} disabled={busy} onClick={() => { setSaveDupes(null); toast.message(t("No se guardó nada. Tus datos siguen aquí: cambia el nombre con «Atrás» si era otra cosa.", "Nothing saved. Your data is still here: change the name with “Back” if it was something else.")); }}>{t("Cancelar", "Cancel")}</button>
-        </div>
+        </dialog>
       )}
 
       {step === "ganancia" && !saveDupes && !(productId && photoError) && (

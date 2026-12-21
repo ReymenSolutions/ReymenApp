@@ -257,7 +257,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
       {!noCurrentReply && replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
           <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
-          <p className="text-xs text-slate-500">{t("Es una plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "It's a template with your approved price. Copy it and paste it in the chat yourself.")}</p>
+          <p className="text-xs text-slate-500">{t("Cópiala y pégala tú en el chat.", "Copy it and paste it in the chat yourself.")}</p>
           {replies.length === 0 && <p className="text-sm text-slate-500">{t("Sin respuesta de plantilla para esto. Contesta tú.", "No template reply for this. Answer yourself.")}</p>}
           {/* Ronda 10: una sola respuesta principal; las demás quedan plegadas en «Otras opciones» con su explicación. */}
           {sortReplies(replies).map((r, i) => {
@@ -280,8 +280,9 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
                   try {
                     const current = await readResaleReplyForCopy(r.id);
                     if ("conflict" in current) {
+                      setInvalidReply(r.id);
                       revision.show(current.conflict);
-                      throw new Error(t("Cambió la respuesta. Revisa los datos nuevos.", "The reply changed. Review the latest details."));
+                      return null;
                     }
                     return current.text;
                   } catch (error) {

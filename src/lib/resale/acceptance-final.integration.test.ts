@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { cleanupOrg, createTestOrg, createTestPipelineStages, createTestUser } from "@/test/helpers";
 import {
-  approvePrice, cancelSale, createProduct, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, markSalePaid, recordSale, recordShrinkage,
+  approvePrice, cancelSale, createProduct, createProductWithDuplicateCheck, currentCalculation, deleteProduct, expireReservations, findSameTitleProducts, markSalePaid, recordSale, recordShrinkage,
   releaseReservation, reserveProduct, saveResaleSettings, updateProduct,
 } from "./inventory";
 import { createInquiry, suggestReplies, replyForCopy } from "./replies";
@@ -516,5 +517,50 @@ describe("Ronda 19", () => {
     const fromHistory = await regenerate(bea.id);
     await expect(replyForCopy(a(), fromHistory.replies[0].id)).resolves.toContain("no está disponible");
     await expect(prisma.resaleOffer.count({ where: { productId: p.id } })).resolves.toBe(2);
+  });
+});
+
+describe("Ronda 20", () => {
+  it("guarda la oferta sin precio y la reutiliza al aprobar el precio", async () => {
+    const p = await coach({ title: "Bolsa R20 pendiente" });
+    const q = await createInquiry(a(), { productId: p.id, contactName: "Ana R20" });
+    const request = { productId: p.id, inquiryId: q.id, intent: "OFERTA" as const };
+    const pending = await suggestReplies(a(), { ...request, customerOffer: "1260" });
+    expect(pending.agreedPrice).toBeNull();
+    await expect(replyForCopy(a(), pending.replies[0].id)).resolves.toContain("Déjame confirmar el precio y te aviso");
+    expect(await inquiry(q.id)).toMatchObject({ status: "OFERTO" });
+    const saved = await prisma.resaleOffer.findFirstOrThrow({ where: { productId: p.id, inquiryId: q.id } });
+    expect(saved).toMatchObject({ status: "RECIBIDA", belowFloor: false, agreedPrice: null });
+    expect(saved.amount.toString()).toBe("1260");
+    await approvePrice(a(), p.id, { listPrice: "1420", floorPrice: "1200", confirmedManual: true });
+    await expect(replyForCopy(a(), pending.replies[0].id)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+    const updated = await suggestReplies(a(), { ...request, reuseSavedOffer: true });
+    await expect(replyForCopy(a(), updated.replies[0].id)).resolves.toContain("$1,260");
+    await expect(prisma.resaleOffer.count({ where: { productId: p.id } })).resolves.toBe(1);
+  });
+
+  it("detecta fotos de altas anteriores y serializa altas concurrentes por tienda", async () => {
+    const old = await coach({ title: "Bolsa Café R20", cost: "900" });
+    const jpg = Buffer.from("foto existente");
+    await prisma.resaleProductPhoto.create({
+      data: { organizationId: orgId, productId: old.id, contentType: "image/jpeg", bytes: jpg, isCover: true },
+    });
+    const hash = createHash("sha256").update(jpg).digest("hex");
+    const input = { title: "  bolsa   CAFÉ R20 ", unitCost: "900.00", createKey: key() };
+    const checks = { photoHashes: [hash], confirmSameTitle: true, confirmedExactIds: [] };
+    const duplicate = await createProductWithDuplicateCheck(a(), input, checks);
+    expect(duplicate).toMatchObject({ product: null, exact: true, duplicates: [{ id: old.id }] });
+    const [first, retry] = await Promise.all([
+      createProductWithDuplicateCheck(a(), input, { ...checks, confirmedExactIds: [old.id] }),
+      createProductWithDuplicateCheck(a(), input, { ...checks, confirmedExactIds: [old.id] }),
+    ]);
+    expect(first.product?.id).toBeTruthy();
+    expect(retry.product?.id).toBe(first.product?.id);
+    const [differentDraft, otherStore] = await Promise.all([
+      createProductWithDuplicateCheck(a(), { ...input, createKey: key() }, checks),
+      createProductWithDuplicateCheck(b(), input, checks),
+    ]);
+    expect(differentDraft).toMatchObject({ product: null, exact: true });
+    expect(otherStore.product?.organizationId).toBe(otherOrgId);
   });
 });

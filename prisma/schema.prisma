@@ -4575,6 +4575,8 @@ model ResaleProduct {
   listingDescription String?             @db.Text
   /// Llave del alta (ronda 11): un doble toque o reintento de la misma alta no crea dos productos.
   createKey          String?
+  /// Huellas de las fotos seleccionadas en el alta, disponibles antes de completar la carga.
+  initialPhotoHashes String[]            @default([])
   status             ResaleProductStatus @default(BORRADOR)
   locationLabel      String?
   createdById        String?

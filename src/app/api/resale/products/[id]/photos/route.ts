@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { normalizeResalePhoto } from "@/lib/resale/photo";
 import { isSameOriginRequest } from "@/lib/same-origin";
 import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
@@ -35,15 +35,6 @@ async function boundedFormData(request: Request): Promise<FormData | null> {
   catch { return null; }
 }
 
-function imageMime(bytes: Uint8Array): string | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b)) return "image/png";
-  if (bytes.length >= 12 && Buffer.from(bytes.subarray(0, 4)).toString() === "RIFF" && Buffer.from(bytes.subarray(8, 12)).toString() === "WEBP") return "image/webp";
-  // HEIC/HEIF (iPhone): ftyp + marca heic/heix/mif1. sharp lo decodifica si libvips trae soporte; si no, 400.
-  if (bytes.length >= 12 && Buffer.from(bytes.subarray(4, 8)).toString() === "ftyp" && /^(heic|heix|mif1|msf1|hevc)$/.test(Buffer.from(bytes.subarray(8, 12)).toString())) return "image/heic";
-  return null;
-}
-
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const session = await auth();
@@ -62,11 +53,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0 || file.size > MAX_BYTES) return new Response("Invalid image", { status: 400 });
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!imageMime(bytes)) return new Response("Unsupported image", { status: 400 });
-  let normalized: Buffer;
-  try {
-    normalized = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
-  } catch { return new Response("Invalid image", { status: 400 }); }
+  const normalized = await normalizeResalePhoto(bytes);
+  if (!normalized) return new Response("Invalid image", { status: 400 });
   if (normalized.byteLength > MAX_STORED_BYTES) return Response.json({ error: "photo_too_large" }, { status: 413 });
   const result = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"resale-photo-quota:" + orgId}))`;

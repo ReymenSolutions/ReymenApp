@@ -117,72 +117,136 @@ const clean = (s: string | null | undefined, max: number) => {
   return v ? v.slice(0, max) : null;
 };
 
-export async function createProduct(a: Actor, input: ProductInput) {
+const normalizeCreateKey = (input: ProductInput) =>
+  input.createKey && /^[A-Za-z0-9_-]{8,80}$/.test(input.createKey) ? input.createKey : null;
+
+async function findCreationRetry(tx: Tx, orgId: string, createKey: string | null) {
+  // El chequeo y el alta quedan serializados por tienda, incluso si dos solicitudes tienen llaves distintas.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"resale-create:" + orgId}))`;
+  const same = createKey ? await tx.resaleProduct.findUnique({
+    where: { organizationId_createKey: { organizationId: orgId, createKey } },
+  }) : null;
+  if (same?.deletedAt) throw new UserError("Ese borrador ya se borró. Empieza un alta nueva.");
+  return same;
+}
+
+async function insertProduct(tx: Tx, a: Actor, input: ProductInput, createKey: string | null, photoHashes: string[]) {
   const title = normalizeLine(input.title).slice(0, 140) || null;
-  const createKey = input.createKey && /^[A-Za-z0-9_-]{8,80}$/.test(input.createKey) ? input.createKey : null;
-  // Doble toque o reintento de la misma alta: se devuelve el producto que ya se creó.
-  if (createKey) {
-    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey } });
-    if (same) return same;
-  }
   if (!title || title.length < 2) throw new UserError("Escribe qué es el producto");
   const qty = Math.trunc(input.quantity ?? 1);
   if (!Number.isFinite(qty) || qty < 0 || qty > 9999) throw new UserError("Revisa la cantidad");
   const unitCost = money(input.unitCost, "costo");
   const extraCosts = money(input.extraCosts, "gasto extra") ?? dec(0);
   const minProfitMxn = money(input.minProfitMxn, "ganancia mínima");
+  const n = await nextCounter(tx, a.orgId, "sku");
+  const sku = `RV-${String(n).padStart(4, "0")}`;
+  const confirmed = Boolean(input.identificationConfirmed);
+  const product = await tx.resaleProduct.create({
+    data: {
+      organizationId: a.orgId,
+      sku,
+      title,
+      createKey,
+      initialPhotoHashes: photoHashes,
+      brand: clean(input.brand, 80),
+      model: clean(input.model, 80),
+      variant: clean(input.variant, 120),
+      category: clean(input.category, 80),
+      categoryKind: input.categoryKind ?? "ESTABLE",
+      condition: input.condition ?? "DESCONOCIDO",
+      description: clean(input.description, 2000),
+      defects: clean(input.defects, 1000),
+      accessories: clean(input.accessories, 1000),
+      quantityOnHand: qty,
+      unitCost,
+      extraCosts,
+      minProfitMxn,
+      identificationConfirmed: confirmed,
+      locationLabel: clean(input.locationLabel, 80),
+      status: confirmed ? "PRECIO_PENDIENTE" : "BORRADOR",
+      createdById: a.userId,
+    },
+  });
+  if (qty > 0) await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: product.id, type: "ALTA", onHandDelta: qty, actorId: a.userId } });
+  await audit(tx, a, "resale.product.create", "ResaleProduct", product.id, { sku, quantity: qty });
+  return product;
+}
+
+export async function createProduct(a: Actor, input: ProductInput) {
   return prisma.$transaction(async (tx) => {
-    const n = await nextCounter(tx, a.orgId, "sku");
-    const sku = `RV-${String(n).padStart(4, "0")}`;
-    const confirmed = Boolean(input.identificationConfirmed);
-    const product = await tx.resaleProduct.create({
-      data: {
-        organizationId: a.orgId,
-        sku,
-        title,
-        createKey,
-        brand: clean(input.brand, 80),
-        model: clean(input.model, 80),
-        variant: clean(input.variant, 120),
-        category: clean(input.category, 80),
-        categoryKind: input.categoryKind ?? "ESTABLE",
-        condition: input.condition ?? "DESCONOCIDO",
-        description: clean(input.description, 2000),
-        defects: clean(input.defects, 1000),
-        accessories: clean(input.accessories, 1000),
-        quantityOnHand: qty,
-        unitCost,
-        extraCosts,
-        minProfitMxn,
-        identificationConfirmed: confirmed,
-        locationLabel: clean(input.locationLabel, 80),
-        status: confirmed ? "PRECIO_PENDIENTE" : "BORRADOR",
-        createdById: a.userId,
-      },
-    });
-    if (qty > 0) await tx.resaleMovement.create({ data: { organizationId: a.orgId, productId: product.id, type: "ALTA", onHandDelta: qty, actorId: a.userId } });
-    await audit(tx, a, "resale.product.create", "ResaleProduct", product.id, { sku, quantity: qty });
-    return product;
+    const createKey = normalizeCreateKey(input);
+    return await findCreationRetry(tx, a.orgId, createKey) ?? insertProduct(tx, a, input, createKey, []);
   });
 }
 
 /** Nombre para comparar duplicados (no se guarda así): minúsculas, sin acentos y con espacios normalizados. */
 export const titleKey = (s: string) => normalizeLine(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/**
- * Rondas 9 y 11: productos con el mismo nombre (posible duplicado), sin importar mayúsculas, acentos ni espacios
- * de más. Se usa al teclear el nombre y, otra vez, al guardar (el servidor no crea sin confirmación).
- */
-export async function findSameTitleProducts(orgId: string, title: string) {
+async function sameTitleRows(db: Tx, orgId: string, title: string) {
   const key = titleKey(title);
   if (key.length < 2) return [];
-  const rows = await prisma.resaleProduct.findMany({
+  const rows = await db.resaleProduct.findMany({
     where: { organizationId: orgId, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    take: 2000,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, title: true },
+  });
+  return rows.filter((r) => titleKey(r.title) === key);
+}
+
+async function duplicateCards(db: Tx, orgId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const cards = await db.resaleProduct.findMany({
+    where: { id: { in: ids }, organizationId: orgId, deletedAt: null },
     select: { id: true, sku: true, title: true, status: true, quantityOnHand: true, photos: { select: { id: true }, orderBy: [{ isCover: "desc" }, { sortOrder: "asc" }], take: 1 }, prices: { where: { supersededAt: null }, select: { listPrice: true, floorPrice: true }, take: 1 } },
   });
-  return rows.filter((r) => titleKey(r.title) === key).slice(0, 5);
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+export async function findSameTitleProducts(orgId: string, title: string) {
+  const rows = await sameTitleRows(prisma, orgId, title);
+  return duplicateCards(prisma, orgId, rows.slice(0, 5).map((r) => r.id));
+}
+
+async function exactDuplicateIds(tx: Tx, orgId: string, titleIds: string[], unitCost: Prisma.Decimal | null, hashes: string[]) {
+  if (!unitCost || !hashes.length || !titleIds.length) return [];
+  const sameCost = await tx.resaleProduct.findMany({
+    where: { organizationId: orgId, deletedAt: null, id: { in: titleIds }, unitCost },
+    select: { id: true, initialPhotoHashes: true },
+  });
+  const exact = new Set(sameCost.filter((p) => p.initialPhotoHashes.some((hash) => hashes.includes(hash))).map((p) => p.id));
+  const checkStored = sameCost.filter((p) => !exact.has(p.id)).map((p) => p.id);
+  if (checkStored.length) {
+    // Las fotos guardadas antes de este cambio se comparan con el JPEG que genera la misma normalización.
+    const stored = await tx.$queryRaw<{ productId: string }[]>`
+      SELECT DISTINCT "productId" FROM "ResaleProductPhoto"
+      WHERE "organizationId" = ${orgId} AND "productId" IN (${Prisma.join(checkStored)})
+        AND encode(sha256("bytes"), 'hex') IN (${Prisma.join(hashes)})`;
+    for (const photo of stored) exact.add(photo.productId);
+  }
+  return titleIds.filter((id) => exact.has(id));
+}
+
+export async function createProductWithDuplicateCheck(a: Actor, input: ProductInput, options: {
+  photoHashes: string[]; confirmSameTitle: boolean; confirmedExactIds: string[];
+}) {
+  return prisma.$transaction(async (tx) => {
+    const createKey = normalizeCreateKey(input);
+    const retry = await findCreationRetry(tx, a.orgId, createKey);
+    if (retry) return { product: retry, duplicates: [], exact: false };
+    const same = (await sameTitleRows(tx, a.orgId, input.title)).map((p) => p.id);
+    const exact = await exactDuplicateIds(tx, a.orgId, same, money(input.unitCost, "costo"), options.photoHashes);
+    const unconfirmed = exact.filter((id) => !options.confirmedExactIds.includes(id));
+    if (unconfirmed.length || (!options.confirmSameTitle && same.length)) {
+      const candidates = unconfirmed.length ? unconfirmed : same;
+      return { product: null, duplicates: await duplicateCards(tx, a.orgId, candidates.slice(0, 5)), exact: unconfirmed.length > 0 };
+    }
+    const product = await insertProduct(tx, a, input, createKey, options.photoHashes);
+    if (same.length) {
+      await audit(tx, a, "resale.product.duplicate_confirmed", "ResaleProduct", product.id, { sameTitleAs: same.slice(0, 5), exact });
+    }
+    return { product, duplicates: [], exact: false };
+  });
 }
 
 export async function updateProduct(a: Actor, productId: string, input: Partial<ProductInput>, version?: number) {

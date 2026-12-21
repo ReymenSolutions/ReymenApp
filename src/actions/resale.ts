@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -17,6 +18,7 @@ import { canManageResale } from "@/lib/resale/context";
 import { recentSalesSummary } from "@/lib/resale/summary";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { REPLY_INTENTS } from "@/lib/resale/reply-context";
+import { normalizeResalePhoto } from "@/lib/resale/photo";
 import { createInquiry, replyForCopy, ResaleContactConflict, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent, type ContactChoice } from "@/lib/resale/replies";
 
 /**
@@ -80,28 +82,31 @@ const parse = <T>(schema: z.ZodType<T>, v: unknown): T => {
   return r.data;
 };
 
-/**
- * Ronda 11: antes de crear se buscan productos con el mismo nombre. Si hay, NO se crea: se devuelven para que ella
- * elija «Ver el que ya tengo», «Es otro, crearlo» (confirmDuplicate) o «Cancelar». `createKey` evita dos productos
- * por doble toque o reintento.
- */
-export async function createResaleProduct(input: z.input<typeof productInput> & { confirmDuplicate?: boolean; createKey?: string | null }) {
+/** Huella del mismo JPEG que quedará en la ficha, para comparar también las fotos de altas anteriores. */
+export async function fingerprintResalePhoto(form: FormData) {
+  await actor();
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size || file.size > 900 * 1024) return null;
+  const bytes = await normalizeResalePhoto(new Uint8Array(await file.arrayBuffer()));
+  return bytes ? createHash("sha256").update(bytes).digest("hex") : null;
+}
+
+export async function createResaleProduct(input: z.input<typeof productInput> & {
+  confirmDuplicate?: boolean; createKey?: string | null; photoHashes?: string[]; confirmedExactIds?: string[];
+}) {
   const a = await actor();
   const data = parse(productInput, input);
-  const createKey = parse(z.string().max(80).nullish(), input.createKey);
-  if (createKey) {
-    const same = await prisma.resaleProduct.findFirst({ where: { organizationId: a.orgId, createKey }, select: { id: true, sku: true, version: true, deletedAt: true } });
-    if (same?.deletedAt) throw new UserError("Ese borrador ya se borró. Empieza un alta nueva.");
-    if (same) return { id: same.id, sku: same.sku, version: same.version, duplicates: [] };
+  const createKey = parse(z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).nullish(), input.createKey);
+  const { product, duplicates, exact } = await inv.createProductWithDuplicateCheck(a, { ...data, createKey }, {
+    confirmSameTitle: input.confirmDuplicate === true,
+    photoHashes: parse(z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(16), input.photoHashes ?? []),
+    confirmedExactIds: parse(z.array(id).max(100), input.confirmedExactIds ?? []),
+  });
+  if (!product) {
+    return { id: null, sku: null, version: null, exact, duplicates: duplicates.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null, floorPrice: d.prices[0]?.floorPrice.toString() ?? null, quantityOnHand: d.quantityOnHand })) };
   }
-  const dupes = await inv.findSameTitleProducts(a.orgId, data.title);
-  if (dupes.length && input.confirmDuplicate !== true) {
-    return { id: null, sku: null, version: null, duplicates: dupes.map((d) => ({ id: d.id, sku: d.sku, title: d.title, status: d.status, photoId: d.photos[0]?.id ?? null, listPrice: d.prices[0]?.listPrice.toString() ?? null, floorPrice: d.prices[0]?.floorPrice.toString() ?? null, quantityOnHand: d.quantityOnHand })) };
-  }
-  const p = await inv.createProduct(a, { ...data, createKey });
-  if (dupes.length) await prisma.auditLog.create({ data: { organizationId: a.orgId, userId: a.userId, action: "resale.product.duplicate_confirmed", resource: "ResaleProduct", resourceId: p.id, metadata: { sameTitleAs: dupes.map((d) => d.id) } } });
   refresh();
-  return { id: p.id, sku: p.sku, version: p.version, duplicates: [] };
+  return { id: product.id, sku: product.sku, version: product.version, exact: false, duplicates: [] };
 }
 
 /** Ronda 9: ¿ya hay un producto con este mismo nombre? (aviso de posible duplicado en el alta). */

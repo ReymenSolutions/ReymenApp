@@ -1047,6 +1047,111 @@ test.describe("Reymen Reventa (celular)", () => {
     expect(await page.evaluate(() => localStorage.getItem("reventa-alta-borrador"))).toBeNull();
   });
 
+  test("ronda 20: guarda la oferta sin precio, regenera y ofrece copia manual en español", async ({ page }, info) => {
+    const item = await prisma.resaleProduct.create({ data: {
+      organizationId: orgId, sku: "R20-PENDIENTE", title: "Bolsa R20 sin precio", unitCost: 900,
+      minProfitMxn: 150, quantityOnHand: 1, status: "PRECIO_PENDIENTE", identificationConfirmed: true,
+    } });
+    await page.goto(`/portal/reventa/producto/${item.id}`);
+    await page.waitForLoadState("networkidle");
+    const inquiries = page.locator("#interesados").filter({ visible: true });
+    await inquiries.getByLabel("Nombre de quien preguntó").fill("Ana R20");
+    await inquiries.getByRole("button", { name: "Agregar interesado" }).click();
+    const buyer = inquiries.getByTestId("resale-inquiry");
+    const amount = buyer.getByPlaceholder("Me ofreció $…");
+    const ask = buyer.getByRole("button", { name: "¿Qué le digo?" });
+    await amount.fill("1260");
+    await ask.click();
+    const pending = buyer.getByTestId("reply-respuesta");
+    await expect(pending).toContainText("Déjame confirmar el precio y te aviso.");
+    await expect(pending).not.toContainText("no está disponible");
+    await expect(prisma.resaleOffer.count({ where: { productId: item.id } })).resolves.toBe(1);
+    await page.screenshot({ path: info.outputPath("oferta-guardada-sin-precio.png"), scale: "css" });
+
+    const price = page.locator("#precio").filter({ visible: true });
+    await price.getByPlaceholder("Precio $", { exact: true }).fill("3000");
+    await price.getByRole("button", { name: "Calcular precio" }).click();
+    const custom = price.getByRole("button", { name: "Cambiar precio", exact: true });
+    await expect(custom.or(price.getByLabel("Precio para publicar"))).toBeVisible();
+    if (await custom.isVisible()) await custom.click();
+    await price.getByLabel("Precio para publicar").fill("1420");
+    await price.getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1200");
+    await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
+    await price.getByRole("button", { name: "Aprobar precio" }).click();
+    await expect(buyer.getByTestId("reply-stale")).toBeVisible();
+    await expect(amount).toHaveValue("");
+    await expect(ask).toBeEnabled();
+    await ask.click();
+    const accepted = buyer.getByTestId("reply-aceptar");
+    await expect(accepted).toContainText("$1,260");
+    await expect(prisma.resaleOffer.count({ where: { productId: item.id } })).resolves.toBe(1);
+
+    await page.evaluate(() => {
+      const denied = async () => { throw new DOMException("Clipboard write blocked", "NotAllowedError"); };
+      Object.defineProperty(navigator.clipboard, "write", { value: denied });
+      Object.defineProperty(navigator.clipboard, "writeText", { value: denied });
+      document.execCommand = () => false;
+    });
+    await accepted.getByRole("button", { name: "Copiar respuesta" }).click();
+    await expect(accepted.getByRole("status")).toHaveText("No se pudo copiar. Mantén presionado el texto para copiarlo");
+    await expect(accepted.getByTestId("manual-copy-text")).toContainText("$1,260");
+    await expect(accepted.getByTestId("manual-copy-text")).toHaveCSS("user-select", "text");
+    await expect(page.getByText("Clipboard write blocked")).toHaveCount(0);
+    await accepted.getByRole("status").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("copia-manual-espanol.png"), scale: "css" });
+
+    await page.evaluate(() => {
+      document.execCommand = (command) => {
+        const field = document.activeElement;
+        if (command !== "copy" || !(field instanceof HTMLTextAreaElement)) return false;
+        document.body.dataset.selectedForCopy = field.value.slice(field.selectionStart, field.selectionEnd);
+        return true;
+      };
+    });
+    await accepted.getByRole("button", { name: "Copiar respuesta" }).click();
+    await expect(accepted.getByRole("button", { name: "Copiado ✓" })).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-selected-for-copy", /\$1,260/);
+  });
+
+  test("ronda 20: foto, nombre y costo iguales abren el modal antes de crear", async ({ page }, info) => {
+    const jpeg = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#b08060" } }).jpeg().toBuffer();
+    const route = "/portal/reventa?v=agregar";
+    async function completeDraft(title: string, confirmTitle: boolean) {
+      await page.goto(route);
+      await page.waitForLoadState("networkidle");
+      await page.locator('input[type="file"]').setInputFiles({ name: "bolsa-r20.jpg", mimeType: "image/jpeg", buffer: jpeg });
+      await page.getByPlaceholder("Ej. Bolsa Coach Nolita 19").fill(title);
+      await page.getByRole("button", { name: "Continuar", exact: true }).click();
+      if (confirmTitle) await page.getByTestId("duplicate-warning").getByRole("button", { name: "Es otra pieza, crearla" }).click();
+      await page.getByRole("button", { name: "Nuevo con etiqueta" }).click();
+      await page.getByPlaceholder("$0", { exact: true }).fill("900");
+      await page.getByRole("button", { name: "Continuar", exact: true }).click();
+      await page.getByRole("button", { name: "Continuar", exact: true }).click();
+      await page.getByRole("button", { name: "Omitir", exact: true }).click();
+    }
+    await completeDraft("Bolsa Café R20", false);
+    await page.getByRole("button", { name: "Dejar sin precio por ahora" }).click();
+    await expect(page).toHaveURL(/\/producto\//);
+    const existing = await prisma.resaleProduct.findFirstOrThrow({ where: { organizationId: orgId, title: "Bolsa Café R20" } });
+    // Simula una pieza anterior, sin huellas de alta, para probar la foto guardada.
+    await prisma.resaleProduct.update({ where: { id: existing.id }, data: { initialPhotoHashes: [] } });
+    await completeDraft("  bolsa  CAFÉ R20  ", true);
+    const modal = page.getByRole("dialog", { name: "Coinciden la foto, el nombre y el costo" });
+    await expect(modal).toBeVisible();
+    await expect(modal.getByRole("link", { name: "Ver existente" })).toHaveAttribute("href", `/portal/reventa/producto/${existing.id}`);
+    await expect(modal.getByRole("button", { name: "Es otra pieza", exact: true })).toBeInViewport();
+    await expect(modal.getByRole("button", { name: "Cancelar" })).toBeInViewport();
+    const count = () => prisma.resaleProduct.count({ where: { organizationId: orgId, title: { equals: "Bolsa Café R20", mode: "insensitive" } } });
+    expect(await count()).toBe(1);
+    await page.screenshot({ path: info.outputPath("modal-duplicado-exacto.png"), scale: "css" });
+    await modal.getByRole("button", { name: "Cancelar" }).click();
+    expect(await count()).toBe(1);
+    await page.getByRole("button", { name: "Omitir", exact: true }).click();
+    await modal.getByRole("button", { name: "Es otra pieza", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Dejar sin precio por ahora" })).toBeVisible();
+    expect(await count()).toBe(2);
+  });
+
   test("si la foto falla, el alta no avanza como si nada y se puede reintentar", async ({ page }) => {
     await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "RV-E2E-FOTO", title: "Bolsa candidata a duplicado", quantityOnHand: 1, unitCost: 500, status: "DISPONIBLE" } });
     const jpg = await sharp({ create: { width: 900, height: 700, channels: 3, background: "#b08060" } }).jpeg().toBuffer();

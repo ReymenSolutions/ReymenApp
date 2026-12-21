@@ -15,6 +15,12 @@ export function availableToOffer(product: Product) {
   return product.status === "DISPONIBLE" ? product.quantityOnHand - product.quantityReserved : 0;
 }
 
+export function canConfirmPrice(product: Product, intent: ReplyIntent) {
+  return intent !== "APARTAR" && intent !== "NO_DISPONIBLE"
+    && ["BORRADOR", "PRECIO_PENDIENTE", "DISPONIBLE"].includes(product.status)
+    && product.quantityOnHand > product.quantityReserved;
+}
+
 export function replyContextKey(intent: ReplyIntent, { product, price, inquiry, offer, hold }: {
   product: Product; price: Price | null; inquiry: Inquiry | null; offer: Offer | null; hold: Hold | null;
 }) {
@@ -25,7 +31,8 @@ export function replyContextKey(intent: ReplyIntent, { product, price, inquiry, 
     intent === "OFERTA" && offer ? [offer.id, offer.amount.toString(), offer.agreedPrice?.toString()] : null,
     hold && [hold.id, hold.expiresAt.toISOString(), hold.agreedPrice?.toString(), hold.depositMxn?.toString(), hold.quantity],
     available,
-    available && price ? [price.listPrice.toString(), price.floorPrice.toString(), price.negotiationSteps] : null,
+    available && price ? [price.listPrice.toString(), price.floorPrice.toString(), price.negotiationSteps]
+      : !price && canConfirmPrice(product, intent) ? "precio-pendiente" : null,
   ]);
 }
 
