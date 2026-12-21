@@ -10,6 +10,10 @@ datasource db {
 // ─── TENANT ──────────────────────────────────────────────────────
 
 model Organization {
+  mechanicDrafts WorkshopMechanicDraft[]
+  fiscalConfigs OrganizationFiscalConfig[]
+  fiscalCustomers CustomerFiscalData[]
+  workshopInvoices WorkshopInvoice[]
   markChatSettings MarkChatSettings?
   aiPilotBudgetPolicy AiPilotBudgetPolicy?
   aiPilotBudgetRoots AiPilotBudgetRoot[]
@@ -107,6 +111,7 @@ model Organization {
   pipelines               Pipeline[]
   services                Service[]
   availabilityRules       AvailabilityRule[]
+  appointmentRequests     AppointmentRequest[]
   reminderRules           AppointmentReminderRule[]
   followUpRules           FollowUpRule[]
   aiSandboxSessions       AiSandboxSession[]
@@ -200,6 +205,7 @@ model Organization {
 // ─── USERS & AUTH ─────────────────────────────────────────────────
 
 model User {
+  mechanicDrafts WorkshopMechanicDraft[]
   markChatSettings MarkChatSettings[]
   markChatPilots MarkChatPilot[] @relation("MarkChatPilotCreator")
   markChatTurns MarkChatTurn[] @relation("MarkChatTurnCreator")
@@ -638,6 +644,7 @@ model Conversation {
   lead         Lead?        @relation(fields: [leadId], references: [id])
   messages     Message[]
   drafts       ReplyDraft[]
+  appointmentRequests AppointmentRequest[]
   channelConnection ChannelConnection? @relation(fields: [organizationId, channelConnectionId], references: [organizationId, id], onDelete: Restrict)
 
   @@index([organizationId])
@@ -727,12 +734,66 @@ model Appointment {
   service      Service?                 @relation(fields: [serviceId], references: [id])
   reminderLogs AppointmentReminderLog[]
   realtyVisit  RealtyPropertyVisit?
+  request      AppointmentRequest?
 
   @@index([organizationId])
   @@index([organizationId, startTime])
 }
 
+enum AppointmentRequestStatus {
+  PENDING // espera al negocio
+  PROPOSED // el negocio propuso otra hora; espera al cliente
+  APPROVED
+  REJECTED // el negocio no la aceptó
+  WITHDRAWN // el cliente la retiró o no aceptó la otra hora
+  EXPIRED // llegó la hora sin respuesta
+}
+
+/// Solicitud de cita que requiere autorización. La hora vigente es la de su cita; aquí viven la decisión, la versión
+/// (dos personas no pueden decidir sobre lo mismo) y el permiso del cliente para los avisos de ESTA cita.
+model AppointmentRequest {
+  id              String                   @id @default(cuid())
+  organizationId  String
+  appointmentId   String                   @unique
+  conversationId  String?
+  // Quién la pidió en su canal (en el chat web, la sesión). Solo esa identidad puede consultarla o responder.
+  requesterHandle String
+  requestKey      String
+  payloadHash     String
+  // Teléfono con el que se pidió, para el tope por número: el del contacto puede cambiar después.
+  phoneKey        String?
+  lang            String                   @default("es")
+  status          AppointmentRequestStatus @default(PENDING)
+  version         Int                      @default(1)
+  reviewDueAt     DateTime
+  // Se avisó «tu solicitud está en revisión»: una sola vez.
+  reviewNoticeAt  DateTime?
+  decidedAt       DateTime?
+  decidedById     String?
+  // Permiso expreso para avisos por WhatsApp sobre el estado de esta cita. No cubre recordatorios ni publicidad.
+  whatsappConsentAt      DateTime?
+  whatsappConsentVersion String?
+  whatsappConsentPhone   String?
+  whatsappRevokedAt      DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  appointment  Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, status])
+  @@index([organizationId, requesterHandle])
+  @@index([organizationId, phoneKey, createdAt])
+  @@index([status, reviewDueAt])
+  @@index([conversationId])
+}
+
 enum AppointmentStatus {
+  // Pedida por un cliente y sin autorizar. Aparta el horario, pero no es una cita en firme: quien filtra por
+  // SCHEDULED/CONFIRMED (recordatorios, Hoy, reportes) la deja fuera sin tener que saber que existe.
+  PENDING_APPROVAL
   SCHEDULED
   CONFIRMED
   CANCELLED
@@ -1490,6 +1551,8 @@ model WorkshopFolioCounter {
 }
 
 model WorkshopVehicle {
+  identificacionAlterna String?
+  @@unique([organizationId, identificacionAlterna])
   id String @id @default(cuid())
   organizationId String
   customerId String
@@ -1588,7 +1651,31 @@ model WorkshopLeadRequest {
   @@index([organizationId, vehicleId])
 }
 
+model WorkshopMechanicDraft {
+  id String @id @default(cuid())
+  organizationId String
+  authorId String
+  requestKey String
+  content Json
+  quoteId String? @unique
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+  quote WorkshopQuote? @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, createdAt])
+}
+
 model WorkshopQuote {
+  mechanicDraft WorkshopMechanicDraft?
+  sinPlacasMotivo String?
+  identificacionSinPlacas String?
+  odometroMotivo String?
+  excepcionPorId String?
+  creationKey String?
+  creationHash String?
+  creadoPorId String?
+  @@unique([organizationId, creationKey])
   cerradaEn DateTime?
   cierreMotivo String?
   id String @id @default(cuid())
@@ -1612,6 +1699,7 @@ model WorkshopQuote {
   aprobadaEn DateTime?
   enviadaEn DateTime?
   aprobadaVia String?
+  aprobacionDetalle Json?
   notas String? @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1628,6 +1716,9 @@ model WorkshopQuote {
 }
 
 model WorkshopQuoteItem {
+  claveProdServ String?
+  claveUnidad String?
+  objetoImp String?
   id String @id @default(cuid())
   organizationId String
   quoteId String
@@ -1668,6 +1759,8 @@ model WorkshopPaymentNotice {
 }
 
 model WorkshopWorkOrder {
+  fiscalLinks WorkshopFiscalLink[]
+  invoices WorkshopInvoice[]
   cancelRequestKey String?
   cancelFingerprint String?
   canceladaEn DateTime?
@@ -1687,7 +1780,9 @@ model WorkshopWorkOrder {
   estado WorkshopOrderStatus @default(RECEPCION)
   fallaReportada String? @db.Text
   diagnostico String? @db.Text
-  kilometrajeIngreso Int
+  kilometrajeIngreso Int?
+  odometroIlegible Boolean @default(false)
+  motivoOdometro String?
   nivelCombustible String?
   checklistRecepcion Json?
   fotosRecepcion Json?
@@ -1700,6 +1795,8 @@ model WorkshopWorkOrder {
   entregadaEn DateTime?
   kilometrajeEntrega Int?
   refaccionesEntregadas Boolean?
+  sinRefacciones Boolean?
+  motivoOdometroEntrega String?
   garantiaDias Int @default(90)
   garantiaKm Int @default(5000)
   facturaSolicitada Boolean @default(false)
@@ -1746,6 +1843,9 @@ model WorkshopPhoto {
 }
 
 model WorkshopOrderItem {
+  claveProdServ String?
+  claveUnidad String?
+  objetoImp String?
   id String @id @default(cuid())
   organizationId String
   workOrderId String
@@ -1772,6 +1872,9 @@ model WorkshopOrderItem {
 }
 
 model WorkshopPart {
+  claveProdServ String?
+  claveUnidad String?
+  objetoImp String?
   id String @id @default(cuid())
   organizationId String
   sku String
@@ -1813,6 +1916,8 @@ model WorkshopInventoryMovement {
 }
 
 model WorkshopPurchase {
+  requestHash String?
+  creadoPorId String?
   id String @id @default(cuid())
   organizationId String
   requestKey String?
@@ -2035,6 +2140,9 @@ model BranchVariantPrice {
 // modelo aparte de Lead: un cliente que solo compra no es un prospecto, pero
 // si su teléfono coincide con un contacto del CRM se enlaza (leadId).
 model Customer {
+  fiscalData CustomerFiscalData[]
+  workshopInvoices WorkshopInvoice[]
+  @@unique([organizationId, id])
   id                 String    @id @default(cuid())
   organizationId     String
   // E.164 (+52...) y su llave de últimos 10 dígitos (ver src/lib/phone.ts).
@@ -4797,4 +4905,160 @@ model ResaleSuggestedReply {
   inquiry      ResaleInquiry? @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, productId, createdAt])
+}
+
+// Phase 2A: private fiscal records, sandbox-only application gate.
+model OrganizationFiscalConfig {
+  simulations WorkshopFiscalSimulation[]
+  id String @id @default(cuid())
+  organizationId String
+  rfc String
+  nombre String
+  regimenFiscal String
+  cpFiscal String
+  serie String
+  folioSiguiente Int @default(1)
+  pacProvider String @default("FACTURAPI")
+  pacEnvironment String @default("sandbox")
+  providerOrganizationId String
+  credentialEnvRef String
+  activo Boolean @default(false)
+  defaults Json
+  csdCerEncrypted String? @db.Text
+  csdKeyEncrypted String? @db.Text
+  csdPasswordEncrypted String? @db.Text
+  csdSerial String?
+  csdExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields:[organizationId], references:[id])
+  invoices WorkshopInvoice[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, rfc])
+}
+model CustomerFiscalData {
+  id String @id @default(cuid())
+  organizationId String
+  customerId String
+  rfc String
+  nombre String
+  regimenFiscal String
+  cpFiscal String
+  usoCfdiDefault String
+  esDefault Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields:[organizationId], references:[id])
+  customer Customer @relation(fields:[organizationId, customerId], references:[organizationId,id])
+  @@unique([organizationId, customerId, rfc])
+  @@index([organizationId, customerId])
+}
+model WorkshopInvoice {
+  id String @id @default(cuid())
+  organizationId String
+  fiscalConfigId String
+  customerId String
+  vehicleId String?
+  workOrderId String
+  quoteId String?
+  tipo String @default("INGRESO")
+  estado String @default("BORRADOR")
+  serie String
+  folio Int
+  uuid String?
+  providerId String?
+  pacProvider String @default("FACTURAPI")
+  metodoPago String @default("PUE")
+  formaPago String
+  usoCfdi String
+  moneda String @default("MXN")
+  subtotalNeto Decimal @db.Decimal(12,2)
+  descuento Decimal @default(0) @db.Decimal(12,2)
+  iva Decimal @db.Decimal(12,2)
+  total Decimal @db.Decimal(12,2)
+  emisor Json
+  receptor Json
+  payload Json
+  revision Int @default(1)
+  idempotencyKey String @unique
+  leaseUntil DateTime?
+  xmlBytes Bytes?
+  pdfBytes Bytes?
+  cancelMotivo String?
+  sustituyeUuid String?
+  timbradaEn DateTime?
+  canceladaEn DateTime?
+  creadoPorId String
+  errorCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields:[organizationId], references:[id])
+  fiscalConfig OrganizationFiscalConfig @relation(fields:[organizationId,fiscalConfigId], references:[organizationId,id])
+  customer Customer @relation(fields:[organizationId,customerId], references:[organizationId,id])
+  order WorkshopWorkOrder @relation(fields:[organizationId,workOrderId], references:[organizationId,id])
+  items WorkshopInvoiceItem[]
+  events WorkshopInvoiceEvent[]
+  @@unique([organizationId,id])
+  @@index([organizationId,workOrderId])
+  @@unique([organizationId,fiscalConfigId,serie,folio])
+  @@unique([organizationId,uuid])
+  @@index([organizationId,createdAt])
+}
+model WorkshopInvoiceItem {
+  id String @id @default(cuid())
+  organizationId String
+  invoiceId String
+  concepto String
+  claveProdServ String
+  claveUnidad String
+  cantidad Decimal @db.Decimal(12,3)
+  valorUnitarioNeto Decimal @db.Decimal(12,2)
+  importeNeto Decimal @db.Decimal(12,2)
+  descuento Decimal @default(0) @db.Decimal(12,2)
+  objetoImp String
+  ivaImporte Decimal @db.Decimal(12,2)
+  invoice WorkshopInvoice @relation(fields:[organizationId,invoiceId], references:[organizationId,id])
+  @@index([organizationId,invoiceId])
+}
+model WorkshopInvoiceEvent {
+  id String @id @default(cuid())
+  organizationId String
+  invoiceId String
+  tipo String
+  detalle Json
+  creadoPorId String
+  fecha DateTime @default(now())
+  invoice WorkshopInvoice @relation(fields:[organizationId,invoiceId], references:[organizationId,id])
+  @@index([organizationId,invoiceId,fecha])
+}
+
+// Simulaciones locales, sin folios PAC ni salida al proveedor.
+model WorkshopFiscalSimulation {
+  voidedAt DateTime?
+  voidedById String?
+  voidReason String?
+  id String @id @default(uuid())
+  organizationId String
+  fiscalConfigId String
+  tipo String
+  operationKey String
+  revision String
+  total Decimal @db.Decimal(12, 2)
+  snapshot Json
+  creadoPorId String
+  createdAt DateTime @default(now())
+  issuer OrganizationFiscalConfig @relation(fields: [organizationId, fiscalConfigId], references: [organizationId, id])
+  links WorkshopFiscalLink[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, operationKey])
+  @@index([organizationId, createdAt])
+}
+
+model WorkshopFiscalLink {
+  organizationId String
+  workOrderId String
+  simulationId String
+  simulation WorkshopFiscalSimulation @relation(fields: [organizationId, simulationId], references: [organizationId, id])
+  order WorkshopWorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id])
+  @@id([organizationId, workOrderId, simulationId])
 }

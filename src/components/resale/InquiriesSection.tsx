@@ -16,7 +16,7 @@ import { CHANNEL_LABEL, fmtMoney, tr, type Lang } from "@/lib/resale/labels";
 import { BLOCK_REASON_LABELS, type BlockReason } from "@/lib/resale/validator-labels";
 import { btnPrimary, btnSecondary, btnSoft, card, input } from "./ui";
 import { ResaleConflictNotice, useResaleConflict } from "./ResaleConflictNotice";
-import { useResaleHasUnsavedChanges } from "./UnsavedChanges";
+import { useResaleHasUnsavedChanges, useResaleReview } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 type Inquiry = { id: string; version: number; contactName: string | null; phone: string | null; channel: string; status: string; leadId: string | null; lastOffer: { id: string; amount: string; agreedPrice: string | null; status: string } | null; outdatedReply?: boolean; latestReplies?: { id: string; body: string; kind?: string; ok: boolean; reasons: string[] }[] | null };
@@ -138,6 +138,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
     ? priceNumber(agreedPrice) - Number(hold.costTotal)
     : null;
   const pendingEdits = useResaleHasUnsavedChanges();
+  const { reviewing } = useResaleReview();
   const [responseInvalid, setResponseInvalid] = useState(false);
   const responsesStale = pendingEdits || responseInvalid || q.outdatedReply || Boolean(offer.trim());
   const replies = responsesStale ? null : q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
@@ -242,7 +243,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
               {acceptProfit !== null && <OfferProfit profit={acceptProfit} lang={lang} />}
               <p>{r.body}</p>
               {r.ok ? (
-                <CopyButton text={r.body} disabled={busy || responsesStale} getText={async () => {
+                <CopyButton text={r.body} disabled={busy || reviewing || responsesStale} getText={async () => {
                   const current = await readResaleReplyForCopy(r.id);
                   if ("conflict" in current) { setResponseInvalid(true); revision.show(current.conflict); throw new Error(t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")); }
                   return current.text;

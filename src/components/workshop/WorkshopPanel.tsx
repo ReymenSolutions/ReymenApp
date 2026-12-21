@@ -1,3 +1,4 @@
+import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
 import { toggleWorkshopCash } from "@/actions/workshop";
 import { WorkshopPractice } from "./WorkshopPractice";
 import { CollectionRefresh, ReviewNotice } from "./WorkshopCollection";
@@ -99,7 +100,7 @@ export async function WorkshopPanel({
         estado: true,
         saldo: true,
         createdAt: true,
-        vehicle: { select: { marca: true, modelo: true, placas: true } },
+        vehicle: { select: { id:true, marca: true, modelo: true, placas: true, vin:true, identificacionAlterna:true } },
       },
     }),
     prisma.$queryRaw<{ bucket: string; amount: number }[]>`
@@ -133,7 +134,7 @@ export async function WorkshopPanel({
         remindAfter: true,
         saldo: true,
         customer: { select: { name: true } },
-        vehicle: { select: { marca: true, modelo: true, placas: true } },
+        vehicle: { select: { id:true, marca: true, modelo: true, placas: true, vin:true, identificacionAlterna:true } },
         paymentNotices: {
           where: { reviewedAt: null },
           orderBy: { createdAt: "asc" },
@@ -294,7 +295,7 @@ export async function WorkshopPanel({
                 {[
                   order.vehicle.marca,
                   order.vehicle.modelo,
-                  order.vehicle.placas,
+                  vehicleLabel(order.vehicle,es),
                 ]
                   .filter(Boolean)
                   .join(" · ")}{" "}
@@ -342,7 +343,8 @@ export async function WorkshopPanel({
                     {reporterNames.get(n.reportedById) ??
                       t("Usuario anterior", "Former user")}
                   </p>
-                  <ReviewNotice id={n.id} es={es} />
+                  <ReviewNotice id={n.id} es={es} folio={order.folio} amount={n.amount.toFixed(2)}/>
+                  <a className="underline" href={"/portal/workshop?tab=orders&orderId="+order.id}>{t("Revisar y corregir en la orden","Review and correct on order")}</a>
                 </div>
               ))}
               {due && (
@@ -536,7 +538,7 @@ export async function WorkshopPanel({
               <div className="grow">
                 <strong>{o.folio}</strong>
                 <p>
-                  {[o.vehicle.marca, o.vehicle.modelo, o.vehicle.placas]
+                  {[o.vehicle.marca, o.vehicle.modelo, vehicleLabel(o.vehicle,es)]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>

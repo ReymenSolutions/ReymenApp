@@ -2,6 +2,8 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 export type ClientQuote = {
   folio: string;
+  identificacionSinPlacas?: string | null;
+  odometroIlegible?: boolean;
   incluyeIva?: boolean;
   servicioTitulo: string;
   tiempoEstimado: string | null;
@@ -21,7 +23,7 @@ const mxn = (value: { toFixed(n: number): string }) => `$${value.toFixed(2)} MXN
 
 /** Recibe exclusivamente campos visibles al cliente; los costos no forman parte de su contrato de entrada. */
 async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, title: string, extra: string[] = []): Promise<Uint8Array> {
-  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || quote.vehicle.kilometrajeActual === null) {
+  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
   const doc = await PDFDocument.create();
@@ -58,8 +60,8 @@ async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, tit
   line(`Cliente / Customer: ${quote.customer.name}`, 11, true);
   line(`Telefono / Phone: ${quote.customer.phone}`);
   line(`Vehiculo / Vehicle: ${[quote.vehicle.marca, quote.vehicle.modelo, quote.vehicle.anio].filter(Boolean).join(" ")}`);
-  line(`Placas / Plates: ${quote.vehicle.placas}     VIN: ${quote.vehicle.vin || "—"}`);
-  line(`Kilometraje / Mileage: ${quote.vehicle.kilometrajeActual} km`);
+  line(quote.identificacionSinPlacas ? "Sin placas / No plates · ID " + quote.identificacionSinPlacas : `Placas / Plates: ${quote.vehicle.placas}     VIN: ${quote.vehicle.vin || "—"}`);
+  line(quote.odometroIlegible ? "Odómetro no legible / Unreadable odometer" : `Kilometraje / Mileage: ${quote.vehicle.kilometrajeActual} km`);
   line(`Servicio / Service: ${quote.servicioTitulo}`, 11, true);
   if (quote.tiempoEstimado) line(`Tiempo estimado / Estimated time: ${quote.tiempoEstimado}`);
   separator();

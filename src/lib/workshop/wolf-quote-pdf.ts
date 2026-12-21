@@ -27,7 +27,7 @@ export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo): Prom
 
 /** Versión para el cliente: usa solo precios de venta y el logo limpio entregado por Taller Wolf. */
 export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo): Promise<Uint8Array> {
-  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || quote.vehicle.kilometrajeActual === null) {
+  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
   const doc = await PDFDocument.create();
@@ -100,7 +100,7 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
   page.drawImage(watermark, { x: 176, y: 255, width: 245, height: 209 });
 
   const cards = [
-    { x: 42, w: 166, title: "VEHÍCULO", rows: [`${quote.vehicle.marca ?? ""} ${quote.vehicle.modelo ?? ""} ${quote.vehicle.anio ?? ""}`, `Placas: ${quote.vehicle.placas}`, `VIN: ${quote.vehicle.vin || "—"}`, `Km: ${quote.vehicle.kilometrajeActual}`] },
+    { x: 42, w: 166, title: "VEHÍCULO", rows: [`${quote.vehicle.marca ?? ""} ${quote.vehicle.modelo ?? ""} ${quote.vehicle.anio ?? ""}`, quote.identificacionSinPlacas ? "Sin placas" : `Placas: ${quote.vehicle.placas}`, quote.identificacionSinPlacas ? "ID: "+quote.identificacionSinPlacas : `VIN: ${quote.vehicle.vin || "—"}`, quote.odometroIlegible ? "Odómetro no legible" : `Km: ${quote.vehicle.kilometrajeActual}`] },
     { x: 214, w: 166, title: "CLIENTE", rows: [quote.customer.name, `Tel.: ${quote.customer.phone}`] },
     { x: 386, w: 167, title: "SERVICIO", rows: order
       ? [quote.servicioTitulo, `Estado: ${ORDER_STATUS[order.status] ?? order.status}`, ...(order.deliveredAt ? [`Entregada: ${order.deliveredAt.toLocaleDateString("es-MX", { timeZone: "America/Monterrey" })}`] : []), ...(order.invoiceRequested ? ["Factura solicitada"] : [])]

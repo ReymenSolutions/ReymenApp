@@ -6,6 +6,7 @@ import { updateAppointmentStatus } from "@/actions/appointments";
 import { usePreferences } from "@/context/preferences";
 import type { AppointmentStatus } from "@prisma/client";
 import { getErrorMessage } from "@/lib/user-error";
+import { remindCustomerText } from "@/components/appointments/presentation";
 
 const OPTIONS_ES: { value: AppointmentStatus; label: string }[] = [
   { value: "SCHEDULED", label: "Programada" },
@@ -28,12 +29,13 @@ export function AppointmentStatusSelect({
   currentStatus,
   onStatusChange,
   disabled = false,
-  onPendingChange,
+  onPendingChange, onCancel,
 }: {
   appointmentId: string;
   currentStatus: AppointmentStatus;
   onStatusChange?: (status: AppointmentStatus) => void;
   disabled?: boolean;
+  onCancel?:()=>void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const { lang } = usePreferences();
@@ -43,13 +45,14 @@ export function AppointmentStatusSelect({
 
   async function handleChange(newStatus: AppointmentStatus) {
     if (newStatus === status || loading || disabled) return;
+    if (newStatus==="CANCELLED") return onCancel?.();
     setLoading(true);
     onPendingChange?.(true);
     try {
-      await updateAppointmentStatus(appointmentId, newStatus);
+      const result = await updateAppointmentStatus(appointmentId, newStatus);
       setStatus(newStatus);
       onStatusChange?.(newStatus);
-      toast.success(lang === "es" ? "Estado actualizado" : "Status updated");
+      toast.success(lang === "es" ? "Estado actualizado" : "Status updated", result?.remindCustomer ? { description: remindCustomerText(lang === "es"), duration: 10000 } : undefined);
     } catch (e) {
       toast.error(getErrorMessage(e, "Error"));
     } finally {
@@ -66,7 +69,7 @@ export function AppointmentStatusSelect({
       disabled={loading || disabled}
       className="rounded border border-slate-200 bg-white py-1 px-2 text-xs text-slate-600 focus:border-brand-400 focus:outline-none disabled:opacity-50 cursor-pointer"
     >
-      {options.map((opt) => (
+      {options.filter(opt=>opt.value!=="CANCELLED" || status==="CANCELLED" || onCancel).map((opt) => (
         <option key={opt.value} value={opt.value}>{opt.label}</option>
       ))}
     </select>

@@ -726,7 +726,9 @@ test.describe("Reymen Reventa (celular)", () => {
   test("ronda 17: dos pestañas desktop protegen descripción, dinero y stock", async ({ browser }, info) => {
     test.setTimeout(90_000);
     const ctx = await browser.newContext({ storageState: STATE, viewport: { width: 1440, height: 1000 } });
-    await ctx.tracing.start({ screenshots: true, snapshots: true });
+    // Playwright ya graba el primer reintento (on-first-retry).
+    const manualTrace = info.retry !== 1;
+    if (manualTrace) await ctx.tracing.start({ screenshots: true, snapshots: true });
     const a = await ctx.newPage();
     const b = await ctx.newPage();
     const item = await prisma.resaleProduct.create({ data: { organizationId: orgId, sku: "R17-D", title: "Bolsa R17 desktop", description: "Original", unitCost: 900, minProfitMxn: 150, quantityOnHand: 4, status: "DISPONIBLE", identificationConfirmed: true } });
@@ -765,6 +767,8 @@ test.describe("Reymen Reventa (celular)", () => {
     await b.screenshot({ path: info.outputPath("04-desktop-conflicto-stock.png"), scale: "css" });
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
 
+    await expect(b.getByTestId("piece-breakdown").filter({ visible: true })).toHaveText("3 disponibles de 3");
+
     const price = (p: typeof a) => p.locator("#precio").filter({ visible: true });
     for (const p of [a,b]) {
       await price(p).getByRole("button", { name: "Cambiar precio", exact: true }).click();
@@ -782,7 +786,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await b.screenshot({ path: info.outputPath("05-desktop-conflicto-precio-piso.png"), scale: "css" });
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
     await expect(price(b).getByText("$1,500", { exact: true }).first()).toBeVisible();
-    await ctx.tracing.stop({ path: info.outputPath("dos-pestanas-desktop-trace.zip") });
+    if (manualTrace) await ctx.tracing.stop({ path: info.outputPath("dos-pestanas-desktop-trace.zip") });
     await ctx.close();
   });
 
@@ -793,7 +797,8 @@ test.describe("Reymen Reventa (celular)", () => {
         ...(view === "móvil" ? { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } : { viewport: { width: 1440, height: 1000 } }),
         storageState: STATE,
       });
-      await context.tracing.start({ screenshots: true, snapshots: true });
+      const manualTrace = info.retry !== 1;
+      if (manualTrace) await context.tracing.start({ screenshots: true, snapshots: true });
       const [first, other] = await Promise.all([context.newPage(), context.newPage()]);
       const item = await prisma.resaleProduct.create({ data: {
         organizationId: orgId, sku: `R18-${view}`, title: "Bolsa R18", description: "Texto original de la bolsa",
@@ -879,7 +884,7 @@ test.describe("Reymen Reventa (celular)", () => {
       await expect(other).toHaveURL(/v=productos/);
       await expect(other.getByTestId("unsaved-changes")).toHaveCount(0);
       await expect(other.getByText(/3 disponibles de 3/).filter({ visible: true }).first()).toBeVisible();
-      await context.tracing.stop({ path: info.outputPath("dos-pestanas.zip") });
+      if (manualTrace) await context.tracing.stop({ path: info.outputPath("dos-pestanas.zip") });
       await context.close();
     });
   }

@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { vehicleLabel } from "@/lib/workshop/vehicle-identity";
+import { WorkshopPartPicker } from "./WorkshopPartPicker";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createWorkshopQuote } from "@/actions/workshop";
+import { useWorkshopAttempt } from "./useWorkshopAttempt";
+import { createWorkshopQuote, recoverManualQuote } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
 
 type Line = {
@@ -27,19 +31,22 @@ const blankLine = (): Line => ({
 });
 
 export function CreateQuoteForm({
-  lang,
+  back="/portal/workshop?tab=quotes&view=pending", technical, scope, lang,
   vehicles,
   parts,
   services,
   initialVehicleId,
   initialService,
-  requestId,
+  requestId, requestVersion,
   edit,
 }: {
+  back?:string;
+  technical?:{id:string;lines:Pick<Line,"tipo"|"concepto"|"cantidad"|"unidad">[]};
+  scope: string;
   lang: string;
   vehicles: {
     id: string;
-    placas: string | null;
+    placas: string | null; identificacionAlterna?:string|null;
     vin: string | null;
     kilometrajeActual: number | null;
     marca: string | null;
@@ -65,6 +72,7 @@ export function CreateQuoteForm({
   initialVehicleId?: string;
   initialService?: string;
   requestId?: string;
+  requestVersion?: string;
   edit?: {
     id: string;
     updatedAt: string;
@@ -74,15 +82,26 @@ export function CreateQuoteForm({
     tiempoEstimado: string;
   };
 }) {
-  const [items, setItems] = useState<Line[]>(edit?.items ?? [blankLine()]);
+  const [items, setItems] = useState<Line[]>(edit?.items ?? technical?.lines.map(line=>({...blankLine(),...line})) ?? [blankLine()]);
+  const [dirty,setDirty]=useState(false);
+  const [removed,setRemoved]=useState<{index:number;line:Line}[]>([]);
+  useEffect(()=>{
+    if (!dirty) return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
+  const [conflict, setConflict] = useState<{id:string; label?:string}>();
   const [busy, setBusy] = useState(false);
   const [incluyeIva, setIncluyeIva] = useState(edit?.incluyeIva ?? true);
   const [selectedVehicleId, setSelectedVehicleId] = useState(
     initialVehicleId ?? "",
   );
   const router = useRouter();
+  const manual = !technical && !edit && !requestId;
+  const attempt = useWorkshopAttempt(manual ? scope : "", "quote", "", recoverManualQuote);
   const es = lang === "es";
   const field =
     "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500";
@@ -108,9 +127,13 @@ export function CreateQuoteForm({
     const data = new FormData(form);
     setBusy(true);
     try {
+      const separate = manual && !!conflict && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name")==="separate";
+      const creationKey = manual ? await attempt.begin(separate) : undefined;
+      if (separate) setConflict(undefined);
       const payload = {
+        scope, creationKey, mechanicDraftId:technical?.id,
         vehicleId: String(data.get("vehicleId") ?? ""),
-        requestId,
+        requestId, requestVersion,
         incluyeIva,
         servicioTitulo: String(data.get("servicioTitulo") ?? ""),
         tiempoEstimado: String(data.get("tiempoEstimado") ?? ""),
@@ -127,11 +150,9 @@ export function CreateQuoteForm({
             updatedAt: edit.updatedAt,
           })
         : await createWorkshopQuote(payload);
-      toast.success(
-        es ? "Borrador de cotización guardado" : "Quote draft saved",
-      );
-      form.reset();
-      setItems([blankLine()]);
+      if ("conflict" in saved && saved.conflict) { setConflict({id:saved.id,label:saved.label}); return; }
+      setDirty(false);
+      if (payload.creationKey) attempt.complete(payload.creationKey, {id: saved.id, label: payload.servicioTitulo});
       router.push("/portal/workshop?tab=quotes&view=mine&quoteId=" + saved.id);
       router.refresh();
     } catch (error) {
@@ -143,13 +164,25 @@ export function CreateQuoteForm({
     }
   }
 
+  const goBack=<Link href={back} className="text-sm font-semibold text-blue-800 underline" onClick={e=>{
+    if (busy || (dirty && !window.confirm(es?"Hay cambios sin guardar. ¿Salir y perderlos?":"Unsaved changes. Leave and discard them?"))) e.preventDefault();
+  }}>← {es?"Volver a cotizaciones":"Back to quotes"}</Link>;
+  if (manual && attempt.checking) return <p role="status">{es?"Consultando el último intento…":"Checking last attempt…"}</p>;
+  if (manual && attempt.failed) return <button onClick={attempt.retry}>{es ? "Volver a consultar el borrador" : "Check the draft again"}</button>;
+  if (manual && attempt.receipt) return <div className="grid gap-4 break-words rounded-lg border p-4">
+    {goBack}
+    <p role="status">{es ? "Cotización guardada" : "Saved quote"} · {attempt.receipt.label}</p>
+    <a className="underline" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + attempt.receipt.id}>{es ? "Abrir cotización" : "Open quote"}</a>
+    <button className={field} onClick={attempt.another}>{es ? "Crear otra cotización" : "Create another quote"}</button>
+  </div>;
   return (
     <form
-      onSubmit={submit}
+      onSubmit={submit} onChange={()=>setDirty(true)}
       className="space-y-4 rounded-card border border-slate-200 bg-white p-4 shadow-card"
     >
+      {goBack}
       <h2 className="text-xl font-semibold">
-        {step} / 4 ·{" "}
+        {step} / 3 ·{" "}
         {
           (es
             ? ["Auto que llegó", "Servicio", "Precio"]
@@ -197,7 +230,7 @@ export function CreateQuoteForm({
             <option value="">{es ? "Seleccionar" : "Select"}</option>
             {vehicles.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.marca} {v.modelo} {v.anio} · {v.placas ?? v.vin ?? "—"} ·{" "}
+                {v.marca} {v.modelo} {v.anio} · {vehicleLabel(v,es)} ·{" "}
                 {v.customer.name ?? v.customer.phone}
               </option>
             ))}
@@ -236,28 +269,8 @@ export function CreateQuoteForm({
           />
         </label>
       </div>
-      {selectedVehicle &&
-        (!selectedVehicle.placas ||
-          !selectedVehicle.vin ||
-          selectedVehicle.kilometrajeActual === null) && (
-          <p
-            role="status"
-            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-          >
-            {es
-              ? "Puedes guardar el borrador. Antes de emitir el PDF con folio, completa"
-              : "You can save the draft. Before issuing the numbered PDF, complete"}{" "}
-            {[
-              !selectedVehicle.placas && (es ? "placas" : "plates"),
-              !selectedVehicle.vin && "VIN",
-              selectedVehicle.kilometrajeActual === null &&
-                (es ? "kilometraje" : "mileage"),
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            .
-          </p>
-        )}
+      {selectedVehicle && (!selectedVehicle.placas || selectedVehicle.kilometrajeActual === null) &&
+        <p role="status">{es ? "Guarda el borrador para completar placas y kilometraje o documentar por qué faltan." : "Save the draft to complete the plates and mileage or document why they are missing."}</p>}
       {step === 2 && (
         <label>
           {es ? "Usar servicio con precio" : "Use priced service"}
@@ -354,15 +367,8 @@ export function CreateQuoteForm({
                   </select>
                 )}
                 {item.tipo === "REFACCION" && (
-                  <select
-                    aria-label={
-                      es ? "Refacción de inventario" : "Inventory part"
-                    }
-                    className={field}
-                    value={item.partId}
-                    required
-                    onChange={(e) => {
-                      const part = parts.find((p) => p.id === e.target.value);
+                  <WorkshopPartPicker es={es} initial={parts} label={es ? "Refacción de inventario" : "Inventory part"}
+                    value={item.partId} fallback={item.concepto} onSelect={part => {
                       setItems((current) =>
                         current.map((line, i) =>
                           i === index
@@ -380,17 +386,7 @@ export function CreateQuoteForm({
                             : line,
                         ),
                       );
-                    }}
-                  >
-                    <option value="">
-                      {es ? "Seleccionar refacción" : "Select part"}
-                    </option>
-                    {parts.map((part) => (
-                      <option key={part.id} value={part.id}>
-                        {part.sku} · {part.nombre}
-                      </option>
-                    ))}
-                  </select>
+                    }} />
                 )}
                 <input
                   aria-label={es ? "Concepto" : "Description"}
@@ -446,11 +442,11 @@ export function CreateQuoteForm({
                   <button
                     type="button"
                     className="text-left text-xs text-blue-800"
-                    onClick={() =>
-                      setItems((current) =>
-                        current.filter((_, i) => i !== index),
-                      )
-                    }
+                    onClick={() => {
+                      setDirty(true);
+                      setRemoved(old=>[...old,{index,line:item}]);
+                      setItems(current=>current.filter((_,i)=>i!==index));
+                    }}
                   >
                     {es ? "Quitar línea" : "Remove line"}
                   </button>
@@ -462,10 +458,15 @@ export function CreateQuoteForm({
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-              onClick={() => setItems((current) => [...current, blankLine()])}
+              onClick={() => {setDirty(true);setItems(current=>[...current,blankLine()]);}}
             >
               {es ? "Agregar línea" : "Add line"}
             </button>
+            {removed.length>0 && <button type="button" className="rounded border p-2" onClick={()=>{
+              const last=removed[removed.length-1];
+              setItems(current=>[...current.slice(0,last.index),last.line,...current.slice(last.index)]);
+              setRemoved(current=>current.slice(0,-1));
+            }}>{es?"Deshacer última eliminación":"Undo last removal"}</button>}
           </div>
         </>
       )}
@@ -480,7 +481,7 @@ export function CreateQuoteForm({
           </button>
         )}
         <button
-          disabled={busy || vehicles.length === 0}
+          disabled={busy || attempt.checking || vehicles.length === 0}
           className="rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {busy
@@ -496,6 +497,13 @@ export function CreateQuoteForm({
                 : "Save draft"}
         </button>
       </div>
+        {conflict && <div role="alert" className="w-full break-words rounded-lg border border-amber-500 p-3 text-sm">
+          {manual ? <p>{es?"Ya se guardó otra cotización. Conservamos lo que escribiste.":"Another quote was saved. Your entries are still here."} {conflict.label}</p> : <p>{es ? "Ya se guardó otra cotización para este trabajo. Tus cambios siguen aquí y no se guardaron." : "A different quote was saved for this job. Your changes are still here and were not saved."}</p>}
+          <a className="underline" target="_blank" rel="noopener" href={"/portal/workshop?tab=quotes&view=mine&quoteId=" + conflict.id}>
+            {manual ? (es?"Abrir la guardada":"Open saved quote") : (es ? "Comparar en otra pestaña" : "Compare in a new tab")}
+          </a>
+          {manual && <button type="submit" name="separate" className={field} disabled={busy}>{es?"Guardar esta como otra":"Save this as another quote"}</button>}
+        </div>}
     </form>
   );
 }

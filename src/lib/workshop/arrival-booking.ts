@@ -21,7 +21,8 @@ export const arrivalBookingSchema = z.object({
 export type ArrivalBookingInput = z.infer<typeof arrivalBookingSchema>;
 const LIVE = [...BLOCKING_APPOINTMENT_STATUSES];
 const MAX_DAYS = 30;
-async function resolveContext() {
+/** Organización y servicio de recepción, o error si las citas públicas no están encendidas. */
+export async function arrivalContext() {
   if (process.env.WORKSHOP_WOLF_BOOKING_ENABLED !== "true") throw new ArrivalBookingError("unavailable");
   const org = await getWolfLandingOrg();
   if (!org || !(await prisma.organization.findFirst({where:{id:org.id,slug:"taller-wolf",isActive:true},select:{id:true}})) || !(await hasModule(org.id, "CRM"))) throw new ArrivalBookingError("unavailable");
@@ -29,7 +30,7 @@ async function resolveContext() {
   if (!serviceId) throw new ArrivalBookingError("not_configured");
   return { orgId: org.id, serviceId };
 }
-async function configuration(tx: Prisma.TransactionClient, orgId: string, serviceId: string) {
+export async function arrivalConfiguration(tx: Prisma.TransactionClient, orgId: string, serviceId: string) {
   const org = await tx.organization.findUniqueOrThrow({where:{id:orgId},select:{timezone:true}});
   const service = await tx.service.findFirst({where:{id:serviceId,organizationId:orgId,isActive:true}});
   const rules = await tx.availabilityRule.findMany({where:{organizationId:orgId,isActive:true}});
@@ -40,12 +41,13 @@ function boundaries(timezone: string, now: Date) {
   const today=localDateString(now,timezone);const max=dayKeyFromString(today);max.setUTCDate(max.getUTCDate()+MAX_DAYS);
   return {today,maxDate:max.toISOString().slice(0,10)};
 }
-async function slotsInTx(tx: Prisma.TransactionClient, orgId: string, config: Awaited<ReturnType<typeof configuration>>, day: string, now: Date) {
+/** Horarios libres de un día. `excludeAppointmentId`: la cita que se está moviendo no se estorba a sí misma. */
+export async function arrivalSlotsInTx(tx: Prisma.TransactionClient, orgId: string, config: Awaited<ReturnType<typeof arrivalConfiguration>>, day: string, now: Date, excludeAppointmentId?: string) {
   let date: Date;try {if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error("date");date=dayKeyFromString(day);}catch{throw new ArrivalBookingError("date_invalid");}
   const {today,maxDate}=boundaries(config.timezone,now);
   if(day<today||day>maxDate)throw new ArrivalBookingError("date_invalid");
   const dayStart=zonedMinuteToUtc(day,0,config.timezone),dayEnd=zonedMinuteToUtc(day,1440,config.timezone);
-  const busy=await tx.appointment.findMany({where:{organizationId:orgId,status:{in:LIVE},startTime:{lt:new Date(dayEnd.getTime()+MAX_APPOINTMENT_BUFFER_MS)},endTime:{gt:new Date(dayStart.getTime()-MAX_APPOINTMENT_BUFFER_MS)}},select:{startTime:true,endTime:true,service:{select:{bufferMinutes:true}}}});
+  const busy=await tx.appointment.findMany({where:{organizationId:orgId,...(excludeAppointmentId?{id:{not:excludeAppointmentId}}:{}),status:{in:LIVE},startTime:{lt:new Date(dayEnd.getTime()+MAX_APPOINTMENT_BUFFER_MS)},endTime:{gt:new Date(dayStart.getTime()-MAX_APPOINTMENT_BUFFER_MS)}},select:{startTime:true,endTime:true,service:{select:{bufferMinutes:true}}}});
   const candidates=new Map<string,Date>();
   for(const rule of config.rules.filter(r=>r.dayOfWeek===date.getUTCDay())) {
     for(let minute=rule.startMinute;minute+config.service.durationMinutes<=rule.endMinute;minute+=config.service.durationMinutes) {
@@ -56,16 +58,16 @@ async function slotsInTx(tx: Prisma.TransactionClient, orgId: string, config: Aw
   return [...candidates.keys()].sort();
 }
 export async function getArrivalSlots(day?: string, now=new Date()) {
-  const {orgId,serviceId}=await resolveContext();
+  const {orgId,serviceId}=await arrivalContext();
   return prisma.$transaction(async tx=>{
-    const config=await configuration(tx,orgId,serviceId);
-    return {timezone:config.timezone,...boundaries(config.timezone,now),intervalMinutes:config.service.durationMinutes,slots:day?await slotsInTx(tx,orgId,config,day,now):[]};
+    const config=await arrivalConfiguration(tx,orgId,serviceId);
+    return {timezone:config.timezone,...boundaries(config.timezone,now),intervalMinutes:config.service.durationMinutes,slots:day?await arrivalSlotsInTx(tx,orgId,config,day,now):[]};
   });
 }
 export async function bookArrival(raw: ArrivalBookingInput, now=new Date()) {
   const data=arrivalBookingSchema.parse(raw);
   const phone=normalizeWhatsapp(data.phone);if(!phone||!phoneKey(phone))throw new ArrivalBookingError("invalid");
-  const {orgId,serviceId}=await resolveContext();
+  const {orgId,serviceId}=await arrivalContext();
   const normalized={...data,phone,website:undefined};
   const digest=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
   const limit=(await getOrgLimits(orgId)).leads;
@@ -75,9 +77,9 @@ export async function bookArrival(raw: ArrivalBookingInput, now=new Date()) {
     const result = await prisma.$transaction(async tx=>{
       const existing=await tx.appointment.findFirst({where:{organizationId:orgId,source:{in:["wolf_web","wolf_smartcard"]},metadata:{path:["requestKey"],equals:data.requestKey}},select:{metadata:true}});
       if(existing){if((existing.metadata as Prisma.JsonObject)?.payloadHash!==digest)throw new ArrivalBookingError("request_conflict");return {success:true,startsAt:data.startsAt,created:false};}
-      const config=await configuration(tx,orgId,serviceId);
+      const config=await arrivalConfiguration(tx,orgId,serviceId);
       const start=new Date(data.startsAt),day=localDateString(start,config.timezone);
-      if(!(await slotsInTx(tx,orgId,config,day,now)).includes(start.toISOString()))throw new ArrivalBookingError("slot_unavailable");
+      if(!(await arrivalSlotsInTx(tx,orgId,config,day,now)).includes(start.toISOString()))throw new ArrivalBookingError("slot_unavailable");
       if(limit!==null){await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plancap:${orgId}:leads`}))`;if(await tx.lead.count({where:{organizationId:orgId,deletedAt:null}})>=limit)throw new ArrivalBookingError("capacity");}
       const vehicle={marca:data.marca||null,modelo:data.modelo||null,placas:data.placas?.toUpperCase()||null};
       const consent={contactForAppointment:true,at:now.toISOString(),version:"wolf-arrival-v1"};

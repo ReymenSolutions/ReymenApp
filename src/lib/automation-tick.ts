@@ -11,6 +11,9 @@ import { processDomainEvents, purgeProcessedDomainEvents, type OutboxResult } fr
 import { sendDueTaskReminders } from "@/lib/tasks";
 import { notifyTaskReminder } from "@/lib/push";
 import { expireReservations } from "./resale/inventory";
+import { escalateUnansweredChats, reconcileChatContacts } from "./workshop/web-chat";
+import { processAppointmentRequests } from "./workshop/appointment-requests";
+import { deliverAppointmentNotice } from "@/lib/workshop/appointment-whatsapp";
 
 // Llave del candado del reloj de automatizaciones (cualquier entero fijo; solo debe ser única en la base).
 const TICK_LOCK_KEY = 7_204_001;
@@ -29,7 +32,7 @@ export async function runAutomationTick(now: Date = new Date(), opts: { organiza
       if (!locked) return { ran: false as const, reason: "locked" as const };
       // Lo que lo dispara la hora (no un hecho) se convierte en eventos antes de procesar la bandeja.
       await runClockDetectors(now, { organizationId: opts.organizationId });
-      const outbox = await processDomainEvents({ now, organizationId: opts.organizationId, consumers: [consumeCustomerContactEvent, consumeLoyaltyEvent, (event) => runAutomationsForEvent(event, now), attributeEvent, consumeWalletEvent] });
+      const outbox = await processDomainEvents({ now, organizationId: opts.organizationId, consumers: [consumeCustomerContactEvent, consumeLoyaltyEvent, (event) => runAutomationsForEvent(event, now), attributeEvent, consumeWalletEvent, (event) => deliverAppointmentNotice(event, now)] });
       const orgs = await prisma.organizationModule.findMany({ where: { module: "CRM", status: "ACTIVE", organization: billingAccessWhere(now), ...(opts.organizationId ? { organizationId: opts.organizationId } : {}) }, select: { organizationId: true } });
       for (const org of orgs) {
         try { await syncCustomerContacts(org.organizationId); }
@@ -45,6 +48,14 @@ export async function runAutomationTick(now: Date = new Date(), opts: { organiza
       let resaleExpired = 0;
       try { resaleExpired = (await expireReservations(now, { organizationId: opts.organizationId })).expired; }
       catch { console.error("[resale] reservation expiry failed; the next tick retries"); }
+      // Chat de Taller Wolf: agrega al CRM los contactos que esperaban cupo y pasa a una persona lo que quedó sin respuesta.
+      try { await reconcileChatContacts({ organizationId: opts.organizationId }); }
+      catch { console.error("[workshop] chat contact reconciliation failed; the next tick retries"); }
+      try { await escalateUnansweredChats(now, { organizationId: opts.organizationId }); }
+      catch { console.error("[workshop] unanswered chat escalation failed; the next tick retries"); }
+      // Citas por autorizar: vencen si llegó su hora y avisan una vez que siguen en revisión.
+      try { await processAppointmentRequests(now, { organizationId: opts.organizationId }); }
+      catch { console.error("[appointments] request clock failed; the next tick retries"); }
       return { ran: true as const, outbox, dispatch, purged, taskReminders, resaleExpired };
     },
     { timeout: 120_000, maxWait: 5_000 },

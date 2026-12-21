@@ -27,19 +27,33 @@ export function CollectionRefresh() {
 export function ReviewNotice({
   id,
   es,
-  snooze = false,
+  snooze = false, folio, amount, correctionVersion,
 }: {
   id: string;
   es: boolean;
-  snooze?: boolean;
+  snooze?: boolean; folio?:string; amount?:string; correctionVersion?:string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [reason,setReason] = useState("");
   async function act(confirm: boolean) {
+    if (!snooze && !window.confirm([folio,"$"+amount+" MXN",confirm ?
+      (es?"¿Confirmar este ingreso en Caja?":"Post this income to the register?") :
+      (es?"¿Descartar sin registrar dinero? Puedes corregirlo desde la orden.":"Dismiss without posting money? You can correct it from the order.")].join("\n"))) return;
     setBusy(true);
     try {
       if (snooze) await postponeWorkshopCollection(id);
-      else await reviewWorkshopPayment(id, confirm);
+      else {
+        const correction = correctionVersion ? {version:correctionVersion,reason} : undefined;
+        const result = await reviewWorkshopPayment(id, confirm, correction);
+        if (result?.duplicates && correction) {
+          if (!window.confirm(es
+            ? `Ya hay un cobro manual de $${amount} MXN en esta orden, posterior al aviso. Puede ser el mismo dinero. ¿Registrar otro ingreso de todos modos?`
+            : `This order already has a manual payment of $${amount} MXN recorded after the notice. It may be the same money. Post another income anyway?`)) return;
+          const again = await reviewWorkshopPayment(id, confirm, {...correction,acknowledged:result.duplicates});
+          if (again?.duplicates) throw new Error(es ? "Hubo otro cobro. Vuelve a revisarlo." : "Another payment was recorded. Review it again.");
+        }
+      }
       router.refresh();
     } catch (error) {
       toast.error(
@@ -51,7 +65,9 @@ export function ReviewNotice({
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <button className={button} disabled={busy} onClick={() => act(true)}>
+      {correctionVersion && <label>{es?"Motivo para corregir el aviso descartado":"Reason for correcting the dismissed notice"}
+        <input className="block w-full rounded border p-2" value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+      <button className={button} disabled={busy || (!!correctionVersion && reason.trim().length < 10)} onClick={() => act(true)}>
         {snooze
           ? es
             ? "Sigue pendiente · recordar en 24 h"
@@ -60,7 +76,7 @@ export function ReviewNotice({
             ? "Confirmar dinero recibido"
             : "Confirm money received"}
       </button>
-      {!snooze && (
+      {!snooze && !correctionVersion && (
         <button className={button} disabled={busy} onClick={() => act(false)}>
           {es
             ? "Descartar aviso sin ingreso"

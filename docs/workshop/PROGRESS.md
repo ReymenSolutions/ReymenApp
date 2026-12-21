@@ -2,6 +2,58 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## C4: WhatsApp listo para conectarse (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).
+
+- **Canal de WhatsApp:** usa el flujo que ya existía (`n8n/workflows/reymen-inbox-whatsapp-twilio.json`). En «Agente IA» queda en Sugerir aunque el chat del sitio esté en Automático; ahora hay una prueba que lo fija.
+- **Avisos de citas** (`src/lib/workshop/appointment-whatsapp.ts`): el reloj los toma de la bandeja de salida y n8n los envía como plantilla. Antes de cada envío se vuelven a leer la versión, el estado y el permiso, y el mensaje va al teléfono autorizado para esa cita, no al actual del contacto. Un aviso de más de un día no sale.
+- **Si n8n rechaza un aviso**, la bandeja lo reintenta. Si no contesta a tiempo, no se repite, para no mandar dos: queda en la bitácora como incierto.
+- **Respuesta del dueño** (`/api/webhooks/n8n/workshop-whatsapp`): usa el mismo servicio que la app. Cada botón lleva una clave firmada por Reymen, que n8n no puede fabricar.
+- **Permiso del cliente:** la casilla del chat aparece sola cuando se encienden los avisos al cliente. Viene sin marcar y es opcional.
+- **BAJA / STOP** llega ahora desde el flujo de WhatsApp, y vale aunque los avisos estén apagados.
+- **Otros negocios que usan el mismo flujo** no cambian: lo nuevo solo se activa con `dueno` en su renglón.
+
+Probado en local con dobles, incluido el código de los nodos de n8n. **NO PROBADO (local):** un n8n real, Twilio, WhatsApp, la aprobación de las plantillas y el recorrido con PostgreSQL.
+
+**Límite conocido:** «enviado» significa que Twilio lo aceptó. Si después no se entrega, se ve en Twilio, no en Reymen.
+
+## Citas del chat: cuatro correcciones antes de los avisos (19 dic 2026)
+
+Rama `claude/wolf-whatsapp`, sin publicar.
+
+- **Dos personas en el mismo navegador.** La sesión guardada de una cita sirve solo para verla, responderla o cancelarla. Conversar o dejar datos empieza una sesión nueva. Si ahí mismo alguien pide otra cita mientras la primera sigue en pie, la ventana lo dice y manda a Agendar cita o a dejar su WhatsApp.
+- **El contacto con una cita en pie no cambia desde el chat.** Si en esa conversación dejan otro nombre u otro número, el contacto queda igual, el equipo ve una nota con los datos nuevos y recibe el aviso de mensaje. Si lo que dejaron fue otra solicitud de cita, su ficha dice quién la pidió. También aplica a quien solo corrige su propio número: el equipo lo confirma y lo cambia.
+- **Tope por teléfono.** Cada solicitud guarda el teléfono con el que se pidió (`phoneKey`, migración aditiva `20270104090000_appointment_request_phone`). Alternar números ya no reinicia la cuenta.
+- **Lo que corrigió el equipo no se pisa** cuando el visitante vuelve a escribir: la conversación nueva copia los datos actuales del contacto y no los modifica.
+- **Reactivar como Programada** tiene su propio texto, en el aviso y en la tarjeta del chat: dice que todavía no está confirmada. Reactivar una cita que pasó por autorización exige el permiso de autorizar citas; cancelarla, no.
+
+**NO PROBADO (local):** la migración y `appointment-requests.integration.test.ts`, que necesitan PostgreSQL.
+
+## C1: chat con IA en tallerwolf.com (19 dic 2026)
+
+Rama `claude/wolf-chat-web`, sin publicar. El chat de muestra del ZIP v8 se conectó a `/api/public/chat`; sigue siendo el único del sitio.
+
+- **Destino:** el endpoint mandaba todo a la organización de Reymen. Ahora Wolf exige que coincidan `WORKSHOP_WOLF_SITE_ORIGIN` y el host que reporta su proxy, y entra a `WORKSHOP_WOLF_ORG_ID`. Si solo coincide uno, o la petición no trae origen, se rechaza con 403; si Wolf no está disponible responde 503. Nunca cae en otra organización.
+- **Cuándo contesta la IA en Wolf:** solo con el canal «Chat web» en Automático. En Sugerir guarda el mensaje y lo deja a una persona. En Apagado responde 503 y la ventana pide el WhatsApp.
+- **WhatsApp del cliente:** entra por `/api/public/leads`, queda en la misma conversación del Inbox (Escalada, con aviso al equipo) y crea su contacto con `doNotContact`, todo en una transacción. El visitante no ocupa cupo del plan antes de eso. Si corrige el teléfono, se actualiza el mismo contacto, salvo que el equipo ya lo haya cambiado a mano; la versión la asigna el servidor, y una pestaña o un reintento atrasados reciben un conflicto visible en vez de un éxito. Con el plan lleno, la conversación queda como pendiente con su teléfono y un aviso, y el reloj de 5 minutos crea el contacto cuando haya cupo. No modifica otros contactos que tengan ese teléfono.
+- **La IA no redacta:** clasifica el mensaje y elige un identificador de un catálogo cerrado (`src/lib/workshop/chat-catalog.ts`), hecho solo con lo publicado en el sitio. El servidor valida el identificador y entrega el texto aprobado en español o inglés. Cualquier otra cosa pasa a una persona. El texto del modelo no llega al visitante ni al Inbox. La ventana muestra siempre que ninguna cita está confirmada hasta que el taller la confirme.
+- **Si el equipo cierra la conversación** y el visitante vuelve a escribir en la misma pestaña, la nueva lleva su nombre, teléfono y contacto vigentes.
+- **Festivos y «¿abren hoy?»** pasan a una persona: el horario publicado no los contesta.
+- **Espera de la IA:** 20 segundos sin reintento, solo en este chat; la ventana espera 45.
+- **Reintentos:** cada mensaje lleva un identificador del navegador; repetirlo devuelve la misma respuesta sin duplicar mensajes.
+- **Una sola respuesta:** el chat ya no entra también a la cola automática, y una respuesta que termina de redactarse cuando la conversación ya la tomó una persona se descarta. Esto corrige también el chat de reymen.mx.
+- **Mensajes sin respuesta:** si un mensaje se guardó y en 10 minutos nadie lo contestó, el reloj lo pasa a una persona.
+- **Límites de Wolf:** 40 mensajes por hora por visitante y 240 entre todos.
+- **Ventana:** celular y escritorio, teclado, lector de pantalla, español e inglés. El texto del servidor se muestra como texto. Si algo falla, el mensaje regresa al cuadro. La conversación se conserva al cambiar de página y se borra al cerrar la pestaña.
+- **Nginx:** rutas exactas para `chat` y `leads`; TEST apunta a `reymen-test-app`.
+
+**Para verlo en TEST:** Wolf necesita los módulos CRM y Agente IA, el canal «Chat web» en Automático, `AI_DRAFT_PROVIDER=mock` y recargar el sitio con `deploy/test/refresh-wolf-site.sh` para aplicar Nginx. La respuesta simulada siempre es la misma.
+
+Probado en local: pruebas unitarias sin base de datos y `e2e/wolf-chat.spec.ts` en Chromium con la API simulada. **NO PROBADO (local):** las pruebas de `src/app/api/public/public-api.test.ts` (requieren PostgreSQL), `nginx -t`, el recorrido con la app real, iPhone/Safari y un lector de pantalla real.
+
+**Pendiente:** revisar con el taller el texto del aviso de privacidad sobre el chat. El aviso ya no promete plazos de conservación ni borrados automáticos, porque el sistema no los aplica; el plazo lo define Reynol. El plazo de 20 días hábiles para responder solicitudes ARCO es un compromiso del taller que ya estaba en el aviso y se conservó.
+
 Incremento de organización de Workshop (27 nov 2026): la pestaña Cotizaciones ahora separa «Nueva cotización» (captura de precios por Owner/Admin) de «Solicitudes recibidas» (bandeja accesible al personal operativo). Las solicitudes web se paginan de 10 en 10 y permanecen consultables tras abrirlas. Abrir el detalle de una solicitud nueva registra `viewedAt` una sola vez; el contador de pendientes baja al actualizar y se consulta cada 30 segundos mientras la pestaña está visible. Owner/Admin/Manager/Agent pueden marcar vista, sin recibir permisos sobre costos ni precios. El estado «Nueva/New» conserva verde; la navegación y las acciones del taller usan rojo. Contactos muestra una tabla con ficha, tipo, origen, vehículo, detalle de solicitudes y enlace al flujo de duplicados/fusión existente en el CRM. Un Lead ya vinculado a Customer se muestra una sola vez como cliente, conservando sus solicitudes web en esa fila. No se modificó la lógica de fusión. Typecheck, lint focalizado y build pasaron; dos pruebas de navegación y conteo pasaron en Vitest. Las pruebas de integración de duplicados no pudieron ejecutarse porque este entorno no tiene PostgreSQL en `localhost:5432`. Falta validar la nueva interacción en TEST real. Pendiente: decidir si el mecánico puede crear un borrador de cotización sin precios; el flujo actual de cotización con precios sigue restringido al administrador por la regla de permisos del piloto.
 
 Incremento posterior a la prueba de formulario del 26 nov 2026: los `datalist` de marca/modelo no abrían un menú utilizable en el navegador móvil del cliente. Se sustituyeron por listas explícitas con buscador en la web v8 y en el formulario de vehículos del portal; se mantiene la opción de escribir una marca/modelo nuevo. El envío confirmado de la web ahora reemplaza el formulario con una tarjeta bilingüe «Solicitud enviada» y botón «Cotizar de nuevo». Se probó localmente en Chromium móvil el despliegue de 27 marcas, 10 modelos de Nissan, ausencia de scroll horizontal y el estado de éxito con reenvío disponible.
@@ -70,7 +122,7 @@ El clon prepara y valida la base candidata antes de sustituir la activa. El sane
 
 El sitio privado de Wolf conserva la IP del visitante cuando la petición llega del proxy de entrada identificado en Docker. El formulario limita a 6 solicitudes por visitante y 120 por organización por hora, y muestra un aviso bilingüe al recibir 429. Las fotos verifican orden, organización y fase antes de procesar el archivo. Se limitan a 30 por orden, 1,000 por organización y 60 intentos por usuario por hora. Cada JPEG nuevo puede ocupar hasta 2 MiB una vez normalizado. El servidor registra rechazos por cuota sin guardar imágenes ni datos del cliente en el log. La cuota se comprueba dentro de la transacción para evitar que dos cargas simultáneas superen el límite.
 
-El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan. Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
+El aviso ES/EN conserva la marca de borrador. Propone 90 días para solicitudes sin orden y 12 meses desde la entrega para fotos, sujetos a confirmación y a los plazos de garantía o legales que correspondan (esos plazos se retiraron del aviso el 19 dic 2026). Quedan pendientes la confirmación de identidad, un correo controlado por Taller Wolf y la política de retención. Los datos existentes se conservan. La retención propuesta no aplica borrado automático.
 
 Pasaron 39 pruebas focalizadas de Workshop y saneamiento con PostgreSQL desechable, lint y typecheck. La prueba local de Nginx confirmó dos IP distintas a través de la cadena de proxy. Se debe comprobar en el VPS que su proxy de entrada identifica al visitante. Después de actualizar la app de TEST, iniciar `deploy/test/refresh-wolf-site.sh` en el mismo bloque para recargar el sitio privado con el proxy resuelto. Si el contenedor de entrada cambia de IP, volver a ejecutar la recarga.
 
@@ -354,3 +406,266 @@ Nuevo [SOLICITUD_307_DIAGNOSTICO.md](SOLICITUD_307_DIAGNOSTICO.md). El 307 no sa
 2026-12-18 — [diseño de chat y citas con autorización del dueño](CHAT_IA_CITAS_DISENO.md). Diseño pendiente de implementación. TEST sin envíos externos.
 
 2026-12-18 — Diseño de citas pendiente de revisión. Se documentó el riesgo actual de recordatorios y el permiso específico para avisos de estado. Sin cambios de código.
+
+## C3: recordatorios de citas sin autorización (19 dic 2026)
+
+`/api/v1/appointments/due-reminders` ya no entrega citas de contactos con `doNotContact` ni reservas con origen `wolf_web` o `wolf_smartcard`, aunque estén confirmadas. Se mantiene así hasta que exista la autorización del dueño (C2). Las citas sin contacto o sin origen se siguen entregando. Es la única ruta que entrega estos recordatorios: `appointment-reminder-sent` solo registra el envío, `leads/due-followups` ya filtraba `doNotContact` y los recordatorios de mantenimiento usan su propio permiso. El filtro actúa al consultar; no retira mensajes que n8n ya hubiera tomado antes.
+
+La prueba de integración cubre exclusiones, valores nulos y aislamiento por organización. **NO PROBADO (local)**: requiere PostgreSQL.
+
+## C2: citas del chat con autorización del dueño (en curso, 19 dic 2026)
+
+Rama `claude/wolf-citas-autorizacion`. Pieza 1: estado `PENDING_APPROVAL` y tabla `AppointmentRequest` (migración aditiva `20261231090000`). Una cita por autorizar aparta su horario, pero queda fuera de recordatorios, Hoy, inicio y reportes, y no se puede confirmar ni reprogramar con las acciones normales. **NO PROBADO (local):** la migración y las pruebas con PostgreSQL.
+
+Pieza 2: servicio `src/lib/workshop/appointment-requests.ts` (pedir, autorizar, proponer, rechazar, responder) con versión, doble toque, auditoría y avisos en la conversación y en la bandeja de salida. El reloj de 5 minutos avisa una vez que la solicitud sigue en revisión y cierra las que llegan a su hora sin respuesta. Pruebas en memoria, en `appointment-requests.test.ts`; las carreras están en `appointment-requests.integration.test.ts`, **NO PROBADO (local)**.
+
+Pieza 3: en la ficha de la cita, dueño y administradores ven Autorizar, Proponer otra hora y Rechazar, cada una con confirmación (permiso `appointments:authorize`). Citas avisa cuántas esperan autorización y la campana las muestra primero. Gerentes y agentes ven el estado, sin botones.
+
+Pieza 4: el cliente pide la cita dentro del chat. La IA solo detecta la intención; el servidor entrega el texto aprobado, la ventana abre el formulario y el servidor valida horario, datos y versión (`/api/workshop/public/appointment-requests`). Arriba de la conversación ve el estado, acepta otra hora o cancela. Si cierra la pestaña, al volver en el mismo navegador ve la respuesta.
+
+Está **apagado por defecto** (`WORKSHOP_WOLF_CHAT_BOOKING_ENABLED`). Apagado, el chat manda a «Agendar cita», como antes. La activación está en `APPOINTMENTS.md`.
+
+Probado en local: pruebas en memoria y e2e en Chromium con la API simulada (`e2e/wolf-citas.spec.ts`). **NO PROBADO (local):** la migración, `appointment-requests.integration.test.ts` y las demás pruebas con PostgreSQL, `nginx -t`, el panel del portal en navegador (solo con pruebas de componente), el recorrido con la app real e iPhone/Safari.
+
+- 19 dic 2026 · U1 · [Auditoría de UX a prueba de errores](UX_FOOLPROOF_AUDITORIA.md), revisión estática con 8 P0, 12 P1 y 3 P2. Capturas y pruebas visuales pendientes.
+
+## 9 diciembre 2026 — Facturación Fase 2A sandbox
+
+Implementación inicial Fase 2A sandbox: esquema/migración, adaptador Facturapi intercambiable, cifrado CSD local, preview/emisión idempotente/conciliación, UI Owner, archivos privados, reenvío y cancelación auditada. No se usaron credenciales ni CSD reales; no se emitió contra PAC ni se desplegó. La aceptación contra sandbox real queda pendiente de credenciales de prueba y validación del contador. Ver informe para límites concretos.
+
+Detalle de operación, variables, decisiones y pendientes: [FACTURACION_2A.md](FACTURACION_2A.md). Auditoría previa: [FACTURACION_2A_AUDITORIA.md](FACTURACION_2A_AUDITORIA.md).
+
+Verificación local de la entrega fiscal: migración desde cero en PostgreSQL desechable, 46 pruebas aprobadas (9 archivos), tipos, lint y build aprobados. Incluye doble clic concurrente, timeout, rechazo corregible, CSD sintético, límites de Owner/tenant y regresión de Talleres. Pendiente integración con sandbox real del PAC y aceptación visual autenticada; no desplegado.
+
+
+### Cierre técnico independiente — Fase 2A
+
+Cierre independiente sin datos del cliente: 56 pruebas de unidad/integración y 8 Playwright autenticadas (móvil/escritorio, claro/oscuro) aprobadas localmente. Corregidos contraste por tema global, enlaces firmados bloqueados por proxy, motivo pendiente al recargar, edición del borrador, autorización ligada a revisión y cobro vigente, y respuestas tardías de leases. Añadidos preflight y CI fiscal dedicado. Sin emisión ni mensajes reales; integración PAC permanece pendiente de credenciales sandbox. Ver [FACTURACION_2A.md](FACTURACION_2A.md) para reproducir pruebas y lista de insumos externos.
+
+Owner fiscal exige usuario vigente en BD y sesión directa; no suplantación. Verificadas revisiones, lease fencing y consistencia por concepto antes de enviar al PAC.
+
+### 2026-12-19 — F1, integración de facturación en codex/wolf-fiscal-integracion
+
+Merge de la rama fiscal `5022772` sobre `e259d73`. En Prisma conservamos íntegro el bloque de Reventa y agregamos los cinco modelos fiscales, sus relaciones inversas, el índice compuesto de Customer y campos opcionales en conceptos. En el proxy mantuvimos el feed y las demás protecciones. Solo GET a la ruta exacta de PDF o XML con token no vacío llega sin sesión al verificador original `verifyFiscalFile`. Este registro conserva las dos cronologías. Las cifras del 9 de diciembre pertenecen a la rama anterior.
+
+Se ordenó la migración fiscal después de Reventa sin alterar su SQL. **No ejecutar deploy sobre una base con la migración anterior sin revisar el historial**. Ver [decisión](DECISIONS.md) y [comandos para la nube](FACTURACION_F1.md). La interfaz fiscal admite español e inglés. El sandbox permanece apagado por defecto.
+
+- PASA en WSL con Node 22.24.0 y Prisma 6.19.3. `npx prisma validate`, `npx prisma generate`, `npx tsc --noEmit -p .`, ESLint en 30 archivos TS/TSX y `git diff --cached --check`. Para Prisma se usó `DATABASE_URL=postgresql://localhost:5432/f1_ficticia`.
+- PASA `npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop/FiscalForms.test.tsx --exclude '**/*.integration.test.ts'`. 65/65 en 16 archivos, 16 fiscales de biblioteca, 3 de formularios, 16 del proxy y 30 adicionales de Talleres.
+- El preflight sin configuración bloqueó las siete condiciones previstas, salida 1. Playwright enumeró 8 casos con `--list`. El workflow fiscal usa PostgreSQL 16 desechable, datos sintéticos y ningún secreto PAC. Playwright fuerza asociaciones PAC vacías. Los scripts de fixtures exigen base local `fiscal_browser_test` y consentimiento explícito. El workflow fiscal corre en PR según rutas o al subir a main. Este push de rama no lo dispara.
+- **NO PROBADO (local)**. PostgreSQL, historial y deploy en los tres escenarios, comparación de esquemas, bloqueo del índice de Customer, cuatro archivos de integración con base y ejecución de Playwright. CI pendiente. Sin llamadas al PAC, timbrado, despliegue ni activación. F2 y F3 fuera de este cambio.
+
+### 2026-12-19 · Correcciones de revisión F1
+
+Se reprodujo el redondeo de 100.03 más 100.03 con IVA 32.00 y total 232.06. Pruebas con dobles cubren discrepancia de total, documento cancelado en el PAC, conciliación inactiva, cancelación 400/422 frente a 409/5xx y pérdida de respuesta, y los dos bloqueos de Caja. Ver DECISIONS. Se corrigió el inventario de Reventa y se documentó el fallo esperado de un deploy sin conciliar la migración anterior.
+
+En la nube, usar PostgreSQL desechable y repetir los comandos de FACTURACION_F1.md desde el commit F1 para el ensayo histórico. Para esta rama usar una base nueva, sin secretos, bajo el mismo aislamiento. Ejecutar en la raíz con las dependencias instaladas y PostgreSQL local desechable configurado como en F1.
+
+```bash
+set -euo pipefail
+createdb -h 127.0.0.1 -U postgres wolf_fiscal_completa
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_completa
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/lib/workshop src/components/workshop src/proxy.test.ts
+```
+
+NO PROBADO (local) PostgreSQL, Nginx, Playwright y Facturapi. Para la configuración de staging, validar en contenedor aislado con el servicio app de pruebas disponible mediante `nginx -t` y comprobar que una descarga con token sintético no figure en access.log.
+
+PASA localmente en la corrección de F1. Prisma validate y generate, TypeScript, ESLint de los archivos TS/TSX modificados y 82 de 82 pruebas en 23 archivos sin PostgreSQL.
+
+### 2026-12-19 · F2, recorrido automático simulado
+
+`npx vitest run src/lib/workshop/fiscal/flow.test.ts` pasó 2 de 2 recorridos en memoria. Se ejercitan las acciones, comprobación de acceso, vista previa persistida, confirmación, doble toque, timbrado, rutas GET de PDF y XML, rechazo a otro tenant y a un agente y cancelación con motivo. El segundo caso pierde la respuesta después de emitir y recupera por identidad con una sola emisión. El proveedor, sesión, base y archivos son sintéticos. PASA la suite sin base, 84 de 84 en 24 archivos. NO PROBADO (local) el bloqueo concurrente real y la entrega contra un PAC. La prueba PostgreSQL existente de concurrencia se incluye en el comando de nube anterior.
+
+### 2026-12-19 · F3a
+
+Elección bilingüe de tarjeta al facturar. Los dos casos nuevos del recorrido F2 exigen elección explícita y verifican que Caja conserva TARJETA. Pasan 86 pruebas sin base en 24 archivos. PostgreSQL y PAC siguen NO PROBADO (local).
+
+### 2026-12-19 · F3b
+
+Desde Facturar en la orden, abrir la simulación de PPD, revisar el receptor y confirmar la vista previa. Seleccionar después cada cobro confirmado para simular su complemento. El historial se conserva en la orden. Pruebas en memoria cubren dos parcialidades, tarjeta, saldo final, exceso y reintento. Prisma validate y generate pasaron. La migración 20270102090000_workshop_fiscal_simulations agrega dos tablas sin alterar migraciones anteriores. NO PROBADO (local) deploy, concurrencia PostgreSQL, navegador y PAC. Para la nube usar los comandos de la sección de correcciones F1 de este archivo, que incluyen fiscal.integration.test.ts. No usar el recuento histórico de 130 migraciones para esta rama.
+
+### 2026-12-19 · F3c
+
+La orden permite identificar un cobro histórico como anticipo de prueba, confirmar el receptor y aplicar importes contra el remanente. Se bloquean excesos y reintentos duplicados. Esta pieza simula la aplicación a la orden identificada, sin timbrar ni crear un egreso en Caja. Pruebas locales con importes 50, 30 y 20. Para PostgreSQL seguir la verificación de nube de esta rama. NO PROBADO (local) base, navegador y PAC.
+
+### 2026-12-19 · F3d
+
+Nota de crédito simulada desde la orden. Se comprueba UUID, motivo, saldo acreditable, desglose neto e IVA y reintento. Pasan 90 pruebas locales en 25 archivos. NO PROBADO (local) concurrencia de PostgreSQL, navegador y PAC.
+
+### 2026-12-19 · F3e y verificación de la rama completa
+
+En Facturación, abrir la simulación global, elegir un día cerrado y un emisor, comprobar las propuestas del receptor y capturar el CP. La vista previa bilingüe muestra los importes por ticket y se invalida al editar. La confirmación reserva esas órdenes de prueba. Las simulaciones de F3b a F3e no llaman al proveedor, no producen CFDI válidos, archivos PAC ni efectos en Caja y no tienen reversión automática. Usar únicamente datos desechables. Las preguntas fiscales y referencias oficiales están en DECISIONS.
+
+Verificación reproducible desde la raíz de esta rama con Node 22 y sin datos del taller
+
+```bash
+set -euo pipefail
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 146ad0f HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run src/lib/workshop src/proxy.test.ts src/components/workshop --exclude '**/*.integration.test.ts'
+```
+
+**NO PROBADO (local)**. Migraciones, pruebas de integración con PostgreSQL, Nginx, navegador y proveedor externo. Se enumeraron ocho casos Playwright sin ejecutarlos. En nube usar el bloque anterior de «Correcciones de revisión F1» para una base nueva, incluida la suite fiscal de PostgreSQL que ahora prueba concurrencia de PPD, global, anticipo y nota. Para verificar la actualización desde F1 y el navegador con bases independientes, en un clúster local de pruebas desechable con rol postgres ya configurado y sin credenciales externas, ejecutar lo siguiente. Instalar el navegador antes de bloquear salidas externas y dejar únicamente loopback para las pruebas.
+
+```bash
+set -euo pipefail
+npx playwright install --with-deps chromium
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres NEXT_TELEMETRY_DISABLED=1
+createdb wolf_fiscal_desde_f1
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/wolf_fiscal_desde_f1
+tmp=$(mktemp -d)
+git archive 146ad0f prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+npx prisma migrate deploy
+npx prisma migrate status
+npx prisma migrate deploy
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+npx prisma migrate deploy
+FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts
+```
+
+El segundo deploy desde F1 debe agregar solo 20270102090000_workshop_fiscal_simulations y el tercero no debe aplicar nada. La rama cuenta con 131 migraciones. Si la base conserva la migración fiscal de nombre anterior, detenerse antes de deploy y consultar FACTURACION_F1.md. El ensayo histórico con tres bases y 130 migraciones corresponde al commit 146ad0f. No se autoriza llamar a Facturapi en esta fase. Para comprobar la simulación de respuestas del PAC en la nube basta `npx vitest run src/lib/workshop/fiscal/flow.test.ts src/lib/workshop/fiscal/recovery.test.ts`.
+
+PASA localmente en la rama completa. Prisma validate y generate, TypeScript, ESLint sobre los 18 archivos TS/TSX cambiados respecto de 146ad0f y 92 de 92 pruebas sin base en 26 archivos. El resultado incluye el formulario global en inglés y la invalidación de la vista previa. Los comandos Bash de nube se revisaron sintácticamente, sin ejecutar migraciones.
+
+## 19 dic 2026 · Revisión fiscal F1–F3 en codex/wolf-fiscal-completa
+
+Se integró TEST 3d7d821 por merge 7f46889 sin conflictos, conservando las citas y la documentación. Sin cambios propios en Reventa, Loyalty, producción ni servidores. Facturación sigue apagada por defecto. **Primero migrar y comprobar el esquema, después publicar, incluso apagada.** Ver [comandos de la nube y protocolo del PAC](FACTURACION_F3.md) y [decisiones vigentes](DECISIONS.md).
+
+- A y C en 2ec46d1 y 4daa447. Un único cálculo provisional basado en el envío bloquea diferencias antes de emitir y explica ambos importes. Una cancelación sin estado inicial se puede reintentar sin dejarla como solicitada. Se conservan las solicitudes de resultado incierto.
+- B y F3 en 0d5b3bf, 13b2c38, 9250283 y 91e4c1f. Las simulaciones no impiden facturar, cancelar o devolver. Hay anulación auditada sin borrar ejercicios. La global indica plazo, CP, folios afectados y exclusiones. El complemento muestra base, IVA acumulado por diferencias, vencimiento y cobros previos. Los textos en ambos idiomas advierten que los ejercicios carecen de validez fiscal y la vista previa identifica propuestas por concepto.
+- Prisma validate y generate, TypeScript y ESLint de los 17 archivos TS/TSX cambiados pasaron. ESLint completo dio 0 errores y 71 avisos. Vitest sin base pasó 115 de 115 en 28 archivos. Incluye 55 fiscales en 10 archivos. Playwright enumeró ocho casos sin ejecutarlos.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/f3_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff 7f89926 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts --exclude '**/*.integration.test.ts'
+npx vitest run src/lib/workshop/fiscal src/components/workshop/Fiscal*.test.tsx --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.fiscal.config.ts --list
+```
+
+**NO PROBADO (local)** para PostgreSQL, las 132 migraciones, integración, concurrencia real, ejecución de Playwright, Nginx y Facturapi. La suite de recordatorios de citas incorporada desde TEST requiere PostgreSQL pese al nombre route.test.ts. Falló la preparación local y quedaron ocho casos sin ejecutar, fuera del recuento anterior. No se ha demostrado la regla de redondeo del PAC ni se ha autorizado activar el sandbox.
+
+## U2 · Ocho P0 del 19 de diciembre de 2026
+
+Rama codex/wolf-ux-p0 desde e4f6151. Se reprodujeron por lectura los ocho recorridos. Compras y cotización manual ahora recuperan el intento, y la orden y la cotización comparten el recibo del abono. Se conservan capturas al detectar conflictos en solicitud o recepción y se bloquea el avance con cambios pendientes. El catálogo usa consultas paginadas. El mismo borrador permite completar la identificación o justificar excepciones. Las migraciones aditivas de las 09:00, 09:10 y 09:20 del 5 de enero de 2027 deben preceder a la publicación del código.
+
+Vitest sin base pasó 121 pruebas en 32 archivos, incluido el texto extraído de los PDF genérico y Wolf. **NO PROBADO (local)** PostgreSQL, migraciones, dos sesiones reales, aplicación en móvil y Playwright. Se enumeraron ocho recorridos a 390 px en playwright.workshop-ux.config.ts. Ensayo en nube en un clúster nuevo de PostgreSQL local desechable, sin accesos externos tras instalar dependencias, con rol postgres autorizado y bases aún inexistentes.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/workshop_ux_test
+export TEST_DATABASE_URL="$DATABASE_URL" WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+npm ci
+npx playwright install --with-deps chromium
+createdb workshop_ux_test
+npx prisma validate
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx vitest run --no-file-parallelism src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/actions/workshop.integration.test.ts src/app/api/workshop src/proxy.test.ts
+createdb fiscal_browser_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/fiscal_browser_test
+export TEST_DATABASE_URL="$DATABASE_URL" FISCAL_E2E_DISPOSABLE=true
+npx prisma migrate deploy
+npx playwright test --config=playwright.workshop-ux.config.ts
+```
+
+Usar un clúster limpio por ensayo. La configuración de navegador reutiliza el sembrado sintético local con facturación deshabilitada. Revisar doble toque, respuesta perdida, recarga y nueva operación intencionada con dos pestañas y dos cuentas. Para la segunda organización comprobar que no se recuperan resultados ni se modifican datos del primer taller. En particular verificar una sola compra con su egreso, un recibo por abono, conservación del precio de la segunda captura, checklist combinado, diagnóstico actualizado antes del avance, pieza 201 y PDF con ambas excepciones.
+
+## U2 · Cierre de revisión y recorridos del taller
+
+Rama `codex/wolf-ux-p0`, desde `e4f6151`. El corte de los ocho P0 fue `2bc66bf`. Tras los once P1 previos a Citas, la revisión se contrastó de nuevo con `d483b11`. Los hallazgos B1, B2 y B4 seguían presentes. B3 era correcto en el corte revisado y la conversión ya estaba corregida en P1-14. Se amplió la prueba hasta la entrega. Cada pieza se subió por separado.
+
+| Área | Resultado |
+|---|---|
+| B1 a B4 | `9131725` conserva el segundo formulario con decisión expresa. `c1e6765` muestra, busca y contrasta identificaciones. `1effb1a` cubre odómetro ilegible hasta cobrar y entregar con lectura. `bbb12d5` limpia excepciones al emitir. |
+| M1, M2, M3 y M5 | `60e9dbc`, `555ed39`, `3b3de53`, `90aae02`. Recibo actualizado en dos pestañas, conflicto de la misma respuesta con elección, espera antes de capturar y revisión recuperable. M4 y M6 quedan como limitaciones documentadas en DECISIONS. |
+| P1-09 a P1-14 | Descarte de solicitud con resultado real, lectura de km, contraste de identificadores, vista previa del folio, medio y prueba de aprobación, recepción completa y lectura ausente con motivo. |
+| P1-15 a P1-20 | Confirmación y corrección de crédito o aviso descartado con auditoría, entrega expresa, cancelación con vigencia de la cita, Caja con folio, hora y totales filtrados y compra con desglose previo calculado por el servidor. |
+| Citas | Unión de `origin/claude/wolf-whatsapp` en `74ff814` mediante `d6a0e5c`, sin conflictos de texto. P1-18 en `9e1667a`. Se probaron también autorización de reactivación, versión y avisos con base en memoria. |
+| Mecánico | `0bd44a9`. Propuesta separada sin precios, validación estricta, recuperación por autor y organización, una sola cotización administrativa y PDF protegido. |
+| P2-21 a P2-23 | `c8f4cc5`, `f0ccf3a`, `baea59a`. Código de refacción con enlace, contactos paginados en móvil y origen, advertencia y deshacer en borradores. |
+| CI | `d799ffd` añade `.github/workflows/workshop-ux.yml` para PR, push a main o ejecución manual. PostgreSQL temporal, Chromium y credenciales sintéticas locales. `23b4647` amplía las pruebas con correcciones tras respuesta perdida. El workflow no se dispara automáticamente en los pushes de esta rama. |
+
+**Comprobación local.** Prisma validó el esquema y generó el cliente. TypeScript sin errores. ESLint sobre los archivos TypeScript modificados dio cero errores y dos advertencias de variables sin uso incorporadas desde la unión. ESLint completo dio cero errores y 78 advertencias. Pasaron 401 pruebas sin PostgreSQL en 46 archivos. Playwright enumeró 19 recorridos en Chromium a 390 px. Contarlos no acredita su ejecución.
+
+```bash
+export DATABASE_URL=postgresql://localhost:5432/ux_ficticia
+npx prisma validate
+npx prisma generate
+npx tsc --noEmit -p .
+git diff e4f6151 HEAD --name-only -z -- '*.ts' '*.tsx' | xargs -0 npx eslint
+npx eslint .
+npx vitest run src/lib/workshop src/components/workshop src/actions/workshop.test.ts src/app/api/workshop src/proxy.test.ts src/actions/appointments-chat.test.ts src/components/appointments --exclude '**/*.integration.test.ts'
+DATABASE_URL=postgresql://127.0.0.1:5432/fiscal_browser_test FISCAL_E2E_DISPOSABLE=true npx playwright test --config=playwright.workshop-ux.config.ts --list
+```
+
+**NO PROBADO (local)** PostgreSQL, las 142 migraciones, concurrencia real, navegador con la aplicación, compilación de producción, matriz completa de CI e integraciones externas. No se activó ninguna función fiscal. En nube usar un clúster local desechable sin datos del taller, Node 22 y Chromium. Ejecutar el bloque de «U2 · Ocho P0» para la base nueva y el navegador, ahora con 19 recorridos. Además, en otra base nueva del mismo clúster, correr la matriz general y comprobar las integraciones de Citas.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+unset FISCAL_E2E_DISPOSABLE
+export WORKSHOP_FISCAL_SANDBOX_ENABLED=false
+createdb reymen_ops_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/reymen_ops_test
+export TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma migrate deploy
+npx prisma migrate status
+npx vitest run --no-file-parallelism src/actions/workshop.integration.test.ts src/actions/appointments.test.ts src/lib/workshop/appointment-requests.integration.test.ts
+npm test
+npm run build
+```
+
+Ensayar también la actualización desde el corte fiscal, en una base nueva. El historial previo ya contiene la migración fiscal y las simulaciones. Verificar las diez pendientes, la identidad física de la tabla de órdenes, la lectura, los folios, IVA y saldo. La comprobación separada de la restricción y las condiciones de reversa están en DECISIONS.
+
+```bash
+set -euo pipefail
+export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+createdb ux_upgrade_test
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/ux_upgrade_test
+tmp=$(mktemp -d)
+git archive e4f6151 prisma/schema.prisma prisma/migrations | tar -x -C "$tmp"
+npx prisma migrate deploy --schema "$tmp/prisma/schema.prisma"
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+INSERT INTO "Organization" (id,name,slug,"n8nWebhookSecret","updatedAt") VALUES ('ux','Prueba','ux-test',gen_random_uuid()::text,now());
+INSERT INTO "Customer" (id,"organizationId",phone,"phoneKey","updatedAt") VALUES ('u-c','ux','8180000000','8180000000',now());
+INSERT INTO "WorkshopVehicle" (id,"organizationId","customerId","updatedAt") VALUES ('u-v','ux','u-c',now());
+INSERT INTO "WorkshopQuote" (id,"organizationId","customerId","vehicleId","servicioTitulo",folio,"subtotalNeto",iva,total,"updatedAt")
+VALUES ('u-q','ux','u-c','u-v','Prueba','UX-TW',100,16,116,now());
+INSERT INTO "WorkshopWorkOrder" (id,"organizationId","customerId","vehicleId","quoteId",folio,"kilometrajeIngreso",saldo,"updatedAt")
+VALUES ('u-o','ux','u-c','u-v','u-q','UX-WO',43210,116,now());
+SQL
+snapshot_ux() {
+  psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+SELECT pg_relation_filenode('"WorkshopWorkOrder"'::regclass), o.folio, o."kilometrajeIngreso", o.saldo, q.folio, q."subtotalNeto", q.iva, q.total
+FROM "WorkshopWorkOrder" o JOIN "WorkshopQuote" q ON q.id=o."quoteId" WHERE o.id='u-o';
+SQL
+}
+previous=$(snapshot_ux)
+applied() { psql -XAt -v ON_ERROR_STOP=1 "$DATABASE_URL" -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'; }
+count=$(applied)
+npx prisma migrate deploy
+npx prisma migrate status
+test "$(( $(applied) - count ))" -eq 10
+test -n "$previous" && test "$previous" = "$(snapshot_ux)"
+npx prisma migrate deploy
+```
+
+Con dos cuentas y dos organizaciones repetir pérdida de respuesta y doble toque en compra, abono y cotización. Probar el cambio de método o de importe, la consulta tras volver al navegador y un segundo movimiento deliberado. Probar también las dos elecciones ante el mismo dato de recepción, los dos autos sin placas, el PDF tras completar otro borrador, entrega con lectura rehabilitada y sin ella, una cita reprogramada en otra sesión sin doble aviso y acceso directo del mecánico al PDF. Confirmar inglés y español con teclado abierto a 390 px. El CI general se mantiene aparte.

@@ -8,6 +8,7 @@ import { fmtMoney, STATUS_LABEL, tr, type Lang } from "@/lib/resale/labels";
 import type { ResaleRevision } from "@/lib/resale/revisions";
 import { btnPrimary, btnSoft } from "./ui";
 import { useProductRevisionReview } from "./ProductRevisionReview";
+import { useResaleReview } from "./UnsavedChanges";
 import { useFreshRefresh } from "./useFreshRefresh";
 
 const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
@@ -21,7 +22,7 @@ const INQUIRY_LABEL: Record<string, { es: string; en: string }> = {
 export function useResaleConflict(onReview?: (current: ResaleRevision, renderedVersion: number) => void) {
   const refresh = useFreshRefresh();
   const productReview = useProductRevisionReview();
-  const [reviewing, setReviewing] = useState(false);
+  const { reviewing, review } = useResaleReview();
   const [notice, setNotice] = useState<{ current: ResaleRevision; keep?: (current: ResaleRevision) => void; explanation?: string } | null>(null);
   return {
     notice,
@@ -33,25 +34,30 @@ export function useResaleConflict(onReview?: (current: ResaleRevision, renderedV
       const apply = (current: ResaleRevision, renderedVersion = current.version) => {
         onReview?.(current, renderedVersion);
         setNotice(null);
-        setReviewing(false);
       };
       const { current } = notice;
-      if (current.kind !== "product" || productReview?.id !== current.id) {
-        apply(current);
-        void refresh();
-        return;
-      }
-      setReviewing(true);
       try {
-        const latest = await reviewResaleProduct(current.id);
-        if (latest.deleted) {
-          apply(latest);
-          return;
-        }
-        productReview.adopt({ version: latest.version, apply: (renderedVersion) => apply(latest, renderedVersion) });
+        await review(async () => {
+          if (current.kind !== "product" || productReview?.id !== current.id) {
+            apply(current);
+            await refresh();
+            return;
+          }
+          const latest = await reviewResaleProduct(current.id);
+          if (latest.deleted) {
+            apply(latest);
+            return;
+          }
+          await new Promise<void>((resolve) => productReview.adopt({
+            version: latest.version,
+            apply: (renderedVersion) => {
+              apply(latest, renderedVersion);
+              resolve();
+            },
+          }));
+        });
       } catch (error) {
         toast.error(getErrorMessage(error, "No se pudieron cargar los cambios. Vuelve a intentar."));
-        setReviewing(false);
       }
     },
   };

@@ -176,22 +176,90 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
       <header class="chat-head">
         <span class="chat-avatar" aria-hidden="true"><img src="assets/logo-sm.webp" alt="" width="240" height="248" loading="lazy"></span>
         <span class="chat-who">
-          ${tag("strong", "ch.title", "Asistente Wolf", "Wolf Assistant", 'id="chat-title"')}
-          <span class="chat-status"><i></i>${tag("span", "ch.status", "En línea", "Online")}</span>
+          ${tag("strong", "ch.title", "Asistente Wolf", "Wolf Assistant", 'id="chat-title" tabindex="-1"')}
+          ${tag("span", "ch.status", "Asistente virtual", "Virtual assistant", 'class="chat-status"')}
         </span>
         <button class="chat-close" id="chat-close" type="button" ${aria("ch.close", "Cerrar chat", "Close chat")}><svg aria-hidden="true"><use href="#i-x"/></svg></button>
       </header>
-      <div class="chat-log" id="chat-log" aria-live="polite">
-        ${tag("p", "ch.hello", "¡Hola! Soy el asistente de Taller Wolf. ¿En qué te puedo ayudar hoy?", "Hi! I’m the Taller Wolf assistant. How can I help you today?", 'class="msg bot"')}
+      ${tag("p", "ch.notice", "Ninguna cita está confirmada hasta que el taller la confirme.", "No appointment is confirmed until the shop confirms it.", 'class="chat-notice" id="chat-notice"')}
+      <section class="chat-appt" id="chat-appt" tabindex="-1" ${aria("cb.card", "Tu cita", "Your appointment")} hidden>
+        <p id="chat-appt-text" role="status"></p>
+        <div class="chat-appt-actions" id="chat-appt-actions"></div>
+      </section>
+      <div id="chat-scroll">
+      <div class="chat-log" id="chat-log" role="log" aria-live="polite" tabindex="0" ${aria("ch.log", "Conversación", "Conversation")}>
+        ${tag("p", "ch.hello", "¡Hola! Soy el asistente virtual de Taller Wolf. ¿En qué te puedo ayudar hoy?", "Hi! I’m the Taller Wolf virtual assistant. How can I help you today?", 'class="msg bot"')}
       </div>
       <div class="chat-quick" id="chat-quick">
-        ${tag("button", "ch.q1", "Quiero una cotización", "I’d like a quote", 'type="button"')}
-        ${tag("button", "ch.q2", "Horario y ubicación", "Hours and location", 'type="button"')}
-        ${tag("button", "ch.q3", "Mi auto hace un ruido", "My car makes a noise", 'type="button"')}
+        ${tag("button", "ch.q1", "Servicios", "Services", 'type="button"')}
+        ${tag("button", "ch.q2", "Horario", "Hours", 'type="button"')}
+        ${tag("button", "ch.q3", "Ubicación", "Location", 'type="button"')}
+        ${tag("button", "ch.q4", "Cotizar", "Get a quote", 'type="button"')}
+        ${tag("button", "ch.q5", "Agendar cita", "Book a visit", 'type="button"')}
+        ${tag("button", "ch.q6", "Garantía", "Warranty", 'type="button"')}
       </div>
+      <div class="chat-foot" id="chat-foot">
+        ${tag("button", "cb.open", "Pedir una cita", "Request an appointment", 'class="chat-person" id="chat-book" type="button" hidden')}
+        ${tag("button", "ch.person", "Hablar con una persona", "Talk to a person", 'class="chat-person" id="chat-person" type="button"')}
+        ${tag("p", "ch.note", 'Las respuestas son automáticas y pueden tener errores. El taller confirma los precios. Guardamos la conversación para atenderte. <a href="privacidad.html">Aviso de privacidad</a>.', 'Replies are automatic and may contain mistakes. The shop confirms prices. We save this conversation to assist you. <a href="privacidad.html">Privacy notice</a>.')}
+      </div>
+      </div>
+      <div class="chat-alert" id="chat-alert" role="alert" hidden></div>
       <form class="chat-form" id="chat-form" autocomplete="off">
-        <input id="chat-input" type="text" maxlength="500" placeholder="Escribe tu mensaje…" data-i18n-ph="ch.ph" ${aria("ch.input", "Mensaje", "Message")}>
+        <input id="chat-input" type="text" maxlength="500" enterkeyhint="send" placeholder="Escribe tu mensaje…" data-i18n-ph="ch.ph" ${aria("ch.input", "Mensaje", "Message")}>
         <button type="submit" ${aria("ch.send", "Enviar", "Send")}><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+      </form>
+      <form class="chat-contact" id="chat-contact" aria-labelledby="chat-contact-title" novalidate hidden>
+        ${tag("h4", "ch.cTitle", "Llama o deja tus datos", "Call or leave your details", 'id="chat-contact-title" tabindex="-1"')}
+        <a class="chat-action" href="tel:+528711079931">${tag("span", "ch.call", "Llamar al taller", "Call the shop")} · 871 107 9931</a>
+        ${tag("p", "ch.cText", "Una persona del taller te escribirá.", "Or leave your details for a WhatsApp message.")}
+        <label for="chat-name">${tag("span", "ch.cName", "Nombre", "Name")}</label>
+        <input id="chat-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-name-error">
+        <p class="chat-field-error" id="chat-name-error"></p>
+        <label for="chat-phone">WhatsApp</label>
+        <input id="chat-phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" aria-describedby="chat-phone-error">
+        <p class="chat-field-error" id="chat-phone-error"></p>
+        <label for="chat-message">${tag("span", "ch.cMessage", "Mensaje (opcional)", "Message (optional)")}</label>
+        <textarea id="chat-message" maxlength="500" rows="2"></textarea>
+        <div class="chat-trap" aria-hidden="true"><input id="chat-web" type="text" tabindex="-1" autocomplete="off"></div>
+        <label class="chat-consent"><input id="chat-consent" type="checkbox" aria-describedby="chat-consent-error">${tag("span", "ch.cConsent", 'Acepto que Taller Wolf use estos datos para contactarme sobre mi consulta. <a href="privacidad.html">Aviso de privacidad</a>', 'I agree that Taller Wolf may use these details to contact me about my inquiry. <a href="privacidad.html">Privacy notice</a>')}</label>
+        <p class="chat-field-error" id="chat-consent-error"></p>
+        <p class="chat-contact-status" id="chat-contact-status" role="alert"></p>
+        <div class="chat-contact-actions">
+          ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-contact-back" type="button"')}
+          ${tag("button", "ch.cSend", "Enviar datos", "Send details", 'class="btn btn-red btn-sm" type="submit"')}
+        </div>
+      </form>
+      <form class="chat-contact" id="chat-booking" aria-labelledby="chat-booking-title" novalidate hidden>
+        ${tag("h4", "cb.title", "Pide tu cita", "Request your appointment", 'id="chat-booking-title" tabindex="-1"')}
+        ${tag("p", "cb.text", "Apartamos el horario mientras el taller autoriza tu solicitud. La respuesta sale en este chat: vuelve a abrirlo para verla.", "We hold the time while the shop reviews your request. The answer appears in this chat: open it again to see it.")}
+        ${tag("p", "cb.noWa", "Por ahora no mandamos avisos por WhatsApp.", "For now we don’t send WhatsApp updates.", 'id="chat-b-nowa"')}
+        <label for="chat-b-date">${tag("span", "cb.date", "Día de llegada", "Arrival date")}</label>
+        <input id="chat-b-date" type="date" aria-describedby="chat-b-time-error">
+        <label for="chat-b-time">${tag("span", "cb.time", "Horario de llegada", "Arrival time")}</label>
+        <select id="chat-b-time" aria-describedby="chat-b-time-error" disabled></select>
+        <p class="chat-field-error" id="chat-b-time-error" role="status"></p>
+        <label for="chat-b-name">${tag("span", "ch.cName", "Nombre", "Name")}</label>
+        <input id="chat-b-name" type="text" maxlength="120" autocomplete="name" aria-describedby="chat-b-name-error">
+        <p class="chat-field-error" id="chat-b-name-error"></p>
+        <label for="chat-b-phone">WhatsApp</label>
+        <input id="chat-b-phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" aria-describedby="chat-b-phone-error">
+        <p class="chat-field-error" id="chat-b-phone-error"></p>
+        <label for="chat-b-make">${tag("span", "cb.make", "Marca (opcional)", "Make (optional)")}</label>
+        <input id="chat-b-make" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-model">${tag("span", "cb.model", "Modelo (opcional)", "Model (optional)")}</label>
+        <input id="chat-b-model" type="text" maxlength="80" autocomplete="off">
+        <label for="chat-b-notes">${tag("span", "cb.notes", "¿Qué necesita tu auto? (opcional)", "What does your vehicle need? (optional)")}</label>
+        <textarea id="chat-b-notes" maxlength="500" rows="2"></textarea>
+        <div class="chat-trap" aria-hidden="true"><input id="chat-b-web" type="text" tabindex="-1" autocomplete="off"></div>
+        <label class="chat-consent"><input id="chat-b-consent" type="checkbox" aria-describedby="chat-b-consent-error">${tag("span", "cb.consent", 'Acepto el uso de mis datos para gestionar esta cita. <a href="privacidad.html">Aviso de privacidad</a>', 'I consent to using my details to manage this appointment. <a href="privacidad.html">Privacy notice</a>')}</label>
+        <p class="chat-field-error" id="chat-b-consent-error"></p>
+        <label class="chat-consent" id="chat-b-wa-row" hidden><input id="chat-b-wa" type="checkbox">${tag("span", "cb.wa", "Quiero recibir por WhatsApp los avisos de esta cita: si la confirman, la cambian o la cancelan. Es opcional y puedo responder BAJA.", "Send me WhatsApp updates about this appointment: if it is confirmed, changed or cancelled. This is optional and I can reply STOP.")}</label>
+        <p class="chat-contact-status" id="chat-booking-status" role="alert"></p>
+        <div class="chat-contact-actions">
+          ${tag("button", "ch.cBack", "Volver", "Back", 'class="btn btn-ghost btn-sm" id="chat-booking-back" type="button"')}
+          ${tag("button", "cb.send", "Pedir cita", "Request", 'class="btn btn-red btn-sm" type="submit"')}
+        </div>
       </form>
     </section>
     <button class="chat-fab" id="chat-fab" type="button" aria-expanded="false" aria-controls="chat-panel" ${aria("ch.open", "Abrir chat", "Open chat")}>
@@ -204,7 +272,7 @@ function tail({ waFloat, vehicleCatalogEnabled }) {
   </button>
   <div class="cookie" id="cookie" role="dialog" aria-labelledby="cookie-title" hidden>
     ${tag("h4", "c.title", "Tu privacidad", "Your privacy", 'id="cookie-title"')}
-    ${tag("p", "c.text", 'Esta página solo guarda en tu navegador el tema y el idioma que elegiste. El mapa de Google se carga únicamente si lo permites. <a href="cookies.html">Más información</a>.', 'This site only stores your chosen theme and language in your browser. The Google map only loads if you allow it. <a href="cookies.html">Learn more</a>.')}
+    ${tag("p", "c.text", 'Esta página guarda en tu navegador tus preferencias y, si usas el chat, la conversación hasta que cierres la pestaña. El mapa de Google se carga únicamente si lo permites. <a href="cookies.html">Más información</a>.', 'This site stores your preferences in your browser and, if you use the chat, the conversation until you close the tab. The Google map only loads if you allow it. <a href="cookies.html">Learn more</a>.')}
     <div class="cookie-actions">
       ${tag("button", "c.essential", "Solo lo necesario", "Essentials only", 'class="btn btn-ghost btn-sm" type="button" data-consent="essential"')}
       ${tag("button", "c.all", "Permitir mapa", "Allow map", 'class="btn btn-red btn-sm" type="button" data-consent="all"')}
@@ -478,20 +546,21 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Responsable</h2>
         <p><strong>Taller Wolf</strong> (en adelante, "el Taller"), con domicilio en Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, México, es responsable del tratamiento de tus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
         <h2>Qué datos usamos</h2>
-        <p>Solo los que tú decides compartirnos al pedir una cotización o agendar una visita:</p>
-        <ul><li>Nombre y teléfono o WhatsApp.</li><li>Datos de tu vehículo: marca, modelo, año, placas y kilometraje.</li><li>La descripción del servicio o falla que reportas.</li></ul>
+        <p>Solo los que tú decides compartirnos al pedir una cotización, agendar una visita o usar el chat:</p>
+        <ul><li>Nombre y teléfono o WhatsApp.</li><li>Datos de tu vehículo: marca, modelo, año, placas y kilometraje.</li><li>La descripción del servicio o falla que reportas.</li><li>Los mensajes que escribes en el chat del sitio y, si los dejas ahí, tu nombre y WhatsApp.</li></ul>
         <p>No pedimos datos sensibles ni bancarios en este sitio. Si realizamos el servicio, la orden puede incluir fotos del vehículo para documentar recepción, reparación y entrega.</p>
         <h2>Cómo se recaban</h2>
          <p>Al enviar el formulario, tu solicitud y los datos de tu vehículo se guardan en el sistema ReymenApp del Taller para preparar la cotización, gestionar tu cita de llegada y responderte. Si eliges WhatsApp, se aplican también sus políticas.</p>
+        <p>Los mensajes del chat también se guardan en ReymenApp. Un asistente automático de inteligencia artificial puede usarlos para responderte, y una persona del Taller puede leerlos y continuar la conversación.</p>
         <h2>Para qué los usamos</h2>
         <ul><li>Preparar y enviarte la cotización que pediste.</li><li>Agendar, dar seguimiento y entregar el servicio de tu vehículo.</li><li>Atender la garantía del trabajo realizado.</li></ul>
          <p>Solo si marcas la casilla opcional podrás recibir recordatorios de mantenimiento. Puedes revocar ese permiso por los medios de contacto indicados. No usamos tus datos para publicidad ni los vendemos.</p>
         <h2>Con quién se comparten</h2>
-         <p>ReymenApp procesa los datos para el Taller. Si eliges WhatsApp, Meta también procesa esa comunicación conforme a su aviso. No vendemos tus datos; otros accesos dependen de la ley aplicable.</p>
+         <p>ReymenApp procesa los datos para el Taller. En el chat, un proveedor de inteligencia artificial puede procesar los mensajes para generar la respuesta. Si eliges WhatsApp, Meta también procesa esa comunicación conforme a su aviso. No vendemos tus datos; otros accesos dependen de la ley aplicable.</p>
         <h2>Tus derechos (ARCO)</h2>
         <p>Puedes pedir en cualquier momento acceder a tus datos, corregirlos, cancelarlos u oponerte a su uso, así como revocar tu consentimiento. Escríbenos a <a href="mailto:ricardo@tallerwolf.com">ricardo@tallerwolf.com</a> o por WhatsApp al <a href="tel:+528711079931">871 107 9931</a>, indicando tu nombre, tu teléfono y qué necesitas. Te responderemos en un plazo máximo de 20 días hábiles.</p>
         <h2>Cuánto tiempo los conservamos</h2>
-        <p>Las solicitudes de cotización que no se convierten en una orden de servicio se conservan 90 días desde que las recibimos. Las fotos del vehículo se conservan 12 meses desde la entrega. Los datos de las órdenes, pagos y garantías se conservan mientras dure la garantía y el tiempo que exijan las leyes fiscales y comerciales. Una reclamación o una obligación legal puede requerir un plazo mayor. Al terminar el plazo, los datos se eliminan o se anonimizan.</p>
+        <p>Conservamos tus solicitudes, mensajes del chat, fotos y datos del servicio para atenderte, dar garantía y cumplir con la ley. Hoy no se borran de forma automática. Puedes pedir que los eliminemos por los medios indicados arriba; si una ley o una garantía vigente nos obliga a guardar alguno, te lo diremos.</p>
         <h2>Cookies y almacenamiento</h2>
         <p>Consulta la <a href="cookies.html">política de cookies</a>.</p>
         <h2>Cambios a este aviso</h2>
@@ -500,20 +569,21 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <h2>Data controller</h2>
         <p><strong>Taller Wolf</strong> ("the Shop"), located at Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, Mexico, is responsible for processing your personal data under Mexico's Federal Law on the Protection of Personal Data Held by Private Parties.</p>
         <h2>What data we use</h2>
-        <p>Only what you choose to share with us when requesting a quote or booking a visit:</p>
-        <ul><li>Your name and phone or WhatsApp number.</li><li>Your vehicle details: make, model, year, license plate and mileage.</li><li>A description of the service you need or the issue you're reporting.</li></ul>
+        <p>Only what you choose to share with us when requesting a quote, booking a visit or using the chat:</p>
+        <ul><li>Your name and phone or WhatsApp number.</li><li>Your vehicle details: make, model, year, license plate and mileage.</li><li>A description of the service you need or the issue you're reporting.</li><li>The messages you write in the site chat and, if you leave them there, your name and WhatsApp number.</li></ul>
         <p>We do not ask for sensitive or banking data on this site. If we service your vehicle, the work order may include photos to document arrival, repair, and delivery.</p>
         <h2>How it is collected</h2>
          <p>When you submit the form, your request and vehicle details are stored in the Shop's ReymenApp system so it can prepare a quote, manage your arrival appointment and reply. If you choose WhatsApp, its policies also apply.</p>
+        <p>Chat messages are also stored in ReymenApp. An automated artificial intelligence assistant may use them to reply, and someone from the Shop may read them and continue the conversation.</p>
         <h2>What we use it for</h2>
         <ul><li>Preparing and sending the quote you requested.</li><li>Scheduling, following up on and delivering your vehicle's service.</li><li>Handling the warranty for the work performed.</li></ul>
          <p>Only if you select the optional checkbox may you receive maintenance reminders. You can withdraw this permission through the contact methods listed here. We do not use your data for advertising or sell it.</p>
         <h2>Who it is shared with</h2>
-         <p>ReymenApp processes information for the Shop. If you choose WhatsApp, Meta also processes that communication under its own notice. We do not sell your data; other access depends on applicable law.</p>
+         <p>ReymenApp processes information for the Shop. In the chat, an artificial intelligence provider may process messages to generate the reply. If you choose WhatsApp, Meta also processes that communication under its own notice. We do not sell your data; other access depends on applicable law.</p>
         <h2>Your rights (ARCO)</h2>
         <p>You can ask at any time to access, correct or delete your data, object to its use, or withdraw your consent. Write to <a href="mailto:ricardo@tallerwolf.com">ricardo@tallerwolf.com</a> or message us on WhatsApp at <a href="tel:+528711079931">871 107 9931</a> with your name, phone number and request. We will reply within 20 business days at most.</p>
         <h2>How long we keep it</h2>
-        <p>Quote requests that do not become a service order are kept for 90 days after we receive them. Vehicle photos are kept for 12 months after delivery. Order, payment and warranty records are kept for the warranty period and as long as tax and commercial laws require. A claim or legal obligation may require a longer period. When the period ends, the data is deleted or anonymized.</p>
+        <p>We keep your requests, chat messages, photos and service records to assist you, honor the warranty and comply with the law. They are not deleted automatically today. You can ask us to delete them through the contact methods above; if a law or an active warranty requires us to keep any of them, we will tell you.</p>
         <h2>Cookies and storage</h2>
         <p>See the <a href="cookies.html">cookie policy</a>.</p>
         <h2>Changes to this notice</h2>
@@ -559,8 +629,8 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <h2>Resumen</h2>
         <p>Este sitio <strong>no usa cookies propias</strong>, ni de publicidad, ni de analítica. Solo guarda en tu navegador unas preferencias para funcionar bien.</p>
         <h2>Lo que se guarda en tu navegador</h2>
-        <ul><li><strong>tw-theme:</strong> si elegiste modo claro u oscuro.</li><li><strong>tw-lang:</strong> si elegiste español o inglés.</li><li><strong>tw-consent:</strong> tu elección sobre el mapa de Google.</li><li><strong>tw-last-send:</strong> la hora de tu último envío del formulario, para limitar envíos repetidos.</li></ul>
-        <p>Esta información se queda en tu dispositivo; el Taller no la recibe.</p>
+        <ul><li><strong>tw-theme:</strong> si elegiste modo claro u oscuro.</li><li><strong>tw-lang:</strong> si elegiste español o inglés.</li><li><strong>tw-consent:</strong> tu elección sobre el mapa de Google.</li><li><strong>tw-last-send:</strong> la hora de tu último envío del formulario, para limitar envíos repetidos.</li><li><strong>tw-chat:</strong> la conversación del chat y su identificador, para no perderla al cambiar de página. Se borra al cerrar la pestaña.</li><li><strong>tw-appt:</strong> si pediste una cita en el chat, el identificador que permite mostrarte la respuesta del taller cuando vuelvas. Caduca un día después de la cita.</li></ul>
+        <p>Esta información se queda en tu dispositivo, excepto los mensajes que envías por el chat y su identificador, que sí recibe el Taller.</p>
         <h2>Servicios externos</h2>
         <ul><li><strong>Google Maps:</strong> el mapa se carga solo si lo permites. Al cargarlo, Google puede usar sus propias cookies.</li><li><strong>Tipografía:</strong> se sirve desde este mismo sitio; no se conecta a servidores de terceros.</li><li><strong>WhatsApp:</strong> al tocar un botón de WhatsApp sales de este sitio y aplican las políticas de WhatsApp.</li></ul>
         <h2>Cambiar tu elección</h2>
@@ -569,8 +639,8 @@ legal("cookies.html", "t.cookies", "Política de cookies", "Cookie policy", "Qu�
         <h2>Summary</h2>
         <p>This site <strong>uses no first-party cookies</strong>, no advertising and no analytics. It only stores a few preferences in your browser so it works properly.</p>
         <h2>What is stored in your browser</h2>
-        <ul><li><strong>tw-theme:</strong> whether you chose light or dark mode.</li><li><strong>tw-lang:</strong> whether you chose Spanish or English.</li><li><strong>tw-consent:</strong> your choice about the Google map.</li><li><strong>tw-last-send:</strong> when you last sent the form, to limit repeated submissions.</li></ul>
-        <p>This information stays on your device; the Shop never receives it.</p>
+        <ul><li><strong>tw-theme:</strong> whether you chose light or dark mode.</li><li><strong>tw-lang:</strong> whether you chose Spanish or English.</li><li><strong>tw-consent:</strong> your choice about the Google map.</li><li><strong>tw-last-send:</strong> when you last sent the form, to limit repeated submissions.</li><li><strong>tw-chat:</strong> the chat conversation and its identifier, so you keep it when changing pages. It is deleted when you close the tab.</li><li><strong>tw-appt:</strong> if you requested an appointment in the chat, the identifier that lets us show you the shop's answer when you come back. It expires one day after the appointment.</li></ul>
+        <p>This information stays on your device, except for the messages you send in the chat and its identifier, which the Shop does receive.</p>
         <h2>External services</h2>
         <ul><li><strong>Google Maps:</strong> the map only loads if you allow it. Once loaded, Google may use its own cookies.</li><li><strong>Typeface:</strong> served from this same site; it does not connect to third-party servers.</li><li><strong>WhatsApp:</strong> tapping a WhatsApp button takes you off this site and WhatsApp's policies apply.</li></ul>
         <h2>Change your choice</h2>

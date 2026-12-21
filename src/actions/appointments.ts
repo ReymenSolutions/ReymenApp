@@ -11,8 +11,10 @@ import { logAudit } from "@/lib/audit";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { AppointmentStatus } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
-import { appointmentOverlaps } from "@/lib/appointments/overlap";
+import { appointmentOverlaps, BLOCKING_APPOINTMENT_STATUSES } from "@/lib/appointments/overlap";
 import { assertOrgLead } from "@/lib/org-guards";
+import { can } from "@/lib/permissions";
+import { noteStaffChange } from "@/lib/workshop/appointment-requests";
 
 // Only these statuses represent a live, upcoming commitment that occupies a
 // slot. A CANCELLED or NO_SHOW appointment frees the slot back up; COMPLETED
@@ -46,6 +48,8 @@ async function bookSlot(
     excludeAppointmentId?: string;
     /** Al reactivar una cita cancelada: el estado que se aplica en la misma transacción que la comprobación de solapamiento. */
     reactivateAs?: AppointmentStatus;
+    /** Corre en la misma transacción, ya guardado el cambio. */
+    afterSave?: (tx: Prisma.TransactionClient) => Promise<void>;
   }
 ) {
   if (data.end <= data.start) throw new UserError("La hora de fin debe ser posterior a la de inicio");
@@ -77,7 +81,7 @@ async function bookSlot(
         const candidates = await tx.appointment.findMany({
           where: {
             organizationId,
-            status: { in: BLOCKING_STATUSES },
+            status: { in: [...BLOCKING_APPOINTMENT_STATUSES] },
             id: data.excludeAppointmentId ? { not: data.excludeAppointmentId } : undefined,
             startTime: { lt: bufferedEnd },
             endTime: { gt: new Date(data.start.getTime() - MAX_BUFFER_MS) },
@@ -107,6 +111,7 @@ async function bookSlot(
             },
           });
         }
+        await data.afterSave?.(tx);
       },
       // Read Committed (Postgres's default) lets two concurrent transactions
       // both pass the overlap check above before either commits — a classic
@@ -186,6 +191,7 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   const parsed = rescheduleSchema.parse(data);
   const existing = await prisma.appointment.findFirst({
     where: { id: parsed.appointmentId, organizationId },
+    include: { request: { select: { status: true } } },
   });
   if (!existing) throw new UserError("Cita no encontrada");
   if (!BLOCKING_STATUSES.includes(existing.status)) {
@@ -195,7 +201,11 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   const start = new Date(parsed.startTime);
   const end = new Date(parsed.endTime);
 
+  // Si el cliente la pidió en el chat, el cambio queda en su conversación y se le recuerda al equipo avisarle.
+  let remindCustomer = false;
+  const tellCustomer = existing.request?.status === "APPROVED" && existing.startTime.getTime() !== start.getTime();
   await bookSlot(organizationId, {
+    ...(tellCustomer ? { afterSave: async (tx) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: existing.id, kind: "rescheduled", userId: session.user.id }); } } : {}),
     title: existing.title,
     description: existing.description ?? undefined,
     serviceId: existing.serviceId ?? undefined,
@@ -214,29 +224,60 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
   });
 
   revalidatePath("/portal/appointments");
-  return { success: true };
+  return { success: true, remindCustomer };
 }
 
-export async function updateAppointmentStatus(appointmentId: string, status: AppointmentStatus) {
+export async function updateAppointmentStatus(appointmentId: string, status: AppointmentStatus,
+  seen?:{status:AppointmentStatus;startTime:string;endTime:string}) {
   const session = await auth();
   if (!session?.user.organizationId) throw new UserError("No autorizado");
   await assertModuleEnabled(session.user.organizationId, "CRM");
 
   const apt = await prisma.appointment.findFirst({
     where: { id: appointmentId, organizationId: session.user.organizationId },
+    include: { request: { select: { status: true } } },
   });
   if (!apt) throw new UserError("Cita no encontrada");
+  // Una solicitud solo se decide con Autorizar / Proponer otra hora / Rechazar, que piden permiso y avisan al cliente.
+  if (status === "PENDING_APPROVAL" || apt.status === "PENDING_APPROVAL") {
+    throw new UserError("Esta cita espera autorización. Ábrela para autorizarla, proponer otra hora o rechazarla.");
+  }
+  if (BLOCKING_STATUSES.includes(status) && apt.request && apt.request.status !== "APPROVED") {
+    throw new UserError("Esta solicitud ya se cerró y el cliente fue avisado. Crea una cita nueva.");
+  }
+  // Volver a poner en pie una cita que pasó por autorización es decidirla otra vez.
+  if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status) && apt.request && !can(session.user.role, "appointments:authorize")) {
+    throw new UserError("Solo quien autoriza citas puede reactivar esta. Pídeselo al dueño, a un administrador o al gerente.");
+  }
 
   // Volver a ocupar un horario (cancelada/no asistió → agendada/confirmada) exige el mismo control de solapamiento y de
   // disponibilidad que una cita nueva; el cambio de estado va en la misma transacción para que no haya carrera.
+  const organizationId = session.user.organizationId;
+  const userId = session.user.id;
+  let remindCustomer = false;
+  const note = (kind: "cancelled" | "restored") => async (tx: Prisma.TransactionClient) => { remindCustomer = await noteStaffChange(tx, { organizationId, appointmentId: apt.id, kind, userId }); };
   if (BLOCKING_STATUSES.includes(status) && !BLOCKING_STATUSES.includes(apt.status)) {
-    await bookSlot(session.user.organizationId, {
+    await bookSlot(organizationId, {
+      ...(apt.request ? { afterSave: note("restored") } : {}),
       title: apt.title,
       serviceId: apt.serviceId ?? undefined,
       start: apt.startTime,
       end: apt.endTime,
       excludeAppointmentId: apt.id,
       reactivateAs: status,
+    });
+  } else if (status === "CANCELLED") {
+    const stale = "La cita cambió. Revisa la fecha y el estado antes de cancelar.";
+    if (!seen || !BLOCKING_STATUSES.includes(apt.status) || seen.status !== apt.status ||
+        new Date(seen.startTime).getTime() !== apt.startTime.getTime() ||
+        new Date(seen.endTime).getTime() !== apt.endTime.getTime()) throw new UserError(stale);
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.appointment.updateMany({
+        where: { id:appointmentId, organizationId, status:apt.status, startTime:apt.startTime, endTime:apt.endTime },
+        data: { status },
+      });
+      if (changed.count !== 1) throw new UserError(stale);
+      if (apt.request) await note("cancelled")(tx);
     });
   } else {
     await prisma.appointment.update({
@@ -246,5 +287,5 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
   }
 
   revalidatePath("/portal/appointments");
-  return { success: true };
+  return { success: true, remindCustomer };
 }

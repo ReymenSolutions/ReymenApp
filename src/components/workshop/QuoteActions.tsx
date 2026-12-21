@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   settleWorkshopQuote,
@@ -10,10 +9,12 @@ import {
   issueWorkshopQuote,
   markWorkshopQuoteSent,
 } from "@/actions/workshop";
+import { PaymentReceipt, usePaymentReceipt } from "./PaymentReceipt";
+import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { getErrorMessage } from "@/lib/user-error";
 
 export function QuoteActions({
-  id,
+  scope, id, version, needsEvidence,
   folio,
   estado,
   lang,
@@ -23,6 +24,9 @@ export function QuoteActions({
   lines,
   order,
 }: {
+  scope: string;
+  version: string;
+  needsEvidence:boolean;
   id: string;
   folio: string | null;
   estado: string;
@@ -39,16 +43,17 @@ export function QuoteActions({
     canceled: boolean;
   } | null;
 }) {
-  const router = useRouter();
+  const refresh = useRefreshSuccess();
+  const [preview,setPreview] = useState("");
   const [busy, setBusy] = useState(false);
-  const [via, setVia] = useState("WhatsApp");
+  const [via, setVia] = useState("");
   const [method, setMethod] = useState<
     "EFECTIVO" | "TRANSFERENCIA" | "TARJETA"
   >("EFECTIVO");
   const [partial, setPartial] = useState(false);
   const [amount, setAmount] = useState("");
   const [confirmPay, setConfirmPay] = useState(false);
-  const [receiptKey, setReceiptKey] = useState("");
+  const attempt = usePaymentReceipt(scope, id);
   const es = lang === "es";
   const button =
     "rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 disabled:opacity-50";
@@ -59,8 +64,7 @@ export function QuoteActions({
     setBusy(true);
     try {
       await operation();
-      toast.success(success);
-      router.refresh();
+      refresh(success);
     } catch (error) {
       toast.error(
         getErrorMessage(
@@ -83,21 +87,21 @@ ${lines.join("\n")}
 Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {estado === "BORRADOR" && !folio && (
-        <button
-          className={primary}
-          disabled={busy}
-          onClick={() =>
-            run(
-              () => issueWorkshopQuote(id),
-              es
-                ? "Folio emitido; ya puedes descargar el PDF"
-                : "Reference number issued; you can now download the PDF",
-            )
-          }
-        >
-          {es ? "Emitir folio" : "Issue reference number"}
-        </button>
+      {estado === "BORRADOR" && !folio && (preview !== version ?
+        <button className={primary} disabled={busy} onClick={() => setPreview(version)}>
+          {es?"Vista previa antes de emitir":"Preview before issuing"}
+        </button> :
+        <section className="w-full min-w-0 space-y-2 break-words rounded-lg border p-3 text-sm">
+          <strong>{es?"Borrador sin folio":"Unnumbered draft"} · {service}</strong>
+          <ul>{lines.map((line,index)=><li key={index}>{line}</li>)}</ul>
+          <p>Total ${total} MXN</p>
+          <p>{es?"Al emitir se asigna un folio y se fijan los precios. Para cambiarlos tendrás que crear otra versión.":"Issuing assigns a number and locks prices. Changes will require another version."}</p>
+          <button className={button} disabled={busy} onClick={() => setPreview("")}>{es?"Volver sin emitir":"Back without issuing"}</button>
+          <button className={primary} disabled={busy} onClick={() => run(() => issueWorkshopQuote(id,preview),
+            es ? "Folio emitido. Ya puedes descargar el PDF." : "Number issued. You can download the PDF.")}>
+            {es?"Emitir folio":"Issue reference number"}
+          </button>
+        </section>
       )}
       {folio && (
         <a
@@ -133,33 +137,32 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
           {es ? "Enviar por WhatsApp" : "Send via WhatsApp"}
         </a>
       )}
-      {estado === "ENVIADA" && (
-        <>
-          <select
-            aria-label={es ? "Medio de aprobación" : "Approval method"}
-            value={via}
-            onChange={(event) => setVia(event.target.value)}
-            className={button}
-          >
-            <option>WhatsApp</option>
-            <option>{es ? "En persona" : "In person"}</option>
-            <option>{es ? "Llamada" : "Phone call"}</option>
-          </select>
-          <button
-            className={primary}
-            disabled={busy}
-            onClick={() =>
-              run(
-                () => approveWorkshopQuote(id, via),
-                es ? "Aprobación registrada" : "Approval recorded",
-              )
-            }
-          >
-            {es ? "Registrar aprobación" : "Record approval"}
-          </button>
-        </>
+      {(estado === "ENVIADA" || (estado === "APROBADA" && needsEvidence)) && (
+        <form className="grid w-full min-w-0 gap-2" onSubmit={e=>{
+          e.preventDefault();
+          const evidence = Object.fromEntries(new FormData(e.currentTarget));
+          void run(()=>approveWorkshopQuote(id,evidence),es?"Autorización registrada":"Approval recorded");
+        }}>
+          <label>{es?"Medio de aprobación":"Approval method"}
+            <select name="via" required value={via} onChange={e=>setVia(e.target.value)} className={button}>
+              <option value="">{es?"Selecciona":"Choose"}</option>
+              <option>WhatsApp</option>
+              <option value="En persona">{es?"En persona":"In person"}</option>
+              <option value="Llamada">{es?"Llamada":"Phone call"}</option>
+            </select>
+          </label>
+          {via === "WhatsApp" ? <label>{es?"Referencia o fecha del mensaje":"Message reference or date"}
+            <input className="block w-full min-w-0 rounded border p-2" name="reference" required minLength={3} maxLength={300}/>
+          </label> : via && <>
+            <label>{es?"Quién autorizó":"Approved by"}<input name="name" required minLength={2} maxLength={120} className="block w-full rounded border p-2"/></label>
+            <label>{es?"Fecha y hora del taller":"Workshop date and time"}<input type="datetime-local" name="when" required className="block w-full min-w-0 rounded border p-2"/></label>
+            <label>{es?"Nota":"Note"}<textarea name="note" required minLength={3} maxLength={500} className="block w-full rounded border p-2"/></label>
+            <p>{es?"Pide también confirmación por WhatsApp.":"Ask for WhatsApp confirmation too."}</p>
+          </>}
+          <button className={primary} disabled={busy || !via}>{es?"Registrar aprobación":"Record approval"}</button>
+        </form>
       )}
-      {estado === "APROBADA" && (
+      {estado === "APROBADA" && !needsEvidence && (
         <button
           className={primary}
           disabled={busy}
@@ -182,7 +185,8 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
       {order?.paid && Number(order.balance) === 0 && (
         <strong>{es ? "Pagada" : "Paid"}</strong>
       )}
-      {(estado === "APROBADA" || (order && !order.canceled)) &&
+      {!order?.canceled && <PaymentReceipt es={es} attempt={attempt} balance={order?.balance ?? total}/>}
+      {!attempt.receipt && !attempt.failed && !attempt.checking && ((estado === "APROBADA" && !needsEvidence) || (order && !order.canceled)) &&
         Number(order?.balance ?? total) > 0 &&
         (confirmPay ? (
           <>
@@ -227,15 +231,17 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               onClick={() =>
                 run(
                   async () => {
-                    await settleWorkshopQuote(
+                    const requestKey = await attempt.begin();
+                    const monto = partial ? amount : (order?.balance ?? total);
+                    const saved = await settleWorkshopQuote(
                       id,
                       {
                         metodo: method,
-                        monto: partial ? amount : (order?.balance ?? total),
-                        requestKey: receiptKey,
+                        monto, requestKey, scope, expectedBalance: order?.balance ?? total,
                       },
                       partial ? "partial" : "full",
                     );
+                    attempt.complete(requestKey, { id: saved.id, label: "$" + Number(monto).toFixed(2) + " MXN" });
                     setConfirmPay(false);
                   },
                   es
@@ -262,7 +268,6 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               onClick={() => {
                 setPartial(true);
                 setAmount("");
-                setReceiptKey(crypto.randomUUID());
                 setConfirmPay(true);
               }}
             >
@@ -274,7 +279,6 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
               className={primary}
               onClick={() => {
                 setPartial(false);
-                setReceiptKey(crypto.randomUUID());
                 setConfirmPay(true);
               }}
             >
