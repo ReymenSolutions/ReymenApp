@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { ResaleProductRevision } from "@/lib/resale/revisions";
 import { PriceSection } from "./PriceSection";
@@ -57,6 +57,7 @@ test("Ver nuevo espera la versión actual antes de dejar editar el precio", asyn
 
   rerender(product(2));
   expect(await screen.findByText("Ya estás viendo lo nuevo")).toBeInTheDocument();
+  await waitFor(() => expect(change()).toBeEnabled());
   fireEvent.click(change());
   expect(screen.getByLabelText("Precio para publicar")).toHaveValue("1500");
   const confirm = screen.getByRole("checkbox", { name: /precio no está verificado/ });

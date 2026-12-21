@@ -122,8 +122,8 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty, on
       const fc = r?.floorChange;
       // Ronda 13: primero la pantalla con el piso nuevo, después el aviso (nunca el aviso con el piso viejo).
       await refreshNow();
-      if (fc?.applied) toast.success(t(`Guardado. Tu piso pasó de ${fmtMoney(fc.from, lang)} a ${fmtMoney(fc.to, lang)}.`, `Saved. Your floor went from ${fmtMoney(fc.from, lang)} to ${fmtMoney(fc.to, lang)}.`));
-      else if (fc && !fc.applied) toast.warning(t(`Guardado, pero tu piso nuevo (${fmtMoney(fc.to, lang)}) quedaría arriba de tu precio (${fmtMoney(fc.listPrice, lang)}). Sube el precio en «Cambiar precio».`, `Saved, but your new floor (${fmtMoney(fc.to, lang)}) would be above your price (${fmtMoney(fc.listPrice, lang)}). Raise the price in “Change price”.`), { duration: 10_000 });
+      if (fc?.applied) toast.success(t(`Guardado. El mínimo que aceptas pasó de ${fmtMoney(fc.from, lang)} a ${fmtMoney(fc.to, lang)}.`, `Saved. Your floor went from ${fmtMoney(fc.from, lang)} to ${fmtMoney(fc.to, lang)}.`));
+      else if (fc && !fc.applied) toast.warning(t(`Guardado, pero el nuevo mínimo (${fmtMoney(fc.to, lang)}) quedaría arriba de tu precio (${fmtMoney(fc.listPrice, lang)}). Sube el precio en «Cambiar precio».`, `Saved, but your new floor (${fmtMoney(fc.to, lang)}) would be above your price (${fmtMoney(fc.listPrice, lang)}). Raise the price in “Change price”.`), { duration: 10_000 });
       else toast.success(t("Guardado", "Saved"));
       return true;
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); return false; }
@@ -147,7 +147,13 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty, on
     }, product.version);
   }
 
-  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />;
+  const latest = conflict.notice?.current;
+  const field = latest?.kind !== "product" ? undefined
+    : latest.quantity !== product.quantityOnHand || latest.reserved !== product.quantityReserved ? "stock"
+    : latest.description !== product.description ? "description"
+    : latest.list !== (approved?.listPrice ?? null) || latest.floor !== (approved?.floorPrice ?? null) ? "price"
+    : "product";
+  const notice = <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} field={field} />;
 
   return (
     <>
@@ -175,18 +181,18 @@ function ProductEditorForm({ lang, product, approved, openInquiries, onDirty, on
         )}
         {Number.isFinite(visibleFloor) && (
           <div className="rounded-xl bg-blue-50 p-2 text-sm" data-testid="auto-floor-preview">
-            {manualFloor && <p className="font-bold">{t("Piso puesto a mano", "Manually set floor")}</p>}
-            <p>{t("Lo menos que aceptas (piso)", "Lowest you accept (floor)")} <b>{fmtMoney(visibleFloor, lang)}</b></p>
+            {manualFloor && <p className="font-bold">{t("Mínimo puesto a mano", "Manually set floor")}</p>}
+            <p>{t("Mínimo que aceptas", "Lowest you accept (floor)")} <b>{fmtMoney(visibleFloor, lang)}</b></p>
             {Number.isFinite(cost) && approved && (
               <p className="text-xs">
-                {manualFloor ? t("Ganancia implícita al piso", "Implied profit at the floor") : t("Ganancia al piso", "Profit at floor")}{" "}
+                {manualFloor ? t("Ganancia con el mínimo que pusiste", "Implied profit at the floor") : t("Ganancia al vender al mínimo", "Profit at floor")}{" "}
                 <b data-testid={manualFloor ? "manual-floor-profit" : undefined}>{fmtMoney(floorProfit, lang)}</b> · {t("ganancia al precio publicado", "profit at listing price")} {fmtMoney(round(listNow - cost - extra), lang)}
               </p>
             )}
-            {manualFloor && <p className="text-xs text-slate-600">{t("Puedes ajustar este piso en «Cambiar precio».", "You can adjust this floor in “Change price”.")}</p>}
+            {manualFloor && <p className="text-xs text-slate-600">{t("Puedes ajustar este mínimo en «Cambiar precio».", "You can adjust this floor in “Change price”.")}</p>}
             {!manualPreview && Number.isFinite(recalculatedFloor) && <p className="text-xs text-slate-600">{t(`= costo ${fmtMoney(cost, lang)} + gastos ${fmtMoney(extra, lang)} + ganancia mínima ${fmtMoney(minProfit, lang)}`, `= cost ${fmtMoney(cost, lang)} + extras ${fmtMoney(extra, lang)} + min profit ${fmtMoney(minProfit, lang)}`)}</p>}
-            {recalculate && recalculatedFloor > listNow && <p className="mt-1 font-bold text-red-700">{t(`El piso automático quedaría arriba de tu precio publicado (${fmtMoney(listNow, lang)}). Puedes ajustarlo en «Cambiar precio».`, `The automatic floor would be above your listing price (${fmtMoney(listNow, lang)}). You can adjust it in “Change price”.`)}</p>}
-            {canApplyFloor && <p className="mt-1 font-bold text-blue-800">{t(`Al guardar, tu piso pasa de ${fmtMoney(floorNow, lang)} a ${fmtMoney(visibleFloor, lang)}.`, `On save, your floor goes from ${fmtMoney(floorNow, lang)} to ${fmtMoney(visibleFloor, lang)}.`)}</p>}
+            {recalculate && recalculatedFloor > listNow && <p className="mt-1 font-bold text-red-700">{t(`El mínimo automático quedaría arriba de tu precio publicado (${fmtMoney(listNow, lang)}). Puedes ajustarlo en «Cambiar precio».`, `The automatic floor would be above your listing price (${fmtMoney(listNow, lang)}). You can adjust it in “Change price”.`)}</p>}
+            {canApplyFloor && <p className="mt-1 font-bold text-blue-800">{t(`Al guardar, el mínimo que aceptas pasa de ${fmtMoney(floorNow, lang)} a ${fmtMoney(visibleFloor, lang)}.`, `On save, your floor goes from ${fmtMoney(floorNow, lang)} to ${fmtMoney(visibleFloor, lang)}.`)}</p>}
           </div>
         )}
         <label className="block text-sm font-bold">{t("Piezas que tienes", "Items on hand")}<input className={input} inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>

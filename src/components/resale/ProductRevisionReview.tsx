@@ -22,12 +22,19 @@ export function ProductRevisionReview({ id, version, lang, children }: { id: str
     setReviewedVersion(version);
   }, [pending, version]);
 
+  useEffect(() => {
+    if (reviewedVersion === null) return;
+    const timer = window.setTimeout(() => setReviewedVersion(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [reviewedVersion]);
+
   return (
     <ProductReviewContext.Provider value={{ id, adopt: setPending }}>
       {reviewedVersion === version && (
-        <p role="status" className="sticky top-16 z-10 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-900 shadow-sm" data-testid="resale-reviewed">
-          {t("Ya estás viendo lo nuevo", "You’re viewing the latest version")}
-        </p>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-900" data-testid="resale-reviewed">
+          <p role="status">{t("Ya estás viendo lo nuevo", "You’re viewing the latest version")}</p>
+          <button type="button" aria-label={t("Cerrar aviso", "Dismiss notice")} className="min-h-[44px] min-w-[44px] rounded-lg text-lg" onClick={() => setReviewedVersion(null)}>×</button>
+        </div>
       )}
       {children}
     </ProductReviewContext.Provider>

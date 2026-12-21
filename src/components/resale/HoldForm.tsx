@@ -22,7 +22,7 @@ export type HoldPerson = { inquiryId: string; version: number; name: string | nu
  * que es sin anticipo. El precio acordado es obligatorio y no puede quedar debajo del piso (el servidor también lo
  * revisa). Con «people» se puede elegir a alguien que ya preguntó y se precargan su nombre y teléfono.
  */
-export function HoldForm({ lang, productId, version, productTitle, listPrice, floorPrice, costTotal, reservationHours, hasMarketplace, person, people = [], onDone, onCancel }: {
+export function HoldForm({ lang, productId, version, productTitle, listPrice, floorPrice, costTotal, reservationHours, hasMarketplace, person, people = [], initialPrice, onDone, onCancel }: {
   lang: Lang;
   productId: string;
   version: number;
@@ -36,6 +36,7 @@ export function HoldForm({ lang, productId, version, productTitle, listPrice, fl
   person?: HoldPerson | null;
   /** Interesados activos para elegir (desde «Apartar» del producto). */
   people?: HoldPerson[];
+  initialPrice?: string;
   onDone: (r: { inquiryId: string | null; reservationId: string }) => void;
   onCancel: () => void;
 }) {
@@ -47,7 +48,7 @@ export function HoldForm({ lang, productId, version, productTitle, listPrice, fl
   const [chosen, setChosen] = useState<HoldPerson | null>(person ?? null);
   const [name, setName] = useState(person?.name ?? "");
   const [phone, setPhone] = useState(person?.phone ?? "");
-  const [agreedPrice, setAgreedPrice] = useState(() => offeredPrice(person?.lastOffer, listPrice, floorPrice));
+  const [agreedPrice, setAgreedPrice] = useState(() => initialPrice ?? offeredPrice(person?.lastOffer, listPrice, floorPrice));
   const [conflict, setConflict] = useState<Omit<ContactChoice, "decision"> | null>(null);
   const [hours, setHours] = useState(String(reservationHours));
   const [deposit, setDeposit] = useState("");
@@ -121,7 +122,7 @@ export function HoldForm({ lang, productId, version, productTitle, listPrice, fl
 
   return (
     <div className="space-y-3 rounded-2xl border-2 border-blue-200 bg-blue-50/40 p-3">
-      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} />
+      <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} field="hold" />
       <p className="text-xl font-black" tabIndex={-1} data-autofocus>{t("Confirmar apartado", "Confirm hold")}</p>
       <p className="text-sm text-slate-600">{t("Producto", "Item")}: <b>{productTitle}</b></p>
 

@@ -9,6 +9,7 @@ import { buildListingText } from "@/lib/resale/marketplace";
 import { aiDescriptionsAvailable } from "@/lib/resale/description";
 import { healInquiryLeads, mergeDuplicateInquiries, reconcileInquiryCrm } from "@/lib/resale/crm";
 import { profitAt } from "@/lib/resale/pricing";
+import { latestOfferOrder, readTemplateContext, replyContextKey } from "@/lib/resale/reply-context";
 import { CHANNEL_LABEL, CONDITION_LABEL, SOURCE_LABEL, fmtDateTime, fmtMoney, tr } from "@/lib/resale/labels";
 import { BackLink, Pill, StatusPill, card } from "@/components/resale/ui";
 import { PriceSection } from "@/components/resale/PriceSection";
@@ -42,7 +43,7 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
       listings: { orderBy: { createdAt: "desc" } },
       reservations: { where: { status: "ACTIVO" }, orderBy: { expiresAt: "asc" }, include: { lead: { select: { phone: true, name: true } }, inquiry: { select: { channel: true, contactPhoneKey: true, contactName: true } } } },
       // Todos los interesados (también los que ya compraron o no compraron): el historial se conserva.
-      inquiries: { orderBy: { lastActivityAt: "desc" }, take: 50, include: { offers: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1 } } },
+      inquiries: { orderBy: { lastActivityAt: "desc" }, take: 50, include: { offers: { orderBy: latestOfferOrder, take: 1 } } },
       movements: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
@@ -58,17 +59,24 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
   // Contactos fusionados o borrados en el CRM: se reparan antes de mostrar «Ver contacto» (nunca un 404).
   const leadOf = await healInquiryLeads(ctx.organizationId, ctx.userId, p.inquiries);
   const contacts = new Map((await prisma.lead.findMany({ where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: [...leadOf.values()].filter((x): x is string => Boolean(x)) } }, select: { id: true, phone: true, name: true } })).map((l) => [l.id, l]));
-  // Última respuesta sugerida de cada interesado activo (sobrevive a recargar). Si después cambió algo
-  // (liberó, vendió, deshizo), lastActivityAt es más nuevo y esa respuesta vieja ya no se muestra.
+  // Respuestas recientes con los mismos datos que se validan al copiar.
+  const price = p.prices.find((x) => !x.supersededAt) ?? null;
   const openInquiries = p.inquiries.filter((q) => ["INTERESADO", "OFERTO", "APARTADO"].includes(q.status));
-  const replyRows = openInquiries.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: openInquiries.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, kind: true, customerOffer: true, status: true, reasons: true, createdAt: true, productVersion: true, inquiryVersion: true } }) : [];
+  const outOfStockInquiries = p.quantityOnHand <= 0 ? p.inquiries.filter((q) => q.status === "NO_COMPRO" && q.offers.length > 0) : [];
+  const replyable = [...openInquiries, ...outOfStockInquiries];
+  const replyRows = replyable.length ? await prisma.resaleSuggestedReply.findMany({ where: { organizationId: ctx.organizationId, inquiryId: { in: replyable.map((q) => q.id) } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, inquiryId: true, body: true, kind: true, customerOffer: true, status: true, reasons: true, createdAt: true, productVersion: true, inquiryVersion: true, templateContext: true } }) : [];
   const latestReplies = new Map<string, { id: string; body: string; kind: string; ok: boolean; reasons: string[] }[]>();
   const outdatedReplies = new Set<string>();
-  for (const q of openInquiries) {
+  for (const q of replyable) {
     const rows = replyRows.filter((r) => r.inquiryId === q.id);
     if (!rows.length) continue;
     const last = rows[0];
-    if (last.productVersion !== p.version || last.inquiryVersion !== q.version || last.createdAt < q.lastActivityAt) {
+    const template = readTemplateContext(last.templateContext);
+    const hold = p.reservations.find((r) => r.id === template?.holdId && r.expiresAt > new Date()) ?? null;
+    const current = template
+      ? template.key === replyContextKey(template.intent, { product: p, price, inquiry: q, offer: q.offers[0] ?? null, hold })
+      : last.productVersion === p.version && last.inquiryVersion === q.version && last.createdAt >= q.lastActivityAt;
+    if (!current) {
       outdatedReplies.add(q.id);
       continue;
     }
@@ -77,7 +85,6 @@ export default async function ResaleProductPage({ params }: { params: Promise<{ 
     const offerKey = rows[0].customerOffer?.toString() ?? null;
     latestReplies.set(q.id, rows.filter((r) => r.createdAt.getTime() === newest && (r.customerOffer?.toString() ?? null) === offerKey).reverse().map((r) => ({ id: r.id, body: r.body, kind: r.kind ?? "RESPUESTA", ok: r.status === "LISTA", reasons: r.reasons })));
   }
-  const price = p.prices.find((x) => !x.supersededAt) ?? null;
   const costTotal = p.unitCost ? p.unitCost.plus(p.extraCosts) : null;
   const available = p.quantityOnHand - p.quantityReserved;
   const soldOut = p.quantityOnHand <= 0;

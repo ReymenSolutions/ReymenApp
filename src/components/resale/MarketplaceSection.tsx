@@ -72,7 +72,7 @@ export function MarketplaceSection({ lang, productId, version, text, hasPrice, l
   return (
     <div className={card}>
       <p className="text-xl font-black">Marketplace</p>
-      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} field="description" />
       {soldOut ? (
         <p className="text-sm text-slate-500">{t("Ya no tienes piezas de este producto: no hay nada que publicar. Abajo quedan sus publicaciones como historial.", "No items left: nothing to list. Its listings stay below as history.")}</p>
       ) : !hasPrice ? (

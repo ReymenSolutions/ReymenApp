@@ -16,6 +16,7 @@ import { readPriceFromLink } from "@/lib/resale/link-price";
 import { canManageResale } from "@/lib/resale/context";
 import { recentSalesSummary } from "@/lib/resale/summary";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { REPLY_INTENTS } from "@/lib/resale/reply-context";
 import { createInquiry, replyForCopy, ResaleContactConflict, markOfferAttended, setInquiryStatus, suggestReplies, type ReplyIntent, type ContactChoice } from "@/lib/resale/replies";
 
 /**
@@ -380,10 +381,16 @@ export async function markResaleOfferAttended(offerId: string, productId: string
   });
 }
 
-export async function suggestResaleReplies(input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null; version?: number; inquiryVersion?: number }) {
+export async function suggestResaleReplies(input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reuseSavedOffer?: boolean; reservationId?: string | null; version?: number; inquiryVersion?: number }) {
   const a = await actor();
   return versioned(async () => {
-    const v = parse(z.object({ productId: id, intent: z.enum(["DISPONIBLE", "PRECIO", "OFERTA", "APARTAR", "NO_DISPONIBLE"]), inquiryId: id.nullish(), customerOffer: opt(20), useListPrice: z.boolean().optional(), reservationId: id.nullish(), version: revision.optional(), inquiryVersion: revision.optional() }).refine((data) => data.intent !== "OFERTA" || (data.version !== undefined && (!data.inquiryId || data.inquiryVersion !== undefined))), input);
+    const v = parse(z.object({
+      productId: id, intent: z.enum(REPLY_INTENTS), inquiryId: id.nullish(), customerOffer: opt(20),
+      useListPrice: z.boolean().optional(), reuseSavedOffer: z.boolean().optional(), reservationId: id.nullish(),
+      version: revision.optional(), inquiryVersion: revision.optional(),
+    })
+      .refine((data) => data.intent !== "OFERTA" || (data.version !== undefined && (!data.inquiryId || data.inquiryVersion !== undefined)))
+      .refine((data) => !data.reuseSavedOffer || (data.intent === "OFERTA" && data.inquiryId && !data.customerOffer)), input);
     const r = await suggestReplies(a, v);
     refresh(v.productId);
     return r;

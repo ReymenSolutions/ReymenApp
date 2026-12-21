@@ -10,13 +10,14 @@ import { parseMoney, type Actor } from "./inventory";
 import { validateCustomerMessage, type BlockReason } from "./validator";
 import { addResaleNote, createLeadTask, ensureLeadForInquiry, resolveEscalatedOffers, syncInquiryToCrm } from "./crm";
 import { normalizeLine, normalizeMultiline } from "@/lib/text";
+import { availableToOffer, latestOfferOrder, readTemplateContext, replyContextKey, type ReplyIntent } from "./reply-context";
 
 /**
  * Respuestas sugeridas (Fase 1, spec §8). Son PLANTILLAS determinísticas: no hay IA simulada. La usuaria las
  * copia y las pega en Marketplace/WhatsApp; Reymen no envía nada. Cada texto pasa por el validador: si falla,
  * queda BLOQUEADA y no se ofrece para copiar.
  */
-export type ReplyIntent = "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR" | "NO_DISPONIBLE";
+export type { ReplyIntent } from "./reply-context";
 
 const fmt = (d: Prisma.Decimal) => fmtMoney(d.toNumber());
 
@@ -89,8 +90,17 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string, productI
   const p = await lockProduct(tx, orgId, productId, version);
   const price = await tx.resaleApprovedPrice.findFirst({ where: { organizationId: orgId, productId, supersededAt: null } });
   const approved: Approved | null = price ? { listPrice: price.listPrice, floorPrice: price.floorPrice, steps: (price.negotiationSteps as string[]).map((s) => dec(s)) } : null;
-  return { p, approved };
+  return { p, price, approved };
 }
+
+const findLatestOffer = (tx: Prisma.TransactionClient, orgId: string, productId: string, inquiryId: string) =>
+  tx.resaleOffer.findFirst({ where: { organizationId: orgId, productId, inquiryId }, orderBy: latestOfferOrder });
+
+const findActiveHold = (tx: Prisma.TransactionClient, orgId: string, productId: string, inquiryId?: string | null, holdId?: string | null) =>
+  tx.resaleReservation.findFirst({
+    where: { organizationId: orgId, productId, status: "ACTIVO", expiresAt: { gt: new Date() }, ...(holdId ? { id: holdId } : {}), ...(inquiryId ? { inquiryId } : {}) },
+    orderBy: { createdAt: "desc" },
+  });
 
 export type ContactChoice = { id: string; name: string; decision: "use" | "rename" };
 
@@ -208,46 +218,54 @@ export async function setInquiryStatus(a: Actor, inquiryId: string, status: "INT
  * Genera respuestas sugeridas, las valida y las guarda. Si el cliente ofrece debajo del piso, registra la oferta
  * como ESCALADA y crea una tarea para la usuaria (spec §11 criterio 5).
  */
-export async function suggestReplies(a: Actor, input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reservationId?: string | null; generatedBy?: "PLANTILLA" | "AGENTE"; version?: number; inquiryVersion?: number }) {
-  const { result, offer, inquiry, title } = await prisma.$transaction(async (tx) => {
-    const { p, approved } = await loadContext(tx, a.orgId, input.productId, input.version);
-    const offer = input.intent === "OFERTA" ? parseMoney(input.customerOffer, "oferta") : null;
+export async function suggestReplies(a: Actor, input: { productId: string; intent: ReplyIntent; inquiryId?: string | null; customerOffer?: string | null; useListPrice?: boolean; reuseSavedOffer?: boolean; reservationId?: string | null; generatedBy?: "PLANTILLA" | "AGENTE"; version?: number; inquiryVersion?: number }) {
+  const { result, newOffer, inquiry, title } = await prisma.$transaction(async (tx) => {
+    const { p, price, approved } = await loadContext(tx, a.orgId, input.productId, input.version);
+    const inquiry = input.inquiryId ? await lockInquiry(tx, a.orgId, p.id, input.inquiryId, input.inquiryVersion) : null;
+    const reuse = input.intent === "OFERTA" && input.reuseSavedOffer;
+    let savedOffer = reuse && inquiry ? await findLatestOffer(tx, a.orgId, p.id, inquiry.id) : null;
+    if (reuse && !savedOffer) throw new UserError("Esta persona aún no tiene una oferta guardada");
+    const newOffer = input.intent === "OFERTA" && !reuse ? parseMoney(input.customerOffer, "oferta") : null;
+    const offer = savedOffer?.amount ?? newOffer;
     if (input.intent === "OFERTA" && (!offer || offer.lte(0))) throw new UserError("Escribe cuánto ofreció");
-    const agreedPrice = offer && approved && offer.gte(approved.floorPrice)
-      ? offer.gt(approved.listPrice) && (input.useListPrice || input.generatedBy === "AGENTE")
-        ? approved.listPrice
-        : offer
-      : null;
-    const available = p.status === "DISPONIBLE" ? p.quantityOnHand - p.quantityReserved : 0;
-    let reservationUntil: Date | null = null;
-    let reservation: { agreedPrice: Prisma.Decimal | null; deposit: Prisma.Decimal | null; quantity: number } | null = null;
-    if (input.intent === "APARTAR") {
-      const r = await tx.resaleReservation.findFirst({ where: { organizationId: a.orgId, productId: p.id, status: "ACTIVO", expiresAt: { gt: new Date() }, ...(input.reservationId ? { id: input.reservationId } : {}), ...(input.inquiryId ? { inquiryId: input.inquiryId } : {}) }, orderBy: { createdAt: "desc" } });
-      reservationUntil = r?.expiresAt ?? null;
-      reservation = r ? { agreedPrice: r.agreedPrice, deposit: r.depositMxn, quantity: r.quantity } : null;
+    const canReplyFromHistory = reuse && inquiry?.status === "NO_COMPRO" && p.quantityOnHand <= 0;
+    if (inquiry && offer && !canReplyFromHistory && (inquiry.status === "VENDIDO" || inquiry.status === "NO_COMPRO" || (newOffer && inquiry.status === "APARTADO"))) {
+      throw new UserError("Revisa el estado de esta persona antes de registrar otra oferta");
     }
+    const savedAgreement = savedOffer?.agreedPrice;
+    const agreedPrice = offer && approved && offer.gte(approved.floorPrice)
+      ? savedAgreement?.gte(approved.floorPrice) ? savedAgreement
+        : offer.gt(approved.listPrice) && (input.useListPrice || input.generatedBy === "AGENTE") ? approved.listPrice : offer
+      : null;
+    const requestedIntent = reuse && inquiry?.status === "APARTADO" ? "APARTAR" : input.intent;
+    const hold = requestedIntent === "APARTAR" ? await findActiveHold(tx, a.orgId, p.id, input.inquiryId, input.reservationId) : null;
+    const reservationUntil = hold?.expiresAt ?? null;
+    const reservation = hold ? { agreedPrice: hold.agreedPrice, deposit: hold.depositMxn, quantity: hold.quantity } : null;
     // Un apartado confirmado se comunica aunque el producto ya no esté «disponible» (está apartado para esta persona).
-    const availableForDraft = input.intent === "APARTAR" && reservationUntil ? 1 : available;
+    const availableForDraft = hold ? 1 : availableToOffer(p);
     // Sin piezas libres, cualquier pregunta se contesta con «no disponible» (sin precios).
-    const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : input.intent;
+    const intent: ReplyIntent = availableForDraft <= 0 ? "NO_DISPONIBLE" : requestedIntent;
     const { drafts, escalate } = draftReplies(intent, { title: p.title, approved, available: availableForDraft, offer, agreedPrice, reservationUntil, reservation });
 
-    const inquiry = input.inquiryId ? await lockInquiry(tx, a.orgId, p.id, input.inquiryId, input.inquiryVersion) : null;
-    if (offer && inquiry && (inquiry.status === "APARTADO" || inquiry.status === "VENDIDO" || inquiry.status === "NO_COMPRO")) throw new UserError("Revisa el estado de esta persona antes de registrar otra oferta");
     // Una oferta nueva del mismo interesado deja atendidas las anteriores (no se acumulan avisos viejos).
-    if (offer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id }, "RECHAZADA", tx);
+    if (newOffer && inquiry) await resolveEscalatedOffers(a.orgId, a.userId, { inquiryId: inquiry.id }, "RECHAZADA", tx);
     let taskId: string | null = null;
-    if (escalate) {
-      const why = !approved ? "no tiene precio aprobado" : input.intent === "OFERTA" ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(offer!)} (debajo de tu piso)` : "necesita que respondas tú";
+    if (escalate && !reuse) {
+      const why = !approved ? "no tiene precio aprobado" : newOffer ? `${inquiry?.contactName ?? "Alguien"} ofreció ${fmt(newOffer)} (menos de lo que aceptas)` : "necesita que respondas tú";
       taskId = await createLeadTask(a.orgId, a.userId, { leadId: inquiry?.leadId ?? null, opportunityId: inquiry?.opportunityId ?? null, title: `Reventa: ${p.title} — ${why}`, dueAt: offerTaskDue(new Date()), priority: "HIGH" }, tx);
     }
     const generatedAt = new Date();
-    if (offer && approved) {
-      const belowFloor = offer.lt(approved.floorPrice);
-      await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: offer, agreedPrice: intent === "OFERTA" ? agreedPrice : null, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", taskId: belowFloor ? taskId : null, createdById: a.userId } });
+    if (newOffer && approved) {
+      const belowFloor = newOffer.lt(approved.floorPrice);
+      savedOffer = await tx.resaleOffer.create({ data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, amount: newOffer, agreedPrice: intent === "OFERTA" ? agreedPrice : null, belowFloor, status: belowFloor ? "ESCALADA" : "RECIBIDA", taskId: belowFloor ? taskId : null, createdById: a.userId } });
       if (input.inquiryId) await tx.resaleInquiry.update({ where: { id: input.inquiryId }, data: { status: "OFERTO", lastActivityAt: generatedAt } });
     }
     const currentInquiry = inquiry ? await tx.resaleInquiry.findUniqueOrThrow({ where: { id: inquiry.id } }) : null;
+    const templateContext = {
+      intent: requestedIntent,
+      holdId: hold?.id ?? null,
+      key: replyContextKey(requestedIntent, { product: p, price, inquiry: currentInquiry, offer: inquiry ? savedOffer : null, hold }),
+    };
     const replies = [] as { id: string; body: string; kind: Draft["kind"]; ok: boolean; reasons: BlockReason[] }[];
     const holdTotal = reservation?.agreedPrice?.times(reservation.quantity);
     const holdDeposit = reservation?.deposit;
@@ -265,29 +283,36 @@ export async function suggestReplies(a: Actor, input: { productId: string; inten
         productText: [p.title, p.brand, p.variant],
       });
       const row = await tx.resaleSuggestedReply.create({
-        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, productVersion: p.version, inquiryVersion: currentInquiry?.version ?? null, createdAt: generatedAt, body: d.body, kind: d.kind, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
+        data: { organizationId: a.orgId, productId: p.id, inquiryId: input.inquiryId ?? null, customerOffer: offer, productVersion: p.version, inquiryVersion: currentInquiry?.version ?? null, templateContext, createdAt: generatedAt, body: d.body, kind: d.kind, status: v.ok ? "LISTA" : "BLOQUEADA", reasons: v.reasons, generatedBy: input.generatedBy ?? "PLANTILLA", taskId, createdById: a.userId },
       });
       replies.push({ id: row.id, body: d.body, kind: d.kind, ok: v.ok, reasons: v.reasons });
     }
-    return { offer, inquiry, title: p.title, result: { replies, escalated: escalate, taskId, agreedPrice: intent === "OFERTA" ? agreedPrice?.toString() ?? null : null } };
+    return { newOffer, inquiry, title: p.title, result: { replies, escalated: escalate, taskId, agreedPrice: intent === "OFERTA" ? agreedPrice?.toString() ?? null : null } };
   });
-  if (offer && inquiry) {
-    await addResaleNote(a.orgId, inquiry.leadId, a.userId, `Reventa: ofreció ${fmt(offer)} por «${title}».`);
+  if (newOffer && inquiry) {
+    await addResaleNote(a.orgId, inquiry.leadId, a.userId, `Reventa: ofreció ${fmt(newOffer)} por «${title}».`);
     await syncInquiryToCrm(a.orgId, a.userId, inquiry.id, "OFERTO");
   }
   return result;
 }
 
 
-/** La copia vuelve a comprobar la revisión guardada, incluso desde otra pestaña. */
+/** La copia comprueba los mismos datos que se usaron al generar la respuesta. */
 export async function replyForCopy(a: Actor, replyId: string) {
   return prisma.$transaction(async (tx) => {
     const reply = await tx.resaleSuggestedReply.findFirst({ where: { id: replyId, organizationId: a.orgId, status: "LISTA" } });
-    if (!reply || reply.productVersion === null) throw new UserError("Presiona ¿Qué le digo? para actualizar");
-    await lockProduct(tx, a.orgId, reply.productId, reply.productVersion);
-    if (reply.inquiryId) {
-      if (reply.inquiryVersion === null) throw new UserError("Presiona ¿Qué le digo? para actualizar");
-      await lockInquiry(tx, a.orgId, reply.productId, reply.inquiryId, reply.inquiryVersion);
+    const refreshMessage = "Vuelve a generar la respuesta para actualizarla";
+    if (!reply || reply.productVersion === null || (reply.inquiryId && reply.inquiryVersion === null)) throw new UserError(refreshMessage);
+    const template = readTemplateContext(reply.templateContext);
+    const { p, price } = await loadContext(tx, a.orgId, reply.productId, template ? undefined : reply.productVersion);
+    const inquiry = reply.inquiryId ? await lockInquiry(tx, a.orgId, p.id, reply.inquiryId, template ? undefined : reply.inquiryVersion ?? undefined) : null;
+    if (!template) return reply.body;
+    const hold = template.holdId ? await findActiveHold(tx, a.orgId, p.id, reply.inquiryId, template.holdId) : null;
+    const offer = template.intent === "OFERTA" && inquiry ? await findLatestOffer(tx, a.orgId, p.id, inquiry.id) : null;
+    if (template.key !== replyContextKey(template.intent, { product: p, price, inquiry, offer, hold })) {
+      if (p.version !== reply.productVersion) await lockProduct(tx, a.orgId, p.id, reply.productVersion);
+      if (inquiry && inquiry.version !== reply.inquiryVersion) await lockInquiry(tx, a.orgId, p.id, inquiry.id, reply.inquiryVersion ?? undefined);
+      throw new UserError(refreshMessage);
     }
     return reply.body;
   });

@@ -15,7 +15,7 @@ export const BLOCK_REASON_LABELS: Record<BlockReason, { es: string; en: string }
   PRODUCTO_NO_DISPONIBLE: { es: "El producto no está disponible (apartado, agotado o pausado).", en: "The product is not available." },
   MONTO_NO_PERMITIDO: { es: "Menciona un precio fuera de la escalera aprobada.", en: "Mentions a price outside the approved ladder." },
   MENCIONA_COSTO: { es: "Revela el costo (dato interno).", en: "Reveals the cost (internal)." },
-  MENCIONA_PISO: { es: "Revela el precio piso (dato interno).", en: "Reveals the floor price (internal)." },
+  MENCIONA_PISO: { es: "Revela el mínimo que aceptas (dato privado).", en: "Reveals the floor price (internal)." },
   MENCIONA_GANANCIA: { es: "Habla de ganancia o margen (dato interno).", en: "Mentions profit or margin (internal)." },
   PROMESA_NO_PERMITIDA: { es: "Hace una promesa no permitida (autenticidad, envío, entrega, apartado o pago).", en: "Makes a disallowed promise." },
   PIDE_CODIGO: { es: "Pide un código de verificación.", en: "Asks for a verification code." },

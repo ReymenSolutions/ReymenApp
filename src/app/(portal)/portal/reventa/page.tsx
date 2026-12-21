@@ -95,7 +95,7 @@ async function Home({ orgId, lang }: { orgId: string; lang: Lang }) {
         </div>
       ))}
       {s.withoutPrice > 0 && <Link href="/portal/reventa?v=productos&f=SIN_PRECIO" className={`${card} block`}><strong>{t(`${s.withoutPrice} producto(s) sin precio aprobado`, `${s.withoutPrice} product(s) without approved price`)}</strong><p className="text-sm text-slate-500">{t("No se ofrecen hasta que apruebes su precio.", "They aren't offered until you approve a price.")}</p></Link>}
-      {s.escalatedOffers > 0 && <Link href="/portal/reventa?v=mensajes" className={`${card} block`}><strong>{t(`${s.escalatedOffers} oferta(s) debajo de tu piso`, `${s.escalatedOffers} offer(s) below your floor`)}</strong><p className="text-sm text-slate-500">{t("Necesitan tu respuesta.", "They need your answer.")}</p></Link>}
+      {s.escalatedOffers > 0 && <Link href="/portal/reventa?v=mensajes" className={`${card} block`}><strong>{t(`${s.escalatedOffers} oferta(s) por debajo del mínimo que aceptas`, `${s.escalatedOffers} offer(s) below your floor`)}</strong><p className="text-sm text-slate-500">{t("Necesitan tu respuesta.", "They need your answer.")}</p></Link>}
       <Link href="/portal/reventa?v=agregar" className={`${btnPrimary} text-lg`}><Camera className="h-6 w-6" aria-hidden /> {t("Agregar producto", "Add product")}</Link>
       <Link href="/portal/reventa?v=productos&f=DISPONIBLE&vender=1" className={btnSecondary}>{t("Registrar una venta", "Record a sale")}</Link>
       <div className="grid grid-cols-2 gap-2 text-sm font-bold">
@@ -205,7 +205,7 @@ async function Messages({ orgId, lang, userId }: { orgId: string; lang: Lang; us
               <p className="font-black">{(!q.lead?.deletedAt ? q.lead?.name : null) ?? q.contactName ?? t("Sin nombre", "No name")} · {q.product.title}</p>
               {offer && <p className="text-sm">{t("Ofreció", "Offered")} {fmtMoney(offer.amount.toString(), lang)}</p>}
               {offer?.status === "ESCALADA" && <Pill tone="amber">{q.product.prices[0] && offer.amount.lt(q.product.prices[0].floorPrice)
-                ? t("Necesita tu respuesta · oferta debajo del piso", "Needs your reply · offer below floor")
+                ? t("Necesita tu respuesta · ofreció menos de lo que aceptas", "Needs your reply · offer below floor")
                 : t("Necesita tu respuesta", "Needs your reply")}</Pill>}
               {q.reservations[0] && <Pill tone="blue">{t("Apartado hasta", "Reserved until")} {fmtDateTime(q.reservations[0].expiresAt, lang)}</Pill>}
               <p className="mt-1 text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.leadId ? ` · ${t("en tus contactos", "in your contacts")}` : ""}</p>

@@ -481,3 +481,40 @@ describe("Ronda 17", () => {
     await expect(replyForCopy(b(), third.replies[0].id)).rejects.toThrow(/actualizar/);
   });
 });
+
+describe("Ronda 19", () => {
+  it("reutiliza la oferta sin sumarla ni crear otra tarea; el apartado y la merma solo afectan las respuestas pertinentes", async () => {
+    const p = await coach({ title: "Bolsa R19", qty: 2 });
+    await approvePrice(a(), p.id, { listPrice: "1420", floorPrice: "1200", confirmedManual: true });
+    const ana = await createInquiry(a(), { productId: p.id, contactName: "Ana R19" });
+    const bea = await createInquiry(a(), { productId: p.id, contactName: "Bea R19" });
+    const ask = (inquiryId: string, customerOffer: string) => suggestReplies(a(), { productId: p.id, inquiryId, intent: "OFERTA", customerOffer });
+    const regenerate = (inquiryId: string) => suggestReplies(a(), { productId: p.id, inquiryId, intent: "OFERTA", reuseSavedOffer: true });
+    const first = await ask(ana.id, "1260");
+    await approvePrice(a(), p.id, { listPrice: "1500", floorPrice: "1300", confirmedManual: true });
+    await expect(replyForCopy(a(), first.replies[0].id)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+    const taskCount = await prisma.task.count({ where: { organizationId: orgId, title: { contains: "Bolsa R19" } } });
+    const counter = await regenerate(ana.id);
+    expect(counter).toMatchObject({ taskId: null, replies: [{ kind: "CONTRAOFERTA", ok: true }, { kind: "RECHAZAR", ok: true }] });
+    await expect(replyForCopy(a(), counter.replies[0].id)).resolves.toContain("$1,400");
+    await expect(prisma.task.count({ where: { organizationId: orgId, title: { contains: "Bolsa R19" } } })).resolves.toBe(taskCount);
+    const other = await ask(bea.id, "1450");
+    const { reservation } = await reserveProduct(a(), { productId: p.id, inquiryId: ana.id, agreedPrice: "1400", idempotencyKey: key() });
+    await expect(replyForCopy(a(), other.replies[0].id)).resolves.toContain("$1,450");
+    const confirmation = await regenerate(ana.id);
+    await expect(replyForCopy(a(), confirmation.replies[0].id)).resolves.toContain("$1,400");
+    await recordShrinkage(a(), p.id, 1, "Se rompió el cierre");
+    await expect(replyForCopy(a(), confirmation.replies[0].id)).resolves.toContain("$1,400");
+    await expect(replyForCopy(a(), other.replies[0].id)).rejects.toBeInstanceOf(ResaleRevisionConflict);
+    const unavailable = await regenerate(bea.id);
+    const body = await replyForCopy(a(), unavailable.replies[0].id);
+    expect(body).toContain("no está disponible");
+    expect(body).not.toContain("$");
+    await releaseReservation(a(), reservation.id, "Ana ya no pudo venir");
+    await recordShrinkage(a(), p.id, 1, "Se dañó la última pieza");
+    expect((await inquiry(bea.id)).status).toBe("NO_COMPRO");
+    const fromHistory = await regenerate(bea.id);
+    await expect(replyForCopy(a(), fromHistory.replies[0].id)).resolves.toContain("no está disponible");
+    await expect(prisma.resaleOffer.count({ where: { productId: p.id } })).resolves.toBe(2);
+  });
+});

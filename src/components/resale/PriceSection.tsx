@@ -60,10 +60,10 @@ function PriceSectionContent(props: PriceProps & { onDirty: (dirty: boolean) => 
           {approved.profitAtList && (Number(approved.profitAtList) < 0
             ? <p className="mt-1 font-bold text-red-700">{t("Si se vende en eso, perderías", "If sold at that, you'd lose")} {fmtMoney(Math.abs(Number(approved.profitAtList)), lang)}.</p>
             : <p className="mt-1">{t("Si se vende en eso, ganas", "If sold at that, you make")} <b className="text-emerald-700">{fmtMoney(approved.profitAtList, lang)}</b>.</p>)}
-          <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? (Number(approved.profitAtFloor) < 0 ? ` (${t("perderías", "you'd lose")} ${fmtMoney(Math.abs(Number(approved.profitAtFloor)), lang)})` : ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})`) : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>
+          <p>{t("Mínimo que aceptas", "Lowest you accept")} <b>{fmtMoney(approved.floorPrice, lang)}</b>{approved.profitAtFloor ? (Number(approved.profitAtFloor) < 0 ? ` (${t("perderías", "you'd lose")} ${fmtMoney(Math.abs(Number(approved.profitAtFloor)), lang)})` : ` (${t("ganas", "profit")} ${fmtMoney(approved.profitAtFloor, lang)})`) : ""}.<span className="block text-xs font-normal text-slate-500">{t("Es el precio más bajo al que tú decides vender. Solo tú lo ves.", "This is the lowest price you’re willing to sell for. Only you see it.")}</span></p>
           <p className="mt-1 text-xs text-slate-500" data-testid="profit-includes">{t("La ganancia ya descuenta tu costo y tus gastos extra. Si pagas envío o comisión aparte, súmalos en «Corregir datos» → «Gastos extra por pieza»; si no, no están incluidos.", "Profit already subtracts your cost and extra costs. If you pay shipping or a fee separately, add it in “Edit details” → “Extra costs per item”; otherwise it isn't included.")}</p>
           {calc.profitableFloor !== null && Number(approved.floorPrice) !== Number(calc.profitableFloor) && (
-            <p className="text-sm font-bold text-amber-800">{t("Piso puesto a mano", "Manually set floor")} · {t("Automático", "Automatic")} {fmtMoney(calc.profitableFloor, lang)}</p>
+            <p className="text-sm font-bold text-amber-800">{t("Mínimo puesto a mano", "Manually set floor")} · {t("Automático", "Automatic")} {fmtMoney(calc.profitableFloor, lang)}</p>
           )}
           {approved.steps.length > 0 && <p className="text-sm text-slate-600">{t("Si te regatean, puedes ofrecer", "If they haggle, you can offer")}: {approved.steps.map((s) => fmtMoney(s, lang)).join(", ")}</p>}
           {approved.overrideReason && <p className="mt-1 text-xs text-slate-500">{t("Motivo", "Reason")}: {approved.overrideReason}</p>}
@@ -81,8 +81,8 @@ function PriceSectionContent(props: PriceProps & { onDirty: (dirty: boolean) => 
                 {props.history.map((h) => (
                   <li key={h.id} className="py-2">
                     <p>{fmtDateTime(h.at, lang)}{h.reason ? ` · ${h.reason}` : ""}</p>
-                    {h.list !== null && <p>{t("Publicado", "Listed")} {fmtMoney(h.list, lang)} · {t("Piso", "Floor")} {fmtMoney(h.floor, lang)}</p>}
-                    {h.profitAtList !== null && <p>{t("Ganancia al precio publicado", "Profit at listing price")} {fmtMoney(h.profitAtList, lang)} · {t("al piso", "at floor")} {fmtMoney(h.profitAtFloor, lang)}</p>}
+                    {h.list !== null && <p>{t("Publicado", "Listed")} {fmtMoney(h.list, lang)} · {t("Mínimo que aceptas", "Lowest you accept")} {fmtMoney(h.floor, lang)}</p>}
+                    {h.profitAtList !== null && <p>{t("Ganancia al precio publicado", "Profit at listing price")} {fmtMoney(h.profitAtList, lang)} · {t("al mínimo", "at the lowest price")} {fmtMoney(h.profitAtFloor, lang)}</p>}
                     {h.previousMinProfit !== h.minProfit && <p>{t("Ganancia mínima", "Minimum profit")} {h.previousMinProfit ? fmtMoney(h.previousMinProfit, lang) : t("general", "general")} → {h.minProfit ? fmtMoney(h.minProfit, lang) : t("general", "general")}</p>}
                   </li>
                 ))}
@@ -110,7 +110,7 @@ function PriceSectionContent(props: PriceProps & { onDirty: (dirty: boolean) => 
                 <p className="flex items-center gap-1.5 font-black">{verified ? <><CircleCheck className="h-5 w-5 text-emerald-600" aria-hidden />{t("Precio revisado", "Price checked")}</> : <><CircleAlert className="h-5 w-5 text-amber-600" aria-hidden />{t("Precio por confirmar", "Price to confirm")}</>}</p>
                 {calc.newPriceReference && <p>{t("En tienda (nuevo) cuesta aprox.", "In stores (new) it costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
                 {Number.isFinite(cost) && <p>{t("Si se vende en", "If sold at")} {fmtMoney(calc.suggestedListPrice, lang)}, {t("ganas", "you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - cost, lang)}</b>.</p>}
-                {calc.suggestedFloorPrice && <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>}
+                {calc.suggestedFloorPrice && <p>{t("Mínimo que aceptas", "Lowest you accept")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es el precio más bajo al que tú decides vender. Solo tú lo ves.", "This is the lowest price you’re willing to sell for. Only you see it.")}</span></p>}
                 {!verified && <p className="mt-1 text-sm">{t("Las fuentes no alcanzan para darlo por seguro. Confírmalo tú.", "Sources aren't enough to be sure. Please confirm.")}</p>}
               </div>
             </div>
@@ -268,7 +268,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
   async function submit(values?: { list: string; floor: string; step: string }, expected = seenVersion) {
     const v = values ?? { list, floor, step: stepToSend };
     if (!v.list || !v.floor || stepProblem || (belowAuto && !lowFloorOk) || (needsConfirm && !confirmed) || Boolean(aboveNew && !scarcityComplete(scarcity))) {
-      toast.error(t("Revisa el precio, el piso y las confirmaciones antes de guardar.", "Review the price, floor and confirmations before saving."));
+      toast.error(t("Revisa el precio, el mínimo que aceptas y las confirmaciones antes de guardar.", "Review the price, floor and confirmations before saving."));
       return false;
     }
     setBusy(true);
@@ -290,7 +290,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
 
   return (
     <div className="mt-3">
-      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} />
+      <ResaleConflictNotice lang={lang} notice={conflict.notice} review={conflict.review} busy={busy || conflict.reviewing} field="price" />
       <fieldset className="min-w-0" disabled={busy || conflict.reviewing || Boolean(conflict.notice)}>
       {!custom ? (
         <div className="grid grid-cols-2 gap-2">
@@ -300,10 +300,10 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
       ) : (
         <div className="space-y-2">
           <label className="block text-sm font-bold">{t("Precio para publicar", "Listing price")}<input className={input} inputMode="decimal" value={list} onChange={(e) => setList(e.target.value)} /></label>
-          <label className="block text-sm font-bold">{t("Lo menos que aceptas (piso, solo tú lo ves)", "Lowest you'll accept (floor, private)")}<input className={input} inputMode="decimal" value={floor} onChange={(e) => { setFloor(e.target.value); setLowFloorOk(false); }} /></label>
+          <label className="block text-sm font-bold">{t("Mínimo que aceptas (solo tú lo ves)", "Lowest you’ll accept (only you see it)")}<input className={input} inputMode="decimal" value={floor} onChange={(e) => { setFloor(e.target.value); setLowFloorOk(false); }} /></label>
           {Number.isFinite(autoFloor) && (
             <div className="rounded-xl bg-blue-50 p-2 text-sm" data-testid="auto-floor">
-              <p>{t("Piso automático", "Automatic floor")}: <b>{fmtMoney(autoFloor, lang)}</b> <span className="text-xs text-slate-600">({t(`costo y gastos ${fmtMoney(costTotal, lang)} + ganancia mínima ${fmtMoney(autoFloor - costTotal, lang)}`, `cost and extras ${fmtMoney(costTotal, lang)} + min profit ${fmtMoney(autoFloor - costTotal, lang)}`)})</span></p>
+              <p>{t("Mínimo automático", "Automatic floor")}: <b>{fmtMoney(autoFloor, lang)}</b> <span className="text-xs text-slate-600">({t(`costo y gastos ${fmtMoney(costTotal, lang)} + ganancia mínima ${fmtMoney(autoFloor - costTotal, lang)}`, `cost and extras ${fmtMoney(costTotal, lang)} + min profit ${fmtMoney(autoFloor - costTotal, lang)}`)})</span></p>
               {F !== autoFloor && <button type="button" className="mt-1 text-sm font-black text-blue-700 underline" onClick={() => { setFloor(String(autoFloor)); setLowFloorOk(false); }}>{t(`Usar ${fmtMoney(autoFloor, lang)}`, `Use ${fmtMoney(autoFloor, lang)}`)}</button>}
             </div>
           )}
@@ -336,7 +336,7 @@ function ApproveForm({ lang, productId, version, calc, approved, onCancel, onApp
             const why = !(L > 0) ? t("Escribe el precio para publicar (solo números, ej. 2999).", "Enter the listing price (numbers only, e.g. 2999).")
               : !(F > 0) ? t("Escribe lo menos que aceptas (solo números).", "Enter the lowest you accept (numbers only).")
               : F > L ? t("Lo menos que aceptas no puede ser mayor al precio publicado.", "The lowest you accept can't be above the listing price.")
-              : belowAuto && !lowFloorOk ? t("Lo menos que aceptas quedó debajo de tu piso automático: márcalo en rojo para confirmarlo o usa el automático.", "Your lowest is below your automatic floor: tick the red box to confirm or use the automatic one.")
+              : belowAuto && !lowFloorOk ? t("Elegiste un mínimo menor al calculado. Marca la casilla roja para confirmarlo o usa el mínimo automático.", "You chose a lower minimum than calculated. Check the red box to confirm or use the automatic minimum.")
               : stepProblem ? t(`El precio intermedio debe quedar entre lo menos que aceptas (${fmtMoney(F, lang)}) y el precio publicado (${fmtMoney(L, lang)}). Cámbialo o bórralo.`, `The middle price must be between your lowest (${fmtMoney(F, lang)}) and the listing price (${fmtMoney(L, lang)}). Change or clear it.`)
               : aboveNew && !scarcityComplete(scarcity) ? t("Completa arriba por qué vale más que en tienda.", "Complete above why it's worth more than in stores.")
               : needsConfirm && !confirmed ? t("Marca la casilla de abajo para confirmar.", "Tick the box below to confirm.")

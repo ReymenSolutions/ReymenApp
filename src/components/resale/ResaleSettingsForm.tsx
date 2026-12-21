@@ -27,7 +27,7 @@ export function ResaleSettingsForm({ lang, minProfitMxn, reservationHours, feedU
     <div className="space-y-3.5">
       <div className={card}>
         <p className="text-2xl font-black leading-tight">{t("Ganancia mínima general", "General minimum profit")}</p>
-        <p className="mt-1 text-sm text-slate-500">{t("Lo menos que quieres ganar por pieza cuando no pones otra cantidad en el producto. Con esto Reymen calcula tu precio piso: costo + ganancia. Nunca se le muestra al cliente.", "The least you want to make per item when a product has no amount of its own. Reymen uses it for your floor price: cost + profit. Never shown to customers.")}</p>
+        <p className="mt-1 text-sm text-slate-500">{t("Lo menos que quieres ganar por pieza cuando no pones otra cantidad en el producto. Con esto Reymen calcula el mínimo que aceptas con el costo, los gastos y la ganancia. Nunca se le muestra al cliente.", "The least you want to make per item when a product has no amount of its own. Reymen uses it for the lowest you accept from your cost, extras and profit. Never shown to customers.")}</p>
         <p className="mt-1 text-sm text-slate-500">{t("¿Una pieza deja menos o más? Ponle su propia ganancia al agregarla o en «Corregir datos».", "Some items make less or more? Set their own minimum when adding them or in “Edit details”.")}</p>
         <input className={`${bigInput} mt-3`} inputMode="decimal" placeholder="$" value={profit} onChange={(e) => setProfit(e.target.value)} />
       </div>
@@ -55,7 +55,7 @@ function CatalogFeed({ lang, feedUrl, contactUrl }: { lang: Lang; feedUrl: strin
   return (
     <details className={card}>
       <summary className="cursor-pointer font-black">{t("Catálogo para Facebook e Instagram (avanzado)", "Facebook & Instagram catalog (advanced)")}</summary>
-      <p className="mt-2 text-sm text-slate-600">{t("Enlace secreto que Meta lee para mostrar tus productos con precio publicado. Lo agotado o apartado sale «sin existencia». No incluye costos ni pisos. Marketplace personal no se actualiza con esto.", "Secret link Meta reads to show your products with listing price. Sold or held items show 'out of stock'. No costs or floors. Personal Marketplace isn't updated by this.")}</p>
+      <p className="mt-2 text-sm text-slate-600">{t("Enlace secreto que Meta lee para mostrar tus productos con precio publicado. Lo agotado o apartado sale «sin existencia». No incluye costos ni precios mínimos. Marketplace personal no se actualiza con esto.", "Secret link Meta reads to show your products with listing price. Sold or held items show 'out of stock'. No costs or floors. Personal Marketplace isn't updated by this.")}</p>
       <label className="mt-2 block text-sm font-bold">{t("Enlace para que te escriban (wa.me o m.me)", "Contact link (wa.me or m.me)")}<input className={input} placeholder="https://wa.me/52…" value={contact} onChange={(e) => setContact(e.target.value)} /></label>
       {feedUrl && <p className="mt-2 break-all rounded-xl bg-slate-50 p-2 text-xs">{feedUrl}</p>}
       <div className="mt-2 grid grid-cols-2 gap-2">

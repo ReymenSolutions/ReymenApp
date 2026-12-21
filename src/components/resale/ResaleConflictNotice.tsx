@@ -63,7 +63,9 @@ export function useResaleConflict(onReview?: (current: ResaleRevision, renderedV
   };
 }
 
-export function ResaleConflictNotice({ lang, notice, review, busy }: { lang: Lang; notice: ReturnType<typeof useResaleConflict>["notice"]; review: () => void; busy?: boolean }) {
+type ConflictField = "price" | "product" | "description" | "stock" | "offer" | "hold" | "sale";
+
+export function ResaleConflictNotice({ lang, notice, review, busy, field }: { lang: Lang; notice: ReturnType<typeof useResaleConflict>["notice"]; review: () => void; busy?: boolean; field?: ConflictField }) {
   const t = tr(lang);
   const [confirmedVersion, setConfirmedVersion] = useState<ResaleRevision | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -74,9 +76,19 @@ export function ResaleConflictNotice({ lang, notice, review, busy }: { lang: Lan
   if (!notice || !current) return null;
   const confirming = confirmedVersion === current;
   const money = (value: string | null) => value === null ? t("Sin definir", "Unset") : fmtMoney(value, lang);
+  const subject = field ?? (current.kind === "inquiry" ? "offer" : current.kind === "sale" ? "sale" : "product");
+  const reviewText: Record<ConflictField, string> = {
+    price: t("Revisa el precio nuevo y el mínimo que aceptas.", "Review the new price and the lowest price you accept."),
+    product: t("Revisa los datos actuales del producto.", "Review the current product details."),
+    description: t("Revisa la descripción nueva.", "Review the new description."),
+    stock: t("Revisa cuántas piezas hay ahora.", "Review the current stock."),
+    offer: t("Revisa la oferta guardada y el estado de la persona.", "Review the saved offer and the buyer’s status."),
+    hold: t("Revisa el estado y las piezas antes de apartar.", "Review the status and stock before placing the hold."),
+    sale: t("Revisa los datos actuales antes de continuar con la venta.", "Review the current details before continuing with the sale."),
+  };
   return (
     <div ref={ref} role="alert" tabIndex={-1} className="my-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-left text-sm text-amber-950 scroll-mt-24" data-testid="resale-conflict">
-      <p className="font-black">{t("Esto cambió en otro lado. Revisa el texto nuevo antes de guardar", "This changed somewhere else. Review the new details before saving")}</p>
+      <p className="font-black">{t("Esto cambió en otro lado.", "This changed somewhere else.")} {reviewText[subject]}</p>
       <p className="font-bold">{t("Lo que está guardado ahora", "Currently saved")}</p>
       {current.kind === "product" ? (
         <div className="space-y-1">
@@ -84,7 +96,7 @@ export function ResaleConflictNotice({ lang, notice, review, busy }: { lang: Lan
           {current.deleted ? <p>{t("Producto borrado", "Item deleted")}</p> : <>
             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{current.description || t("Sin descripción", "No description")}</p>
             <p>{STATUS_LABEL[current.status]?.[lang] ?? current.status} · {t("Piezas", "Items")} {current.quantity} · {t("Apartadas", "Held")} {current.reserved}</p>
-            <p>{t("Precio", "Price")} {money(current.list)} · {t("Piso", "Floor")} {money(current.floor)}</p>
+            <p>{t("Precio", "Price")} {money(current.list)} · {t("Mínimo que aceptas", "Lowest you accept")} {money(current.floor)}</p>
             <p>{t("Costo", "Cost")} {money(current.cost)} · {t("Gastos", "Extras")} {money(current.extraCosts)} · {t("Ganancia mínima", "Minimum profit")} {money(current.minProfit)}</p>
           </>}
         </div>

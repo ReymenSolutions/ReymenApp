@@ -67,7 +67,7 @@ function DupCard({ d, lang }: { d: DupCandidate; lang: Lang }) {
       <span className="min-w-0 text-sm">
         <b className="block break-words">{d.title}</b>
         <span className="block">{STATUS_LABEL[d.status]?.[lang] ?? d.status} · {d.quantityOnHand === 1 ? t("1 pieza", "1 item") : t(`${d.quantityOnHand} piezas`, `${d.quantityOnHand} items`)}</span>
-        <span className="block">{d.listPrice ? `${t("Precio", "Price")} ${fmtMoney(d.listPrice, lang)}` : t("Sin precio", "No price")}{d.floorPrice ? ` · ${t("piso", "floor")} ${fmtMoney(d.floorPrice, lang)}` : ""}</span>
+        <span className="block">{d.listPrice ? `${t("Precio", "Price")} ${fmtMoney(d.listPrice, lang)}` : t("Sin precio", "No price")}{d.floorPrice ? ` · ${t("mínimo", "lowest you accept")} ${fmtMoney(d.floorPrice, lang)}` : ""}</span>
         <span className="block text-xs text-slate-500">{t("Clave", "Code")} {d.sku}</span>
       </span>
     </a>
@@ -596,7 +596,7 @@ export function AddProductWizard({ lang, defaultMinProfit }: { lang: Lang; defau
               <div className={cn("mt-3 rounded-2xl border p-3 text-left", calc.flags.includes("MARGEN_INSUFICIENTE") ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50")}>
                 {calc.newPriceReference && <p>{t("En tienda (nuevo) cuesta aprox.", "In stores (new) it costs about")} {fmtMoney(calc.newPriceReference, lang)}.</p>}
                 <p>{t("Si se vende en eso, ganas", "If sold at that, you make")} <b>{fmtMoney(num(calc.suggestedListPrice) - costTotal, lang)}</b>.</p>
-                {calc.suggestedFloorPrice && <p>{t("No bajes de", "Don't go below")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es tu «piso»: lo menos que aceptas si te regatean. Solo tú lo ves.", "This is your “floor”: the lowest you accept when haggling. Only you see it.")}</span></p>}
+                {calc.suggestedFloorPrice && <p>{t("Mínimo que aceptas", "Lowest you accept")} <b>{fmtMoney(calc.suggestedFloorPrice, lang)}</b>.<span className="block text-xs font-normal text-slate-500">{t("Es el precio más bajo al que tú decides vender. Solo tú lo ves.", "This is the lowest price you’re willing to sell for. Only you see it.")}</span></p>}
                 {calc.flags.includes("MARGEN_INSUFICIENTE") && <p className="mt-1 text-sm font-bold text-amber-800">{FLAG_LABEL.MARGEN_INSUFICIENTE[lang]}</p>}
               </div>
               {calc.flags.filter((f) => f === "MARGEN_DELGADO").map((f) => <p key={f} className="mt-2 text-sm text-amber-800">{FLAG_LABEL[f][lang]}</p>)}

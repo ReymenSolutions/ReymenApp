@@ -294,9 +294,9 @@ test.describe("Reymen Reventa (celular)", () => {
     // Corregir datos: ganancia mínima 700 → 900, el piso se ve en vivo y se recalcula al guardar.
     await page.getByText("Corregir datos", { exact: true }).filter({ visible: true }).first().click();
     await page.getByLabel("Ganancia mínima de esta pieza").filter({ visible: true }).first().fill("900");
-    await expect(page.getByTestId("auto-floor-preview").filter({ visible: true }).first()).toContainText("Al guardar, tu piso pasa de $2,500 a $2,700");
+    await expect(page.getByTestId("auto-floor-preview").filter({ visible: true }).first()).toContainText("Al guardar, el mínimo que aceptas pasa de $2,500 a $2,700");
     await page.getByRole("button", { name: "Guardar cambios" }).filter({ visible: true }).first().click();
-    await expect(page.getByText(/Tu piso pasó de \$2,500 a \$2,700/)).toBeVisible();
+    await expect(page.getByText(/El mínimo que aceptas pasó de \$2,500 a \$2,700/)).toBeVisible();
     await expect(page.locator("#precio").filter({ visible: true }).first().getByText("$2,700").first()).toBeVisible();
     // «Ya me lo compró» en la tarjeta de María: venta con ella elegida, su oferta precargada y aviso de Ana.
     await card.getByRole("button", { name: "Ya me lo compró" }).click();
@@ -455,7 +455,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await page.waitForLoadState("networkidle");
     const prices = page.locator("#precio").filter({ visible: true });
     await prices.getByRole("button", { name: "Cambiar precio", exact: true }).click();
-    await prices.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("700");
+    await prices.getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("700");
     await prices.getByRole("checkbox", { name: /Sí, lo bajo/ }).check();
     await prices.getByRole("checkbox", { name: /precio no está verificado/ }).check();
     await prices.getByRole("button", { name: "Quiero venderla rápido" }).click();
@@ -493,7 +493,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByTestId("save-duplicate")).toContainText("Ya tienes un producto parecido");
     await expect(page.getByTestId("save-duplicate")).toContainText("RV-E2E12");
     expect(await prisma.resaleProduct.count({ where: { organizationId: orgId, title } })).toBe(1);
-    await expect(page.getByTestId("save-duplicate")).toContainText("Precio $1,050 · piso $800");
+    await expect(page.getByTestId("save-duplicate")).toContainText("Precio $1,050 · mínimo $800");
     await expect(page.getByTestId("save-duplicate")).toContainText("Disponible · 1 pieza");
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
     // Cancelar no crea ID ni pierde el alta: sigue en el mismo paso con lo capturado.
@@ -568,12 +568,12 @@ test.describe("Reymen Reventa (celular)", () => {
 
     const price = page.locator("#precio").filter({ visible: true });
     await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
-    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price.getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1100");
     await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
     await price.getByRole("button", { name: "Aprobar precio" }).click();
     await expect(page.getByText("Listo, precio guardado", { exact: true })).toBeVisible();
     await openProductEditor();
-    await expect(page.getByText("Piso puesto a mano", { exact: true })).toBeVisible();
+    await expect(page.getByText("Mínimo puesto a mano", { exact: true })).toBeVisible();
     await expect(page.getByTestId("manual-floor-profit")).toHaveText("$200");
     await expect(page.getByTestId("auto-floor-preview")).toContainText("$1,100");
     await expect(page.getByLabel("Ganancia mínima de esta pieza")).toHaveCount(0);
@@ -682,14 +682,14 @@ test.describe("Reymen Reventa (celular)", () => {
 
     const price = page.locator("#precio").filter({ visible: true });
     await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
-    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price.getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1100");
     await price.getByRole("button", { name: "Atrás", exact: true }).click();
     await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
-    await expect(page.getByText(/Revisa el precio, el piso y las confirmaciones/)).toBeVisible();
+    await expect(page.getByText(/Revisa el precio, el mínimo que aceptas y las confirmaciones/)).toBeVisible();
     await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
     await price.getByRole("button", { name: "Atrás", exact: true }).click();
     await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
-    await expect(price.getByText(/Piso puesto a mano/)).toBeVisible();
+    await expect(price.getByText(/Mínimo puesto a mano/)).toBeVisible();
 
     const inquiries = page.locator("#interesados").filter({ visible: true });
     await inquiries.getByPlaceholder("Me ofreció $…").fill("1500");
@@ -705,7 +705,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await inquiries.getByRole("button", { name: "Copiar respuesta" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("$1,600");
     await price.getByRole("button", { name: "Cambiar precio", exact: true }).click();
-    await price.getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1200");
+    await price.getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1200");
     await expect(inquiries.getByRole("button", { name: "Copiar respuesta" })).toHaveCount(0);
     await price.getByRole("checkbox", { name: /precio no está verificado/ }).check();
     await price.getByRole("button", { name: "Aprobar precio" }).click();
@@ -775,13 +775,13 @@ test.describe("Reymen Reventa (celular)", () => {
       await price(p).getByRole("checkbox", { name: /precio no está verificado/ }).check();
     }
     await price(a).getByLabel("Precio para publicar").fill("1500");
-    await price(a).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1100");
+    await price(a).getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1100");
     await price(b).getByLabel("Precio para publicar").fill("1600");
-    await price(b).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill("1200");
+    await price(b).getByLabel("Mínimo que aceptas (solo tú lo ves)").fill("1200");
     await price(a).getByRole("button", { name: "Aprobar precio" }).click();
     await expect(price(a).getByText("$1,500", { exact: true }).first()).toBeVisible();
     await price(b).getByRole("button", { name: "Aprobar precio" }).click();
-    await expect(conflict).toContainText("Precio $1,500 · Piso $1,100");
+    await expect(conflict).toContainText("Precio $1,500 · Mínimo que aceptas $1,100");
     await conflict.scrollIntoViewIfNeeded();
     await b.screenshot({ path: info.outputPath("05-desktop-conflicto-precio-piso.png"), scale: "css" });
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
@@ -791,7 +791,7 @@ test.describe("Reymen Reventa (celular)", () => {
   });
 
   for (const view of ["escritorio", "móvil"] as const) {
-    test(`ronda 18: Ver nuevo sincroniza dos pestañas en ${view}`, async ({ browser }, info) => {
+    test(`ronda 19: Ver nuevo reutiliza la oferta guardada en ${view}`, async ({ browser }, info) => {
       test.setTimeout(90_000);
       const context = await browser.newContext({
         ...(view === "móvil" ? { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } : { viewport: { width: 1440, height: 1000 } }),
@@ -817,10 +817,13 @@ test.describe("Reymen Reventa (celular)", () => {
       const describe = (tab: typeof first) => editor(tab).getByLabel("Descripción", { exact: true });
       const pieces = (tab: typeof first) => editor(tab).getByLabel("Piezas que tienes");
       const list = (tab: typeof first) => price(tab).getByLabel("Precio para publicar");
-      const floor = (tab: typeof first) => price(tab).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)");
+      const floor = (tab: typeof first) => price(tab).getByLabel("Mínimo que aceptas (solo tú lo ves)");
       const approve = (tab: typeof first) => price(tab).getByRole("button", { name: "Aprobar precio" });
-      const copy = section(other, "interesados").getByRole("button", { name: "Copiar respuesta" });
-      const reply = section(other, "interesados").getByRole("button", { name: "¿Cuánto cuesta?", exact: true });
+      const inquiries = section(other, "interesados");
+      const buyer = inquiries.getByTestId("resale-inquiry").filter({ hasText: "Ana R18" });
+      const copy = buyer.getByRole("button", { name: "Copiar respuesta" });
+      const offer = buyer.getByPlaceholder("Me ofreció $…");
+      const reply = buyer.getByRole("button", { name: "¿Qué le digo?", exact: true });
       const conflict = other.getByTestId("resale-conflict").filter({ visible: true });
       const updated = other.getByTestId("resale-reviewed").filter({ visible: true });
 
@@ -834,30 +837,41 @@ test.describe("Reymen Reventa (celular)", () => {
       }
       async function seeNew() {
         await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
-        await expect(updated).toHaveText("Ya estás viendo lo nuevo");
+        await expect(updated.getByRole("status")).toHaveText("Ya estás viendo lo nuevo");
         await expect(conflict).toHaveCount(0);
         await expect(other.locator("body")).toHaveAttribute("data-review-document", "original");
         await expect(other.getByTestId("unsaved-changes")).toHaveCount(0);
       }
 
+      await offer.fill("1260");
       await reply.click();
       await expect(copy).toBeVisible();
-      await changePrice(first, "1500", "1100");
+      await expect(buyer.getByTestId("reply-aceptar")).toContainText("$1,260");
+      await changePrice(first, "1500", "1300");
       await changePrice(other, "1600", "1200");
       await approve(first).click();
       await expect(price(first).getByText("$1,500", { exact: true })).toBeVisible();
       await approve(other).click();
-      await expect(conflict).toContainText("Precio $1,500 · Piso $1,100");
+      await expect(conflict).toContainText("Revisa el precio nuevo y el mínimo que aceptas.");
+      await expect(conflict).toContainText("Precio $1,500 · Mínimo que aceptas $1,300");
       await seeNew();
       await expect(list(other)).toHaveValue("1500");
-      await expect(floor(other)).toHaveValue("1100");
+      await expect(floor(other)).toHaveValue("1300");
       await expect(section(other, "marketplace").getByTestId("marketplace-copy-preview")).toContainText("$1,500");
       await expect(copy).toHaveCount(0);
-      await expect(section(other, "interesados").getByTestId("reply-stale")).toBeVisible();
+      await expect(buyer.getByTestId("reply-stale")).toHaveText("Presiona ¿Qué le digo? para actualizar");
+      await expect(offer).toHaveValue("");
+      await expect(reply).toBeEnabled();
       await price(other).scrollIntoViewIfNeeded();
       await other.screenshot({ path: info.outputPath("precio-y-piso-actualizados.png"), scale: "css" });
       await reply.click();
-      await expect(section(other, "interesados").getByText("Hola, está en $1,500.", { exact: true })).toBeVisible();
+      await expect(buyer.getByTestId("reply-contraoferta")).toContainText("$1,400");
+      await expect(buyer.getByTestId("reply-aceptar")).toHaveCount(0);
+      await expect(prisma.resaleOffer.count({ where: { productId: item.id } })).resolves.toBe(1);
+      await buyer.getByTestId("reply-contraoferta").scrollIntoViewIfNeeded();
+      await other.screenshot({ path: info.outputPath("respuesta-sin-reteclear.png"), scale: "css" });
+      await updated.getByRole("button", { name: "Cerrar aviso" }).click();
+      await expect(updated).toHaveCount(0);
 
       await editor(first).locator("summary").click();
       await editor(other).locator("summary").click();
@@ -877,13 +891,32 @@ test.describe("Reymen Reventa (celular)", () => {
       await expect(other.getByTestId("product-description").filter({ visible: true })).toHaveText("Descripción guardada en la primera pestaña");
       await expect(other.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("3 disponibles");
       await expect(section(other, "marketplace").getByTestId("marketplace-copy-preview")).toContainText("Descripción guardada en la primera pestaña");
-      await expect(copy).toHaveCount(0);
+      await expect(copy).toBeVisible();
       await pieces(other).scrollIntoViewIfNeeded();
       await other.screenshot({ path: info.outputPath("descripcion-y-stock-actualizados.png"), scale: "css" });
       await other.getByRole("link", { name: "Productos", exact: true }).filter({ visible: true }).first().click();
       await expect(other).toHaveURL(/v=productos/);
       await expect(other.getByTestId("unsaved-changes")).toHaveCount(0);
       await expect(other.getByText(/3 disponibles de 3/).filter({ visible: true }).first()).toBeVisible();
+
+      await other.goto(route);
+      await buyer.getByRole("button", { name: "Apartar en $1,400" }).click();
+      await expect(buyer.getByLabel("Precio acordado")).toHaveValue("1400");
+      await buyer.getByRole("button", { name: "Confirmar apartado" }).click();
+      await expect(buyer.getByTestId("reply-respuesta")).toContainText("$1,400");
+      await expect(reply).toBeEnabled();
+      await reply.click();
+      await expect(buyer.getByTestId("reply-respuesta")).toContainText("$1,400");
+      const actions = other.getByTestId("more-actions").filter({ visible: true });
+      await actions.locator("summary").click();
+      await actions.getByRole("button", { name: "Se dañó / perdió 1" }).click();
+      await actions.getByLabel("¿Qué pasó con la pieza?").fill("Se rompió el cierre");
+      await actions.getByRole("button", { name: "Descontar 1 pieza" }).click();
+      await expect(other.getByTestId("piece-breakdown").filter({ visible: true })).toContainText("1 disponible");
+      await expect(copy).toBeVisible();
+      await reply.click();
+      await expect(buyer.getByTestId("reply-respuesta")).toContainText("$1,400");
+      await expect(prisma.resaleOffer.count({ where: { productId: item.id } })).resolves.toBe(1);
       if (manualTrace) await context.tracing.stop({ path: info.outputPath("dos-pestanas.zip") });
       await context.close();
     });
@@ -921,7 +954,7 @@ test.describe("Reymen Reventa (celular)", () => {
     await expect(page.getByTestId("product-description").filter({ visible: true })).toHaveText("Texto nuevo guardado en pestaña A.");
     await saveDetails(other);
     const conflict = other.getByTestId("resale-conflict");
-    await expect(conflict).toContainText("Esto cambió en otro lado. Revisa el texto nuevo antes de guardar");
+    await expect(conflict).toContainText("Esto cambió en otro lado. Revisa la descripción nueva.");
     await expect(conflict).toContainText("Texto nuevo guardado en pestaña A.");
     await expect(description(other)).toHaveValue("Texto escrito en pestaña B.");
     await conflict.scrollIntoViewIfNeeded();
@@ -945,7 +978,7 @@ test.describe("Reymen Reventa (celular)", () => {
     const priceForm = (target: typeof page) => target.locator("#precio");
     const editPrice = async (target: typeof page, floor: string) => {
       await priceForm(target).getByRole("button", { name: "Cambiar precio", exact: true }).click();
-      await priceForm(target).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)").fill(floor);
+      await priceForm(target).getByLabel("Mínimo que aceptas (solo tú lo ves)").fill(floor);
       await priceForm(target).getByRole("checkbox", { name: /precio no está verificado/ }).check();
     };
     await page.reload();
@@ -953,11 +986,11 @@ test.describe("Reymen Reventa (celular)", () => {
     await Promise.all([editPrice(page, "1100"), editPrice(other, "1150")]);
     const approve = (target: typeof page) => priceForm(target).getByRole("button", { name: "Aprobar precio", exact: true }).click();
     await approve(page);
-    await expect(priceForm(page).getByText(/Piso puesto a mano/)).toBeVisible();
+    await expect(priceForm(page).getByText(/Mínimo puesto a mano/)).toBeVisible();
     await approve(other);
-    await expect(conflict).toContainText("Piso $1,100");
+    await expect(conflict).toContainText("Mínimo que aceptas $1,100");
     await conflict.getByRole("button", { name: "Ver nuevo", exact: true }).click();
-    await expect(priceForm(other).getByLabel("Lo menos que aceptas (piso, solo tú lo ves)")).toHaveValue("1100");
+    await expect(priceForm(other).getByLabel("Mínimo que aceptas (solo tú lo ves)")).toHaveValue("1100");
     await expect(priceForm(other).getByText("$1,150", { exact: true })).toHaveCount(0);
     await other.close();
 

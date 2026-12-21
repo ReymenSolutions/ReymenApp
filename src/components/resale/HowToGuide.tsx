@@ -46,7 +46,7 @@ const SECTIONS: Section[] = [
       { es: "Si Reymen no puede leerlo, escribe el precio tú. Si no lo sabes, o lo vas a vender al precio de tienda o más (por ejemplo, un sérum a $349), toca «Omitir: pongo mi precio».", en: "If Reymen can't read it, type the price. If you don't know it, or will sell at store price or higher (e.g. a $349 serum), tap “Skip: I'll set my price”." },
       { es: "Reymen te dice en cuánto publicarlo, cuánto ganas y lo menos que debes aceptar.", en: "Reymen tells you the listing price, your profit and the lowest you should accept." },
       { es: "Toca «Usar este precio» o «Quiero otro precio» y escribe el tuyo. El motivo es opcional.", en: "Tap “Use this price” or “I want another price” and enter yours. The reason is optional." },
-      { es: "Tu «piso» es lo menos que aceptas si te regatean. Solo tú lo ves y nunca aparece en publicaciones ni respuestas.", en: "Your “floor” is the lowest you accept when haggling. Only you see it; it never appears in listings or replies." },
+      { es: "«Mínimo que aceptas» es el precio más bajo al que tú decides vender si te regatean. También se le llama piso. Solo tú lo ves.", en: "“Lowest you accept” is the lowest price you’re willing to sell for when someone bargains. It’s also called your floor price. Only you see it." },
     ],
     tip: { es: "Si el precio en tienda es mucho menor a lo que te costó, Reymen te avisa: casi siempre es un número mal escrito (ej. 34.50 en vez de 3,450). Más caro que en tienda solo se permite si dices por qué (agotado, edición limitada…), dónde lo comprobaste y cuándo.", en: "If the new price is far below your cost, Reymen warns you: it's usually a typo (e.g. 34.50 instead of 3,450). Above the new price is only allowed if you say why (sold out, limited edition…), where you checked and when." },
   },
@@ -59,19 +59,19 @@ const SECTIONS: Section[] = [
       { es: "Toca «Copiar descripción» (o «Copiar título»), luego «Abrir Marketplace» y pega el texto en tu publicación.", en: "Tap “Copy description” (or “Copy title”), then “Open Marketplace” and paste it into your listing." },
       { es: "Cuando la publiques, copia el enlace de la publicación y pégalo en «¿Ya la publicaste? Pega el enlace». Así Reymen te avisa cuando haya que marcarla vendida.", en: "Once listed, copy the listing link and paste it under “Already listed? Paste the link”. Reymen will remind you to mark it sold." },
     ],
-    tip: { es: "Reymen nunca publica solo ni te pide tu contraseña de Facebook. La descripción nunca incluye tu costo ni tu piso.", en: "Reymen never posts by itself or asks for your Facebook password. The description never includes your cost or floor." },
+    tip: { es: "Reymen nunca publica solo ni te pide tu contraseña de Facebook. La descripción nunca incluye tu costo ni tu mínimo.", en: "Reymen never posts by itself or asks for your Facebook password. The description never includes your cost or floor." },
   },
   {
     id: "interesados", Icon: MessageCircle,
     title: { es: "5. Cuando alguien pregunta", en: "5. When someone asks" },
     steps: [
       { es: "En la ficha del producto, en «Interesados», escribe el nombre de quien preguntó (y su teléfono si lo tienes) y toca «Agregar interesado». También queda guardado en tus contactos, con una nota de lo que preguntó; ahí lo ves con «Ver contacto».", en: "On the product page, under “Leads”, type who asked (and their phone if you have it) and tap “Add lead”. If you have the CRM, they're also saved there as a contact, with a note of what they asked." },
-      { es: "Toca lo que te preguntaron: «¿Sigue disponible?», «¿Cuánto cuesta?» o escribe cuánto te ofreció y toca «¿Qué le digo?».", en: "Tap what they asked: “Still available?”, “How much?” or type their offer and tap “What do I say?”." },
+      { es: "Toca lo que te preguntaron: «¿Sigue disponible?», «¿Cuánto cuesta?» o escribe cuánto te ofreció y toca «¿Qué le digo?». Si ya guardaste la oferta, vuelve a tocar el botón para actualizar la respuesta.", en: "Tap what they asked: “Still available?” or “How much?”. For an offer, type the amount and tap “What do I say?”. Once the offer is saved, tap the button again to update the reply." },
       { es: "Toca «Copiar» y pega la respuesta en Messenger o WhatsApp. Son respuestas de plantilla con tu precio aprobado, no de IA.", en: "Tap “Copy” and paste the reply into Messenger or WhatsApp. They're template replies with your approved price, not AI." },
       { es: "Cuando ya no compre o ya compró, queda en «Historial» dentro de Interesados.", en: "Once they buy or decide not to, they stay under “History” in Leads." },
       { es: "Si la misma persona vuelve a escribir, anótala igual: Reymen la reconoce por su teléfono (o su nombre) y no la repite.", en: "If the same person writes again, add them the same way: Reymen recognizes them by phone (or name) and doesn't duplicate them." },
     ],
-    tip: { es: "En el menú de la izquierda, «CRM» es donde viven tus contactos y su seguimiento (ahí abre «Ver contacto»). «Dashboard» es el tablero general de la plataforma: para Reventa no lo necesitas. Si te ofrecen menos de tu piso, Reymen no acepta: te sugiere una contraoferta con tus precios de regateo y te deja una tarea. Cuando le contestes, toca «Ya le contesté». Una respuesta en rojo está bloqueada porque rompía una regla.", en: "In the left menu, “CRM” is where your contacts and their follow-up live (“View contact” opens it). “Dashboard” is the platform overview: you don't need it for Resale. If they offer less than your floor, Reymen won't accept: it suggests a counteroffer from your haggling prices and leaves you a task. Once you reply, tap “I already replied”. A red reply is blocked because it broke a rule." },
+    tip: { es: "En el menú de la izquierda, «CRM» es donde viven tus contactos y su seguimiento (ahí abre «Ver contacto»). «Dashboard» es el tablero general de la plataforma: para Reventa no lo necesitas. Si te ofrecen menos de lo que aceptas, Reymen no acepta: te sugiere una contraoferta con tus precios de regateo y te deja una tarea. Cuando le contestes, toca «Ya le contesté». Una respuesta en rojo está bloqueada porque rompía una regla.", en: "In the left menu, “CRM” is where your contacts and their follow-up live (“View contact” opens it). “Dashboard” is the platform overview: you don't need it for Resale. If they offer less than your floor, Reymen won't accept: it suggests a counteroffer from your haggling prices and leaves you a task. Once you reply, tap “I already replied”. A red reply is blocked because it broke a rule." },
   },
   {
     id: "apartar", Icon: Clock,
@@ -89,7 +89,7 @@ const SECTIONS: Section[] = [
     steps: [
       { es: "En Inicio toca «Registrar una venta» y luego el producto que vendiste (o ábrelo y toca «Ya se vendió»). Si tiene varias piezas, elige cuántas.", en: "On Home tap “Record a sale” and then the item you sold (or open it and tap “It sold”). If it has several items, choose how many." },
       { es: "El precio aprobado ya viene puesto. Toca dónde se vendió («Mercado físico» = tianguis, bazar o en persona), cómo te pagó y si ya tienes el dinero. Si el producto no tiene precio aprobado, primero apruébalo.", en: "The approved price is pre-filled. Tap where it sold (“In person” = flea market, bazaar or face to face), how they paid and whether you have the money. If the item has no approved price, approve it first." },
-      { es: "Si el precio deja pérdida o queda debajo de tu piso, Reymen te lo dice en rojo y te pide confirmarlo.", en: "If the price means a loss or is below your floor, Reymen shows it in red and asks you to confirm." },
+      { es: "Si el precio deja pérdida o queda debajo del mínimo que aceptas, Reymen te lo dice en rojo y te pide confirmarlo.", en: "If the price means a loss or is below your floor, Reymen shows it in red and asks you to confirm." },
       { es: "Toca «Guardar venta». Reymen descuenta el inventario y te dice cuánto ganaste.", en: "Tap “Save sale”. Reymen updates stock and shows your profit." },
     ],
     tip: { es: "Si te pagaron por transferencia y aún no lo ves en tu cuenta, desmarca «Ya tengo el dinero»: quedará «por cobrar». Una captura de pantalla no cuenta como pago. ¿Te equivocaste? Toca «Deshacer venta».", en: "If paid by transfer and you don't see it yet, uncheck “I have the money”: it stays “to collect”. A screenshot isn't payment. Mistake? Tap “Undo sale”." },
@@ -129,14 +129,14 @@ const SECTIONS: Section[] = [
     intro: { es: "Todavía no hay número de WhatsApp conectado, así que esto aún no funciona en tu teléfono.", en: "No WhatsApp number is connected yet, so this doesn't work on your phone yet." },
     steps: [
       { es: "Cuando se conecte, al compartir un producto en el chat el asistente te ofrecerá el botón «Generar descripción» y te responderá con el texto listo para publicar.", en: "Once connected, when you share a product in the chat the assistant will offer a “Generate description” button and reply with ready-to-post text." },
-      { es: "El asistente solo usará tus precios aprobados. Si un cliente ofrece menos de tu piso, te pasará la conversación.", en: "The assistant only uses your approved prices. If a customer offers less than your floor, it hands the chat to you." },
+      { es: "El asistente solo usará tus precios aprobados. Si un cliente ofrece menos de lo que aceptas, te pasará la conversación.", en: "The assistant only uses your approved prices. If a customer offers less than your floor, it hands the chat to you." },
       { es: "En Ajustes → «Catálogo para Facebook e Instagram» puedes crear el enlace del catálogo; Reynol lo da de alta en Meta.", en: "In Settings → “Facebook & Instagram catalog” you can create the catalog link; Reynol registers it in Meta." },
     ],
   },
 ];
 
 const RULES: Step[] = [
-  { es: "Tu costo, tu piso y tu ganancia nunca se muestran a clientes.", en: "Your cost, floor and profit are never shown to customers." },
+  { es: "Tu costo, el mínimo que aceptas y tu ganancia nunca se muestran a clientes.", en: "Your cost, floor and profit are never shown to customers." },
   { es: "Un producto sin precio aprobado no se ofrece, no se aparta y no se puede registrar como vendido.", en: "A product without an approved price can't be offered, held or recorded as sold." },
   { es: "Reymen no publica solo, no envía mensajes solo y no usa tu contraseña de Facebook.", en: "Reymen doesn't post or send messages by itself and doesn't use your Facebook password." },
   { es: "Nunca pidas ni des códigos de verificación por chat.", en: "Never ask for or give verification codes by chat." },

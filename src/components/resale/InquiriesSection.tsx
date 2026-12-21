@@ -44,6 +44,7 @@ export function InquiriesSection({ lang, productId, version, inquiries, crmEnabl
   const [busy, setBusy] = useState(false);
   const open = inquiries.filter((q) => OPEN.includes(q.status));
   const closed = inquiries.filter((q) => !OPEN.includes(q.status));
+  const hold = { listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal };
   async function add(contactChoice?: ContactChoice) {
     const name = nameRef.current?.value ?? "";
     if (!name.trim() && !phone.trim()) { toast.error(t("Escribe al menos el nombre de quien preguntó", "Type at least who asked")); return; }
@@ -87,12 +88,16 @@ export function InquiriesSection({ lang, productId, version, inquiries, crmEnabl
       <button className={`${btnSecondary} mt-2 w-full`} disabled={busy || Boolean(conflict)} onClick={() => void add()}><UserPlus className="h-5 w-5" aria-hidden />{t("Agregar interesado", "Add lead")}</button>
       </>
       )}
-      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} version={version} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={{ listPrice, floorPrice, reservationHours, hasMarketplace, productTitle, costTotal }} />)}</div>
+      <div className="mt-3 space-y-3">{open.map((q) => <InquiryCard key={q.id} lang={lang} productId={productId} version={version} q={q} crmEnabled={crmEnabled} soldOut={soldOut} canHold={canHold} hold={hold} />)}</div>
       {closed.length > 0 && (
         <details className="mt-3 rounded-2xl bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-black">{t(`Historial (${closed.length})`, `History (${closed.length})`)}</summary>
           <ul className="mt-2 divide-y divide-slate-200 text-sm">
-            {closed.map((q) => (
+            {closed.map((q) => soldOut && q.status === "NO_COMPRO" && q.lastOffer ? (
+              <li key={q.id} className="py-2">
+                <InquiryCard lang={lang} productId={productId} version={version} q={q} crmEnabled={crmEnabled} soldOut canHold={false} hold={hold} />
+              </li>
+            ) : (
               <li key={q.id} className="flex items-center justify-between gap-2 py-2">
                 <span className="min-w-0">
                   <span className="font-bold">{q.contactName ?? t("Sin nombre", "No name")}</span>
@@ -139,14 +144,22 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
     : null;
   const pendingEdits = useResaleHasUnsavedChanges();
   const { reviewing } = useResaleReview();
-  const [responseInvalid, setResponseInvalid] = useState(false);
-  const responsesStale = pendingEdits || responseInvalid || q.outdatedReply || Boolean(offer.trim());
+  const [invalidReply, setInvalidReply] = useState<string | null>(null);
+  const [noReply, setNoReply] = useState<{ version: number; inquiryVersion: number } | null>(null);
+  const canEnterOffer = !soldOut && q.status !== "APARTADO";
+  const hasDraftOffer = canEnterOffer && Boolean(offer.trim());
+  const hasSavedOffer = Boolean(q.lastOffer);
+  const canAskOffer = hasDraftOffer ? offerValid : hasSavedOffer;
+  const noCurrentReply = noReply?.version === version && noReply.inquiryVersion === q.version;
+  const responseInvalid = Boolean(q.latestReplies?.some((r) => r.id === invalidReply));
+  const responsesStale = pendingEdits || responseInvalid || q.outdatedReply || hasDraftOffer;
   const replies = responsesStale ? null : q.latestReplies?.map((r) => ({ ...r, kind: r.kind ?? "RESPUESTA" })) ?? null;
   const [busy, setBusy] = useState(false);
   const [confirmLost, setConfirmLost] = useState<number | null>(null);
   const revision = useResaleConflict(() => { setOffer(""); setUseListPrice(false); setConfirmLost(null); });
   const pendingOffer = q.lastOffer?.status === "ESCALADA" ? q.lastOffer : null;
-  const [holding, setHolding] = useState(false);
+  const [holding, setHolding] = useState<{ initialPrice?: string } | null>(null);
+  const replyBusy = busy || reviewing || Boolean(revision.notice) || pendingEdits;
   // La respuesta sugerida se trae a la vista al generarse (antes quedaba abajo, sin verse).
   const repliesRef = useRef<HTMLDivElement>(null);
   const [scrollTick, setScrollTick] = useState(0);
@@ -154,21 +167,29 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
     if (scrollTick > 0) repliesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [scrollTick]);
   async function ask(intent: "DISPONIBLE" | "PRECIO" | "OFERTA" | "APARTAR", reservationId?: string, expected = seen) {
+    const reuseSavedOffer = intent === "OFERTA" && !hasDraftOffer;
+    const revisionRead = reuseSavedOffer ? { version, inquiryVersion: q.version } : expected;
     setBusy(true);
     try {
-      const r = await suggestResaleReplies({ productId, inquiryId: q.id, intent, customerOffer: intent === "OFERTA" ? offer : null, useListPrice, reservationId, ...(intent === "OFERTA" ? expected : {}) });
+      const r = await suggestResaleReplies({
+        productId, inquiryId: q.id, intent, reservationId,
+        customerOffer: intent === "OFERTA" && !reuseSavedOffer ? offer : null,
+        useListPrice: !reuseSavedOffer && useListPrice, reuseSavedOffer,
+        ...(intent === "OFERTA" ? revisionRead : {}),
+      });
       if ("conflict" in r) {
         const current = r.conflict;
-        const canKeep = current.kind === "inquiry" && ["INTERESADO", "OFERTO"].includes(current.status);
+        const canKeep = !reuseSavedOffer && current.kind === "inquiry" && ["INTERESADO", "OFERTO"].includes(current.status);
         revision.show(current, canKeep ? (fresh) => void ask(intent, reservationId, { ...expected, inquiryVersion: fresh.version }) : undefined);
         return;
       }
       revision.clear();
-      setResponseInvalid(false);
+      setInvalidReply(null);
+      setNoReply(r.replies.length ? null : { version, inquiryVersion: q.version });
       if (intent === "OFERTA") { setOffer(""); setUseListPrice(false); }
       await refreshNow();
       setScrollTick((n) => n + 1);
-      if (r.escalated) toast.message(t("Te dejé una tarea: esta respuesta la decides tú.", "A task was created: you decide this reply."));
+      if (r.taskId) toast.message(t("Te dejé una tarea: esta respuesta la decides tú.", "A task was created: you decide this reply."));
     } catch (e) { toast.error(getErrorMessage(e, t("No se pudo", "Could not complete"))); }
     finally { setBusy(false); }
   }
@@ -185,18 +206,18 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
     finally { setBusy(false); setConfirmLost(null); }
   }
   return (
-    <div className="rounded-2xl bg-slate-50 p-3">
+    <div className="rounded-2xl bg-slate-50 p-3" data-testid="resale-inquiry">
       <div className="flex items-center gap-3">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-black text-blue-800">{(q.contactName ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0">
           <p className="font-black">{q.contactName ?? t("Sin nombre", "No name")}</p>
           {q.phone && <a href={`tel:${q.phone}`} className="inline-flex items-center gap-1 text-xs font-bold text-slate-600"><Phone className="h-3 w-3" aria-hidden />{formatPhone(q.phone)}</a>}
-          <p className="text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.lastOffer ? ` · ${t("ofreció", "offered")} ${fmtMoney(q.lastOffer.amount, lang)}` : ""}{q.status === "APARTADO" ? ` · ${t("apartado", "held")}` : ""}</p>
+          <p className="text-xs text-slate-500">{CHANNEL_LABEL[q.channel][lang]}{q.lastOffer ? ` · ${t("ofreció", "offered")} ${fmtMoney(q.lastOffer.amount, lang)}` : ""}{q.status === "APARTADO" ? ` · ${t("apartado", "held")}` : q.status === "NO_COMPRO" ? ` · ${STATUS_LABEL.NO_COMPRO[lang]}` : ""}</p>
           {crmEnabled && q.leadId && <Link href={`/portal/leads/${q.leadId}`} className="inline-flex items-center gap-1 text-xs font-bold text-blue-600"><ExternalLink className="h-3 w-3" aria-hidden />{t("Ver contacto", "View contact")}</Link>}
         </div>
       </div>
       <ResaleConflictNotice lang={lang} notice={revision.notice} review={revision.review} busy={busy || revision.reviewing} />
-      {pendingOffer && (
+      {pendingOffer && q.status !== "NO_COMPRO" && (
         <div className="mt-2 rounded-xl bg-amber-50 p-2 text-sm text-amber-800">
           <p className="font-bold">
             {Number(pendingOffer.amount) < floorNum
@@ -206,29 +227,41 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
           <button className="mt-1 inline-flex items-center gap-1 font-black text-amber-900 underline" disabled={busy} onClick={() => attended(pendingOffer.id)}><CheckCircle2 className="h-4 w-4" aria-hidden />{t("Ya le contesté", "I already replied")}</button>
         </div>
       )}
-      {!soldOut && <>
+      {q.status !== "NO_COMPRO" && <>
       <p className="mt-2 text-sm font-bold">{t("¿Qué preguntó?", "What did they ask?")}</p>
       <div className="mt-1 grid grid-cols-2 gap-2">
-        <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => ask("DISPONIBLE")}>{t("¿Sigue disponible?", "Still available?")}</button>
-        <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={busy} onClick={() => ask("PRECIO")}>{t("¿Cuánto cuesta?", "How much?")}</button>
+        <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={replyBusy} onClick={() => ask("DISPONIBLE")}>{t("¿Sigue disponible?", "Still available?")}</button>
+        {!soldOut && <button className={`${btnSoft} min-h-[44px] text-sm`} disabled={replyBusy} onClick={() => ask("PRECIO")}>{t("¿Cuánto cuesta?", "How much?")}</button>}
       </div>
-      <div className="mt-2 flex gap-2">
-        <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} disabled={busy || Boolean(revision.notice)} value={offer} onChange={(e) => { if (!offer) setSeen({ version, inquiryVersion: q.version }); setResponseInvalid(true); setOffer(e.target.value); setUseListPrice(false); }} />
-        <button className="shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={busy || !offerValid || Boolean(revision.notice)} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
-      </div>
-      {offerValid && offerNum > listNum && <OfferPriceChoice lang={lang} offer={offer} listPrice={hold.listPrice} agreedPrice={agreedPrice} onChange={(value) => { setResponseInvalid(true); setUseListPrice(priceNumber(value) === listNum); }} disabled={busy} />}
-      {offerNum > listNum && previewProfit !== null && <OfferProfit profit={previewProfit} lang={lang} />}
-      {offer.trim() && !offerValid && <p className="mt-1 text-sm font-bold text-red-700">{t("Escribe solo el número de lo que ofreció (ej. 2500).", "Type only the number they offered (e.g. 2500).")}</p>}
       </>}
-      {responsesStale && <p className="mt-2 text-sm font-bold text-amber-800" data-testid="reply-stale">{t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")}</p>}
-      {replies && (
+      {(canEnterOffer || hasSavedOffer) && (
+        <div className="mt-2 flex gap-2">
+          {canEnterOffer && <input className={`${input} text-base`} inputMode="decimal" placeholder={t("Me ofreció $…", "They offered $…")} disabled={replyBusy} value={offer} onChange={(e) => {
+            if (!hasDraftOffer) setSeen({ version, inquiryVersion: q.version });
+            setOffer(e.target.value); setUseListPrice(false); setNoReply(null);
+          }} />}
+          <button className="min-h-[44px] shrink-0 rounded-2xl bg-blue-50 px-3 text-sm font-black text-blue-800 disabled:opacity-50" disabled={replyBusy || !canAskOffer} onClick={() => ask("OFERTA")}>{t("¿Qué le digo?", "What do I say?")}</button>
+        </div>
+      )}
+      {hasDraftOffer && offerValid && offerNum > listNum && <OfferPriceChoice lang={lang} offer={offer} listPrice={hold.listPrice} agreedPrice={agreedPrice} onChange={(value) => setUseListPrice(priceNumber(value) === listNum)} disabled={replyBusy} />}
+      {hasDraftOffer && offerNum > listNum && previewProfit !== null && <OfferProfit profit={previewProfit} lang={lang} />}
+      {hasDraftOffer && !offerValid && <p className="mt-1 text-sm font-bold text-red-700">{t("Escribe solo el número de lo que ofreció (ej. 2500).", "Type only the number they offered (e.g. 2500).")}</p>}
+      {noCurrentReply ? (
+        <p className="mt-2 text-sm text-slate-600">{t("Por ahora no hay una respuesta lista para copiar. Puedes contestar tú.", "There’s no reply to copy right now. You can write your own.")}</p>
+      ) : responsesStale && !replyBusy && (!hasDraftOffer || offerValid) && (
+        <p className="mt-2 text-sm font-bold text-amber-800" data-testid="reply-stale">{canAskOffer
+          ? t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")
+          : q.status === "APARTADO" ? t("Toca «Respuesta del apartado» para actualizar.", "Tap “Hold confirmation reply” to update.")
+          : t("Elige qué te preguntó para actualizar la respuesta.", "Choose what they asked to update the reply.")}</p>
+      )}
+      {!noCurrentReply && replies && (
         <div ref={repliesRef} className="mt-3 scroll-mt-4 space-y-2">
           <p className="text-base font-black">{t("Copia esta respuesta", "Copy this reply")}</p>
           <p className="text-xs text-slate-500">{t("Es una plantilla con tu precio aprobado. Cópiala y pégala tú en el chat.", "It's a template with your approved price. Copy it and paste it in the chat yourself.")}</p>
           {replies.length === 0 && <p className="text-sm text-slate-500">{t("Sin respuesta de plantilla para esto. Contesta tú.", "No template reply for this. Answer yourself.")}</p>}
           {/* Ronda 10: una sola respuesta principal; las demás quedan plegadas en «Otras opciones» con su explicación. */}
           {sortReplies(replies).map((r, i) => {
-            const responsePrice = q.lastOffer?.agreedPrice ?? amountIn(r.body);
+            const responsePrice = amountIn(r.body);
             const acceptProfit = r.kind === "ACEPTAR" && hold.costTotal !== null && responsePrice
               ? priceNumber(responsePrice) - Number(hold.costTotal)
               : null;
@@ -243,13 +276,26 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
               {acceptProfit !== null && <OfferProfit profit={acceptProfit} lang={lang} />}
               <p>{r.body}</p>
               {r.ok ? (
-                <CopyButton text={r.body} disabled={busy || reviewing || responsesStale} getText={async () => {
-                  const current = await readResaleReplyForCopy(r.id);
-                  if ("conflict" in current) { setResponseInvalid(true); revision.show(current.conflict); throw new Error(t("Presiona ¿Qué le digo? para actualizar", "Press What do I say? to update")); }
-                  return current.text;
+                <CopyButton text={r.body} disabled={replyBusy} getText={async () => {
+                  try {
+                    const current = await readResaleReplyForCopy(r.id);
+                    if ("conflict" in current) {
+                      revision.show(current.conflict);
+                      throw new Error(t("Cambió la respuesta. Revisa los datos nuevos.", "The reply changed. Review the latest details."));
+                    }
+                    return current.text;
+                  } catch (error) {
+                    setInvalidReply(r.id);
+                    throw error;
+                  }
                 }} lang={lang} label={t("Copiar respuesta", "Copy reply")} className={`${btnPrimary} mt-2 min-h-[44px] text-sm`} />
               ) : (
                 <p className="mt-1 font-bold text-red-700">{t("Bloqueada", "Blocked")}: {r.reasons.map((x) => BLOCK_REASON_LABELS[x as BlockReason]?.[lang] ?? x).join(" ")}</p>
+              )}
+              {r.ok && r.kind === "CONTRAOFERTA" && responsePrice && canHold && q.status !== "APARTADO" && !holding && (
+                <button className={`${btnSoft} mt-2 min-h-[44px] text-sm`} disabled={replyBusy} onClick={() => setHolding({ initialPrice: String(priceNumber(responsePrice)) })}>
+                  {t(`Apartar en ${responsePrice}`, `Hold at ${responsePrice}`)}
+                </button>
               )}
             </div>
             );
@@ -267,7 +313,7 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
           })}
         </div>
       )}
-      {q.status === "APARTADO" && <button className={`${btnSoft} mt-2`} disabled={busy} onClick={() => ask("APARTAR")}>{t("Respuesta del apartado", "Hold confirmation reply")}</button>}
+      {q.status === "APARTADO" && <button className={`${btnSoft} mt-2`} disabled={replyBusy} onClick={() => ask("APARTAR")}>{t("Respuesta del apartado", "Hold confirmation reply")}</button>}
       {soldOut ? (
         <p className="mt-2 rounded-xl bg-slate-100 p-2 text-sm text-slate-600">{t("Ya no está disponible. Si te vuelve a escribir, díselo.", "No longer available. If they write again, tell them.")}</p>
       ) : (
@@ -284,13 +330,14 @@ function InquiryCard({ lang, productId, version, q, crmEnabled, soldOut, canHold
             reservationHours={hold.reservationHours}
             hasMarketplace={hold.hasMarketplace}
             person={{ inquiryId: q.id, version: q.version, name: q.contactName, phone: q.phone, lastOffer: q.lastOffer }}
-            onDone={({ reservationId }) => { setHolding(false); void ask("APARTAR", reservationId); }}
-            onCancel={() => setHolding(false)}
+            initialPrice={holding.initialPrice}
+            onDone={({ reservationId }) => { setHolding(null); void ask("APARTAR", reservationId); }}
+            onCancel={() => setHolding(null)}
           />
         </div>
       )}
       {!holding && <div className="mt-2 grid grid-cols-2 gap-2">
-        {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={() => setHolding(true)}>{t("Apartar para esta persona", "Hold for them")}</button>}
+        {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={replyBusy} onClick={() => setHolding({})}>{t("Apartar para esta persona", "Hold for them")}</button>}
         {/* Ronda 8: vender ligado a esta persona (abre «Ya se vendió» con ella elegida y su oferta). */}
         {q.status !== "APARTADO" && canHold && <button className={`${btnSecondary} min-h-[44px] text-sm`} disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("resale:sell-to", { detail: { inquiryId: q.id } }))}>{t("Ya me lo compró", "They bought it")}</button>}
         {confirmLost === null

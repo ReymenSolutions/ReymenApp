@@ -4885,6 +4885,7 @@ model ResaleMovement {
 model ResaleSuggestedReply {
   productVersion Int?
   inquiryVersion Int?
+  templateContext Json?
   id             String            @id @default(cuid())
   organizationId String
   productId      String

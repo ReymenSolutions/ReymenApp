@@ -259,13 +259,13 @@ export function SellAndReserve(props: { lang: Lang; productId: string; version: 
           {profit !== null && Number.isFinite(profit) && (loss
             ? <p className="text-center text-lg font-black text-red-700">{t("Pierdes", "You lose")} {fmtMoney(Math.abs(profit), lang)}</p>
             : <p className="text-center text-lg font-black text-emerald-700">{t("Ganas", "You make")} {fmtMoney(profit, lang)}</p>)}
-          {props.floorPrice && <p className="text-center text-xs text-slate-500">{t("Tu precio piso (lo menos que aceptas) es", "Your floor price (the lowest you accept) is")} {fmtMoney(props.floorPrice, lang)}</p>}
+          {props.floorPrice && <p className="text-center text-xs text-slate-500">{t("El mínimo que aceptas es", "Your floor price (the lowest you accept) is")} {fmtMoney(props.floorPrice, lang)}</p>}
           {needsConfirm && (
             <label className="flex items-start gap-2 rounded-xl border-2 border-red-200 bg-red-50 p-2 text-sm font-bold text-red-700">
               <input type="checkbox" className="mt-1 h-5 w-5" checked={confirmLow} onChange={(e) => setConfirmLow(e.target.checked)} />
               {loss
                 ? t(`Sí lo vendí así y pierdo ${fmtMoney(Math.abs(profit ?? 0), lang)}.`, `Yes, I sold it like this and lose ${fmtMoney(Math.abs(profit ?? 0), lang)}.`)
-                : t("Está debajo de tu precio piso. Sí lo vendí así.", "It's below your floor price. I did sell it like this.")}
+                : t("Está debajo del mínimo que aceptas. Sí lo vendí así.", "It's below your floor price. I did sell it like this.")}
             </label>
           )}
           {willClose.length > 0 && !needsBuyer && (
