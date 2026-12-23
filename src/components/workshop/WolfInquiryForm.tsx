@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import vehicleCatalog from "@/lib/workshop/vehicle-catalog.json";
+import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 
 const field = "mt-1 w-full min-w-0 rounded-md border border-white/25 bg-[#171717] px-3 py-2.5 text-sm text-white outline-none focus:border-red-400";
 
@@ -58,7 +59,7 @@ export function WolfInquiryForm() {
       <label className="text-xs font-semibold">Modelo / Model<input className={field} name="modelo" list="wolf-models" placeholder="Buscar o escribir / Search or type" required maxLength={80} /></label>
       <datalist id="wolf-makes">{Object.keys(vehicleCatalog).map((name) => <option key={name} value={name} />)}</datalist>
       <datalist id="wolf-models">{models.map((name) => <option key={name} value={name} />)}</datalist>
-      <label className="text-xs font-semibold">Año / Year<input className={field} name="anio" type="number" min={1900} max={2100} required /></label>
+      <label className="text-xs font-semibold">Año / Year<input className={field} name="anio" type="number" min={1900} max={maxVehicleYear()} required /></label>
       <label className="text-xs font-semibold">Placas (opcional) / License plate (optional)<input className={field} name="placas" minLength={2} maxLength={20} /></label>
       <label className="text-xs font-semibold">Kilometraje (opcional) / Mileage (optional)<input className={field} name="kilometraje" type="number" min={0} max={10000000} /></label>
       <label className="text-xs font-semibold sm:col-span-2">Servicio o falla / Service or issue<textarea className={field} name="servicioFalla" required minLength={5} maxLength={2000} rows={3} /></label>

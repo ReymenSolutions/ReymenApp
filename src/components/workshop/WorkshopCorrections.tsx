@@ -183,8 +183,8 @@ export function OrderCorrections({
     <details className="mt-4 rounded-xl border border-slate-300 p-3">
       <summary className="cursor-pointer font-semibold">
         {es
-          ? "Pagos, correcciones y cancelación"
-          : "Payments, corrections and cancellation"}
+          ? "Devoluciones, correcciones y cancelación"
+          : "Refunds, corrections and cancellation"}
       </summary>
       <p className="my-2">
         {es ? "Pagos netos recibidos" : "Net payments received"}: ${order.paid}{" "}

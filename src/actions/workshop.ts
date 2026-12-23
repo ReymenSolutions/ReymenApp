@@ -20,6 +20,7 @@ import { workshopStock } from "@/lib/workshop/inventory";
 import { normalizeLine } from "@/lib/text";
 import { phoneKey } from "@/lib/phone";
 import { customerFromWonLead, ensureWorkshopCustomer } from "@/lib/workshop/customers";
+import { vehicleYear } from "@/lib/workshop/vehicle-year";
 
 const serviceInput = z.object({
   nameEs: z.string().trim().min(2).max(120),
@@ -102,7 +103,7 @@ const vehicleInput = z.object({
   vin: z.string().trim().max(17).optional(),
   marca: z.string().trim().min(1).max(80),
   modelo: z.string().trim().min(1).max(80),
-  anio: z.coerce.number().int().min(1900).max(2100),
+  anio: vehicleYear,
   kilometrajeActual: z.string().optional(),
 });
 

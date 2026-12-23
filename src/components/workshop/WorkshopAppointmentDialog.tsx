@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { usePreferences } from "@/context/preferences";
 import { createWorkshopAppointment, getWorkshopSlots } from "@/actions/workshop-appointments";
 import { getErrorMessage, translateMessage } from "@/lib/user-error";
+import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 
 type Vehicle = { id: string; marca: string | null; modelo: string | null; anio: number | null; placas: string | null };
 type Customer = { id: string; name: string | null; phone: string; workshopVehicles: Vehicle[] };
@@ -75,7 +76,7 @@ export function WorkshopAppointmentDialog({ customers, services, timezone, canCr
         {newVehicle && <div className="grid grid-cols-2 gap-3">
           <label>{es ? "Marca" : "Make"}<input className={field} name="marca" required maxLength={80} /></label>
           <label>{es ? "Modelo" : "Model"}<input className={field} name="modelo" required maxLength={80} /></label>
-          <label>{es ? "Año" : "Year"}<input className={field} name="anio" type="number" min={1900} max={2100} required /></label>
+          <label>{es ? "Año" : "Year"}<input className={field} name="anio" type="number" min={1900} max={maxVehicleYear()} required /></label>
           <label>{es ? "Placas (opcional)" : "Plates (optional)"}<input className={field} name="placas" maxLength={20} /></label>
         </div>}
         {savedVehicle && <p role="status">{es ? "El auto ya quedó guardado. Solo falta elegir otro horario." : "The vehicle is saved. Just choose another time."}</p>}

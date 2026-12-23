@@ -10,6 +10,7 @@ import { withPlanCapacity } from "@/lib/plan-limits";
 import { logAudit } from "@/lib/audit";
 import { sameWebContact } from "./customers";
 import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
+import { vehicleYear } from "@/lib/workshop/vehicle-year";
 
 export const WOLF_LOGO = "/taller-wolf-logo-limpio.png";
 
@@ -28,7 +29,7 @@ export const wolfInquirySchema = z.object({
   phone: z.string().trim().min(10).max(30),
   marca: z.string().trim().min(1).max(80),
   modelo: z.string().trim().min(1).max(80),
-  anio: z.coerce.number().int().min(1900).max(2100),
+  anio: vehicleYear,
   placas: z.string().trim().min(2).max(20).nullish(),
   kilometraje: z.number().int().min(0).max(10_000_000).nullish(),
   servicioFalla: z.string().trim().min(5).max(2000),

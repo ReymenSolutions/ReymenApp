@@ -8,6 +8,7 @@ import { createWorkshopVehicle } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
 import vehicleCatalog from "@/lib/workshop/vehicle-catalog.json";
 import { VehicleCatalogPicker } from "./VehicleCatalogPicker";
+import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 
 const NEW_CUSTOMER = "new";
 
@@ -65,7 +66,7 @@ export function CreateVehicleForm({ lang, customers, initialCustomerId = "" }: {
       <label className="text-sm text-slate-700">VIN {es ? "(opcional)" : "(optional)"}<input className={field} name="vin" maxLength={17} /></label>
       <VehicleCatalogPicker name="marca" label={es ? "Marca" : "Make"} value={make} onChange={(next) => { setMake(next); setModel(""); }} options={Object.keys(vehicleCatalog)} placeholder={es ? "Busca o elige la marca" : "Search or choose a make"} />
       <VehicleCatalogPicker name="modelo" label={es ? "Modelo" : "Model"} value={model} onChange={setModel} options={models} placeholder={es ? "Busca o elige el modelo" : "Search or choose a model"} />
-      <label className="text-sm text-slate-700">{es ? "Año" : "Year"}<input className={field} name="anio" type="number" min={1900} max={2100} required /></label>
+      <label className="text-sm text-slate-700">{es ? "Año" : "Year"}<input className={field} name="anio" type="number" min={1900} max={maxVehicleYear()} required /></label>
       <label className="text-sm text-slate-700">{es ? "Kilometraje actual (opcional)" : "Current mileage (optional)"}<input className={field} name="kilometrajeActual" type="number" min={0} /></label>
     </div>
     {savedId && <Link className="mr-3 inline-block rounded-lg bg-[#245A9F] px-4 py-3 text-[#fff]" href={`/portal/workshop/quotes/new?vehicleId=${savedId}`}>{es?"Cotizar este auto":"Quote this vehicle"}</Link>}
