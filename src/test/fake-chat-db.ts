@@ -1,7 +1,7 @@
 // Base en memoria para probar la lógica del chat y de sus citas sin PostgreSQL. Cubre solo las consultas que usan y
 // respeta las llaves únicas. No simula candados ni concurrencia: eso lo prueban las pruebas de integración.
 type Row = Record<string, unknown>;
-const TABLES = ["organization", "conversation", "message", "lead", "service", "availabilityRule", "appointment", "appointmentRequest", "auditLog", "domainEvent", "user", "webhookEvent"] as const;
+const TABLES = ["organization", "conversation", "message", "lead", "service", "availabilityRule", "appointment", "appointmentRequest", "auditLog", "domainEvent", "user", "webhookEvent", "workshopSettings"] as const;
 type Table = (typeof TABLES)[number];
 
 /** Relación → [tabla, campo propio, campo de la otra]. */

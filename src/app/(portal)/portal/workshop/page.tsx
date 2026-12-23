@@ -35,6 +35,7 @@ import { WorkshopFilters } from "@/components/workshop/WorkshopFilters";
 import { workshopDateFilter } from "@/lib/workshop/date-filters";
 import { WorkshopContactsTable } from "@/components/workshop/WorkshopContactsTable";
 import { WorkshopSettingsForm } from "@/components/workshop/WorkshopSettingsForm";
+import { workshopPhone } from "@/lib/workshop/business";
 import { WorkshopServices } from "@/components/workshop/WorkshopServices";
 
 type Tab = "panel" | "quotes" | "orders" | "vehicles" | "contacts" | "inventory" | "purchases" | "cash" | "settings" | "guide" | "invoices";
@@ -66,7 +67,7 @@ function validityLabel(sentAt: Date | null, days: number, now: Date, es: boolean
   return es ? `Vence en ${remaining} días` : `Expires in ${remaining} days`;
 }
 
-export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; dpage?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; partId?: string; orderId?:string; review?:string; status?: string }> }) {
+export default async function WorkshopPage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; page?: string; dpage?: string; q?: string; client?: string; vehicle?: string; from?: string; to?: string; p?: string; chart?: string; quoteId?: string; purchaseId?: string; partId?: string; orderId?:string; review?:string; status?: string; customerId?: string }> }) {
   const ctx = await getWorkshopContext();
   const es = ctx.lang === "es";
   const input = await searchParams;
@@ -154,6 +155,9 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   const customers = tab.id === "vehicles" && ctx.canManageFinancials
     ? await prisma.customer.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, phone: true }, orderBy: { createdAt: "desc" }, take: 200 })
     : [];
+  // El cliente recién convertido siempre aparece, aunque haya más de 200.
+  const chosenCustomer = tab.id === "vehicles" && query.customerId ? customers.find((c) => c.id === query.customerId) ?? await prisma.customer.findFirst({ where: { id: query.customerId, organizationId: ctx.organizationId }, select: { id: true, name: true, phone: true } }) : null;
+  if (chosenCustomer && !customers.includes(chosenCustomer)) customers.unshift(chosenCustomer);
   const pendingWhere: Prisma.WorkshopLeadRequestWhereInput = {
     organizationId: ctx.organizationId, discardedAt: null, quote: { is: null },
   };
@@ -177,10 +181,11 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     ? await prisma.workshopLeadRequest.findMany({ where: filteredPendingWhere, select: { id: true, vehicleId: true, vehicle:{select:{id:true,placas:true,vin:true,identificacionAlterna:true}}, viewedAt: true, createdAt: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (currentRequestPage - 1) * requestPageSize, take: requestPageSize })
     : [];
   const settings = tab.id === "settings" && ctx.canManageFinancials
-    ? await prisma.workshopSettings.findUnique({ where: { organizationId: ctx.organizationId }, select: { vigenciaDias: true, garantiaDias: true, garantiaKm: true } })
+    ? await prisma.workshopSettings.findUnique({ where: { organizationId: ctx.organizationId }, select: { vigenciaDias: true, garantiaDias: true, garantiaKm: true, telefono: true, diasCerrados: true } })
     : null;
+  const businessPhone = tab.id === "settings" ? await workshopPhone(ctx.organizationId) : null;
   const services = tab.id === "settings" && ctx.canManageFinancials
-    ? await prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, nameEs: true, nameEn: true, costoNeto: true, precioVentaNeto: true, active: true, provisional: true }, orderBy: { nameEs: "asc" } })
+    ? await prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, nameEs: true, nameEn: true, costoNeto: true, precioVentaNeto: true, duracionMin: true, active: true, provisional: true }, orderBy: { nameEs: "asc" } })
     : [];
   const states = ["BORRADOR", "ENVIADA", "APROBADA", "RECHAZADA", "VENCIDA", "CONVERTIDA"] as const;
   const status = states.find((value) => value === query.status);
@@ -221,6 +226,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     const groups = await tx.workshopCashMovement.groupBy({ by:["tipo"], where:cashWhere, _sum:{monto:true}, _count:true });
     return [movements,groups] as const;
   }, {isolationLevel:"RepeatableRead"}) : [[],[]];
+  const receivables = showCash ? await prisma.workshopWorkOrder.findMany({ where: { organizationId: ctx.organizationId, saldo: { gt: 0 }, OR: [{ estado: { notIn: ["ENTREGADA", "CANCELADA"] } }, { estado: "ENTREGADA", creditoAutorizadoEn: { not: null } }] }, select: { id: true, folio: true, saldo: true, customer: { select: { name: true, phone: true } } }, orderBy: { createdAt: "asc" }, take: 20 }) : [];
   const movementCount = cashGroups.reduce((sum, g) => sum + g._count, 0);
   const methodNames = es ? {EFECTIVO:"Efectivo",TRANSFERENCIA:"Transferencia",TARJETA:"Tarjeta"}
     : {EFECTIVO:"Cash",TRANSFERENCIA:"Transfer",TARJETA:"Card"};
@@ -238,6 +244,12 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     return `/portal/workshop?${params}`;
   };
 
+  // Cada sección dice qué falta según sus propios registros.
+  const filtering = !!(q || client || vehicle || createdAt.createdAt || query.status || query.orderId || query.partId || query.purchaseId);
+  const emptySection = tab.id === "orders" ? (filtering ? (es ? "Ninguna orden coincide con estos filtros." : "No orders match these filters.") : (es ? "Aún no hay órdenes. Se crean al convertir una cotización aprobada." : "No orders yet. They are created by converting an approved quote."))
+    : tab.id === "inventory" && !inventoryParts.length ? (filtering ? (es ? "Ninguna refacción coincide con estos filtros." : "No parts match these filters.") : (es ? "Aún no hay refacciones. Agrega la primera arriba." : "No parts yet. Add the first one above."))
+    : tab.id === "purchases" && !purchases.length ? (filtering ? (es ? "Ninguna compra coincide con estos filtros." : "No purchases match these filters.") : (es ? "Aún no hay compras. Registra la primera arriba; suma existencias al guardarla." : "No purchases yet. Record the first one above; saving it adds stock."))
+    : null;
   const quoteOrigin=encodeURIComponent(pageHref(requestPage));
   const showSearch = ["quotes", "orders", "vehicles", "contacts", "inventory", "purchases", "cash"].includes(tab.id);
   const periodParams: Record<string, string> = { tab: tab.id };
@@ -265,7 +277,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {unassigned.length > 0 && <details><summary>{es ? "Trabajos disponibles" : "Available jobs"} ({unassigned.length})</summary>{unassigned.map(o=><form key={o.id} action={takeWorkshopOrder} className="flex items-center justify-between border-b p-2"><input type="hidden" name="id" value={o.id}/>{o.vehicle.modelo} · {vehicleLabel(o.vehicle,es)}<button className="rounded bg-blue-700 p-2 text-[#fff]">{es ? "Tomar trabajo" : "Take job"}</button></form>)}</details>}</section>}
       {showSearch && !ctx.mechanicId && tab.id !== "quotes" && <>{periodFilters}<WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab={tab.id} values={filterValues} /></>}
       {ready !== null && balance !== null && <WorkshopPanel organizationId={ctx.organizationId} timezone={ctx.timezone} es={es} ready={ready} pending={pendingRequests} balance={balance.toFixed(2)} income={cashTotals?.[2]._sum.monto?.toFixed(2) ?? "0"} params={periodParams} chart={query.chart} now={now} dateRange={dateRange} />}
-      {tab.id === "vehicles" && ctx.canManageFinancials && <div id="new-vehicle"><CreateVehicleForm lang={ctx.lang} customers={customers} /></div>}
+      {tab.id === "vehicles" && ctx.canManageFinancials && <div id="new-vehicle"><CreateVehicleForm key={chosenCustomer?.id} initialCustomerId={chosenCustomer?.id} lang={ctx.lang} customers={customers} /></div>}
       {tab.id === "quotes" && !query.quoteId && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href={"/portal/workshop/quotes/new?origin="+quoteOrigin} className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>
         {technical && <MechanicDraftList es={es} title={es?"Borradores del mecánico por cotizar":"Mechanic drafts awaiting pricing"}
@@ -280,18 +292,23 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
         </>}
       </>}
       {tab.id === "contacts" && <>
-        <WorkshopContactsTable lang={ctx.lang} customers={contactCustomers} leads={contactLeads} customerCount={customerCount} leadCount={leadCount}/>
+        <WorkshopContactsTable lang={ctx.lang} customers={contactCustomers} leads={contactLeads} customerCount={customerCount} leadCount={leadCount} canConvert={ctx.canManageFinancials}/>
         {(requestPage>1 || Math.max(customerCount,leadCount)>50) && <nav className="flex flex-wrap justify-between gap-2">
           {requestPage>1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
           <span>{es?"Página":"Page"} {requestPage}</span>
           {requestPage*50<Math.max(customerCount,leadCount) && <Link href={pageHref(requestPage+1)}>{es?"Siguiente":"Next"}</Link>}
         </nav>}
       </>}
-      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopSettingsForm lang={ctx.lang} defaults={settings ?? { vigenciaDias: 15, garantiaDias: 90, garantiaKm: 5000 }} />}
+      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopSettingsForm lang={ctx.lang} defaults={{ ...(settings ?? { vigenciaDias: 15, garantiaDias: 90, garantiaKm: 5000, diasCerrados: [] }), telefono: businessPhone ?? "" }} />}
       {tab.id === "settings" && ctx.canInvoice && <Link className="text-blue-800 underline dark:text-blue-200" href="/portal/workshop/invoices?settings=1">{es ? "Facturación · Configurar emisor sandbox" : "Invoicing · Configure sandbox issuer"}</Link>}
-      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopServices lang={ctx.lang} services={services.map((service) => ({ ...service, costoNeto: service.costoNeto?.toFixed(2) ?? "", precioVentaNeto: service.precioVentaNeto?.toFixed(2) ?? "" }))} />}
+      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopServices lang={ctx.lang} services={services.map((service) => ({ ...service, costoNeto: service.costoNeto?.toFixed(2) ?? "", precioVentaNeto: service.precioVentaNeto?.toFixed(2) ?? "", duracionMin: service.duracionMin?.toString() ?? "" }))} />}
       {tab.id === "inventory" && ctx.canManageFinancials && <CreatePartForm lang={ctx.lang} />}
-      {tab.id === "inventory" && ctx.canManageFinancials && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); return <li id={"part-"+part.id} key={part.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{part.sku} · {part.nombre}</span><span className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</span></li>; })}</ul></section>}
+      {tab.id === "inventory" && ctx.canManageFinancials && inventoryParts.length > 0 && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); const margin = part.precioVentaNeto.minus(part.costoNeto); return <li id={"part-"+part.id} key={part.id} className="py-3 text-sm [overflow-wrap:anywhere]"><p className="whitespace-pre-wrap font-semibold">{part.sku} · {part.nombre}</p><dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+        <div><dt className="text-xs text-slate-500">{es ? "Existencia" : "Stock"}</dt><dd className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Costo sin IVA" : "Cost before tax"}</dt><dd>${part.costoNeto.toFixed(2)}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Precio sin IVA" : "Price before tax"}</dt><dd>${part.precioVentaNeto.toFixed(2)}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Margen" : "Margin"}</dt><dd className={margin.lt(0) ? "text-red-700" : undefined}>${margin.toFixed(2)}{part.precioVentaNeto.gt(0) ? ` · ${margin.div(part.precioVentaNeto).mul(100).toFixed(0)}%` : ""}</dd></div>
+      </dl></li>; })}</ul></section>}
       {tab.id === "inventory" && ctx.canManageFinancials && <nav className="flex flex-wrap gap-4 p-3">
         {requestPage > 1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
         <span>{es?"Página":"Page"} {requestPage}</span>
@@ -304,7 +321,14 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
         <p>{movementCount} {es?"movimientos con los filtros actuales":"transactions matching these filters"}</p>
         {cashGroups.map(group=><p key={group.tipo} className="font-bold">
           {group.tipo==="INGRESO" ? (es?"Ingresos":"Income") : (es?"Egresos":"Expenses")} · ${group._sum.monto?.toFixed(2)} MXN</p>)}
-        {!cashRows.length && <p>{es?"Sin movimientos en esta página.":"No transactions on this page."}</p>}
+        {!cashRows.length && <p>{movementCount ? (es?"Sin movimientos en esta página.":"No transactions on this page.") : (es?"Aún no hay movimientos con estos filtros. Aquí aparecen los pagos de las órdenes y las compras pagadas.":"No transactions match these filters yet. Order payments and paid purchases appear here.")}</p>}
+        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <h3 className="font-semibold">{es?"Órdenes por cobrar":"Orders to collect"}</h3>
+          {receivables.length ? <ul className="mt-1 divide-y divide-slate-200">{receivables.map(order=><li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span>{order.folio} · {order.customer.name ?? order.customer.phone} · {es?"saldo":"balance"} ${order.saldo.toFixed(2)} MXN</span>
+            <Link className="font-semibold text-blue-800 underline" href={`/portal/workshop?tab=orders&orderId=${order.id}#order-${order.id}`}>{es?"Registrar pago":"Record payment"}</Link>
+          </li>)}</ul> : <p className="mt-1">{es?"No hay órdenes con saldo pendiente.":"No orders with a pending balance."}</p>}
+        </div>
         <ul className="mt-3 divide-y divide-slate-200">{cashRows.map(m => <li key={m.id} className="py-2 text-sm [overflow-wrap:anywhere]">
           <time dateTime={m.fecha.toISOString()}>{m.fecha.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}</time>
           <strong> · {m.workOrder?.organizationId === ctx.organizationId ? m.workOrder.folio :
@@ -340,7 +364,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       </details>)}
       {ctx.canManageFinancials && "updatedAt" in row && row.updatedAt && <OrderCorrections es={es} order={{id:row.id,version:row.updatedAt.toISOString(),state:row.estado,paid:row.anticipo?.toFixed(2)??"0",balance:row.saldo?.toFixed(2)??"0",reason:row.cancelacionMotivo??null,retained:row.importeAcordadoCancelacion?.toFixed(2)??null,movements:(row.inventoryMovements??[]).map(m=>({id:m.id,name:("part" in m ? (m.part as {nombre:string}).nombre : authorizedLineParts.find(p=>p.id===m.partId)?.nombre) ?? m.partId,quantity:m.cantidad.toString()})),payments:(row.cashMovements??[]).map(p=>({id:p.id,type:p.tipo,amount:p.monto.toFixed(2),method:p.metodo,description:p.concepto,when:p.fecha.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}))}}/>}
 <>{ctx.canInvoice && ["LISTA_PARA_ENTREGA","ENTREGADA"].includes(row.estado) && <Link className="my-2 inline-block rounded-lg bg-blue-700 px-4 py-2 text-white" href={`/portal/workshop/invoices?orderId=${row.id}`}>{es ? "Facturar · Sandbox" : "Invoice · Sandbox"}</Link>}</><OrderOperations folio={row.folio} creditTerms={row.creditoAutorizadoNota} version={row.updatedAt.toISOString()} scope={ctx.attemptScope} quoteId={row.quoteId} canCollectDelivered={"creditoAutorizadoEn" in row && !!row.creditoAutorizadoEn} id={row.id} estado={row.estado} kilometrajeIngreso={row.kilometrajeIngreso} nivelCombustible={row.nivelCombustible} fallaReportada={row.fallaReportada} diagnostico={row.diagnostico} reason={row.motivoOdometro} checklist={{ sinDanos:checklistField(row.checklistRecepcion, "sinDanos"), danosPrevios: checklistField(row.checklistRecepcion, "danosPrevios"), testigos: checklistField(row.checklistRecepcion, "testigos"), pertenencias: checklistField(row.checklistRecepcion, "pertenencias") }} saldo={balanceByOrder.get(row.id)} facturaSolicitada={invoiceByOrder.get(row.id)} canManageFinancials={ctx.canManageFinancials} lang={ctx.lang} />{ctx.canManageFinancials && ["DIAGNOSTICO", "EN_REPARACION"].includes(row.estado) && <AddAuthorizedLine orderId={row.id} parts={authorizedLineParts} lang={ctx.lang} />}</> : <Link href={`/portal/workshop/vehicles/${row.id}`} className="font-medium text-blue-800 underline">{vehicleLabel(row,es)} · {row.marca ?? ""} {row.modelo ?? ""} · {row.vin ?? "—"}</Link>}</li>)}</ul></section>
-      : !ctx.mechanicId && tab.id !== "guide" && tab.id !== "cash" && tab.id !== "panel" && tab.id !== "quotes" && tab.id !== "vehicles" && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">{es ? "No hay registros en esta sección todavía. Los formularios y operaciones están en desarrollo; este módulo aún no está listo para usarse en producción." : "There are no records in this section yet. Forms and operations are in development; this module is not ready for production use."}</div>}
+      : !ctx.mechanicId && tab.id !== "guide" && tab.id !== "cash" && tab.id !== "panel" && tab.id !== "quotes" && tab.id !== "vehicles" && tab.id !== "contacts" && tab.id !== "settings" && emptySection && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">{emptySection}</div>}
       </div>
     </div>
   );

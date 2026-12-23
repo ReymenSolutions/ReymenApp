@@ -1,3 +1,4 @@
+import { WOLF_PUBLIC_PHONE, workshopPhone } from "@/lib/workshop/business";
 import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
 import { loyaltyBranding } from "@/lib/loyalty/branding";
 import { EnrollmentProgramChoice } from "@/components/loyalty/EnrollmentProgramChoice";
@@ -65,7 +66,7 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
           <p className="rounded-xl bg-amber-50 p-4 text-center text-sm text-amber-800">{L.programPausedPublic}</p>
         )}
       </div>
-      {brand.wolf && <WolfLoyaltyDetails lang={lang} />}
+      {brand.wolf && <WolfLoyaltyDetails lang={lang} phone={await workshopPhone(org.id) ?? WOLF_PUBLIC_PHONE} />}
     </PublicShell>
   );
 }

@@ -16,3 +16,9 @@ export function formatPhone(phone: string): string {
   const key = digits.slice(-10);
   return /^(?:52(?:1)?)?\d{10}$/.test(digits) ? `${key.slice(0, 2)} ${key.slice(2, 6)} ${key.slice(6)}` : phone;
 }
+
+/** 871 107 9931 */
+export function spacedPhone(phone: string) {
+  const key = phoneKey(phone);
+  return key?.length === 10 ? `${key.slice(0, 3)} ${key.slice(3, 6)} ${key.slice(6)}` : phone;
+}

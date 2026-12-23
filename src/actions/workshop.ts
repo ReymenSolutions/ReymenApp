@@ -17,12 +17,16 @@ import { logAudit } from "@/lib/audit";
 import { calculateNetLines } from "@/lib/workshop/money";
 import { Prisma, type WorkshopOrderStatus } from "@prisma/client";
 import { workshopStock } from "@/lib/workshop/inventory";
+import { normalizeLine } from "@/lib/text";
+import { phoneKey } from "@/lib/phone";
+import { customerFromWonLead, ensureWorkshopCustomer } from "@/lib/workshop/customers";
 
 const serviceInput = z.object({
   nameEs: z.string().trim().min(2).max(120),
   nameEn: z.string().trim().min(2).max(120),
   costoNeto: z.string().optional(),
   precioVentaNeto: z.string().optional(),
+  duracionMin: z.string().trim().regex(/^\d{0,4}$/).optional(),
   active: z.boolean(),
 });
 
@@ -40,7 +44,7 @@ export async function saveWorkshopService(id: string | null, input: z.input<type
       return amount;
     } catch { throw new UserError("Revisa el costo y precio netos"); }
   };
-  const data = { nameEs: d.nameEs, nameEn: d.nameEn, costoNeto: money(d.costoNeto), precioVentaNeto: money(d.precioVentaNeto), active: d.active, provisional: false };
+  const data = { nameEs: d.nameEs, nameEn: d.nameEn, costoNeto: money(d.costoNeto), precioVentaNeto: money(d.precioVentaNeto), ...(d.duracionMin === undefined ? {} : { duracionMin: Number(d.duracionMin) || null }), active: d.active, provisional: false };
   let serviceId: string;
   try {
     if (id) {
@@ -74,8 +78,26 @@ async function reserveIdentifiers(tx:Prisma.TransactionClient, orgId:string, veh
   if (matches.length) throw new UserError("Esa placa o identificación ya pertenece a otro vehículo.");
 }
 
+/** Prospecto → cliente del taller. Repetirlo devuelve al mismo cliente: nunca duplica. */
+export async function convertLeadToCustomer(leadId: string) {
+  const { orgId, userId } = await requireWorkshopOwner();
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, organizationId: orgId, deletedAt: null }, select: { id: true, status: true } });
+  if (!lead) throw new UserError("Contacto no encontrado");
+  const customer = await customerFromWonLead(orgId, lead.id, userId);
+  if (!customer) throw new UserError("Agrega un teléfono de 10 dígitos al contacto para convertirlo en cliente");
+  if (lead.status !== "WON") {
+    await prisma.lead.update({ where: { id: lead.id }, data: { status: "WON" } });
+    await logAudit({ organizationId: orgId, userId, action: "lead.status_change", resource: "Lead", resourceId: lead.id, metadata: { from: lead.status, to: "WON", via: "workshop" } });
+  }
+  revalidatePath("/portal/workshop");
+  revalidatePath("/portal/leads");
+  revalidatePath(`/portal/leads/${lead.id}`);
+  return customer;
+}
+
 const vehicleInput = z.object({
-  customerId: z.string().min(1),
+  customerId: z.string(),
+  newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: z.string().trim().min(10).max(30) }).optional(),
   placas: z.string().trim().max(20).optional(),
   vin: z.string().trim().max(17).optional(),
   marca: z.string().trim().min(1).max(80),
@@ -92,8 +114,8 @@ export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>)
   const parsed = vehicleInput.safeParse(input);
   if (!parsed.success) throw new UserError("Revisa los datos del vehículo");
   const data = parsed.data;
-  const customer = await prisma.customer.findFirst({ where: { id: data.customerId, organizationId: orgId }, select: { id: true } });
-  if (!customer) throw new UserError("Cliente del CRM no encontrado en tu organización");
+  const known = data.newCustomer ? null : await prisma.customer.findFirst({ where: { id: data.customerId, organizationId: orgId }, select: { id: true } });
+  if (!known && !data.newCustomer) throw new UserError("Cliente del CRM no encontrado en tu organización");
 
   const plates = data.placas?.toUpperCase().replace(/\s+/g, "") || null;
   const vin = data.vin?.toUpperCase().replace(/\s+/g, "") || null;
@@ -109,6 +131,8 @@ export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>)
 
   if (plates && placeholderIdentifier(plates)) throw new UserError("Revisa las placas o déjalas vacías");
   const vehicle = await prisma.$transaction(async tx=>{
+    const customer = known ?? await ensureWorkshopCustomer(tx, orgId, data.newCustomer!);
+    if (!customer) throw new UserError("Escribe un teléfono de 10 dígitos para el cliente");
     await reserveIdentifiers(tx,orgId,null,[plates,vin]);
     return tx.workshopVehicle.create({
     data: { organizationId: orgId, customerId: customer.id, placas: plates, vin, marca: data.marca, modelo: data.modelo, anio: data.anio, kilometrajeActual: mileage?.data ?? null },
@@ -641,7 +665,7 @@ const partInput = z.object({
     claveUnidad: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),
     objetoImp: z.enum(["01","02","03","04"]).optional(),
   sku: z.string().trim().min(1).max(60),
-  nombre: z.string().trim().min(2).max(160),
+  nombre: z.string().transform(normalizeLine).pipe(z.string().min(2).max(160)),
   unidad: z.string().trim().min(1).max(24),
   costoNeto: z.string(),
   precioVentaNeto: z.string(),
@@ -760,6 +784,8 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
       });
       for (const line of d.lines) {
         await tx.workshopInventoryMovement.create({ data: { organizationId: orgId, partId: line.partId, tipo: "ENTRADA_COMPRA", cantidad: line.cantidad, costoUnitarioNeto: line.costoUnitarioNeto, purchaseId: created.id } });
+        // El costo de la refacción es el de la última compra; cotizaciones y órdenes previas guardan el suyo.
+        if (new Prisma.Decimal(line.costoUnitarioNeto).gt(0)) await tx.workshopPart.updateMany({ where: { id: line.partId, organizationId: orgId }, data: { costoNeto: line.costoUnitarioNeto } });
       }
       if (d.paid && d.method) await tx.workshopCashMovement.create({ data: { organizationId: orgId, tipo: "EGRESO", concepto: `Compra: ${d.proveedor}`, monto: totals.total, metodo: d.method, purchaseId: created.id, fecha: new Date(), registradoPorId: userId } });
       return { ...created, warning: false, replay: false };
@@ -1161,12 +1187,14 @@ const settingsInput = z.object({
   vigenciaDias: z.coerce.number().int().min(1).max(365),
   garantiaDias: z.coerce.number().int().min(0).max(3650),
   garantiaKm: z.coerce.number().int().min(0).max(100_000),
+  telefono: z.string().trim().refine((v) => !v || phoneKey(v)?.length === 10).transform((v) => (v ? phoneKey(v) : null)).optional(),
+  diasCerrados: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v)))).max(100).transform((days) => [...new Set(days)].sort()).optional(),
 });
 
 export async function saveWorkshopSettings(input: z.input<typeof settingsInput>) {
   const { orgId, userId } = await requireWorkshopOwner();
   const parsed = settingsInput.safeParse(input);
-  if (!parsed.success) throw new UserError("Revisa la vigencia y garantía del taller");
+  if (!parsed.success) throw new UserError("Revisa la vigencia, la garantía, el teléfono y los días cerrados");
   await prisma.workshopSettings.upsert({
     where: { organizationId: orgId },
     create: { organizationId: orgId, ...parsed.data },

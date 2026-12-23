@@ -19,14 +19,14 @@ import { isTestEnv } from "@/lib/app-env";
 
 const FAILURE_MESSAGES: Record<"es" | "en", Record<string, string>> = {
   es: {
-    not_configured: "SmartCard aún no está configurado en este entorno. Contacta a soporte.",
+    not_configured: "Tu tarjeta digital todavía no está conectada aquí. No tienes que hacer nada en esta pantalla: pide a Reymen que la conecte desde Solicitudes.",
     no_company: "Tu empresa todavía no está vinculada con SmartCard. Contacta a soporte de Reymen.",
     no_membership:
       "Tu cuenta todavía no es miembro activo de la empresa vinculada en SmartCard. Contacta a soporte de Reymen.",
     query_failed: "No se pudo cargar SmartCard en este momento. Intenta de nuevo en unos minutos.",
   },
   en: {
-    not_configured: "SmartCard isn't configured in this environment yet. Please contact support.",
+    not_configured: "Your digital card isn't connected here yet. There is nothing to set up on this screen: ask Reymen to connect it from Requests.",
     no_company: "Your company isn't linked to SmartCard yet. Please contact Reymen support.",
     no_membership:
       "Your account isn't an active member of the company linked in SmartCard yet. Please contact Reymen support.",
@@ -117,6 +117,7 @@ async function SmartcardNotice({ reason }: { reason: string }) {
     <section className="mx-auto w-full max-w-6xl">
       <h1 className="text-2xl font-semibold">SmartCard</h1>
       <p className="mt-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">{FAILURE_MESSAGES[lang][reason]}</p>
+      <p className="mt-4 text-sm"><Link href="/portal/requests" className="font-semibold text-blue-800 underline">{lang === "es" ? "Pedir ayuda a Reymen" : "Ask Reymen for help"}</Link></p>
       {isTestEnv() && (
         <p className="mt-4 text-sm">
           <Link href="/portal/smartcard/diseno" className="font-semibold text-blue-800 underline">

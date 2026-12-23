@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -33,17 +34,21 @@ export function CreateLeadDialog() {
   const { lang } = usePreferences();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [duplicates, setDuplicates] = useState<{ id: string; name: string; phone: string | null; email: string | null }[]>([]);
 
   const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
 
-  async function onSubmit(data: FormData) {
+  async function onSubmit(data: FormData, confirmed = false) {
     setLoading(true);
     const fd = new FormData();
     Object.entries(data).forEach(([k, v]) => v !== undefined && fd.append(k, v));
     try {
-      await createLead(fd);
+      if (!confirmed) fd.append("checkDuplicates", "1");
+      const result = await createLead(fd);
+      if (!result.success) { setDuplicates(result.duplicates); return; }
+      setDuplicates([]);
       toast.success(lang === "es" ? "Lead creado exitosamente" : "Lead created successfully");
       reset();
       setOpen(false);
@@ -56,7 +61,7 @@ export function CreateLeadDialog() {
 
   const resale = useEnabledModules().includes("RESALE");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setDuplicates([]); }}>
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="h-4 w-4" />
@@ -68,7 +73,7 @@ export function CreateLeadDialog() {
         <DialogHeader>
           <DialogTitle>{lang === "es" ? "Agregar lead manualmente" : "Add lead manually"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit((data) => onSubmit(data))} onChange={() => setDuplicates([])} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="createleaddialog-f1">{lang === "es" ? "Nombre *" : "Name *"}</Label>
             <Input id="createleaddialog-f1" placeholder={lang === "es" ? "María López" : "Jane Doe"} {...register("name")} />
@@ -103,6 +108,13 @@ export function CreateLeadDialog() {
             <Label htmlFor="createleaddialog-f4">{lang === "es" ? "Notas" : "Notes"}</Label>
             <Textarea id="createleaddialog-f4" placeholder={lang === "es" ? "Información adicional..." : "Additional information..."} rows={3} {...register("notes")} />
           </div>
+          {duplicates.length > 0 && (
+            <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">{lang === "es" ? "Ya existe un contacto con ese teléfono o correo" : "A contact with that phone or email already exists"}</p>
+              <ul className="mt-1">{duplicates.slice(0, 5).map((d) => <li key={d.id}><Link className="underline" href={`/portal/leads/${d.id}`}>{d.name}</Link> · {d.phone ?? d.email}</li>)}</ul>
+              <Button type="button" variant="outline" size="sm" className="mt-2" disabled={loading} onClick={() => void handleSubmit((data) => onSubmit(data, true))()}>{lang === "es" ? "Es otra persona, crear de todos modos" : "It's someone else, create anyway"}</Button>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{lang === "es" ? "Cancelar" : "Cancel"}</Button>
             <Button type="submit" disabled={loading}>

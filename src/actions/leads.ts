@@ -15,6 +15,7 @@ import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import type { LeadStatus, UserRole } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
 import { normalizeLine } from "@/lib/text";
+import { customerFromWonLead } from "@/lib/workshop/customers";
 
 const createLeadSchema = z.object({
   // Ronda 11: el nombre conserva sus espacios (los raros se vuelven espacio normal).
@@ -42,6 +43,11 @@ export async function createLead(formData: FormData) {
 
   await assertModuleEnabled(session.user.organizationId, "CRM");
   const organizationId = session.user.organizationId;
+  // El formulario pide avisar antes de guardar: si ya existe ese teléfono o correo no se crea nada hasta que la persona lo confirme.
+  if (formData.get("checkDuplicates") === "1") {
+    const found = await findPotentialDuplicateLeads(organizationId, parsed.data);
+    if (found.length) return { success: false as const, leadId: "", duplicates: found.map((d) => ({ id: d.id, name: d.name, email: d.email, phone: d.phone })) };
+  }
   const lead = await withPlanCapacity(organizationId, "leads", (tx) =>
     tx.lead.create({
       data: {
@@ -72,7 +78,7 @@ export async function createLead(formData: FormData) {
   // the controlled unification step.
   const duplicates = await findPotentialDuplicateLeads(session.user.organizationId, parsed.data, lead.id);
 
-  return { success: true, leadId: lead.id, duplicates: duplicates.map((d) => ({ id: d.id, name: d.name, email: d.email, phone: d.phone })) };
+  return { success: true as const, leadId: lead.id, duplicates: duplicates.map((d) => ({ id: d.id, name: d.name, email: d.email, phone: d.phone })) };
 }
 
 /**
@@ -128,6 +134,7 @@ export async function updateLeadStatus(leadId: string, status: LeadStatus) {
       metadata: { from: lead.status, to: status },
     });
   }
+  if (status === "WON") await customerFromWonLead(session.user.organizationId, leadId, session.user.id);
 
   revalidatePath("/portal/leads");
   revalidatePath(`/portal/leads/${leadId}`);
@@ -279,6 +286,8 @@ export async function mergeLeads(primaryLeadId: string, duplicateLeadId: string)
     prisma.conversation.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.followUpLog.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     prisma.customer.updateMany({ where: { leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
+    // Las solicitudes del taller también: si no, quedaban en un contacto borrado y desaparecían de su ficha.
+    prisma.workshopLeadRequest.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),
     // Tareas y lo de Reventa (interesados, apartados, ventas) también pasan al contacto que se conserva:
     // si no, «Ver contacto» abría el contacto fusionado (borrado) y daba 404.
     prisma.task.updateMany({ where: { organizationId: orgId, leadId: duplicateLeadId }, data: { leadId: primaryLeadId } }),

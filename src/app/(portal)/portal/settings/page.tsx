@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/utils";
 import { can } from "@/lib/permissions";
 import { customPlanName, getOrgLimits, getPlan, getPlans, monthlyPriceMxn, planDescription, planName } from "@/lib/plans";
 import { getEnabledModules } from "@/lib/modules";
+import { getAgentCap } from "@/lib/agent-cap";
 
 import { accentTone } from "@/lib/plan-accent";
 import { getModuleLabel } from "@/lib/modules";
@@ -65,6 +66,7 @@ export default async function PortalSettingsPage() {
   const billing = await getBillingView(org.id);
   // Con plan «A la medida» el cliente ve sus propios límites y módulos, no los de su plan base.
   const limits = await getOrgLimits(org.id);
+  const agentCap = await getAgentCap(org.id);
   const planModules = limits.custom ? await getEnabledModules(org.id) : plan.modules;
   const stripeEnabled = isStripeConfigured();
   const hasActiveSubscription =
@@ -112,7 +114,7 @@ export default async function PortalSettingsPage() {
                 { label: t.includedLeads, value: limits.leads === null ? t.unlimited : limits.leads.toLocaleString("en-US") },
                 { label: t.users, value: limits.users === null ? t.unlimited : limits.users },
                 { label: t.automations, value: limits.automations === null ? t.unlimitedF : limits.automations },
-                ...(limits.custom ? [{ label: lang === "es" ? "Agentes IA" : "AI agents", value: limits.aiAgents === null ? t.unlimited : limits.aiAgents }] : []),
+                ...(planModules.includes("AI_WHATSAPP") ? [{ label: lang === "es" ? "Canales con IA (encendidos / incluidos)" : "AI channels (on / included)", value: `${agentCap.active} / ${limits.aiAgents === null ? t.unlimited : limits.aiAgents}` }] : []),
               ].map(({ label, value }) => (
                 <div key={label} className="flex justify-between text-sm">
                   <span className="text-slate-500">{label}</span>

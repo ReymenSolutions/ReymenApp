@@ -23,6 +23,7 @@ docker('run','-d','--name',front,'--network',network,'-p','127.0.0.1::80','-e','
 const address=docker('port',front,'80/tcp');const url=`http://${address}`;
 let response;for(let attempt=0;attempt<30;attempt++){try{response=await fetch(url);break}catch{await new Promise(r=>setTimeout(r,100))}}
 assert.equal(response.status,200);assert.equal(await response.text(),'wolf-static-production-check');assert.equal(response.headers.get('x-robots-tag'),null);assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+response=await fetch(`${url}/robots.txt`);assert.equal(response.status,200);{const robots=await response.text();assert.match(robots,/Allow: \/\n/);assert.doesNotMatch(robots,/^Disallow: \/$/m);assert.match(robots,/Sitemap: https:\/\/tallerwolf\.com\/sitemap\.xml/)}
 response=await fetch(`${url}/api/workshop/public/inquiries`,{method:'POST',headers:{Origin:'https://tallerwolf.com','Content-Type':'application/json'},body:'{}'});assert.equal(response.status,202);assert.equal(await response.text(),'production-upstream-check');
 response=await fetch(`${url}/api/workshop/public/inquiries`);assert.equal(response.status,403);
 response=await fetch(`${url}/api/workshop/public/inquiries`,{method:'POST',body:'x'.repeat(9000)});assert.equal(response.status,413);

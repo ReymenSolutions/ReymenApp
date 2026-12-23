@@ -1517,6 +1517,10 @@ model WorkshopSettings {
   vigenciaDias Int @default(15)
   garantiaDias Int @default(90)
   garantiaKm Int @default(5000)
+  /// Teléfono público del taller (PDF y ficha de lealtad). Null = el publicado en el sitio.
+  telefono String?
+  /// Días cerrados además del horario semanal, como AAAA-MM-DD en la zona del negocio.
+  diasCerrados String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -1529,6 +1533,7 @@ model WorkshopService {
   nameEn String
   costoNeto Decimal? @db.Decimal(12, 2)
   precioVentaNeto Decimal? @db.Decimal(12, 2)
+  duracionMin Int?
   provisional Boolean @default(true)
   active Boolean @default(true)
   createdAt DateTime @default(now())

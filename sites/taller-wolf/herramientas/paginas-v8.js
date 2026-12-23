@@ -295,6 +295,7 @@ function page({ file, titleKey, titleEs, titleEn, desc, bodyClass = "", main, wa
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title data-i18n="${titleKey}">${tr(titleKey, titleEs, titleEn)}</title>
   <meta name="description" content="${desc}">
+  <link rel="canonical" href="https://tallerwolf.com/${file === "index.html" ? "" : file}">
   <meta name="theme-color" content="#0a0a0a">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -656,6 +657,10 @@ fs.writeFileSync(path.join(out, "assets", "i18n-en.js"),
 fs.writeFileSync(path.join(out, "assets", "vehicle-catalog.js"),
   "/* Sugerencias de marcas y modelos; la captura permite otros vehículos. Generado desde src/lib/workshop/vehicle-catalog.json. */\nwindow.TW_VEHICLES = " + JSON.stringify(vehicleCatalog) + ";\n");
 fs.writeFileSync(path.join(out,"assets","service-options.js"), "window.TW_SERVICES = " + JSON.stringify(Object.fromEntries(SERVICES.map(r=>[r[0],{es:r[1],en:r[2]}]))) + ";\n");
+{
+  const paginas = fs.readdirSync(out).filter((f) => f.endsWith(".html")).sort();
+  fs.writeFileSync(path.join(out, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paginas.map((f) => `  <url><loc>https://tallerwolf.com/${f === "index.html" ? "" : f}</loc></url>`).join("\n")}\n</urlset>\n`);
+}
 console.log("ok: páginas y", Object.keys(EN).length, "textos en inglés");
 
 fs.copyFileSync(path.join(__dirname,"booking.css"),path.join(out,"assets","booking.css"));

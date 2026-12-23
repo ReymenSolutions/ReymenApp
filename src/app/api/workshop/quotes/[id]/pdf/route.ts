@@ -3,6 +3,7 @@ import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
 import { buildWorkshopQuotePdf } from "@/lib/workshop/pdf";
 import { buildWolfQuotePdf } from "@/lib/workshop/wolf-quote-pdf";
+import { workshopPhone } from "@/lib/workshop/business";
 import { workshopQuoteFilename } from "@/lib/workshop/quote-filename";
 
 export const runtime = "nodejs";
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } });
   const isWolf = process.env.WORKSHOP_WOLF_ORG_ID === orgId;
   const {odometroMotivo, ...visible} = quote;
-  const bytes = isWolf ? await buildWolfQuotePdf({ ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio }) : await buildWorkshopQuotePdf(org.name, { ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio });
+  const bytes = isWolf ? await buildWolfQuotePdf({ ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio }, undefined, await workshopPhone(orgId) ?? undefined) : await buildWorkshopQuotePdf(org.name, { ...visible, odometroIlegible:!!odometroMotivo, folio: quote.folio });
   const filename = isWolf ? workshopQuoteFilename(quote) : `${quote.folio}.pdf`;
   const disposition = new URL(request.url).searchParams.get("print") === "1" ? "inline" : "attachment";
   return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${disposition}; filename="${filename}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

@@ -31,11 +31,11 @@ export function WorkshopFilters({ lang, tab, view, values, statusFilter = false 
       <label className={`${label} w-full sm:w-48`}>{es ? "Buscar" : "Search"}
         <input name="q" defaultValue={values.q} className={field} placeholder={searchPlaceholder} />
       </label>
-      {tab !== "inventory" && <label className={`${label} flex-1 basis-32 sm:w-48 sm:flex-none`}>{es ? "Cliente" : "Customer"}
+      {tab !== "inventory" && <label className={`${label} flex-1 basis-[45%] sm:w-48 sm:flex-none`}>{es ? "Cliente" : "Customer"}
         <input name="client" defaultValue={values.client} className={field} placeholder={es ? "Nombre o teléfono" : "Name or phone"} />
       </label>}
-      {tab !== "inventory" && <label className={`${label} flex-1 basis-32 sm:w-48 sm:flex-none`}>{es ? "Vehículo" : "Vehicle"}
-        <input name="vehicle" defaultValue={values.vehicle} className={field} placeholder={es ? "Marca, modelo o placa" : "Make, model or plate"} />
+      {tab !== "inventory" && <label className={`${label} flex-1 basis-[45%] sm:w-48 sm:flex-none`}>{es ? "Vehículo" : "Vehicle"}
+        <input name="vehicle" defaultValue={values.vehicle} className={field} placeholder={es ? "Auto o placa" : "Vehicle or plate"} />
       </label>}
       {tab === "orders" && <label className={label}>{es ? "Órdenes" : "Orders"}
         <select className={field} name="status" defaultValue={values.status ?? ""}>

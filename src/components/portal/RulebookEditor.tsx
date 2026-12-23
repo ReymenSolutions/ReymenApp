@@ -27,7 +27,7 @@ const COPY = {
     readOnly: "Solo quien administra la base de conocimiento puede editar el rulebook.",
     modesHint: "El Agente IA usa este rulebook en cada canal. Decide si sugiere, responde solo o se queda apagado en cada uno.",
     modesLink: "Configurar el Agente IA",
-    draftsOff: "Los borradores de IA se activan cuando el servidor tiene la clave de Claude (ANTHROPIC_API_KEY).",
+    draftsOff: "Los borradores de IA se activan cuando Reymen conecte la IA a tu cuenta.",
     chars: (n: number, max: number) => `${n}/${max}`,
     sections: {
       voice: { title: "Cómo hablas", hint: "Tono y estilo: cercano, formal, directo… y cómo cierras cada respuesta.", example: "Dueño de taller, directo y amable.\nSin rodeos ni lenguaje corporativo.\nResponde la pregunta y luego propone el siguiente paso: un precio o una llamada." },
@@ -50,7 +50,7 @@ const COPY = {
     readOnly: "Only people who manage the knowledge base can edit the rulebook.",
     modesHint: "The AI Agent uses this rulebook on every channel. Choose per channel whether it suggests, replies on its own or stays off.",
     modesLink: "Set up the AI Agent",
-    draftsOff: "AI drafts turn on once the server has the Claude key (ANTHROPIC_API_KEY).",
+    draftsOff: "AI drafts turn on once Reymen connects AI to your account.",
     chars: (n: number, max: number) => `${n}/${max}`,
     sections: {
       voice: { title: "How you talk", hint: "Tone and style: friendly, formal, direct… and how you close each reply.", example: "Straight-talking workshop owner. Warm, friendly and helpful.\nNo fluff, no hype, no corporate speak.\nAnswer the actual question, then move toward the next step: a price or a call." },

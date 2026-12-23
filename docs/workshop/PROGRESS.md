@@ -669,3 +669,12 @@ npx prisma migrate deploy
 ```
 
 Con dos cuentas y dos organizaciones repetir pérdida de respuesta y doble toque en compra, abono y cotización. Probar el cambio de método o de importe, la consulta tras volver al navegador y un segundo movimiento deliberado. Probar también las dos elecciones ante el mismo dato de recepción, los dos autos sin placas, el PDF tras completar otro borrador, entrega con lectura rehabilitada y sin ella, una cita reprogramada en otra sesión sin doble aviso y acceso directo del mecánico al PDF. Confirmar inglés y español con teclado abierto a 390 px. El CI general se mantiene aparte.
+
+## 2026-12-22 · Cierre de Talleres para Taller Wolf (sin CFDI)
+
+- Un contacto ganado pasa a ser cliente del taller, sin duplicarse; el alta de auto y la cotización aceptan cliente nuevo. El sitio reutiliza el contacto con el mismo teléfono y nombre.
+- Teléfono público y días cerrados en Talleres → Configuración. Los días cerrados cuentan para el sitio, el chat y las citas internas. El sitio estático y la SmartCard se cambian aparte.
+- La cita interna usa los mismos horarios que el sitio y queda ligada al auto.
+- El costo de una refacción es el de su última compra. Los servicios guardan duración estimada.
+- Un taller no ve Bienes Raíces ni Restaurante aunque el módulo esté encendido.
+- Pasos de publicación, sin ejecutar: `PUBLICACION_PRODUCCION.md`. La facturación sigue fuera de esta ronda.

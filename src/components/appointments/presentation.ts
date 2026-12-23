@@ -3,7 +3,7 @@ export type AgendaItem = {
   id: string; title: string; description: string | null; startTime: string; endTime: string;
   status: AppointmentStatus; source: string | null;
   contact: { id: string; name: string | null; phone: string | null; email: string | null } | null;
-  vehicle: { marca: string | null; modelo: string | null; placas: string | null };
+  vehicle: { marca: string | null; modelo: string | null; placas: string | null; /** Ficha del auto ligada a la cita. */ id?: string };
 };
 const ARRIVAL_SOURCES = ['wolf_web', 'wolf_smartcard', 'wolf_chat'];
 /** Llegadas al taller pedidas por el cliente: ventana de recepción, no duración del trabajo. */
@@ -12,9 +12,9 @@ export const ARRIVAL_NOTICE = 'Horario de llegada. No garantiza atención inmedi
 export function vehicleFromMetadata(metadata: unknown): AgendaItem['vehicle'] {
   const raw = metadata && typeof metadata === 'object' && 'vehicle' in metadata ? metadata.vehicle : null;
   const value = (key: string) => raw && typeof raw === 'object' && key in raw && typeof (raw as Record<string, unknown>)[key] === 'string' ? String((raw as Record<string, unknown>)[key]).trim() || null : null;
-  return { marca: value('marca'), modelo: value('modelo'), placas: value('placas') };
+  return { marca: value('marca'), modelo: value('modelo'), placas: value('placas'), ...(value('id') ? { id: value('id')! } : {}) };
 }
-export function isIncomplete(item: AgendaItem) { return !item.vehicle.marca || !item.vehicle.modelo || !item.vehicle.placas; }
+export function isIncomplete(item: AgendaItem) { return !item.vehicle.id && (!item.vehicle.marca || !item.vehicle.modelo || !item.vehicle.placas); }
 export function reason(item: AgendaItem) {
   const vehicleLine = [item.vehicle.marca, item.vehicle.modelo, item.vehicle.placas].filter(Boolean).join(' · ');
   const arrival = isArrival(item);

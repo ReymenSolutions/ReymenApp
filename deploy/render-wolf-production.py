@@ -35,7 +35,7 @@ config = {
     },
     "networks": {"proxy-net": {"external": True, "name": "proxy-net"}},
 }
-# Preserve only the two validated booking settings from the existing generated overlay.
+# Preserve only the validated booking settings from the existing generated overlay.
 # Never copy environment files or unrelated credentials into this public-site override.
 existing = root / "docker/docker-compose.wolf-production.yml"
 if existing.exists():
@@ -48,6 +48,8 @@ if existing.exists():
             "WORKSHOP_WOLF_BOOKING_ENABLED": "true",
             "WORKSHOP_WOLF_ARRIVAL_SERVICE_ID": service_id,
         })
+        if previous.get("WORKSHOP_WOLF_CHAT_BOOKING_ENABLED") == "true":
+            config["services"]["app"]["environment"]["WORKSHOP_WOLF_CHAT_BOOKING_ENABLED"] = "true"
 
 path = Path(destination)
 if path.is_symlink():

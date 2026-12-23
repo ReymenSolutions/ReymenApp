@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "./prisma";
 import type { PlatformModule } from "@prisma/client";
 import { UserError } from "./user-error";
+import { mayBelongToOtherVertical, modulesForVertical } from "./vertical";
 
 /**
  * Commercial module entitlements — distinct from RBAC (permissions.ts,
@@ -51,7 +52,8 @@ export function getModuleLabel(lang: "es" | "en"): Record<PlatformModule, string
 
 export async function hasModule(organizationId: string, module: PlatformModule): Promise<boolean> {
   if (await isBillingSuspended(organizationId)) return false;
-  return hasContractedModule(organizationId, module);
+  if (!(await hasContractedModule(organizationId, module))) return false;
+  return !mayBelongToOtherVertical(module) || (await getEnabledModules(organizationId)).includes(module);
 }
 
 /** For inbound POS persistence only: keep sales/history even during billing suspension. */
@@ -95,5 +97,8 @@ export async function getEnabledModules(organizationId: string): Promise<Platfor
     where: { organizationId, status: "ACTIVE" },
     select: { module: true },
   });
-  return rows.map((r) => r.module);
+  const active = rows.map((r) => r.module);
+  if (!active.includes("WORKSHOP") || !active.some(mayBelongToOtherVertical)) return active;
+  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { industry: true } });
+  return modulesForVertical(org?.industry, active);
 }

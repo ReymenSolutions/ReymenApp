@@ -25,7 +25,7 @@ const COPY = {
     confirmBody: "Enviará respuestas a tus clientes sin que nadie las revise. Solo contesta lo que tu Rulebook cubre; si el cliente se queja, pide a una persona o el agente duda, pasa la conversación a tu equipo. Nunca manda enlaces ni pide pagos. Puedes apagarlo cuando quieras.",
     confirm: "Sí, activar",
     cancel: "Cancelar",
-    noKey: "Falta la clave de Claude en el servidor (ANTHROPIC_API_KEY): mientras tanto no se generan borradores.",
+    noKey: "La IA todavía no está conectada en tu cuenta: no se generan borradores ni respuestas. Tu equipo puede seguir contestando. Pide a Reymen que la conecte.",
     readOnly: "Solo quien gestiona la base de conocimiento puede cambiar esto.",
     capLine: (active: number, cap: number) => `Agentes activos: ${active} de ${cap} incluidos en tu plan`,
     capReached: "Llegaste al tope de agentes de tu plan: apaga un canal o mejora tu plan para activar otro.",
@@ -46,7 +46,7 @@ const COPY = {
     confirmBody: "It will send replies to your customers without anyone reviewing them. It only answers what your Rulebook covers; if the customer complains, asks for a person or the agent is unsure, the conversation goes to your team. It never sends links or asks for payments. You can turn it off any time.",
     confirm: "Yes, turn on",
     cancel: "Cancel",
-    noKey: "The server has no Claude key (ANTHROPIC_API_KEY): no drafts are generated meanwhile.",
+    noKey: "AI is not connected to your account yet: no drafts or replies are generated. Your team can keep replying. Ask Reymen to connect it.",
     readOnly: "Only people who manage the knowledge base can change this.",
     capLine: (active: number, cap: number) => `Active agents: ${active} of ${cap} included in your plan`,
     capReached: "You reached your plan's agent cap: turn a channel off or upgrade your plan to turn another on.",
@@ -59,7 +59,7 @@ const COPY = {
 const ICON = { OFF: Power, SUGGEST: Lightbulb, AUTO: Zap } as const;
 const ORDER: AgentMode[] = ["OFF", "SUGGEST", "AUTO"];
 
-export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLanguage = false, channelDetails, channelFooter, secondaryChannels = [] }: { initial: Record<string, AgentMode>; cap: { cap: number | null; overBy: number }; canEdit: boolean; aiConfigured: boolean; plainLanguage?: boolean; channelDetails?: Record<string, ReactNode>; channelFooter?: Record<string, ReactNode>; secondaryChannels?: string[] }) {
+export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLanguage = false, channelDetails, channelFooter, secondaryChannels = [], disconnected = [] }: { /** Canales sin conexión: no pueden quedar en Autónomo. */ disconnected?: string[] } & { initial: Record<string, AgentMode>; cap: { cap: number | null; overBy: number }; canEdit: boolean; aiConfigured: boolean; plainLanguage?: boolean; channelDetails?: Record<string, ReactNode>; channelFooter?: Record<string, ReactNode>; secondaryChannels?: string[] }) {
   const { lang } = usePreferences();
   const base = COPY[lang === "en" ? "en" : "es"];
   const t = plainLanguage ? { ...base,
@@ -76,8 +76,12 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
   const activeCount = Object.values(modes).filter((m) => m !== "OFF").length;
   const atCap = cap.cap !== null && activeCount >= cap.cap;
 
+  const autoBlocked = (channel: string) => !aiConfigured || disconnected.includes(channel);
+  const blockedText = (channel: string) => disconnected.includes(channel) ? (lang === "es" ? "No conectado: el modo Autónomo se habilita cuando el número esté conectado." : "Not connected: Autonomous becomes available once the number is connected.") : (lang === "es" ? "Autónomo no disponible hasta conectar la IA." : "Autonomous is unavailable until AI is connected.");
+
   function choose(channel: string, mode: AgentMode, confirmed = false) {
     if (!canEdit || pending || modes[channel] === mode) return;
+    if (mode === "AUTO" && autoBlocked(channel)) return;
     if (atCap && modes[channel] === "OFF") {
       toast.error(t.capReached);
       return;
@@ -131,7 +135,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
               onKeyDown={e => { if (!plainLanguage || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return; e.preventDefault(); const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]; const index = buttons.indexOf(e.target as HTMLButtonElement); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1) + buttons.length) % buttons.length; buttons[next]?.focus(); buttons[next]?.click(); }}>
               {ORDER.map((mode) => {
                 const Icon = ICON[mode];
-                const active = modes[channel] === mode;
+                const active = modes[channel] === mode && !(mode === "AUTO" && autoBlocked(channel));
                 return (
                   <button
                     key={mode}
@@ -139,7 +143,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
                     role="radio"
                     aria-checked={active}
                     tabIndex={plainLanguage ? (active ? 0 : -1) : undefined}
-                    disabled={!canEdit || pending}
+                    disabled={!canEdit || pending || (mode === "AUTO" && autoBlocked(channel))}
                     title={t.modes[mode].hint}
                     onClick={() => choose(channel, mode)}
                     className={`${plainLanguage ? "min-h-11" : ""} flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium motion-micro transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50 ${active ? "bg-brand-600 text-[rgb(255_255_255)] shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
@@ -151,6 +155,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
               })}
             </div>
             </ModeContainer>
+            {autoBlocked(channel) && <p className="w-full text-xs text-amber-800">{blockedText(channel)}</p>}
             {channelFooter?.[channel]}
             {!plainLanguage && confirming === channel && (
               <div role="alertdialog" aria-label={t.confirmTitle} className="w-full rounded-card border border-amber-200 bg-amber-50 p-3 sm:order-last">

@@ -43,7 +43,7 @@ describe('Wolf public arrival booking', () => {
   });
   it('concurrent visitors cannot reserve the same arrival or leave an orphan lead', async () => {
     const before=await prisma.lead.count({where:{organizationId:orgId}});
-    const responses=await Promise.allSettled([bookArrival(input('2026-12-07T16:00:00.000Z'),now),bookArrival(input('2026-12-07T16:00:00.000Z'),now)]);
+    const responses=await Promise.allSettled([bookArrival({...input('2026-12-07T16:00:00.000Z'),name:'Visita Uno'},now),bookArrival({...input('2026-12-07T16:00:00.000Z'),name:'Visita Dos'},now)]);
     expect(responses.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     expect(responses.find(r=>r.status==='rejected')).toMatchObject({reason:{code:'slot_unavailable'}});
     expect(await prisma.lead.count({where:{organizationId:orgId}})).toBe(before+1);
@@ -66,7 +66,7 @@ describe('Wolf public arrival booking', () => {
     const leads=await prisma.lead.count({where:{organizationId:orgId}});
     const appointments=await prisma.appointment.count({where:{organizationId:orgId}});
     await prisma.organization.update({where:{id:orgId},data:{customMaxLeads:leads}});
-    await expect(bookArrival(input('2026-12-09T15:00:00.000Z'),now)).rejects.toMatchObject({code:'capacity'});
+    await expect(bookArrival({...input('2026-12-09T15:00:00.000Z'),name:'Contacto Nuevo'},now)).rejects.toMatchObject({code:'capacity'});
     expect(await prisma.lead.count({where:{organizationId:orgId}})).toBe(leads);
     expect(await prisma.appointment.count({where:{organizationId:orgId}})).toBe(appointments);
     await prisma.organization.update({where:{id:orgId},data:{customMaxLeads:null}});

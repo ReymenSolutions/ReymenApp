@@ -33,7 +33,7 @@ const WOLF_DATA = {
 const WOLF_LINKS = [
   { id: "w1", title: "Cotizar servicio", icon: "document", subtitle: "Obtén una cotización rápida y sin compromiso." },
   { id: "w2", title: "Agenda tu cita", icon: "calendar", subtitle: "Programa fecha y hora con el taller" },
-  { id: "w3", title: "Factura bajo demanda", icon: "reviews", subtitle: "Solicita tu CFDI tras el servicio" },
+  { id: "w3", title: "Cotización por escrito", icon: "reviews", subtitle: "Conoce el precio antes de autorizar" },
 ];
 
 export default async function SmartcardDesignPreview() {

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loyaltyStrings } from "@/lib/i18n-loyalty";
 const { resolve } = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock("@/lib/loyalty/service", () => ({ resolvePublicProgram: resolve }));
-vi.mock("@/lib/prisma", () => ({ prisma: { loyaltyProgram: { findMany: async () => [] } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { loyaltyProgram: { findMany: async () => [] }, workshopSettings: { findUnique: async () => null } } }));
 vi.mock("@/lib/i18n-server", () => ({ getServerLang: async () => "es" }));
 vi.mock("@/components/loyalty/EnrollForm", () => ({ EnrollForm: () => <form aria-label="Inscripción" /> }));
 import Page from "@/app/lealtad/[slug]/page";

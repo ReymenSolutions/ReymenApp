@@ -31,6 +31,7 @@ import { LeadSearchProfiles } from "@/components/realty/LeadSearchProfiles";
 import { getLeadSearchViews, getLeadSuggestionViews } from "@/lib/realty/lead-profile";
 import { formatCurrency, formatDate, formatDateInTz } from "@/lib/utils";
 import { resaleStatusForLead } from "@/lib/resale/lead-status";
+import { ConvertLeadButton } from "@/components/workshop/ConvertLeadButton";
 import { ResaleCrmGlossary } from "@/components/resale/CrmGlossary";
 import type { UserRole } from "@prisma/client";
 
@@ -80,6 +81,10 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
       : []),
   ]);
 
+  // Taller: el mismo cliente que leen Vehículos y Cotizaciones, con lo que sigue desde aquí.
+  const workshop = await hasModule(orgId, "WORKSHOP");
+  const workshopCustomer = workshop ? await prisma.customer.findFirst({ where: { organizationId: orgId, OR: [{ leadId: lead.id }, ...(lead.phoneKey ? [{ phoneKey: lead.phoneKey }] : [])] }, select: { id: true, name: true, workshopVehicles: { select: { id: true, marca: true, modelo: true, anio: true, placas: true }, orderBy: { createdAt: "desc" }, take: 10 } } }) : null;
+  const canConvert = ["OWNER", "ADMIN", "SUPER_ADMIN"].includes(session.user.role);
   const searchViews = await getLeadSearchViews(orgId, lead.id, lang === "en" ? "en" : "es");
   const searchSuggestions = searchViews ? await getLeadSuggestionViews(orgId, lead.id, lang === "en" ? "en" : "es") : [];
   const canManageOpps = can(session.user.role as UserRole, "opportunities:manage");
@@ -205,6 +210,13 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
                 </ul>
               </div>
             )}
+            {workshop && <Section icon={CarFront} title={es ? "Cliente del taller" : "Workshop customer"} hint={workshopCustomer ? (es ? "Ya es cliente: registra su auto y cotízale." : "Already a customer: add their vehicle and quote.") : (es ? "Conviértelo en cliente para registrar su auto y cotizarle." : "Convert to customer to add their vehicle and quote.")}>
+              {workshopCustomer ? <div className="space-y-3 text-sm">
+                {workshopCustomer.workshopVehicles.length > 0 && <ul className="divide-y divide-slate-100">{workshopCustomer.workshopVehicles.map((v) => <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><Link className="font-semibold text-blue-800 underline" href={`/portal/workshop/vehicles/${v.id}`}>{[v.marca, v.modelo, v.anio, v.placas].filter(Boolean).join(" · ")}</Link>{canConvert && <Link className="text-blue-800 underline" href={`/portal/workshop/quotes/new?vehicleId=${v.id}`}>{es ? "Cotizar" : "Quote"}</Link>}</li>)}</ul>}
+                {canConvert && <Link className="inline-block rounded-md border border-slate-300 px-4 py-2 font-semibold text-blue-800" href={`/portal/workshop?tab=vehicles&customerId=${workshopCustomer.id}#new-vehicle`}>{es ? "Agregar vehículo" : "Add vehicle"}</Link>}
+              </div> : !lead.phoneKey || lead.phoneKey.length < 10 ? <p className="text-sm text-slate-600">{es ? "Falta un teléfono de 10 dígitos para convertirlo en cliente." : "A 10-digit phone is needed to convert to customer."}</p>
+                : canConvert ? <ConvertLeadButton leadId={lead.id} es={es} /> : <p className="text-sm text-slate-600">{es ? "El dueño o un administrador puede convertirlo." : "The owner or an administrator can convert them."}</p>}
+            </Section>}
             {workshopRequests.length > 0 && <Section icon={CarFront} title={es ? "Solicitudes del taller" : "Workshop requests"} hint={es ? "Datos enviados desde la web de Taller Wolf; confirma el vehículo con el cliente antes de cotizar." : "Details sent from the Taller Wolf website; confirm the vehicle with the customer before quoting."}>
               <ul className="divide-y divide-slate-100">
                 {workshopRequests.map((request) => <li key={request.id} className="py-3 first:pt-0 last:pb-0">

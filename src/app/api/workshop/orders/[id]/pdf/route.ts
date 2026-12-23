@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
 import { buildWorkshopOrderPdf } from "@/lib/workshop/pdf";
+import { workshopPhone } from "@/lib/workshop/business";
 import { buildWolfOrderPdf } from "@/lib/workshop/wolf-quote-pdf";
 
 export const runtime = "nodejs";
@@ -38,7 +39,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const info = { status: order.estado, deliveredAt: order.entregadaEn, invoiceRequested: order.facturaSolicitada };
   // El taller piloto usa su propio formato (logo, rojo y negro); el resto, el genérico.
   const isWolf = process.env.WORKSHOP_WOLF_ORG_ID === orgId;
-  const bytes = isWolf ? await buildWolfOrderPdf(doc, info) : await buildWorkshopOrderPdf(org.name, doc, info);
+  const bytes = isWolf ? await buildWolfOrderPdf(doc, info, await workshopPhone(orgId) ?? undefined) : await buildWorkshopOrderPdf(org.name, doc, info);
   const filename = isWolf ? `orden-${order.folio}-tallerwolf.pdf` : `${order.folio}.pdf`;
   return new Response(Buffer.from(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store" } });
 }

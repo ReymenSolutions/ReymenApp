@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont } from "pdf-lib";
 import sharp from "sharp";
 import type { ClientQuote } from "./pdf";
+import { WOLF_PUBLIC_PHONE } from "./business";
 import { workshopQuoteFilename } from "./quote-filename";
 
 const WIDTH = 595;
@@ -21,12 +22,12 @@ const ORDER_STATUS: Record<string, string> = {
 };
 
 /** Orden de trabajo con el mismo formato de Taller Wolf que la cotización. */
-export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo): Promise<Uint8Array> {
-  return buildWolfQuotePdf(order, info);
+export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo, phone?: string): Promise<Uint8Array> {
+  return buildWolfQuotePdf(order, info, phone);
 }
 
 /** Versión para el cliente: usa solo precios de venta y el logo limpio entregado por Taller Wolf. */
-export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo): Promise<Uint8Array> {
+export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo, phone = WOLF_PUBLIC_PHONE): Promise<Uint8Array> {
   if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
@@ -91,7 +92,7 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
   }
   function footer(page: PDFPage) {
     page.drawLine({ start: { x: 42, y: 45 }, end: { x: 553, y: 45 }, thickness: 0.6, color: LINE });
-    draw(page, "Taller Wolf · Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L. · WhatsApp 8711079931", 42, 31, 7, regular, GRAY, 511);
+    draw(page, `Taller Wolf · Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L. · WhatsApp ${phone}`, 42, 31, 7, regular, GRAY, 511);
   }
   let page = doc.addPage([WIDTH, HEIGHT]);
   header(page);

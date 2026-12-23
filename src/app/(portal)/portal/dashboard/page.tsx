@@ -7,6 +7,7 @@ import { getServerT, getServerLang } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { getOnboardingStatus } from "@/lib/onboarding";
 import { getEnabledModules } from "@/lib/modules";
+import { firstNameOf } from "@/lib/portal-home";
 import { getFoodSalesSummary } from "@/lib/food";
 import { ResaleCrmGlossary } from "@/components/resale/CrmGlossary";
 import { getCrmDashboard } from "@/lib/crm-dashboard";
@@ -102,11 +103,12 @@ export default async function PortalDashboardPage() {
     needsAttention.push({ label: t.dashboardOpenRequestsNote, count: metrics.openRequests, href: "/portal/requests" });
   }
 
+  const orgName = await prisma.organization.findUnique({ where: { id: session.user.organizationId }, select: { name: true } });
   return (
     <div>
       <PageHeader
         title={t.dashboard}
-        description={`${t.welcomeBack}, ${session.user.name ?? session.user.email}`}
+        description={[t.welcomeBack, firstNameOf(session.user.name, orgName?.name)].filter(Boolean).join(", ")}
       />
       <ResaleCrmGlossary where="dashboard" />
 
