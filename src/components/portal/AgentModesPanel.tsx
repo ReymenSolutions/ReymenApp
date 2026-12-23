@@ -142,7 +142,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    tabIndex={plainLanguage ? (active ? 0 : -1) : undefined}
+                    tabIndex={plainLanguage ? (active || (mode === "OFF" && modes[channel] === "AUTO" && autoBlocked(channel)) ? 0 : -1) : undefined}
                     disabled={!canEdit || pending || (mode === "AUTO" && autoBlocked(channel))}
                     title={t.modes[mode].hint}
                     onClick={() => choose(channel, mode)}
