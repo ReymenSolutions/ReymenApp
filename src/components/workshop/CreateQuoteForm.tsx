@@ -273,7 +273,7 @@ export function CreateQuoteForm({
         <p role="status">{es ? "Guarda el borrador para completar placas y kilometraje o documentar por qué faltan." : "Save the draft to complete the plates and mileage or document why they are missing."}</p>}
       {step === 2 && (
         <label>
-          {es ? "Usar servicio con precio" : "Use priced service"}
+          {es ? "Usar servicio del catálogo" : "Use catalog service"}
           <select
             className={field}
             defaultValue=""
@@ -296,13 +296,14 @@ export function CreateQuoteForm({
             <option value="">
               {es ? "Seleccionar plantilla" : "Choose template"}
             </option>
-            {services
-              .filter((s) => s.precioVentaNeto !== "")
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {es ? s.nameEs : s.nameEn} · ${s.precioVentaNeto} MXN
-                </option>
-              ))}
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {es ? s.nameEs : s.nameEn} ·{" "}
+                {s.precioVentaNeto !== ""
+                  ? `$${s.precioVentaNeto} MXN`
+                  : es ? "se cotiza" : "quoted per job"}
+              </option>
+            ))}
           </select>
         </label>
       )}

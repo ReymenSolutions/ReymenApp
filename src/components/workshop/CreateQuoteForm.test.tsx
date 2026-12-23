@@ -11,7 +11,7 @@ it("carries the vehicle and template through each step and opens the saved quote
   render(<CreateQuoteForm scope="a" lang="es" vehicles={[{ id: "v", placas: "TEST", vin: null, kilometrajeActual: 0, marca: null, modelo: null, anio: null, customer: { name: null, phone: "" } }]} services={[{ id: "s", nameEs: "Servicio demo", nameEn: "Demo service", precioVentaNeto: "100.00", costoNeto: "40.00" }]} parts={[]} />);
   fireEvent.change(screen.getByRole("combobox", { name: "Vehículo" }), { target: { value: "v" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-  fireEvent.change(screen.getByRole("combobox", { name: /Usar servicio con precio/ }), { target: { value: "s" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /Usar servicio del catálogo/ }), { target: { value: "s" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
   expect(screen.getByRole("spinbutton", { name: "Precio unitario neto" })).toHaveValue(100);
   fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
@@ -32,4 +32,20 @@ it("conserva la captura al detectar otra cotización", async () => {
   expect(await screen.findByRole("link",{name:"Comparar en otra pestaña"})).toHaveAttribute("target","_blank");
   expect(screen.getByLabelText("Precio unitario neto")).toHaveValue(150);
   expect(push).not.toHaveBeenCalled();
+});
+
+it("ofrece servicios sin precio y exige escribirlo antes de guardar", async () => {
+  save.mockClear().mockResolvedValue({ id: "caso" });
+  render(<CreateQuoteForm scope="caso" lang="es" vehicles={[{ id: "v", placas: "TEST", vin: null, kilometrajeActual: 0, marca: null, modelo: null, anio: null, customer: { name: null, phone: "" } }]} services={[{ id: "s", nameEs: "Frenos", nameEn: "Brakes", precioVentaNeto: "", costoNeto: "" }]} parts={[]} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Vehículo" }), { target: { value: "v" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  expect(screen.getByRole("option", { name: "Frenos · se cotiza" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: /Usar servicio del catálogo/ }), { target: { value: "s" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  const price = screen.getByRole("spinbutton", { name: "Precio unitario neto" });
+  expect(price).toHaveValue(null);
+  expect(price).toBeInvalid();
+  fireEvent.change(price, { target: { value: "850" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ items: [expect.objectContaining({ concepto: "Frenos", precioUnitarioNeto: "850" })] })));
 });

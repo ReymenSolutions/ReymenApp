@@ -256,8 +256,8 @@ const topics: Topic[] = [
         "Set quote validity and warranty days and mileage according to workshop agreements.",
       ],
       [
-        "Agrega nombres de servicios en español e inglés y sus precios y costos netos reales. Un servicio activo con precio aparece como plantilla en una nueva cotización.",
-        "Add service names in Spanish and English and their actual net prices and costs. An active priced service appears as a template in a new quote.",
+        "Agrega nombres de servicios en español e inglés y, si los tienen fijos, su precio y costo neto. Todo servicio activo se puede elegir en una nueva cotización; si no tiene precio, lo escribes ahí.",
+        "Add service names in Spanish and English and, if fixed, their net price and cost. Every active service can be chosen in a new quote; if it has no price, you enter it there.",
       ],
       [
         "Usa «Practicar en modo demo» en el Panel para ensayar el recorrido con ejemplos locales. La práctica se reinicia y no registra dinero ni clientes.",
