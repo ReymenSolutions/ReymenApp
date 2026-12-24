@@ -98,7 +98,7 @@ test("cita interna con horarios reales", async ({ page }) => {
 test("servicio con precio aparece al cotizar", async ({ page }) => {
   await login(page);
   await page.goto("/portal/workshop?tab=settings");
-  await page.getByText("Agregar servicio").click();
+  await page.getByRole("main").getByText("Agregar servicio").click();
   const form = page.locator("details form");
   await form.locator("[name=nameEs]").fill("PRUEBA Afinación");
   await form.locator("[name=nameEn]").fill("TEST Tune-up");
