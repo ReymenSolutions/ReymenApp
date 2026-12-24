@@ -17,12 +17,12 @@ export const openaiProvider: AiProvider = {
   // Sin modelo por defecto en código: el modelo (y su tarifa) se eligen con AI_OPENAI_MODEL.
   defaultModel: () => process.env.AI_OPENAI_MODEL?.trim() ?? "",
   isConfigured: () => !!process.env.OPENAI_API_KEY && !!process.env.AI_OPENAI_MODEL?.trim(),
-  async call({ system, messages, model, maxOutputTokens }: ProviderCall): Promise<ProviderResult> {
+  async call({ system, messages, model, maxOutputTokens, timeoutMs }: ProviderCall): Promise<ProviderResult> {
     const res = await fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({ model, max_completion_tokens: maxOutputTokens, messages: [{ role: "system", content: system }, ...messages] }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(timeoutMs ?? 60_000),
     });
     if (!res.ok) throw new Error(`openai_http_${res.status}`);
     const body = (await res.json()) as OpenAiResponse;

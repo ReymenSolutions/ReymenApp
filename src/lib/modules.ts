@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "./prisma";
 import type { PlatformModule } from "@prisma/client";
 import { UserError } from "./user-error";
+import { mayBelongToOtherVertical, modulesForVertical } from "./vertical";
 
 /**
  * Commercial module entitlements — distinct from RBAC (permissions.ts,
@@ -25,6 +26,7 @@ export const MODULE_LABEL: Record<PlatformModule, string> = {
   LOYALTY: "Reymen Programa de lealtad",
   REALTY: "Reymen Real Estate",
   WORKSHOP: "Reymen Talleres",
+  RESALE: "Reymen Reventa",
 };
 
 const MODULE_LABEL_EN: Record<PlatformModule, string> = {
@@ -38,10 +40,11 @@ const MODULE_LABEL_EN: Record<PlatformModule, string> = {
   LOYALTY: "Reymen Loyalty Program",
   REALTY: "Reymen Real Estate",
   WORKSHOP: "Reymen Workshop",
+  RESALE: "Reymen Resale",
 };
 
 /** Todos los módulos, en el orden en que se muestran. */
-export const ALL_MODULES: PlatformModule[] = ["CRM", "AI_WHATSAPP", "AUTOMATIONS", "NFC_QR", "MARKETING_ADS", "FOOD_OPS", "REYMEN_POS", "LOYALTY", "REALTY", "WORKSHOP"];
+export const ALL_MODULES: PlatformModule[] = ["CRM", "AI_WHATSAPP", "AUTOMATIONS", "NFC_QR", "MARKETING_ADS", "FOOD_OPS", "REYMEN_POS", "LOYALTY", "REALTY", "WORKSHOP", "RESALE"];
 
 export function getModuleLabel(lang: "es" | "en"): Record<PlatformModule, string> {
   return lang === "es" ? MODULE_LABEL : MODULE_LABEL_EN;
@@ -49,7 +52,8 @@ export function getModuleLabel(lang: "es" | "en"): Record<PlatformModule, string
 
 export async function hasModule(organizationId: string, module: PlatformModule): Promise<boolean> {
   if (await isBillingSuspended(organizationId)) return false;
-  return hasContractedModule(organizationId, module);
+  if (!(await hasContractedModule(organizationId, module))) return false;
+  return !mayBelongToOtherVertical(module) || (await getEnabledModules(organizationId)).includes(module);
 }
 
 /** For inbound POS persistence only: keep sales/history even during billing suspension. */
@@ -93,5 +97,8 @@ export async function getEnabledModules(organizationId: string): Promise<Platfor
     where: { organizationId, status: "ACTIVE" },
     select: { module: true },
   });
-  return rows.map((r) => r.module);
+  const active = rows.map((r) => r.module);
+  if (!active.includes("WORKSHOP") || !active.some(mayBelongToOtherVertical)) return active;
+  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { industry: true } });
+  return modulesForVertical(org?.industry, active);
 }

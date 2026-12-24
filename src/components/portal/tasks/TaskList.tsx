@@ -78,6 +78,7 @@ function TaskRowView({ task, users, currentUser, timeZone, overdue, showLead, op
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1"><Icon className="h-3.5 w-3.5" />{TASK_TYPE_LABEL[l][task.type]}</span>
+          {done && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">{task.status === "CANCELLED" ? (l === "es" ? "Cancelada" : "Cancelled") : (l === "es" ? "Completada" : "Done")}</span>}
           {task.dueAt && (
             <span className={cn("inline-flex items-center gap-1", overdue && !done && "font-medium text-red-600")}>
               <Calendar className="h-3.5 w-3.5" />{formatDue(task.dueAt, timeZone, l)}

@@ -795,7 +795,7 @@ export type SaveProfileLinkResult = { success: true; linkId: string } | { succes
  */
 export async function saveProfileLink(
   profileId: string,
-  link: { id?: string; title: string; url: string; icon?: string | null }
+  link: { id?: string; title: string; url: string; icon?: string | null; subtitle?: string | null }
 ): Promise<SaveProfileLinkResult> {
   try {
     const { existing } = await requireProfileEditor(profileId);
@@ -803,6 +803,8 @@ export async function saveProfileLink(
     const title = link.title.trim();
     const url = link.url.trim();
     const icon = link.icon && isValidLinkIcon(link.icon) ? link.icon : null;
+    // Subtítulo opcional (la tarjeta lo muestra bajo el título). Vacío = sin subtítulo.
+    const subtitle = typeof link.subtitle === "string" && link.subtitle.trim() ? link.subtitle.trim().slice(0, 120) : null;
     if (!title) throw new Error("El link necesita un título.");
     if (!/^https?:\/\//i.test(url)) throw new Error("La URL debe empezar con http:// o https://");
 
@@ -820,7 +822,7 @@ export async function saveProfileLink(
 
       const { error } = await supabase
         .from("profile_links")
-        .update({ title, url, icon, updated_at: new Date().toISOString() })
+        .update({ title, url, icon, subtitle, updated_at: new Date().toISOString() })
         .eq("id", link.id);
       if (error) {
         console.error("[smartcard/actions] Error actualizando profile_link:", error.message);
@@ -833,7 +835,7 @@ export async function saveProfileLink(
     const nextSortOrder = existing.links.length > 0 ? Math.max(...existing.links.map((l) => l.sortOrder)) + 1 : 0;
     const { data: created, error } = await supabase
       .from("profile_links")
-      .insert({ profile_id: profileId, title, url, icon, sort_order: nextSortOrder, is_active: true })
+      .insert({ profile_id: profileId, title, url, icon, subtitle, sort_order: nextSortOrder, is_active: true })
       .select("id")
       .single();
 

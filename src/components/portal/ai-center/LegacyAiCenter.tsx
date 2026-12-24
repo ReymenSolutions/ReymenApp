@@ -16,6 +16,7 @@ import { getAgentCap } from "@/lib/agent-cap";
 import { AUTO_JOB_SOURCE } from "@/lib/ai-auto-jobs";
 import { isDraftProviderConfigured } from "@/lib/ai-draft";
 import { can } from "@/lib/permissions";
+import { getWhatsappConnection } from "@/lib/whatsapp-connection";
 import { PortalSectionTabs } from "@/components/portal/PortalSectionTabs";
 import { getAiWhatsappTabs } from "@/lib/portal-nav-tabs";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -60,7 +61,9 @@ export default async function WhatsAppCenterPage() {
 
   const [modes, agentCap] = await Promise.all([getAgentModes(session.user.organizationId), getAgentCap(session.user.organizationId)]);
   const canConfigure = can(session.user.role as UserRole, "knowledge_base:manage");
-  const agentActive = Object.values(modes).some((m) => m !== "OFF");
+  const connection = await getWhatsappConnection(session.user.organizationId, assistant?.phoneNumber);
+  const aiReady = isDraftProviderConfigured();
+  const agentActive = aiReady && Object.values(modes).some((m) => m !== "OFF");
 
   const resolutionRate =
     totalConvs > 0 ? Math.round((resolvedCount / totalConvs) * 100) : 0;
@@ -74,7 +77,7 @@ export default async function WhatsAppCenterPage() {
 
       <PortalSectionTabs tabs={getAiWhatsappTabs(t, session.user.role as UserRole, lang)} />
 
-      <AgentModesPanel initial={modes} cap={{ cap: agentCap.cap, overBy: agentCap.overBy }} canEdit={canConfigure} aiConfigured={isDraftProviderConfigured()} />
+      <AgentModesPanel initial={modes} cap={{ cap: agentCap.cap, overBy: agentCap.overBy }} canEdit={canConfigure} aiConfigured={aiReady} disconnected={connection.state === "disconnected" ? ["whatsapp"] : []} />
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
@@ -184,7 +187,11 @@ export default async function WhatsAppCenterPage() {
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap items-center gap-4">
-            {failedWebhooks24h === 0 ? (
+            {connection.state !== "connected" ? (
+              <Badge variant="secondary">{connection.state === "unverified" ? (lang === "es" ? "WhatsApp: número guardado, sin verificar" : "WhatsApp: number saved, not verified") : (lang === "es" ? "WhatsApp: no conectado" : "WhatsApp: not connected")}</Badge>
+            ) : !aiReady ? (
+              <Badge variant="secondary">{lang === "es" ? "Mensajes conectados · IA no disponible" : "Messages connected · AI unavailable"}</Badge>
+            ) : failedWebhooks24h === 0 ? (
               <Badge variant="success">{lang === "es" ? "Operativo" : "Operational"}</Badge>
             ) : (
               <Badge variant="destructive">

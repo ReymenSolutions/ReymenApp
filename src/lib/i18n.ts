@@ -43,6 +43,7 @@ export const strings = {
     loyalty: "Lealtad",
     realty: "Real Estate",
     workshop: "Talleres",
+    resale: "Reventa",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notificaciones",
@@ -111,6 +112,7 @@ export const strings = {
     statusResolved: "Resuelto",
     statusClosed: "Cerrado",
     statusEscalated: "Escalado",
+    statusPendingApproval: "Por autorizar",
     statusScheduled: "Agendado",
     statusConfirmed: "Confirmado",
     statusCancelled: "Cancelado",
@@ -601,6 +603,7 @@ export const strings = {
     loyalty: "Loyalty",
     realty: "Real Estate",
     workshop: "Workshop",
+    resale: "Resale",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notifications",
@@ -669,6 +672,7 @@ export const strings = {
     statusResolved: "Resolved",
     statusClosed: "Closed",
     statusEscalated: "Escalated",
+    statusPendingApproval: "Awaiting approval",
     statusScheduled: "Scheduled",
     statusConfirmed: "Confirmed",
     statusCancelled: "Cancelled",

@@ -143,7 +143,7 @@ export default async function PortalHomePage() {
   numbers.push({ label: t.appointments, value: String(appointments), href: "/portal/appointments" });
   if (has("CRM")) numbers.push({ label: t.newClients, value: String(newClients), href: "/portal/leads" });
 
-  const name = firstNameOf(session.user.name);
+  const name = firstNameOf(session.user.name, org?.name);
   const greeting = `${t[dayPartIn(org?.timezone ?? "America/Mexico_City")]}${name ? `, ${name}` : ""}`;
 
   return (

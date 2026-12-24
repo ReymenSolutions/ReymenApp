@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, Bot, Calendar, GitBranch, MessageSquare, Send, ShoppingBag, Sparkles, StickyNote, UserCheck, UserPlus, XCircle, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { cn, formatDateTime, formatMoney } from "@/lib/utils";
+import { cn, formatDateTime, formatDateTimeInTz, formatMoney } from "@/lib/utils";
 import type { LeadTimelineEvent } from "@/lib/lead-timeline";
 
 const COPY = {
@@ -86,7 +86,7 @@ function messageBadge(role: string, t: (typeof COPY)["es"]) {
 }
 
 /** Línea de tiempo del contacto: una sola secuencia con todo lo que ha pasado. */
-export function LeadTimeline({ events, hasMore, moreHref, lang, animateAfter }: { events: LeadTimelineEvent[]; hasMore: boolean; moreHref: string; lang: "es" | "en"; animateAfter?: number }) {
+export function LeadTimeline({ events, hasMore, moreHref, lang, animateAfter, timeZone }: { events: LeadTimelineEvent[]; hasMore: boolean; moreHref: string; lang: "es" | "en"; animateAfter?: number; timeZone?: string }) {
   const t = COPY[lang];
   if (events.length === 0) return <p className="text-xs text-slate-400">{t.empty}</p>;
   // Llaves estables (tipo + hora, con contador si se repiten): un evento nuevo al inicio se monta como
@@ -181,7 +181,7 @@ export function LeadTimeline({ events, hasMore, moreHref, lang, animateAfter }: 
                     {event.reason && <span className="text-slate-500"> · {t.reason}: {event.reason}</span>}
                   </div>
                 )}
-                <p className="text-xs text-slate-400">{formatDateTime(event.date, lang)}</p>
+                <p className="text-xs text-slate-400">{timeZone ? formatDateTimeInTz(event.date, timeZone, lang) : formatDateTime(event.date, lang)}</p>
               </div>
             </li>
           );

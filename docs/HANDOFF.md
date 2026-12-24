@@ -21,6 +21,8 @@
 - Al dar comandos para el VPS: **una sola línea**, lista para copiar y pegar. Desde el celular, los saltos de línea se pegan mal.
 - Antes de afirmar que algo funciona, probarlo: pruebas, build y, en lo visual, navegador (Playwright con Chromium).
 
+**Reymen Reventa (2026-12):** el módulo `RESALE` (`/portal/reventa`) tiene su propia documentación en [docs/reventa/](reventa/README.md). Su estado real está en `docs/reventa/PROGRESS.md` y la forma de continuar en `docs/reventa/HANDOFF.md`. **[B]** Se prueba primero en TEST; no está en producción.
+
 ---
 
 ## 1. Nombres (decisión final del usuario)
@@ -37,6 +39,8 @@
 
 Otros repos de la cuenta (no se tocaron): `ReymenSolutions/Reymen-Web` y `ReymenSolutions/Siena-Finance`.
 **SmartCard** es otro proyecto (`reymen-smartcard`, con admin en `admin.reymen.mx` y tarjetas en `link.reymen.mx`). Su repo **no** estaba disponible en esta sesión; ReymenApp solo se conecta a su base de Supabase (ver §6).
+
+> **Actualización 4 dic 2026:** el código de SmartCard ya está en `smartcard-public/`. `admin.reymen.mx` y `ops.reymen.mx` están apagados; todo se administra desde ReymenApp. Solo corre la tarjeta pública (`link.reymen.mx`). Ver `docs/smartcard/OPERACION.md`.
 
 ---
 
@@ -109,7 +113,7 @@ PRs fusionados en `main` (#1–#26). Cada PR tiene una descripción detallada en
   - al abrir `/portal/smartcard`, que corrige el desfase si lo hay.
 - En "Por tarjeta" del portal, la columna es **"Titular de la tarjeta"** (tabla `clients` de SmartCard, dentro de la misma empresa). No son otros clientes de Reymen.
 - [?] No se vio el código de `check_limit()` de SmartCard. Si en Enterprise falla al invitar porque no hay llave de límite, cambiar "sin límite" por un número alto en `planMemberLimit()`.
-- [D] Lo demás de `admin.reymen.mx` (crear empresas, perfiles, editar titulares de tarjetas, analítica) **no** está en ReymenApp. Para traerlo hace falta acceso al repo `reymen-smartcard`, para no adivinar el esquema.
+- ~~[D] Lo demás de `admin.reymen.mx` (crear empresas, perfiles, editar titulares de tarjetas, analítica) **no** está en ReymenApp.~~ Hecho: está en Admin → SmartCard y `admin.reymen.mx` se apagó el 4 dic 2026 (`docs/smartcard/OPERACION.md`).
 
 ### Reglas del código de ReymenApp (no romper)
 - Todo export de `src/actions/*` (`"use server"`) es un endpoint público: siempre con guard (`requireAdmin`, `requireOrgPermission`, `requireFoodManager`).
@@ -216,7 +220,7 @@ PRs fusionados en `main` (#1–#28):
 - [D] Dar de baja en el POS el dispositivo del emulador de pruebas (Admin → Dispositivos vinculados).
 - [D] Actualizar Ubuntu del VPS (la versión actual llegó a fin de soporte).
 - [D] Probar el ticket real en la TM-T20III (acentos, márgenes, corte) y mandar foto.
-- [D] Si en VG-TEST-03 se quiere otro titular en lugar de "Consultorio 2", cambiarlo en `admin.reymen.mx`.
+- [D] Si en VG-TEST-03 se quiere otro titular en lugar de "Consultorio 2", cambiarlo en Admin → SmartCard → Tarjetas de ReymenApp (`admin.reymen.mx` está apagado).
 
 - [D] **Respaldo fuera del servidor (decidido por el usuario: al final de las fases del CRM).** `deploy/update.sh` ya respalda la base solo antes de cada migración (`backups/antes-de-migrar-*.dump`, en el mismo servidor); eso protege de una migración fallida, no de perder el servidor. Al terminar las fases: copiar el respaldo MÁS RECIENTE (`ls -lt backups/`) fuera del VPS (`scp usuario@IP:/home/emilianorm/reymen-ai-ops-preview/backups/<archivo>.dump .`) y borrar los viejos de `backups/` para no llenar el disco. Hasta entonces los datos viven en un solo lugar (riesgo aceptado).
 - [D] Desplegar lo que ya está en `main` del CRM (#37 incluye migración, #38–#40 y esta fase): ver `docs/crm/ROADMAP-CRM.md`.
@@ -226,7 +230,7 @@ PRs fusionados en `main` (#1–#28):
 - [D] **Automatizaciones (motor de eventos + n8n):** arquitectura **aprobada** en `docs/automations/ARQUITECTURA.md` (ReymenApp). Decisiones del usuario y orden de PRs en su **§K**; el siguiente paso exacto está al final de §K (PR 1: `Customer` en ReymenApp). Alcance agregado: descuentos en el POS y eventos de cocina y cierre de turno hacia Reymen. Aviso de privacidad pendiente: hasta tenerlo, solo dry-run y alertas internas.
 - [D] Sucursales en el POS (en pausa por decisión del usuario).
 - [D] Delivery: conectar con credenciales reales de Uber Eats, Rappi y DiDi (dependen de los partners).
-- [D] Traer a ReymenApp el resto del admin de SmartCard (requiere el repo `reymen-smartcard`).
+- ~~[D] Traer a ReymenApp el resto del admin de SmartCard.~~ Hecho (ver `docs/smartcard/OPERACION.md`).
 - [?] Confirmar el comportamiento de `check_limit()` de SmartCard con Enterprise (§4).
 - Mejora menor sugerida: en "Por tarjeta" del portal SmartCard, el estado sale en crudo (`ACTIVE`); se podría traducir.
 

@@ -5,10 +5,14 @@
 # Uso (en el VPS):
 #   sudo /home/emilianorm/reymen-ai-ops-preview/smartcard-public/deploy/update.sh
 #   sudo .../update.sh public          # solo la tarjeta pública
+#   sudo .../update.sh admin ops       # solo si se vuelven a necesitar admin.reymen.mx u ops.reymen.mx
 #
 # Qué hace: pull de main en el clon de ReymenApp, copia smartcard-public/ sobre la
 # carpeta viva SIN tocar los .env.production ni node_modules, y corre
-# `docker compose up -d --build` de los servicios indicados (por defecto public admin ops).
+# `docker compose up -d --build` de los servicios indicados (por defecto solo public).
+# admin.reymen.mx (admin) y ops.reymen.mx (ops) se apagaron el 4 dic 2026: todo se
+# administra en ReymenApp (Admin → SmartCard y el portal de cada cliente). Ya no se
+# reconstruyen ni se levantan salvo que se pidan.
 # No borra nada de la carpeta viva. Las migraciones de supabase/ NO se aplican aquí:
 # se corren a mano en el SQL Editor de Supabase.
 set -euo pipefail
@@ -16,7 +20,7 @@ set -euo pipefail
 APP_REPO="${APP_REPO:-/home/emilianorm/reymen-ai-ops-preview}"
 LIVE="${SMARTCARD_LIVE:-/home/emilianorm/reymen-smartcard}"
 SERVICES=("$@")
-[ ${#SERVICES[@]} -eq 0 ] && SERVICES=(public admin ops)
+[ ${#SERVICES[@]} -eq 0 ] && SERVICES=(public)
 
 echo "==> Pull de main en $APP_REPO"
 git -C "$APP_REPO" pull --ff-only origin main

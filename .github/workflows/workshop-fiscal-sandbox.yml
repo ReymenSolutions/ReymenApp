@@ -1,0 +1,78 @@
+name: Workshop fiscal sandbox
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/workshop-fiscal-sandbox.yml'
+      - 'playwright.fiscal.config.ts'
+      - 'e2e/workshop-fiscal.spec.ts'
+      - 'scripts/fixtures/workshop-fiscal-e2e.ts'
+      - 'src/lib/workshop/**'
+      - 'src/actions/workshop*.ts'
+      - 'src/components/workshop/**'
+      - 'src/app/(portal)/portal/workshop/**'
+      - 'src/app/api/workshop/invoices/**'
+      - 'src/app/globals.css'
+      - 'src/app/layout.tsx'
+      - 'src/proxy.ts'
+      - 'prisma/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/workshop-fiscal-sandbox.yml'
+      - 'playwright.fiscal.config.ts'
+      - 'e2e/workshop-fiscal.spec.ts'
+      - 'scripts/fixtures/workshop-fiscal-e2e.ts'
+      - 'src/lib/workshop/**'
+      - 'src/actions/workshop*.ts'
+      - 'src/components/workshop/**'
+      - 'src/app/(portal)/portal/workshop/**'
+      - 'src/app/api/workshop/invoices/**'
+      - 'src/app/globals.css'
+      - 'src/app/layout.tsx'
+      - 'src/proxy.ts'
+      - 'prisma/**'
+
+permissions:
+  contents: read
+
+jobs:
+  fiscal-browser-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: fiscal_browser_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:password@127.0.0.1:5432/fiscal_browser_test
+      FISCAL_E2E_DISPOSABLE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx playwright install --with-deps chromium
+      - name: Authenticated fiscal acceptance with synthetic data (no PAC credentials)
+        run: npx playwright test --config=playwright.fiscal.config.ts
+      - name: Upload synthetic visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workshop-fiscal-synthetic-evidence
+          path: test-results/
+          retention-days: 7

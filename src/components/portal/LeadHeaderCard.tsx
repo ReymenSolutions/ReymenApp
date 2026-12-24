@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BellOff, ChevronDown, Mail, MessageCircle, Phone, Trash2 } from "lucide-react";
+import { BellOff, ChevronDown, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { updateLeadStatus, deleteLead } from "@/actions/leads";
+import { updateLeadStatus, deleteLead, updateLeadName } from "@/actions/leads";
 import { usePreferences } from "@/context/preferences";
+import { formatPhone } from "@/lib/phone";
 import { getErrorMessage } from "@/lib/user-error";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { LeadStatus } from "@prisma/client";
@@ -69,6 +70,19 @@ export function LeadHeaderCard({ lead, canUpdateStatus, canDelete }: Props) {
   const router = useRouter();
   const [status, setStatus] = useState<LeadStatus>(lead.status);
   const [busy, setBusy] = useState(false);
+  // Corregir el nombre (cierre Reventa): se guarda tal cual, con espacios y acentos.
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(lead.name);
+  async function saveName() {
+    setBusy(true);
+    try {
+      await updateLeadName(lead.id, nameDraft);
+      toast.success(lang === "en" ? "Name updated" : "Nombre actualizado");
+      setEditingName(false);
+      router.refresh();
+    } catch (e) { toast.error(getErrorMessage(e, t.error)); }
+    finally { setBusy(false); }
+  }
   const labels: Record<LeadStatus, string> = { NEW: t.statusNew, CONTACTED: t.statusContacted, QUALIFIED: t.statusQualified, PROPOSAL: t.statusProposal, WON: t.statusWon, LOST: t.statusLost };
   const wa = whatsappDigits(lead.phone);
 
@@ -112,7 +126,18 @@ export function LeadHeaderCard({ lead, canUpdateStatus, canDelete }: Props) {
         <div className="flex min-w-0 items-center gap-4">
           <div aria-hidden="true" className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-brand-50 text-lg font-semibold text-brand-700">{initials(lead.name) || "?"}</div>
           <div className="min-w-0">
-            <h1 className="break-words text-xl font-semibold text-slate-900">{lead.name}</h1>
+            {editingName ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input aria-label={lang === "en" ? "Contact name" : "Nombre del contacto"} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-base" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} maxLength={120} autoComplete="off" />
+                <button type="button" className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50" disabled={busy || !nameDraft.trim()} onClick={saveName}>{lang === "en" ? "Save" : "Guardar"}</button>
+                <button type="button" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" disabled={busy} onClick={() => { setNameDraft(lead.name); setEditingName(false); }}>{lang === "en" ? "Cancel" : "Cancelar"}</button>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2">
+                <h1 className="min-w-0 break-words text-xl font-semibold text-slate-900">{lead.name}</h1>
+                {canUpdateStatus && <button type="button" aria-label={lang === "en" ? "Edit name" : "Editar nombre"} className="mt-1 shrink-0 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setEditingName(true)}><Pencil className="h-4 w-4" aria-hidden /></button>}
+              </div>
+            )}
             <p className="mt-0.5 text-sm text-slate-500">
               {c.from} <span className="font-medium text-slate-700">{lead.source ?? "manual"}</span> · {c.since} {lead.since}
             </p>
@@ -138,7 +163,7 @@ export function LeadHeaderCard({ lead, canUpdateStatus, canDelete }: Props) {
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
         {lead.phone ? (
-          <a href={`tel:${lead.phone}`} className={`${action} ${on}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.call}<span className="font-normal text-slate-500">{lead.phone}</span></a>
+          <a href={`tel:${lead.phone}`} className={`${action} ${on}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.call}<span className="font-normal text-slate-500">{formatPhone(lead.phone)}</span></a>
         ) : (
           <span className={`${action} ${off}`}><Phone className="h-4 w-4" aria-hidden="true" />{c.noPhone}</span>
         )}

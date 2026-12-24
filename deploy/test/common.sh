@@ -22,14 +22,20 @@ need_env() {
     exit 1
   fi
 }
-tcompose() { sudo docker compose --env-file .env.test -f "$COMPOSE_FILE_TEST" "$@"; }
+# Mantiene la construcción de TEST en Compose y evita que Bake dependa de la sesión SSH.
+tcompose() { sudo env COMPOSE_BAKE=false docker compose --env-file .env.test -f "$COMPOSE_FILE_TEST" "$@"; }
 envval() { sudo grep -E "^$1=" .env.test | head -1 | cut -d= -f2-; }
 
 # Imagen con las herramientas (Prisma CLI, tsx) del código de ESTA copia, conectada a la base de prueba.
 build_tools() { sudo docker build --target builder -t reymen-test-tools -f docker/Dockerfile . >/dev/null; }
 tools() {
+  tools_at "$(envval DATABASE_URL)" "$@"
+}
+tools_at() {
+  local database_url="$1"
+  shift
   sudo docker run --rm --network reymen-test_test \
-    -e DATABASE_URL="$(envval DATABASE_URL)" -e REYMEN_ENV=test -e TEST_PASSWORD="$(envval TEST_PASSWORD)" \
+    -e DATABASE_URL="$database_url" -e REYMEN_ENV=test -e TEST_PASSWORD="$(envval TEST_PASSWORD)" \
     "$@"
 }
 

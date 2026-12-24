@@ -33,10 +33,13 @@ export type Action =
   // Realty: asesores — propiedades, prospectos, visitas y cierres.
   | "realty:operate"
   // CRM: crear y trabajar tareas y pendientes. El Agente solo edita las suyas (asignadas o creadas por él).
-  | "tasks:manage";
+  | "tasks:manage"
+  // Citas: autorizar, proponer otra hora o rechazar lo que pide un cliente. Dueño, administradores y gerente.
+  | "appointments:authorize";
 
 const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
   SUPER_ADMIN: [
+    "appointments:authorize",
     "leads:create", "leads:delete", "leads:update_status",
     "tasks:manage", "opportunities:create", "opportunities:manage", "pipeline:manage",
     "automations:view", "automations:manage",
@@ -46,6 +49,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
     "food:manage", "loyalty:manage", "loyalty:operate", "realty:manage", "realty:operate",
   ],
   ADMIN: [
+    "appointments:authorize",
     "leads:create", "leads:delete", "leads:update_status",
     "tasks:manage", "opportunities:create", "opportunities:manage", "pipeline:manage",
     "automations:view", "automations:manage",
@@ -55,6 +59,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
     "food:manage", "loyalty:manage", "loyalty:operate", "realty:manage", "realty:operate",
   ],
   OWNER: [
+    "appointments:authorize",
     "leads:create", "leads:delete", "leads:update_status",
     "tasks:manage", "opportunities:create", "opportunities:manage", "pipeline:manage",
     "automations:view", "automations:manage",
@@ -64,6 +69,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Action[]> = {
     "food:manage", "loyalty:manage", "loyalty:operate", "realty:manage", "realty:operate",
   ],
   MANAGER: [
+    "appointments:authorize",
     "leads:create", "leads:update_status",
     "tasks:manage", "opportunities:create", "opportunities:manage",
     "automations:view",

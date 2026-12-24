@@ -1,4 +1,6 @@
 import { prisma } from "./prisma";
+import { localDateString } from "./business-day";
+import { workshopClosedDays } from "./workshop/business";
 
 /** Weekday index matching AvailabilityRule.dayOfWeek: 0 = Sunday .. 6 = Saturday. */
 const WEEKDAY_INDEX: Record<string, number> = {
@@ -31,6 +33,7 @@ export function toLocalDayAndMinute(date: Date, timezone: string): { dayOfWeek: 
  * matched against two different days' rules.
  */
 export async function isWithinAvailability(organizationId: string, timezone: string, start: Date, end: Date): Promise<boolean> {
+  if ((await workshopClosedDays(prisma, organizationId)).includes(localDateString(start, timezone))) return false;
   const rules = await prisma.availabilityRule.findMany({
     where: { organizationId, isActive: true },
   });
