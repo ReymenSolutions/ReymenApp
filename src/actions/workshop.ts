@@ -21,6 +21,7 @@ import { normalizeLine } from "@/lib/text";
 import { phoneKey } from "@/lib/phone";
 import { customerFromWonLead, ensureWorkshopCustomer } from "@/lib/workshop/customers";
 import { vehicleYear } from "@/lib/workshop/vehicle-year";
+import { boardCar } from "@/lib/workshop/panel-board";
 
 const serviceInput = z.object({
   nameEs: z.string().trim().min(2).max(120),
@@ -802,6 +803,19 @@ export async function createWorkshopPurchase(input: z.input<typeof purchaseInput
   await logAudit({ organizationId: orgId, userId, action: "workshop.purchase.create", resource: "WorkshopPurchase", resourceId: purchase.id });
   revalidatePath("/portal/workshop");
   return purchase;
+}
+
+/** Autos que ya han venido, para no capturarlos dos veces al recibirlos. */
+export async function searchWorkshopVehicles(query: string) {
+  const { orgId } = await requireWorkshopOwner();
+  const term = z.string().trim().min(2).max(80).parse(query);
+  const digits = phoneKey(term), text = { contains: term, mode: "insensitive" as const }, plates = { contains: term.replace(/[\s-]+/g, ""), mode: "insensitive" as const };
+  const rows = await prisma.workshopVehicle.findMany({
+    where: { organizationId: orgId, OR: [{ placas: text }, { placas: plates }, { vin: text }, { identificacionAlterna: text }, { marca: text }, { modelo: text }, { customer: { name: text } }, { customer: { phone: { contains: term } } }, ...(digits ? [{ customer: { phoneKey: digits } }] : [])] },
+    select: { id: true, marca: true, modelo: true, anio: true, placas: true, vin: true, identificacionAlterna: true, customer: { select: { name: true, phone: true } }, orders: { where: { estado: { notIn: ["ENTREGADA", "CANCELADA"] } }, select: { id: true }, take: 1 } },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 10,
+  });
+  return rows.map((row) => ({ id: row.id, ...boardCar(row, row.customer, true), orderId: row.orders[0]?.id ?? null }));
 }
 
 export async function searchWorkshopParts(query: string, page: number) {

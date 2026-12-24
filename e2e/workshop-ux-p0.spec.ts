@@ -130,7 +130,7 @@ test("P0-05 · combinar los cambios de recepción en dos pestañas", async ({pag
   const save = (p:Page) => p.getByRole("button",{name:"Guardar datos del vehículo"}).click();
   for (const p of [page,tab]) await p.goto(root+"?tab=orders&orderId="+order.id);
   await tab.getByLabel("Nivel de combustible").fill("lleno");
-  await page.getByText(/Checklist del vehículo/).click();
+  await page.getByRole("main").getByText(/Checklist del vehículo/).click();
   await page.getByLabel("Daños previos").fill("Puerta");
   await save(page);
   await expect(page.getByText("Recepción guardada",{exact:true})).toBeVisible();
@@ -198,7 +198,7 @@ test("P1-19 · conciliar 51 movimientos de Caja por folio", async ({page}) => {
   await db.workshopCashMovement.createMany({data:Array.from({length:51},()=>({
     organizationId,workOrderId:order.id,concepto,tipo:"INGRESO" as const,metodo:"TARJETA" as const,monto:"1.21"}))});
   await page.goto(root+"?tab=cash&status=income&q="+concepto);
-  await expect(page.getByText("Ingresos · $61.71 MXN")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Ingresos · $61.71 MXN")).toBeVisible();
   const items=page.getByRole("listitem").filter({hasText:concepto});
   await expect(items).toHaveCount(50);
   await page.getByRole("link",{name:"Siguiente"}).click();
@@ -259,8 +259,8 @@ test("B2 · identifica y busca dos autos iguales sin placas",async ({page})=>{
   await page.goto(root+"/quotes/new");
   for (const id of ["UX-B2-A","UX-B2-B"]) await expect(page.locator("[name=vehicleId]")).toContainText("Sin placas · ID "+id);
   await page.goto(root+"?tab=vehicles&q=UX-B2-B");
-  await expect(page.getByText(/Sin placas · ID UX-B2-B/)).toBeVisible();
-  await expect(page.getByText(/Sin placas · ID UX-B2-A/)).toHaveCount(0);
+  await expect(page.getByRole("main").getByText(/Sin placas · ID UX-B2-B/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Sin placas · ID UX-B2-A/)).toHaveCount(0);
   await fits(page);
 });
 
@@ -286,7 +286,7 @@ test("El mecánico prepara trabajo sin acceder a los precios y administración l
   try {
     await login(tech,"mechanic");
     await tech.goto(root+"?tab=orders");
-    await tech.getByText("Preparar cotización sin precios").click();
+    await tech.getByRole("main").getByText("Preparar cotización sin precios").click();
     await tech.getByLabel("Placas, VIN u otra identificación del auto").fill("TEST000");
     await tech.getByLabel("Trabajo solicitado").fill("Propuesta técnica UX");
     await tech.getByLabel("Descripción",{exact:true}).fill("Ajustar frenos");
@@ -297,7 +297,7 @@ test("El mecánico prepara trabajo sin acceder a los precios y administración l
     await expect(tech.getByRole("status").filter({hasText:"Propuesta técnica UX"})).toBeVisible();
     await page.goto(root+"?tab=quotes");
     await page.getByRole("link",{name:/Propuesta técnica UX/}).click();
-    await expect(page.getByText("1 hora · Ajustar frenos")).toBeVisible();
+    await expect(page.getByRole("main").getByText("1 hora · Ajustar frenos")).toBeVisible();
     await fits(page);
   } finally {await tech.close();}
 });
@@ -307,10 +307,11 @@ test("P2-22 · llegar al cliente 51 sin desbordar el ancho",async({page})=>{
     organizationId,name:"Contacto UX22 "+i,phone:"81880000"+String(i).padStart(2,"0"),phoneKey:"81880000"+String(i).padStart(2,"0")
   }))});
   await page.goto(root+"?tab=contacts&q=UX22");
-  await expect(page.getByText(/50 . 51 clientes/)).toBeVisible();
+  const total = page.getByRole("main").getByText(/^\d+ . 51 clientes/);
+  await expect(total).toHaveText(/^50 /);
   await fits(page);
   await page.getByRole("link",{name:"Siguiente"}).click();
-  await expect(page.getByText(/1 . 51 clientes/)).toBeVisible();
+  await expect(total).toHaveText(/^1 /);
   await fits(page);
 });
 
@@ -355,5 +356,21 @@ for (const quote of [true,false]) test("B1 · corregir el importe tras perder la
   await expect(page.getByRole("link",{name:"Abrir la guardada"})).toBeVisible();
   await expect(amount).toHaveValue("101");
   expect(await count()).toBe(1);
+  await fits(page);
+});
+
+test("PANEL-01 · las cinco acciones caben en el teléfono y Atrás regresa al inicio",async({page})=>{
+  await page.goto(root+"?tab=panel");
+  const main = page.getByRole("main");
+  for (const name of ["Recibir un auto","Cotizar","Autorizaciones","En el taller","Cobrar y entregar"]) {
+    await main.getByRole("button",{name:new RegExp("^"+name)}).click();
+    await expect(main.getByRole("heading",{name,exact:true})).toBeVisible();
+    await fits(page);
+    await page.goBack();
+    await expect(main.getByRole("heading",{name:"¿Qué vas a hacer?"})).toBeVisible();
+    await fits(page);
+  }
+  await main.getByRole("link",{name:"Ver ingresos y órdenes recientes"}).click();
+  await expect(main.getByRole("heading",{name:"Ingresos y órdenes recientes"})).toBeVisible();
   await fits(page);
 });

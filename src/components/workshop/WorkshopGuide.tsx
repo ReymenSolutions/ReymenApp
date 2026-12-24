@@ -1,3 +1,4 @@
+import { WorkshopPractice } from "./WorkshopPractice";
 import Link from "next/link";
 import { BookOpen, ChevronRight } from "lucide-react";
 
@@ -29,20 +30,20 @@ const topics: Topic[] = [
     financial: true,
     steps: [
       [
-        "Empieza en «¿Qué hago hoy?». Pulsa Cotizar en una solicitud por atender o busca un auto por placa, nombre o teléfono.",
-        "Start at “What should I do today?”. Quote a pending request or find a vehicle by plate, name or phone.",
+        "Empieza en «¿Qué vas a hacer?». Cada botón dice cuántos autos esperan ahí. Al tocarlo ves la lista y lo que sigue para cada uno.",
+        "Start at “What do you need to do?”. Each button shows how many vehicles are waiting. Open it to see the list and the next step for each one.",
       ],
       [
         "Abre caja al iniciar el día y ciérrala al terminar. Abrir caja registra el inicio de la jornada; los ingresos se registran al confirmar pagos.",
         "Open the cash box at the start of the day and close it at the end. Opening records the shift start; income is recorded when payments are confirmed.",
       ],
       [
-        "Si un auto lleva 24 horas listo y tiene saldo, revisa «Cobro por confirmar». Puedes registrar el pago recibido o aplazar el recordatorio 24 horas.",
-        "When a vehicle has been ready for 24 hours with an outstanding balance, review “Payment to confirm”. Record the money received or postpone the reminder for 24 hours.",
+        "Si un auto lleva 24 horas listo y tiene saldo, ábrelo en «Cobrar y entregar». Puedes registrar el pago recibido o aplazar el recordatorio 24 horas.",
+        "When a vehicle has been ready for 24 hours with an outstanding balance, open it in “Collect and deliver”. Record the money received or postpone the reminder for 24 hours.",
       ],
       [
-        "Revisa también cotizaciones que vencen en 48 horas y autos listos desde hace más de dos días. Los filtros de fecha cambian el periodo consultado; la gráfica tiene su propio selector.",
-        "Also review quotes expiring within 48 hours and vehicles ready for over two days. Date filters change the reporting period; the chart has its own selector.",
+        "«Autorizaciones» avisa qué cotizaciones están por vencer. En «Ver ingresos y órdenes recientes» están la gráfica y los filtros de fecha.",
+        "“Approvals” flags quotes about to expire. The chart and date filters are under “See income and recent orders”.",
       ],
     ],
   },
@@ -260,8 +261,8 @@ const topics: Topic[] = [
         "Add service names in Spanish and English and, if fixed, their net price and cost. Every active service can be chosen in a new quote; if it has no price, you enter it there.",
       ],
       [
-        "Usa «Practicar en modo demo» en el Panel para ensayar el recorrido con ejemplos locales. La práctica se reinicia y no registra dinero ni clientes.",
-        "Use “Practice in demo mode” on the dashboard to rehearse the flow with local examples. Practice can be reset and does not record money or customers.",
+        "Usa «Practicar en modo demo», al final de esta guía, para ensayar el recorrido con ejemplos locales. La práctica se reinicia y no registra dinero ni clientes.",
+        "Use “Practice in demo mode”, at the end of this guide, to rehearse the flow with local examples. Practice can be reset and does not record money or customers.",
       ],
     ],
   },
@@ -367,6 +368,7 @@ export function WorkshopGuide({
           )}
         </details>
       ))}
+      {canManageFinancials && <WorkshopPractice es={es} />}
     </section>
   );
 }

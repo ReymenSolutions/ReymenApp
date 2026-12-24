@@ -2,6 +2,18 @@
 
 Estado: **módulo parcial en PR borrador; publicado solo en TEST privado, sin aprobación para producción**.
 
+## Panel de botones grandes (24 dic 2026)
+
+El Panel de Talleres del dueño ahora pregunta «¿Qué vas a hacer?» y ofrece cinco acciones que llenan la pantalla: Recibir un auto, Cotizar, Autorizaciones, En el taller y Cobrar y entregar. Cada una abre una lista con un auto por renglón y un solo botón con lo que sigue.
+
+- **Los pendientes salen de los mismos registros** (`src/lib/workshop/panel-board.ts`) y las acciones usan las funciones del servidor que ya existían, con sus mismos candados: recepción completa, diagnóstico, foto del proceso y saldo.
+- **Recibir un auto** busca primero entre los autos que ya han venido, para no capturarlos dos veces.
+- **Autorizaciones** registra cómo autorizó el cliente y crea la orden en el mismo paso.
+- **Cobrar** propone el saldo completo; repetir el envío no duplica el ingreso. Descartar un aviso de pago del mecánico pide un segundo toque.
+- **Balance, gráfica, órdenes recientes y filtros de fecha** están en «Ver ingresos y órdenes recientes» (`?tab=panel&view=resumen`). El modo demo pasó al final de la Guía de uso. Se quitaron «Primer uso» y los accesos rápidos.
+
+Cotizar, completar la recepción y entregar todavía abren las pantallas anteriores.
+
 ## C4: WhatsApp listo para conectarse (19 dic 2026)
 
 Rama `claude/wolf-whatsapp`, sin publicar. **Todo apagado.** No se contrató, compró ni conectó nada. Guía: [WHATSAPP_CONEXION.md](WHATSAPP_CONEXION.md).

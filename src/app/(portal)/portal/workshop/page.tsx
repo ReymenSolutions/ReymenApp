@@ -17,7 +17,9 @@ import { Prisma } from "@prisma/client";
 import { getWorkshopContext } from "@/lib/workshop/context";
 import { prisma } from "@/lib/prisma";
 import { resolvePeriod } from "@/lib/loyalty/period";
-import { WorkshopPanel } from "@/components/workshop/WorkshopPanel";
+import { WorkshopSummary } from "@/components/workshop/WorkshopSummary";
+import { PanelBoard } from "@/components/workshop/panel/PanelBoard";
+import { loadPanelBoard } from "@/lib/workshop/panel-board";
 import { WorkshopPeriodFilters } from "@/components/workshop/WorkshopPeriodFilters";
 import { CreateVehicleForm } from "@/components/workshop/CreateVehicleForm";
 import { DraftVehicleForm } from "@/components/workshop/DraftVehicleForm";
@@ -110,8 +112,6 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
 
   const draftsTab = ctx.mechanicId ? tab.id==="orders" : ctx.canManageFinancials && tab.id==="quotes" && !query.quoteId;
   const technical = draftsTab ? await listPendingDrafts(prisma, ctx.organizationId, ctx.mechanicId, Number(query.dpage ?? 1)) : null;
-
-  const readyPromise = tab.id === "panel" ? prisma.workshopWorkOrder.count({where:{organizationId:ctx.organizationId,estado:"LISTA_PARA_ENTREGA"}}) : null;
 
   const rowsPromise = tab.id === "orders" ? prisma.workshopWorkOrder.findMany({ where: { organizationId: ctx.organizationId, ...createdAt,
       ...(query.orderId ? {id:query.orderId} : {}),
@@ -230,12 +230,13 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   const movementCount = cashGroups.reduce((sum, g) => sum + g._count, 0);
   const methodNames = es ? {EFECTIVO:"Efectivo",TRANSFERENCIA:"Transferencia",TARJETA:"Tarjeta"}
     : {EFECTIVO:"Cash",TRANSFERENCIA:"Transfer",TARJETA:"Card"};
-  const cashTotals = tab.id === "panel" && ctx.canManageFinancials ? await Promise.all([
+  const summary = tab.id === "panel" && query.view === "resumen";
+  const board = tab.id === "panel" && !summary && ctx.canManageFinancials ? await loadPanelBoard(prisma, ctx.organizationId, ctx.timezone, now, es) : null;
+  const cashTotals = summary && ctx.canManageFinancials ? await Promise.all([
     prisma.workshopCashMovement.aggregate({ where: { organizationId: ctx.organizationId, tipo: "INGRESO" }, _sum: { monto: true } }),
     prisma.workshopCashMovement.aggregate({ where: { organizationId: ctx.organizationId, tipo: "EGRESO" }, _sum: { monto: true } }),
     prisma.workshopCashMovement.aggregate({ where: { organizationId: ctx.organizationId, tipo: "INGRESO", fecha: dateRange }, _sum: { monto: true } }),
   ]) : null;
-  const ready = await readyPromise;
   const balance = cashTotals ? (cashTotals[0]._sum.monto ?? new Prisma.Decimal(0)).minus(cashTotals[1]._sum.monto ?? new Prisma.Decimal(0)) : null;
   const pageHref = (page: number) => {
     const params = new URLSearchParams({ tab: tab.id, page: String(page) });
@@ -254,6 +255,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   const showSearch = ["quotes", "orders", "vehicles", "contacts", "inventory", "purchases", "cash"].includes(tab.id);
   const periodParams: Record<string, string> = { tab: tab.id };
   if (tab.id === "quotes") periodParams.view = quoteView;
+  if (summary) periodParams.view = "resumen";
   for (const [name, value] of Object.entries(filterValues)) if (value) periodParams[name] = value;
   const periodFilters = <WorkshopPeriodFilters lang={ctx.lang} params={periodParams} fromDay={today.fromDay} toDay={today.toDay} />;
 
@@ -268,7 +270,6 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       <WorkshopTabs tabs={tabs} selected={tab.id} lang={ctx.lang} pending={pendingRequests} />
       <div className="space-y-5">
       {tab.id === "guide" && <WorkshopGuide es={es} canManageFinancials={ctx.canManageFinancials} mechanic={!!ctx.mechanicId}/>}
-      {tab.id === "panel" && periodFilters}
       {ctx.mechanicId && tab.id==="orders" && <MechanicDraftForm key={ctx.attemptScope} scope={ctx.attemptScope} es={es}/>}
       {ctx.mechanicId && technical && <MechanicDraftList es={es} title={es?"Mis borradores por cotizar":"My drafts awaiting pricing"}
         total={technical.total} page={technical.page} pages={technical.pages} pageHref="/portal/workshop?tab=orders&dpage="
@@ -276,7 +277,8 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {ctx.mechanicId && tab.id === "orders" && <section className="space-y-3"><h2 className="text-xl font-bold">{es ? "Mis trabajos de hoy" : "My jobs today"}</h2>
       {unassigned.length > 0 && <details><summary>{es ? "Trabajos disponibles" : "Available jobs"} ({unassigned.length})</summary>{unassigned.map(o=><form key={o.id} action={takeWorkshopOrder} className="flex items-center justify-between border-b p-2"><input type="hidden" name="id" value={o.id}/>{o.vehicle.modelo} · {vehicleLabel(o.vehicle,es)}<button className="rounded bg-blue-700 p-2 text-[#fff]">{es ? "Tomar trabajo" : "Take job"}</button></form>)}</details>}</section>}
       {showSearch && !ctx.mechanicId && tab.id !== "quotes" && <>{periodFilters}<WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab={tab.id} values={filterValues} /></>}
-      {ready !== null && balance !== null && <WorkshopPanel organizationId={ctx.organizationId} timezone={ctx.timezone} es={es} ready={ready} pending={pendingRequests} balance={balance.toFixed(2)} income={cashTotals?.[2]._sum.monto?.toFixed(2) ?? "0"} params={periodParams} chart={query.chart} now={now} dateRange={dateRange} />}
+      {board && <PanelBoard board={board} es={es} scope={ctx.attemptScope} timezone={ctx.timezone} now={now.toISOString()} />}
+      {balance !== null && <WorkshopSummary filters={periodFilters} organizationId={ctx.organizationId} timezone={ctx.timezone} es={es} balance={balance.toFixed(2)} income={cashTotals?.[2]._sum.monto?.toFixed(2) ?? "0"} params={periodParams} chart={query.chart} now={now} dateRange={dateRange} />}
       {tab.id === "vehicles" && ctx.canManageFinancials && <div id="new-vehicle"><CreateVehicleForm key={chosenCustomer?.id} initialCustomerId={chosenCustomer?.id} lang={ctx.lang} customers={customers} /></div>}
       {tab.id === "quotes" && !query.quoteId && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-950">{es ? "Cotizaciones" : "Quotes"}</h2>{ctx.canManageFinancials && <Link href={"/portal/workshop/quotes/new?origin="+quoteOrigin} className="inline-flex items-center gap-2 rounded-md bg-[#245A9F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C4A84]"><Plus className="h-4 w-4" />{es ? "Nueva cotización" : "New quote"}</Link>}</div>

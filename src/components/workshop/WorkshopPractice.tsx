@@ -41,7 +41,7 @@ export function WorkshopPractice({ es }: { es: boolean }) {
         "Delivered",
       ];
   return (
-    <details className="rounded-xl bg-[#142537] px-4 py-3">
+    <details className="rounded-xl bg-[#142537] px-4 py-3 text-[#f8fafc]">
       <summary className="cursor-pointer font-semibold">
         {es ? "Practicar en modo demo" : "Practice in demo mode"}
       </summary>
