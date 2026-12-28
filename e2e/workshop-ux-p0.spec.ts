@@ -27,13 +27,18 @@ test.beforeEach(async ({page}) => {
 });
 /** Acepta la ventana de confirmación de la app. */
 const accept = (page: Page) => page.getByRole("alertdialog").locator("[data-confirm]").click();
+/** Pierde la respuesta de una acción ya guardada. `lost` avisa cuando el corte terminó: recargar antes cortaría también la recarga. */
 async function loseReply(page: Page, skip = 0) {
+  let finish = () => {};
+  const lost = new Promise<void>(resolve => { finish = resolve; });
   await page.route("**/portal/workshop**", async route => {
     if (!route.request().headers()["next-action"] || skip-- > 0) return route.continue();
     await route.fetch();
     await route.abort("failed");
     await page.unroute("**/portal/workshop**");
+    finish();
   });
+  return { lost };
 }
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -43,11 +48,12 @@ test("P0-02 · recuperar compra pagada tras perder respuesta", async ({page}) =>
   await page.goto(root+"?tab=purchases&view=paid");
   await page.locator("input[name=proveedor]").fill("Proveedor UX");
   await page.getByLabel("Refacción", {exact:true}).selectOption(part.id);
-  await loseReply(page, 1);
+  const reply = await loseReply(page, 1);
   await page.getByRole("button",{name:"Guardar compra"}).click();
   await accept(page);
   const where = {organizationId, proveedor:"Proveedor UX"};
   await expect.poll(() => db.workshopPurchase.count({where})).toBe(1);
+  await reply.lost;
   await page.reload();
   await expect(page.getByRole("button",{name:"Registrar otra compra"})).toBeVisible();
   const purchase = await db.workshopPurchase.findFirstOrThrow({where,include:{cashMovements:true,inventoryMovements:true}});
@@ -66,9 +72,10 @@ test("P0-03 · recuperar abono y registrar otro deliberadamente", async ({page})
     await accept(page);
   };
   const balance = async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id}})).saldo.toString();
-  await loseReply(page);
+  const reply = await loseReply(page);
   await pay();
   await expect.poll(balance).toBe("4200");
+  await reply.lost;
   await page.reload();
   await card.getByRole("button",{name:"Registrar otro abono"}).click();
   await pay();
@@ -87,10 +94,11 @@ test("P0-08 · la recarga recupera el único borrador manual", async ({page}) =>
   const vehicle = await db.workshopVehicle.findFirstOrThrow({where:{organizationId,placas:"TEST000"}});
   await page.goto(root+"/quotes/new?vehicleId="+vehicle.id);
   await fillDraft(page,"Servicio UX-08","100");
-  await loseReply(page);
+  const reply = await loseReply(page);
   await page.getByRole("button",{name:"Guardar borrador"}).click();
   await expect.poll(() => db.workshopQuote.count({where:{organizationId,servicioTitulo:"Servicio UX-08"}})).toBe(1);
   page.once("dialog",d=>d.accept()); // aviso del propio navegador al recargar con cambios
+  await reply.lost;
   await page.reload();
   await expect(page.getByRole("link",{name:"Abrir cotización"})).toBeVisible();
   await page.getByRole("button",{name:"Crear otra cotización"}).click();
