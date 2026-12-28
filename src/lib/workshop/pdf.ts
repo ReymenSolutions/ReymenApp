@@ -1,4 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { mxn as money } from "./format";
+import { spacedPhone, type WorkshopBusiness } from "./business";
 
 export type ClientQuote = {
   folio: string;
@@ -19,10 +21,10 @@ export type ClientQuote = {
   items: { concepto: string; detalle: string | null; cantidad: { toString(): string }; unidad: string; precioUnitarioNeto: { toFixed(n: number): string }; importeNeto: { toFixed(n: number): string }; ivaImporte: { toFixed(n: number): string }; importeConIva: { toFixed(n: number): string } }[];
 };
 
-const mxn = (value: { toFixed(n: number): string }) => `$${value.toFixed(2)} MXN`;
+const mxn = (value: { toFixed(n: number): string }) => money(value.toFixed(2));
 
 /** Recibe exclusivamente campos visibles al cliente; los costos no forman parte de su contrato de entrada. */
-async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, title: string, extra: string[] = []): Promise<Uint8Array> {
+async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, title: string, extra: string[] = [], business?: WorkshopBusiness): Promise<Uint8Array> {
   if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
@@ -57,6 +59,7 @@ async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, tit
   page.drawText(title, { x: left, y: 770, size: 11, font: regular, color: rgb(0.82, 0.92, 1) });
   page.drawText(clean(quote.folio), { x: 390, y: 770, size: 12, font: bold, color: rgb(1, 1, 1), maxWidth: 160 });
   y = 712;
+  for (const text of [business?.address, business?.phone && `Tel.: ${spacedPhone(business.phone)}`, business?.hours && `Horario: ${business.hours}`]) if (text) line(text, 9, false, muted);
   line(`Cliente / Customer: ${quote.customer.name}`, 11, true);
   line(`Telefono / Phone: ${quote.customer.phone}`);
   line(`Vehiculo / Vehicle: ${[quote.vehicle.marca, quote.vehicle.modelo, quote.vehicle.anio].filter(Boolean).join(" ")}`);
@@ -89,15 +92,14 @@ async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, tit
 }
 
 /** El contrato de entrada omite costos y utilidad por diseño. */
-export function buildWorkshopQuotePdf(orgName: string, quote: ClientQuote): Promise<Uint8Array> {
-  return buildWorkshopDocumentPdf(orgName, quote, "COTIZACION / QUOTE");
+export function buildWorkshopQuotePdf(orgName: string, quote: ClientQuote, business?: WorkshopBusiness): Promise<Uint8Array> {
+  return buildWorkshopDocumentPdf(orgName, quote, "COTIZACION / QUOTE", [], business);
 }
 
-export function buildWorkshopOrderPdf(orgName: string, order: ClientQuote, details: { status: string; deliveredAt: Date | null; invoiceRequested: boolean }): Promise<Uint8Array> {
+export function buildWorkshopOrderPdf(orgName: string, order: ClientQuote, details: { status: string; deliveredAt: Date | null; invoiceRequested: boolean }, business?: WorkshopBusiness): Promise<Uint8Array> {
   const extra = [
     `Estado / Status: ${details.status}`,
     ...(details.deliveredAt ? [`Entrega / Delivery: ${details.deliveredAt.toISOString().slice(0, 10)}`] : []),
-    `Factura solicitada / Invoice requested: ${details.invoiceRequested ? "Si / Yes" : "No"}`,
   ];
-  return buildWorkshopDocumentPdf(orgName, order, "ORDEN DE SERVICIO / WORK ORDER", extra);
+  return buildWorkshopDocumentPdf(orgName, order, "ORDEN DE SERVICIO / WORK ORDER", extra, business);
 }

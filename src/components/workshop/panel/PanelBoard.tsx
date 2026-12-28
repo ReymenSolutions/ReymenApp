@@ -64,7 +64,7 @@ export function PanelBoard(props: Props) {
 function Home({ board, es, titles, heading, open }: Props & { titles: Record<Step, string>; heading: React.RefObject<HTMLHeadingElement | null>; open: (step: Step) => void }) {
   const { quote, approve, shop, collect, cash } = board;
   const tiles: { step: Step; icon: LucideIcon; count: number; text: string; alert?: string }[] = [
-    { step: "cotizar", icon: FileText, count: quote.count, text: es ? "Esperan precio" : "Waiting for a price" },
+    { step: "cotizar", icon: FileText, count: quote.count, text: quote.requests ? (es ? `Esperan precio, ${quote.requests} del sitio` : `Waiting for a price, ${quote.requests} from the site`) : (es ? "Esperan precio" : "Waiting for a price") },
     { step: "autorizar", icon: CircleCheckBig, count: approve.count, text: es ? "Falta que contesten" : "Waiting on the customer", alert: approve.expiring ? (es ? `${approve.expiring} por vencer` : `${approve.expiring} expiring`) : undefined },
     { step: "taller", icon: Wrench, count: shop.count, text: es ? "En proceso" : "In progress" },
     { step: "cobrar", icon: HandCoins, count: collect.count, text: es ? "Trabajo terminado" : "Work finished", alert: collect.notices ? (es ? `${collect.notices} ${collect.notices === 1 ? "pago" : "pagos"} por revisar` : `${collect.notices} to review`) : undefined },
@@ -79,6 +79,9 @@ function Home({ board, es, titles, heading, open }: Props & { titles: Record<Ste
         <input name="q" type="search" aria-label={es ? "Buscar un auto" : "Find a vehicle"} placeholder={es ? "Placas, nombre o teléfono" : "Plate, name or phone"} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-12 pr-4 text-base text-slate-950 placeholder:text-slate-500" />
       </form>
     </div>
+    {board.webAppointments > 0 && <Link href="/portal/workshop?tab=quotes&view=pending#citas-sitio" className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-base font-semibold text-amber-950 hover:bg-amber-100">
+      <span>{es ? (board.webAppointments === 1 ? "Un cliente pidió cita en línea y falta confirmarla" : `${board.webAppointments} clientes pidieron cita en línea y falta confirmarlas`) : `${board.webAppointments} online ${board.webAppointments === 1 ? "appointment" : "appointments"} to confirm`}</span><span className="underline underline-offset-4">{es ? "Revisar" : "Review"}</span>
+    </Link>}
     <div className="grid flex-1 grid-cols-2 grid-rows-[auto_1fr_1fr] gap-3 sm:gap-4 lg:grid-cols-[1.15fr_1fr_1fr] lg:grid-rows-2">
       <button type="button" onClick={() => open("recibir")} className={tile + " col-span-2 min-h-28 items-center gap-5 lg:col-span-1 lg:row-span-2 lg:flex-col lg:items-start lg:justify-between bg-[#0a63c9] text-[#fff] hover:bg-[#0856b0]"}>
         <CarIcon aria-hidden className="h-12 w-12 shrink-0 lg:h-20 lg:w-20" strokeWidth={1.4} />

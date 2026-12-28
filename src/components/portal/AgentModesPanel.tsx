@@ -14,42 +14,44 @@ import type { AgentMode } from "@prisma/client";
 const COPY = {
   es: {
     title: "Qué hace el Agente IA en cada canal",
-    desc: "Elige por canal. Todos usan el mismo Rulebook y la misma base de conocimiento.",
+    desc: "Elige por canal. Todos usan las mismas reglas del negocio y la misma base de conocimiento.",
     channels: { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", webchat: "Chat del sitio web", email: "Correo", enquiry: "Consultas (formularios)" } as Record<string, string>,
     modes: {
       OFF: { label: "Desactivado", hint: "No hace nada: ni borradores ni respuestas." },
       SUGGEST: { label: "Con aprobación", hint: "Redacta un borrador; tú lo editas y lo envías." },
-      AUTO: { label: "Autónomo", hint: "Responde solo lo que tu Rulebook cubre; lo demás lo pasa a una persona." },
+      AUTO: { label: "Autónomo", hint: "Responde solo lo que cubren las reglas de tu negocio; lo demás lo pasa a una persona." },
     } as Record<AgentMode, { label: string; hint: string }>,
     confirmTitle: "¿Que el agente responda solo en este canal?",
-    confirmBody: "Enviará respuestas a tus clientes sin que nadie las revise. Solo contesta lo que tu Rulebook cubre; si el cliente se queja, pide a una persona o el agente duda, pasa la conversación a tu equipo. Nunca manda enlaces ni pide pagos. Puedes apagarlo cuando quieras.",
+    confirmBody: "Enviará respuestas a tus clientes sin que nadie las revise. Solo contesta lo que cubren las reglas de tu negocio; si el cliente se queja, pide a una persona o el agente duda, pasa la conversación a tu equipo. Nunca manda enlaces ni pide pagos. Puedes apagarlo cuando quieras.",
     confirm: "Sí, activar",
     cancel: "Cancelar",
     noKey: "La IA todavía no está conectada en tu cuenta: no se generan borradores ni respuestas. Tu equipo puede seguir contestando. Pide a Reymen que la conecte.",
     readOnly: "Solo quien gestiona la base de conocimiento puede cambiar esto.",
     capLine: (active: number, cap: number) => `Agentes activos: ${active} de ${cap} incluidos en tu plan`,
     capReached: "Llegaste al tope de agentes de tu plan: apaga un canal o mejora tu plan para activar otro.",
+    capIdle: (on: number) => `Hay ${on} ${on === 1 ? "canal encendido que no está conectado" : "canales encendidos que no están conectados"}. Deja encendido solo el que vayas a conectar.`,
     capOver: (active: number, cap: number) => `Tienes ${active} agentes activos y tu plan incluye ${cap}. Conservas los que ya tienes, pero no puedes activar más hasta apagar alguno o mejorar tu plan.`,
     saved: "Guardado",
     error: "No se pudo cambiar el modo",
   },
   en: {
     title: "What the AI Agent does on each channel",
-    desc: "Choose per channel. They all use the same Rulebook and knowledge base.",
+    desc: "Choose per channel. They all use the same business rules and knowledge base.",
     channels: { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", webchat: "Website chat", email: "Email", enquiry: "Enquiries (forms)" } as Record<string, string>,
     modes: {
       OFF: { label: "Disabled", hint: "Does nothing: no drafts and no replies." },
       SUGGEST: { label: "With approval", hint: "Writes a draft; you edit it and send it." },
-      AUTO: { label: "Autonomous", hint: "Replies on its own only what your Rulebook covers; hands the rest to a person." },
+      AUTO: { label: "Autonomous", hint: "Replies on its own only what your business rules cover; hands the rest to a person." },
     } as Record<AgentMode, { label: string; hint: string }>,
     confirmTitle: "Let the agent reply on its own on this channel?",
-    confirmBody: "It will send replies to your customers without anyone reviewing them. It only answers what your Rulebook covers; if the customer complains, asks for a person or the agent is unsure, the conversation goes to your team. It never sends links or asks for payments. You can turn it off any time.",
+    confirmBody: "It will send replies to your customers without anyone reviewing them. It only answers what your business rules cover; if the customer complains, asks for a person or the agent is unsure, the conversation goes to your team. It never sends links or asks for payments. You can turn it off any time.",
     confirm: "Yes, turn on",
     cancel: "Cancel",
     noKey: "AI is not connected to your account yet: no drafts or replies are generated. Your team can keep replying. Ask Reymen to connect it.",
     readOnly: "Only people who manage the knowledge base can change this.",
     capLine: (active: number, cap: number) => `Active agents: ${active} of ${cap} included in your plan`,
     capReached: "You reached your plan's agent cap: turn a channel off or upgrade your plan to turn another on.",
+    capIdle: (on: number) => `${on} ${on === 1 ? "channel is" : "channels are"} on but not connected. Keep on only the one you will connect.`,
     capOver: (active: number, cap: number) => `You have ${active} active agents and your plan includes ${cap}. You keep the ones you have, but you can't turn more on until you turn one off or upgrade your plan.`,
     saved: "Saved",
     error: "Couldn't change the mode",
@@ -59,7 +61,7 @@ const COPY = {
 const ICON = { OFF: Power, SUGGEST: Lightbulb, AUTO: Zap } as const;
 const ORDER: AgentMode[] = ["OFF", "SUGGEST", "AUTO"];
 
-export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLanguage = false, channelDetails, channelFooter, secondaryChannels = [], disconnected = [] }: { /** Canales sin conexión: no pueden quedar en Autónomo. */ disconnected?: string[] } & { initial: Record<string, AgentMode>; cap: { cap: number | null; overBy: number }; canEdit: boolean; aiConfigured: boolean; plainLanguage?: boolean; channelDetails?: Record<string, ReactNode>; channelFooter?: Record<string, ReactNode>; secondaryChannels?: string[] }) {
+export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLanguage = false, channelDetails, channelFooter, secondaryChannels = [], disconnected = [], unlinked = [] }: { /** Canales por los que nadie ha escrito: no cuentan como agente activo. */ unlinked?: string[] } & { /** Canales sin conexión: no pueden quedar en Autónomo. */ disconnected?: string[] } & { initial: Record<string, AgentMode>; cap: { cap: number | null; overBy: number }; canEdit: boolean; aiConfigured: boolean; plainLanguage?: boolean; channelDetails?: Record<string, ReactNode>; channelFooter?: Record<string, ReactNode>; secondaryChannels?: string[] }) {
   const { lang } = usePreferences();
   const base = COPY[lang === "en" ? "en" : "es"];
   const t = plainLanguage ? { ...base,
@@ -73,8 +75,10 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
   const [pending, start] = useTransition();
 
   const [confirming, setConfirming] = useState<string | null>(null);
-  const activeCount = Object.values(modes).filter((m) => m !== "OFF").length;
-  const atCap = cap.cap !== null && activeCount >= cap.cap;
+  const activeCount = Object.entries(modes).filter(([channel, mode]) => mode !== "OFF" && !unlinked.includes(channel)).length;
+  // El tope lo decide el servidor con todos los canales encendidos, conectados o no.
+  const turnedOn = Object.values(modes).filter((mode) => mode !== "OFF").length;
+  const atCap = cap.cap !== null && turnedOn >= cap.cap;
 
   const autoBlocked = (channel: string) => !aiConfigured || disconnected.includes(channel);
   const blockedText = (channel: string) => disconnected.includes(channel) ? (lang === "es" ? "No conectado: el modo Autónomo se habilita cuando el número esté conectado." : "Not connected: Autonomous becomes available once the number is connected.") : (lang === "es" ? "Autónomo no disponible hasta conectar la IA." : "Autonomous is unavailable until AI is connected.");
@@ -117,7 +121,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
         {cap.cap !== null && (
           <p role={atCap ? "status" : undefined} className={`col-span-full rounded-card border p-2 text-xs ${activeCount > cap.cap ? "border-amber-200 bg-amber-50 text-amber-800" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
             {activeCount > cap.cap ? t.capOver(activeCount, cap.cap) : t.capLine(activeCount, cap.cap)}
-            {activeCount === cap.cap && ` · ${t.capReached}`}
+            {atCap && activeCount <= cap.cap && (activeCount < cap.cap ? `. ${t.capIdle(turnedOn - activeCount)}` : ` · ${t.capReached}`)}
           </p>
         )}
         {!canEdit && <p className="text-xs text-slate-500">{t.readOnly}</p>}
@@ -126,6 +130,7 @@ export function AgentModesPanel({ initial, cap, canEdit, aiConfigured, plainLang
           return <div key={channel} data-channel-card={channel} className={channelDetails ? "min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4" : "flex flex-col gap-2 rounded-card border border-slate-200 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"}>
             <div className="min-w-0">
               {channelDetails ? <h2 className="text-base font-semibold text-slate-900">{t.channels[channel] ?? channel}</h2> : <p className="text-sm font-medium text-slate-900">{t.channels[channel] ?? channel}</p>}
+              {unlinked.includes(channel) && <p className="text-xs font-semibold text-slate-700">{lang === "es" ? "No conectado: el asistente no contesta aquí" : "Not connected: the assistant does not reply here"}</p>}
               {channelDetails?.[channel]}
               <p className="text-xs text-slate-500">{secondaryChannels.includes(channel) ? (lang === "es" ? "El modo de Lía se configura a continuación. La conexión comercial conserva su propio control." : "Configure Lía below. The commercial connection keeps its own control.") : t.modes[modes[channel]].hint}</p>
             </div>

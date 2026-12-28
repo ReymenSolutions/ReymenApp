@@ -311,7 +311,7 @@ export function WorkshopGuide({
           className="flex items-center gap-2 text-2xl font-bold text-slate-950"
         >
           <BookOpen aria-hidden />
-          {es ? "Guía de uso de Workshop" : "Workshop user guide"}
+          {es ? "Guía de uso de Talleres" : "Workshop user guide"}
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           {es

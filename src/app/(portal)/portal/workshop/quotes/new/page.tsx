@@ -27,14 +27,14 @@ export default async function NewWorkshopQuotePage({ searchParams }: { searchPar
   const [vehicles, parts, services] = await Promise.all([
     prisma.workshopVehicle.findMany({ where: { organizationId: ctx.organizationId, ...((request?.vehicleId || edit?.vehicleId || vehicleId) ? { id: request?.vehicleId ?? edit?.vehicleId ?? vehicleId } : {}) }, select: { id: true, placas: true, identificacionAlterna:true, vin: true, kilometrajeActual: true, marca: true, modelo: true, anio: true, customer: { select: { name: true, phone: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.workshopPart.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, sku: true, nombre: true, unidad: true, precioVentaNeto: true, costoNeto: true }, orderBy: [{ nombre: "asc" },{id:"asc"}], take: 21 }),
-    prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId, active: true }, select: { id: true, nameEs: true, nameEn: true, precioVentaNeto: true, costoNeto: true }, orderBy: { nameEs: "asc" } }),
+    prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId, active: true }, select: { id: true, nameEs: true, nameEn: true, precioVentaNeto: true, costoNeto: true, duracionMin: true }, orderBy: { nameEs: "asc" } }),
   ]);
   // El auto se puede dar de alta aquí mismo, con cliente conocido o nuevo, sin salir de la cotización.
   const canAddVehicle = !request && !edit && !vehicleId;
   const customers = canAddVehicle ? await prisma.customer.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, phone: true }, orderBy: { createdAt: "desc" }, take: 200 }) : [];
   return <div className="mx-auto max-w-5xl space-y-5">
     {request && !request.vehicleId && <Link href={back} className="text-sm font-semibold text-blue-800 underline">← {es ? "Volver a cotizaciones" : "Back to quotes"}</Link>}
-    <header className="rounded-xl border border-[#04275A] bg-gradient-to-br from-[#031738] via-[#04275A] to-[#063C82] p-5 text-white"><p className="text-xs font-semibold uppercase tracking-widest text-[#FF858C]">{es ? "Workshop · Cotizaciones" : "Workshop · Quotes"}</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{edit ? (es?"Editar borrador":"Edit draft") : (es ? "Nueva cotización" : "New quote")}</h1></header>
+    <header className="rounded-xl border border-[#04275A] bg-gradient-to-br from-[#031738] via-[#04275A] to-[#063C82] p-5 text-white"><p className="text-xs font-semibold uppercase tracking-widest text-[#FF858C]">{es ? "Talleres" : "Workshop"}</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{edit ? (es?"Editar borrador":"Edit draft") : (es ? "Nueva cotización" : "New quote")}</h1></header>
     {draft && <section className="break-words rounded border bg-white p-4">
       <h2>{es?"Confirma el vehículo y asigna precios":"Verify the vehicle and set prices"} · {draft.vehicle}</h2>
       <p>{draft.title}</p>

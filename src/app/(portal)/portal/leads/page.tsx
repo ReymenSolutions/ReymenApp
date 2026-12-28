@@ -1,3 +1,4 @@
+import { plural } from "@/lib/workshop/format";
 import { CrmTabs } from "@/components/portal/CrmTabs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -104,7 +105,7 @@ export default async function PortalLeadsPage({
               <Button asChild variant="outline" size="sm" className="border-amber-300 text-amber-800 hover:bg-amber-50">
                 <Link href="/portal/leads/duplicates">
                   <Copy className="h-4 w-4" />
-                  {lang === "es" ? `${duplicateGroups} posibles duplicados` : `${duplicateGroups} possible duplicates`}
+                  {lang === "es" ? plural(duplicateGroups, "posible duplicado", "posibles duplicados") : plural(duplicateGroups, "possible duplicate", "possible duplicates")}
                 </Link>
               </Button>
             )}

@@ -39,7 +39,7 @@ it("ofrece servicios sin precio y exige escribirlo antes de guardar", async () =
   render(<CreateQuoteForm scope="caso" lang="es" vehicles={[{ id: "v", placas: "TEST", vin: null, kilometrajeActual: 0, marca: null, modelo: null, anio: null, customer: { name: null, phone: "" } }]} services={[{ id: "s", nameEs: "Frenos", nameEn: "Brakes", precioVentaNeto: "", costoNeto: "" }]} parts={[]} />);
   fireEvent.change(screen.getByRole("combobox", { name: "Vehículo" }), { target: { value: "v" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-  expect(screen.getByRole("option", { name: "Frenos · se cotiza" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Frenos · Precio por definir" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: /Usar servicio del catálogo/ }), { target: { value: "s" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
   const price = screen.getByRole("spinbutton", { name: "Precio unitario neto" });

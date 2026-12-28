@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { messagePreview } from "@/lib/channels";
+import { taskForEscalation } from "./auto-tasks";
 import { METRIC_KEYS, recordMetric } from "@/lib/metrics";
 import { hasModule } from "@/lib/modules";
 import { phoneKey } from "@/lib/phone";
@@ -87,6 +88,7 @@ export async function escalateChat(organizationId: string, conversationId: strin
     await tx.conversation.update({ where: { id: conversationId }, data: { status: "ESCALATED", aiHandled: false, escalatedAt: new Date() } });
     await tx.message.create({ data: { conversationId, role: "SYSTEM", content: `El Agente IA pasó esta conversación a una persona: ${reason}` } });
   });
+  await taskForEscalation(organizationId, conversationId);
 }
 
 // ── WhatsApp que deja el visitante ───────────────────────────────────────────
@@ -243,6 +245,7 @@ export async function saveChatContact(
   if (saved.leadCreated) await recordMetric(organizationId, METRIC_KEYS.LEADS_CAPTURED);
   if (saved.isNew && saved.result.status === "saved") {
     await recordMetric(organizationId, METRIC_KEYS.MESSAGES_RECEIVED);
+    await taskForEscalation(organizationId, saved.result.conversationId);
     await notifyInboundMessage(organizationId, saved.result.conversationId);
   }
   return saved.result;
@@ -338,7 +341,7 @@ export async function escalateUnansweredChats(now = new Date(), opts: { organiza
           await tx.message.create({ data: { conversationId: id, role: "SYSTEM", content: "El Agente IA pasó esta conversación a una persona: el último mensaje quedó sin respuesta" } });
           return true;
         });
-        if (escalated) done++;
+        if (escalated) { done++; await taskForEscalation(org.id, id); }
       } catch {
         console.error("[workshop] unanswered chat escalation failed for one conversation", { conversationId: id });
       }

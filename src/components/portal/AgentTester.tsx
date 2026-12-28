@@ -18,7 +18,7 @@ type Turn =
 
 const COPY = {
   es: {
-    intro: "Escribe lo que te escribiría un cliente y mira qué respondería el Agente IA con tu Rulebook y tu base de conocimiento de hoy. Es una prueba: no se envía ni se guarda nada.",
+    intro: "Escribe lo que te escribiría un cliente y mira qué respondería el Agente IA con las reglas de tu negocio y tu base de conocimiento de hoy. Es una prueba: no se envía ni se guarda nada.",
     placeholder: "Mensaje del cliente… (Enter envía, Mayús+Enter salta de línea)",
     send: "Probar",
     reset: "Empezar de nuevo",
@@ -29,10 +29,10 @@ const COPY = {
     drafted: "Había redactado (no pasó la revisión):",
     error: "No se pudo hacer la prueba",
     empty: "Prueba con una pregunta real: un precio, un horario, una queja…",
-    editHint: "¿No responde como quieres? Ajusta el Rulebook o los artículos y vuelve a probar.",
+    editHint: "¿No responde como quieres? Ajusta las reglas del negocio o los artículos y vuelve a probar.",
   },
   en: {
-    intro: "Type what a customer would write and see what the AI Agent would answer with today's Rulebook and knowledge base. This is a test: nothing is sent or saved.",
+    intro: "Type what a customer would write and see what the AI Agent would answer with today's business rules and knowledge base. This is a test: nothing is sent or saved.",
     placeholder: "Customer message… (Enter sends, Shift+Enter for a new line)",
     send: "Test",
     reset: "Start over",
@@ -43,7 +43,7 @@ const COPY = {
     drafted: "It had drafted (failed the check):",
     error: "Couldn't run the test",
     empty: "Try a real question: a price, opening hours, a complaint…",
-    editHint: "Not answering the way you want? Adjust the Rulebook or the articles and test again.",
+    editHint: "Not answering the way you want? Adjust the business rules or the articles and test again.",
   },
 };
 

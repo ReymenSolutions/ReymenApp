@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { createWorkshopVehicle } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
 import vehicleCatalog from "@/lib/workshop/vehicle-catalog.json";
+import { confirmPhoneOwner } from "./confirmPhoneOwner";
 import { VehicleCatalogPicker } from "./VehicleCatalogPicker";
 import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 
@@ -27,7 +28,7 @@ export function CreateVehicleForm({ lang, customers, initialCustomerId = "" }: {
     const data = new FormData(form);
     setBusy(true);
     try {
-      const saved = await createWorkshopVehicle({
+      const vehicle = {
         customerId: customerId === NEW_CUSTOMER ? "" : customerId,
         newCustomer: customerId === NEW_CUSTOMER ? { name: String(data.get("customerName") ?? ""), phone: String(data.get("customerPhone") ?? "") } : undefined,
         placas: String(data.get("placas") ?? ""),
@@ -36,9 +37,14 @@ export function CreateVehicleForm({ lang, customers, initialCustomerId = "" }: {
         modelo: String(data.get("modelo") ?? ""),
         anio: String(data.get("anio") ?? ""),
         kilometrajeActual: String(data.get("kilometrajeActual") ?? ""),
-      });
+      };
+      let saved = await createWorkshopVehicle(vehicle);
+      if (saved.owner) {
+        if (!await confirmPhoneOwner(saved.owner, es)) return;
+        saved = await createWorkshopVehicle({ ...vehicle, phoneConfirmed: true });
+      }
       toast.success(es ? "Vehículo guardado" : "Vehicle saved");
-      setSavedId(saved.id);
+      setSavedId(saved.id ?? "");
       form.reset();
       setCustomerId("");
       setMake("");

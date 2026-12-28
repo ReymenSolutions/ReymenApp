@@ -46,7 +46,7 @@ test("review, publication, assignment, preview and recoverable removal use real 
   await page.getByRole("button", { name: "Ver fuentes", exact: true }).click(); await expect(page.getByRole("status").filter({ hasText: "Publicadas y asignadas" })).toContainText("Seleccionadas: 1");
   await page.getByRole("button", { name: "Retirar acceso", exact: true }).click(); await expect(page.getByText("Sin acceso", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ver fuentes", exact: true }).click(); await expect(page.getByRole("status").filter({ hasText: "Publicadas y asignadas" })).toContainText("Seleccionadas: 0");
-  page.once("dialog", dialog => dialog.accept()); await page.getByRole("button", { name: "Desactivar artículo", exact: true }).click();
+  await page.getByRole("button", { name: "Desactivar artículo", exact: true }).click(); await page.getByRole("alertdialog").locator("[data-confirm]").click();
   await expect(page.getByRole("button", { name: "Reactivar artículo", exact: true })).toBeVisible();
   expect(await p.knowledgeRevision.count({ where: { articleId: sourceId } })).toBe(2);
   await page.getByRole("button", { name: "Reactivar artículo", exact: true }).click(); await expect(page.getByRole("button", { name: "Reactivar artículo", exact: true })).toBeHidden();

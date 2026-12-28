@@ -9,6 +9,7 @@ import type { BoardCar } from "@/lib/workshop/panel-board";
 import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 import vehicleCatalog from "@/lib/workshop/vehicle-catalog.json";
 import { getErrorMessage } from "@/lib/user-error";
+import { confirmPhoneOwner } from "../confirmPhoneOwner";
 import { VehicleCatalogPicker } from "../VehicleCatalogPicker";
 import { CarLine, input, label, primary, secondary } from "./ui";
 
@@ -77,8 +78,13 @@ function NewVehicle({ es, onCancel }: { es: boolean; onCancel: () => void }) {
     const data = new FormData(event.currentTarget), text = (key: string) => String(data.get(key) ?? "");
     setBusy(true); setError("");
     try {
-      const saved = await createWorkshopVehicle({ customerId: "", newCustomer: { name: text("name"), phone: text("phone") }, marca: text("marca"), modelo: text("modelo"), anio: text("anio"), placas: text("placas"), kilometrajeActual: text("km") });
-      router.push(quote(saved.id));
+      const vehicle = { customerId: "", newCustomer: { name: text("name"), phone: text("phone") }, marca: text("marca"), modelo: text("modelo"), anio: text("anio"), placas: text("placas"), kilometrajeActual: text("km") };
+      let saved = await createWorkshopVehicle(vehicle);
+      if (saved.owner) {
+        if (!await confirmPhoneOwner(saved.owner, es)) { setBusy(false); return; }
+        saved = await createWorkshopVehicle({ ...vehicle, phoneConfirmed: true });
+      }
+      if (saved.id) router.push(quote(saved.id));
     } catch (cause) { setError(getErrorMessage(cause, es ? "No se pudo guardar" : "Could not save")); setBusy(false); }
   }
   return <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
@@ -87,7 +93,7 @@ function NewVehicle({ es, onCancel }: { es: boolean; onCancel: () => void }) {
         <legend className="mb-4 text-xl font-semibold text-slate-950">{es ? "Cliente" : "Customer"}</legend>
         <label className={label}>{es ? "Teléfono" : "Phone"}<input autoFocus className={input} name="phone" type="tel" inputMode="tel" autoComplete="off" required minLength={10} maxLength={30} /></label>
         <label className={label}>{es ? "Nombre" : "Name"}<input className={input} name="name" autoComplete="off" required minLength={2} maxLength={120} /></label>
-        <p className="text-sm text-slate-600">{es ? "Si el teléfono ya existe, el auto se agrega a ese cliente." : "If the phone already exists, the vehicle is added to that customer."}</p>
+        <p className="text-sm text-slate-600">{es ? "Si el teléfono ya es de alguien, te decimos quién antes de guardar." : "If the phone already belongs to someone, we show who before saving."}</p>
       </fieldset>
       <fieldset className="min-w-0">
         <legend className="mb-4 text-xl font-semibold text-slate-950">{es ? "Auto" : "Vehicle"}</legend>

@@ -60,7 +60,7 @@ export default async function CustomerPage({ params, searchParams }: {
             <div className="text-right"><p className="text-lg font-semibold">{formatMoney(Number(sale.grossAmount))}</p><Badge variant={sale.isCancellation || Number(sale.grossAmount) < 0 ? "secondary" : "success"}>{sale.isCancellation || Number(sale.grossAmount) < 0 ? (es ? "Devolución / cancelación" : "Refund / cancellation") : (es ? "Compra" : "Purchase")}</Badge>{Number(sale.discountAmount) > 0 && <p className="mt-1 text-xs text-slate-500">{es ? "Descuento incluido" : "Discount included"}: {formatMoney(Number(sale.discountAmount))}</p>}</div>
           </li>)}
         </ul>}
-        <div className="mt-4 flex flex-wrap justify-between gap-3 text-sm"><span>{es ? `Página ${page} · ${count} movimientos en total` : `Page ${page} · ${count} total entries`}</span><span className="flex gap-4">{page > 1 && <Link href={`?page=${page - 1}#purchases`}>{es ? "← Anteriores" : "← Previous"}</Link>}{page * HISTORY_PAGE_SIZE < count && <Link href={`?page=${page + 1}#purchases`}>{es ? "Siguientes →" : "Next →"}</Link>}</span></div>
+        <div className="mt-4 flex flex-wrap justify-between gap-3 text-sm"><span>{es ? `Página ${page} · ${count} ${count === 1 ? "movimiento" : "movimientos"} en total` : `Page ${page} · ${count} total entries`}</span><span className="flex gap-4">{page > 1 && <Link href={`?page=${page - 1}#purchases`}>{es ? "← Anteriores" : "← Previous"}</Link>}{page * HISTORY_PAGE_SIZE < count && <Link href={`?page=${page + 1}#purchases`}>{es ? "Siguientes →" : "Next →"}</Link>}</span></div>
         </CardContent>
       </Card>
     </section>

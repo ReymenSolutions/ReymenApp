@@ -16,7 +16,7 @@ import { getAgentCap } from "@/lib/agent-cap";
 import { AUTO_JOB_SOURCE } from "@/lib/ai-auto-jobs";
 import { isDraftProviderConfigured } from "@/lib/ai-draft";
 import { can } from "@/lib/permissions";
-import { getWhatsappConnection } from "@/lib/whatsapp-connection";
+import { getConnectedChannels, getWhatsappConnection } from "@/lib/whatsapp-connection";
 import { PortalSectionTabs } from "@/components/portal/PortalSectionTabs";
 import { getAiWhatsappTabs } from "@/lib/portal-nav-tabs";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -25,17 +25,18 @@ import type { UserRole } from "@prisma/client";
 async function getWhatsAppData(orgId: string) {
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-  const [assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, failedWebhooks24h, lastProcessedWebhook] = await Promise.all([
+  const [assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, openConvs, failedWebhooks24h, lastProcessedWebhook] = await Promise.all([
     prisma.whatsAppAssistant.findUnique({ where: { organizationId: orgId } }),
     prisma.conversation.findMany({
-      where: { organizationId: orgId, status: "OPEN", channel: "whatsapp" },
+      where: { organizationId: orgId, archivedAt: null, status: "OPEN" },
       orderBy: { updatedAt: "desc" },
       take: 5,
       include: { _count: { select: { messages: true } } },
     }),
-    prisma.conversation.count({ where: { organizationId: orgId, status: "ESCALATED" } }),
-    prisma.conversation.count({ where: { organizationId: orgId, channel: "whatsapp" } }),
-    prisma.conversation.count({ where: { organizationId: orgId, status: "RESOLVED", aiHandled: true } }),
+    prisma.conversation.count({ where: { organizationId: orgId, archivedAt: null, status: "ESCALATED" } }),
+    prisma.conversation.count({ where: { organizationId: orgId, archivedAt: null } }),
+    prisma.conversation.count({ where: { organizationId: orgId, archivedAt: null, status: "RESOLVED", aiHandled: true } }),
+    prisma.conversation.count({ where: { organizationId: orgId, archivedAt: null, status: "OPEN" } }),
     prisma.webhookEvent.count({ where: { organizationId: orgId, source: { not: AUTO_JOB_SOURCE }, status: "FAILED", createdAt: { gte: since24h } } }),
     prisma.webhookEvent.findFirst({
       where: { organizationId: orgId, source: { not: AUTO_JOB_SOURCE }, status: "PROCESSED" },
@@ -44,7 +45,7 @@ async function getWhatsAppData(orgId: string) {
     }),
   ]);
 
-  return { assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, failedWebhooks24h, lastProcessedWebhook };
+  return { assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, openConvs, failedWebhooks24h, lastProcessedWebhook };
 }
 
 export default async function WhatsAppCenterPage() {
@@ -52,7 +53,7 @@ export default async function WhatsAppCenterPage() {
   if (!session?.user.organizationId) return redirect("/login");
   await requireModule(session.user.organizationId, "AI_WHATSAPP");
 
-  const [t, lang, { assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, failedWebhooks24h, lastProcessedWebhook }] =
+  const [t, lang, { assistant, activeConvs, escalatedConvs, totalConvs, resolvedCount, openConvs, failedWebhooks24h, lastProcessedWebhook }] =
     await Promise.all([
       getServerT(),
       getServerLang(),
@@ -63,7 +64,11 @@ export default async function WhatsAppCenterPage() {
   const canConfigure = can(session.user.role as UserRole, "knowledge_base:manage");
   const connection = await getWhatsappConnection(session.user.organizationId, assistant?.phoneNumber);
   const aiReady = isDraftProviderConfigured();
-  const agentActive = aiReady && Object.values(modes).some((m) => m !== "OFF");
+  const connected = await getConnectedChannels(session.user.organizationId);
+  const agentActive = aiReady && connected.some((channel) => modes[channel] !== "OFF");
+  const es = lang === "es";
+  const status = !connected.length ? (es ? "No conectado: todavía no contesta en ningún canal" : "Not connected: not replying on any channel yet")
+    : !aiReady ? (es ? "Inactivo: la IA no está conectada" : "Inactive: AI is not connected") : agentActive ? t.activeStatus : t.pausedStatus;
 
   const resolutionRate =
     totalConvs > 0 ? Math.round((resolvedCount / totalConvs) * 100) : 0;
@@ -77,12 +82,13 @@ export default async function WhatsAppCenterPage() {
 
       <PortalSectionTabs tabs={getAiWhatsappTabs(t, session.user.role as UserRole, lang)} />
 
-      <AgentModesPanel initial={modes} cap={{ cap: agentCap.cap, overBy: agentCap.overBy }} canEdit={canConfigure} aiConfigured={aiReady} disconnected={connection.state === "disconnected" ? ["whatsapp"] : []} />
+      <AgentModesPanel initial={modes} cap={{ cap: agentCap.cap, overBy: agentCap.overBy }} canEdit={canConfigure} aiConfigured={aiReady} unlinked={Object.keys(modes).filter((channel) => !connected.includes(channel))} disconnected={connection.state === "disconnected" ? ["whatsapp"] : []} />
 
-      {/* Stats */}
+      {/* Las cuatro cifras cuentan lo mismo: todas las conversaciones sin archivar, de cualquier canal. */}
+      <p className="mb-2 text-sm text-slate-600">{es ? "Conversaciones de todos los canales, sin las archivadas" : "Conversations from every channel, archived ones excluded"}</p>
       <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
         <MetricCard title={t.totalConversations} value={totalConvs} icon={MessageSquare} />
-        <MetricCard title={t.activeNow} value={activeConvs.length} icon={Bot} iconClassName="bg-brand-50" />
+        <MetricCard title={t.activeNow} value={openConvs} icon={Bot} iconClassName="bg-brand-50" />
         <MetricCard title={t.escalated} value={escalatedConvs} icon={AlertTriangle} iconClassName="bg-red-50" />
         <MetricCard title={t.resolvedByAI} value={`${resolutionRate}%`} icon={CheckCircle2} iconClassName="bg-emerald-50" />
       </div>
@@ -111,7 +117,7 @@ export default async function WhatsAppCenterPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm text-slate-500">
-                    {agentActive ? t.activeStatus : t.pausedStatus}
+                    {status}
                   </span>
                 </div>
               </div>
@@ -182,7 +188,7 @@ export default async function WhatsAppCenterPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <Activity className="h-4 w-4" />
-            {lang === "es" ? "Salud de la integración" : "Integration health"}
+            {lang === "es" ? "Estado de la conexión" : "Integration health"}
           </CardTitle>
         </CardHeader>
         <CardContent>

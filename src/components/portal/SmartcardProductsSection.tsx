@@ -293,8 +293,8 @@ export function SmartcardProductsSection({
             ) : sources.length === 0 ? (
               <p className="py-4 text-center text-sm text-slate-500">
                 {t(
-                  "Tu empresa no tiene un módulo con productos activo (por ejemplo Real Estate). Usa «Producto propio» para agregarlos tú mismo.",
-                  "Your company has no module with products enabled (for example Real Estate). Use “Custom product” to add them yourself."
+                  "Tu empresa no tiene un módulo con productos activo. Usa «Producto propio» para agregarlos tú mismo.",
+                  "Your company has no module with products enabled. Use “Custom product” to add them yourself."
                 )}
               </p>
             ) : (

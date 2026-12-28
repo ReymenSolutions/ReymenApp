@@ -6,13 +6,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { deleteArticle } from "@/actions/knowledge-base";
 import { usePreferences } from "@/context/preferences";
+import { askConfirm } from "@/components/ui/confirm";
 
 export function DeleteArticleButton({ id }: { id: string }) {
   const { lang } = usePreferences();
   const [loading, setLoading] = useState(false);
 
   async function handleDelete() {
-    if (!confirm(lang === "es" ? "¿Desactivar este artículo? Se conservarán su contenido y sus versiones." : "Deactivate this article? Its content and versions will be preserved.")) return;
+    if (!(await askConfirm(lang === "es" ? { title: "¿Desactivar este artículo?", note: "Se conservarán su contenido y sus versiones.", confirm: "Sí, desactivar", danger: true } : { title: "Deactivate this article?", note: "Its content and versions will be preserved.", confirm: "Yes, deactivate", danger: true }))) return;
     setLoading(true);
     try {
       await deleteArticle(id);

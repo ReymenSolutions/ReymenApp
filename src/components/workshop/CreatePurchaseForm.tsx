@@ -2,10 +2,12 @@
 
 import { WorkshopPartPicker } from "./WorkshopPartPicker";
 import { useState } from "react";
+import { mxn } from "@/lib/workshop/format";
 import { useWorkshopAttempt, useRefreshSuccess } from "./useWorkshopAttempt";
 import { toast } from "sonner";
 import { createWorkshopPurchase, previewWorkshopPurchase, recoverPurchase } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
+import { askConfirm } from "@/components/ui/confirm";
 
 type PurchaseLine = { partId: string; cantidad: string; costoUnitarioNeto: string };
 const blank = (): PurchaseLine => ({ partId: "", cantidad: "1", costoUnitarioNeto: "" });
@@ -37,16 +39,21 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
       const amounts = await previewWorkshopPurchase(scope, lines);
       const methods = es ? {EFECTIVO:"Efectivo",TRANSFERENCIA:"Transferencia",TARJETA:"Tarjeta"}
         : {EFECTIVO:"Cash",TRANSFERENCIA:"Bank transfer",TARJETA:"Card"};
-      if (!window.confirm([
-        payload.proveedor, payload.folioProveedor, "Subtotal $"+amounts.subtotal,
-        (es?"IVA $":"VAT $")+amounts.iva, "Total $"+amounts.total+" MXN",
-        payload.method ? (es?"Egreso de Caja · ":"Cash expense · ")+methods[payload.method] :
-          (es?"Pendiente de pago · sin egreso":"Unpaid · no cash expense"),
-        es?"¿Registrar la compra?":"Record the purchase?"
-      ].filter(Boolean).join("\n"))) return;
+      const names = new Map(parts.map(part => [part.id, part]));
+      if (!(await askConfirm({
+        title: es?"¿Registrar la compra?":"Record the purchase?",
+        note: es?"Al guardarla, las piezas se suman al inventario.":"Saving it adds the parts to stock.",
+        rows: [
+          [es?"Proveedor":"Supplier", [payload.proveedor, payload.folioProveedor].filter(Boolean).join(" · ")],
+          ...lines.filter(line => names.has(line.partId)).map((line,i): [string,string] => [(es?"Pieza ":"Part ")+(i+1), Number(line.cantidad)+" "+names.get(line.partId)!.unidad+" · "+names.get(line.partId)!.nombre]),
+          [es?"Pago":"Payment", payload.method ? (es?"Egreso de Caja · ":"Cash expense · ")+methods[payload.method] : (es?"Pendiente de pago · sin egreso":"Unpaid · no cash expense")],
+          ["Subtotal", mxn(amounts.subtotal)], [es?"IVA":"VAT", mxn(amounts.iva)], ["Total", mxn(amounts.total)],
+        ],
+        confirm: es?"Sí, registrar compra":"Yes, record purchase",
+      }))) return;
       let saved = await createWorkshopPurchase(payload);
       if (saved.warning) {
-        if (!window.confirm(es ? "Ya hay una compra con este proveedor y folio. ¿Registrar otra compra?" : "This supplier reference already exists. Record another purchase?")) return;
+        if (!(await askConfirm(es ? { title: "¿Registrar otra compra?", note: "Ya hay una compra con este proveedor y folio.", confirm: "Sí, registrar otra", danger: true } : { title: "Record another purchase?", note: "This supplier reference already exists.", confirm: "Yes, record another", danger: true }))) return;
         saved = await createWorkshopPurchase({ ...payload, confirmReference: true });
       }
       if ("conflict" in saved && saved.conflict) {
@@ -68,7 +75,7 @@ export function CreatePurchaseForm({ scope, lang, parts, initiallyPaid = false }
   </section>;
   return <form onSubmit={submit} className="space-y-3 rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Registrar compra" : "Record purchase"}</h2><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">{es ? "Proveedor" : "Supplier"}<input className={field} name="proveedor" required /></label><label className="text-sm">{es ? "Folio del proveedor" : "Supplier reference"}<input className={field} name="folioProveedor" /></label></div>
     {lines.map((line, index) => <div key={index} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-3"><WorkshopPartPicker initial={parts} value={line.partId} label={es ? "Refacción" : "Part"} es={es}
-      onSelect={part => setLines(current => current.map((row,i) => i === index ? {...row,partId:part?.id ?? "",costoUnitarioNeto:part?.costoNeto ?? ""} : row))} /><input aria-label={es ? "Cantidad" : "Quantity"} className={field} type="number" min="0.001" step="0.001" required value={line.cantidad} onChange={(event) => setLines((current) => current.map((row, i) => i === index ? { ...row, cantidad: event.target.value } : row))} /><input aria-label={es ? "Costo unitario neto" : "Net unit cost"} className={field} type="number" min="0" step="0.01" required value={line.costoUnitarioNeto} onChange={(event) => setLines((current) => current.map((row, i) => i === index ? { ...row, costoUnitarioNeto: event.target.value } : row))} />{lines.length > 1 && <button type="button" className="text-left text-xs text-blue-800" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>{es ? "Quitar" : "Remove"}</button>}</div>)}
+      onSelect={part => setLines(current => current.map((row,i) => i === index ? {...row,partId:part?.id ?? "",costoUnitarioNeto:part?.costoNeto ?? ""} : row))} /><label className="text-sm">{es ? "Cantidad" : "Quantity"}<input aria-label={es ? "Cantidad" : "Quantity"} className={field} type="number" min="0.001" step="0.001" required value={line.cantidad} onChange={(event) => setLines((current) => current.map((row, i) => i === index ? { ...row, cantidad: event.target.value } : row))} /></label><label className="text-sm">{es ? "Costo unitario neto" : "Net unit cost"}<input aria-label={es ? "Costo unitario neto" : "Net unit cost"} className={field} type="number" min="0" step="0.01" required value={line.costoUnitarioNeto} onChange={(event) => setLines((current) => current.map((row, i) => i === index ? { ...row, costoUnitarioNeto: event.target.value } : row))} /></label>{lines.length > 1 && <button type="button" className="text-left text-xs text-blue-800" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>{es ? "Quitar" : "Remove"}</button>}</div>)}
     <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setLines((current) => [...current, blank()])}>{es ? "Agregar línea" : "Add line"}</button>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={paid} onChange={(event) => setPaid(event.target.checked)} />{es ? "Pagada ahora (registrar egreso de caja)" : "Paid now (record cash egress)"}</label>
     {paid && <select className={field} name="method" aria-label={es ? "Método de pago" : "Payment method"}><option value="EFECTIVO">{es ? "Efectivo" : "Cash"}</option><option value="TRANSFERENCIA">{es ? "Transferencia" : "Bank transfer"}</option><option value="TARJETA">{es ? "Tarjeta" : "Card"}</option></select>}

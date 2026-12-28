@@ -75,7 +75,7 @@ describe("Taller Wolf customer quote PDF", () => {
     expect(text).toContain("ORDEN DE TRABAJO");
     expect(text).toContain("TALLER WOLF");
     expect(text).toContain("Estado: Entregada");
-    expect(text).toContain("Factura solicitada");
+    expect(text).not.toMatch(/factura/i);
     expect((await PDFDocument.load(order)).getTitle()).toBe("orden-WO-2026-0003-tallerwolf");
   });
 });

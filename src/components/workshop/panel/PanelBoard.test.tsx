@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }
 
 const car = { car: "Nissan Versa 2020", plate: "ABC123", customer: "Ana" };
 const board: Board = {
-  quote: { count: 0, rows: [] }, approve: { count: 2, expiring: 1, rows: [] },
+  webAppointments: 0, quote: { count: 0, requests: 0, rows: [] }, approve: { count: 2, expiring: 1, rows: [] },
   shop: { count: 1, rows: [{ ...car, id: "o1", folio: "WO-1", detail: "Frenos", stage: 1, missing: null, version: "v1", href: "/orden" }] },
   collect: { count: 1, notices: 1, rows: [{ ...car, id: "o2", quoteId: "q2", folio: "WO-2", balance: "500.00", ready: true, hoursReady: 2, late: false, due: false, href: "/orden", notices: [{ id: "n1", amount: "200.00", method: "EFECTIVO", advance: false, at: "2026-12-23T10:00:00.000Z", by: "Beto" }] }] },
   recent: [], incomeToday: "0", cash: { open: true, overdue: false, openedAt: "" },

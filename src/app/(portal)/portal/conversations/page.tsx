@@ -47,7 +47,7 @@ export default async function PortalConversationsPage({
     <div>
       <PageHeader
         title={t.conversationsTitle}
-        description={`${total} ${t.conversationsCount}`}
+        description={`${total} ${total === 1 ? (lang === "es" ? "conversación" : "conversation") : t.conversationsCount}`}
       />
 
       {total === 0 ? (

@@ -3,6 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { isTestEnv } from "@/lib/app-env";
 import { getServerLang } from "@/lib/i18n-server";
+import { isWorkshopOrg } from "@/lib/modules";
+import { normalizeWhatsapp } from "@/lib/public-api";
+import { prisma } from "@/lib/prisma";
+import { workshopBusiness } from "@/lib/workshop/business";
 import { SmartcardCardPreview } from "@/components/portal/SmartcardCardPreview";
 import type { CardTokens } from "@/lib/smartcard-theme";
 
@@ -18,15 +22,11 @@ const VARIANTS: { name: string; tokens: CardTokens }[] = [
   { name: "Real Estate · claro beige", tokens: { primary: "#1B4332", accent: "#B45309", dark: false, background: null, layout: "real_estate" } },
 ];
 
-// Datos públicos de Taller Wolf (mismos de su web: dirección, horario y WhatsApp).
+// Lo que no vive en la configuración del taller. Teléfono, dirección, horario y garantía se leen de ahí.
 const WOLF_TOKENS: CardTokens = { primary: "#FFFFFF", accent: "#E11D2E", dark: true, background: null, layout: "wolf" };
 const WOLF_DATA = {
   displayName: "Taller Wolf",
   jobTitle: "Afinación, frenos, suspensión y diagnóstico",
-  address: "Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L.",
-  bio: "Lun–Vie 9:00–19:00 · Sáb 9:00–15:00",
-  phone: "+528711079931",
-  whatsapp: "+528711079931",
   email: "ricardo@tallerwolf.com",
   website: "https://tallerwolf.com",
 };
@@ -40,7 +40,10 @@ export default async function SmartcardDesignPreview() {
   if (!isTestEnv()) notFound();
   const session = await auth();
   if (!session?.user.organizationId) redirect("/login");
+  const orgId = session.user.organizationId;
   const lang = await getServerLang();
+  // Un taller ve su tarjeta con sus datos; las variantes de otros giros no le sirven.
+  if (await isWorkshopOrg(orgId)) return WorkshopCard({ organizationId: orgId, es: lang === "es" });
   const es = lang === "es";
   const data = {
     displayName: "Nombre de Ejemplo",
@@ -84,4 +87,19 @@ export default async function SmartcardDesignPreview() {
       <p className="mt-6 text-sm"><Link href="/portal/smartcard" className="text-blue-800 underline">{es ? "Volver a SmartCard" : "Back to SmartCard"}</Link></p>
     </section>
   );
+}
+
+async function WorkshopCard({ organizationId, es }: { organizationId: string; es: boolean }) {
+  const [business, settings] = await Promise.all([workshopBusiness(organizationId), prisma.workshopSettings.findUnique({ where: { organizationId }, select: { garantiaDias: true, garantiaKm: true } })]);
+  const phone = business.phone ? normalizeWhatsapp(business.phone) ?? business.phone : undefined;
+  const missing = [!business.phone && (es ? "teléfono" : "phone"), !business.address && (es ? "dirección" : "address"), !business.hours && (es ? "horario" : "hours")].filter(Boolean);
+  const data = { ...WOLF_DATA, phone, whatsapp: phone, address: business.address ?? undefined, bio: business.hours ?? undefined,
+    warranty: settings && settings.garantiaDias > 0 ? (es ? `Garantía ${settings.garantiaDias} días / ${settings.garantiaKm.toLocaleString("en-US")} km` : `${settings.garantiaDias}-day / ${settings.garantiaKm.toLocaleString("en-US")} km warranty`) : undefined };
+  return <section className="mx-auto w-full max-w-6xl">
+    <h1 className="text-2xl font-semibold">{es ? "Diseño de tu tarjeta digital" : "Your digital card design"}</h1>
+    <p className="mt-2 max-w-xl text-sm text-slate-700">{es ? "Vista previa del ambiente de prueba, con los datos de Talleres → Configuración. La tarjeta publicada se actualiza aparte." : "Test environment preview using Workshop → Settings. The published card is updated separately."}</p>
+    {missing.length > 0 && <p role="status" className="mt-3 max-w-xl rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{es ? `Falta guardar: ${missing.join(", ")}.` : `Missing: ${missing.join(", ")}.`}</p>}
+    <div className="mt-6 max-w-[320px]"><SmartcardCardPreview data={data} links={WOLF_LINKS} products={[]} tokens={WOLF_TOKENS} lang={es ? "es" : "en"} caption={false} /></div>
+    <p className="mt-6 text-sm"><Link href="/portal/workshop?tab=settings" className="mr-4 text-blue-800 underline">{es ? "Cambiar estos datos" : "Change these details"}</Link><Link href="/portal/smartcard" className="text-blue-800 underline">{es ? "Volver a SmartCard" : "Back to SmartCard"}</Link></p>
+  </section>;
 }

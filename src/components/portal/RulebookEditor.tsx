@@ -14,14 +14,14 @@ import { getErrorMessage } from "@/lib/user-error";
 
 const COPY = {
   es: {
-    title: "Rulebook del negocio",
+    title: "Reglas del negocio",
     how: "Cómo funciona.",
     howText: "Cuando entra un mensaje de un cliente, la IA lee toda la conversación más este rulebook y redacta una respuesta que sigue estas reglas. Nada se envía solo: cada respuesta espera a que tú presiones Enviar. ¿Quieres cambiar una regla o un precio? Edítalo aquí y se aplica en el siguiente borrador.",
     progress: (n: number, t: number) => `${n} de ${t} secciones listas`,
     save: "Guardar cambios",
     saving: "Guardando…",
     saved: "Guardado",
-    savedToast: "Rulebook guardado",
+    savedToast: "Reglas guardadas",
     error: "No se pudo guardar. Tus cambios siguen aquí.",
     example: "Usar ejemplo",
     readOnly: "Solo quien administra la base de conocimiento puede editar el rulebook.",
@@ -44,7 +44,7 @@ const COPY = {
     save: "Save changes",
     saving: "Saving…",
     saved: "Saved",
-    savedToast: "Rulebook saved",
+    savedToast: "Rules saved",
     error: "Couldn't save. Your changes are still here.",
     example: "Use example",
     readOnly: "Only people who manage the knowledge base can edit the rulebook.",

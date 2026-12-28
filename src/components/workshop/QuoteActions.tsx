@@ -1,5 +1,6 @@
 "use client";
 
+import { mxn } from "@/lib/workshop/format";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -81,10 +82,10 @@ export function QuoteActions({
   const message = es
     ? `Cotización ${folio}: ${service}.
 ${lines.join("\n")}
-Total: $${total} MXN. Para autorizar, responde «Apruebo ${folio}».`
+Total: ${mxn(total)}. Para autorizar, responde «Apruebo ${folio}».`
     : `Quote ${folio}: ${service}.
 ${lines.join("\n")}
-Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
+Total: ${mxn(total)}. To authorize, reply “I approve ${folio}”.`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {estado === "BORRADOR" && !folio && (preview !== version ?
@@ -94,7 +95,7 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
         <section className="w-full min-w-0 space-y-2 break-words rounded-lg border p-3 text-sm">
           <strong>{es?"Borrador sin folio":"Unnumbered draft"} · {service}</strong>
           <ul>{lines.map((line,index)=><li key={index}>{line}</li>)}</ul>
-          <p>Total ${total} MXN</p>
+          <p>Total {mxn(total)}</p>
           <p>{es?"Al emitir se asigna un folio y se fijan los precios. Para cambiarlos tendrás que crear otra versión.":"Issuing assigns a number and locks prices. Changes will require another version."}</p>
           <button className={button} disabled={busy} onClick={() => setPreview("")}>{es?"Volver sin emitir":"Back without issuing"}</button>
           <button className={primary} disabled={busy} onClick={() => run(() => issueWorkshopQuote(id,preview),
@@ -178,8 +179,8 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
       )}
       {order?.paid && Number(order.balance) > 0 && (
         <p>
-          {es ? "Recibido" : "Received"}: ${order.received} MXN ·{" "}
-          {es ? "Saldo" : "Balance"}: ${order.balance} MXN
+          {es ? "Recibido" : "Received"}: {mxn(order.received)} ·{" "}
+          {es ? "Saldo" : "Balance"}: {mxn(order.balance)}
         </p>
       )}
       {order?.paid && Number(order.balance) === 0 && (
@@ -241,7 +242,7 @@ Total: MXN $${total}. To authorize, reply “I approve ${folio}”.`;
                       },
                       partial ? "partial" : "full",
                     );
-                    attempt.complete(requestKey, { id: saved.id, label: "$" + Number(monto).toFixed(2) + " MXN" });
+                    attempt.complete(requestKey, { id: saved.id, label: mxn(monto) });
                     setConfirmPay(false);
                   },
                   es

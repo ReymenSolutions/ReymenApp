@@ -86,7 +86,7 @@ export function TemplateFilters({ templates, installedIds, industryLabels, categ
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder={lang === "es" ? "Buscar templates..." : "Search templates..."}
+            placeholder={lang === "es" ? "Buscar plantilla" : "Search templates..."}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded-md border border-slate-200 bg-white py-2 pl-9 pr-9 text-sm focus:border-brand-500 focus:outline-none"
@@ -128,7 +128,7 @@ export function TemplateFilters({ templates, installedIds, industryLabels, categ
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-200 py-12 text-center">
-          <p className="text-sm text-slate-400">{lang === "es" ? "No se encontraron templates con esos filtros" : "No templates found with those filters"}</p>
+          <p className="text-sm text-slate-400">{lang === "es" ? "No hay plantillas con esos filtros" : "No templates found with those filters"}</p>
           <button
             onClick={() => { setQuery(""); setSelectedCategory(null); }}
             className="mt-2 text-xs text-brand-600 hover:underline"

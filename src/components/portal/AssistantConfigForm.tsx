@@ -23,8 +23,8 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 const COPY = {
-  es: { rulebook: "El saludo, el estilo y las reglas del agente se escriben en el Rulebook (una sola fuente para todos los canales).", link: "Abrir el Rulebook" },
-  en: { rulebook: "The agent's greeting, style and rules live in the Rulebook (one source for every channel).", link: "Open the Rulebook" },
+  es: { rulebook: "El saludo, el estilo y las reglas del agente se escriben en Reglas del negocio (una sola fuente para todos los canales).", link: "Abrir las reglas del negocio" },
+  en: { rulebook: "The agent's greeting, style and rules live in Business rules (one source for every channel).", link: "Open business rules" },
 };
 
 /** Identidad del agente: cómo se llama y su número de WhatsApp. Todo lo demás vive en el Rulebook. */

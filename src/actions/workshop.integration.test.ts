@@ -299,7 +299,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("creates a CRM-linked vehicle and a net-priced quote only in the session organization", async () => {
-    const vehicle = await createWorkshopVehicle({ customerId: customerA.id, placas: "WOLF1", vin: "1HGCM82633A004352", marca: "Honda", modelo: "Accord", anio: "2020", kilometrajeActual: "30000" });
+    const vehicle = await createWorkshopVehicle({ customerId: customerA.id, placas: "WOLF1", vin: "1HGCM82633A004352", marca: "Honda", modelo: "Accord", anio: "2020", kilometrajeActual: "30000" }) as { id: string };
     const quote = await createWorkshopQuote({ creationKey:crypto.randomUUID(), vehicleId: vehicle.id, servicioTitulo: "Cambio de aceite", items: [{ tipo: "SERVICIO", concepto: "Cambio de aceite", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00", costoUnitarioNeto: "60.00" }] });
     quoteId = quote.id;
     const saved = await prisma.workshopQuote.findUniqueOrThrow({ where: { id: quote.id }, include: { items: true } });
@@ -319,7 +319,7 @@ describe("workshop tenant integration", () => {
   });
 
   it("keeps IVA disabled through quote, order, and authorized extra work", async () => {
-    const vehicle = await createWorkshopVehicle({ customerId: customerA.id, placas: "WOLFIVA0", vin: "3N1CN7AP9ML812347", marca: "Nissan", modelo: "Versa", anio: "2021", kilometrajeActual: "50000" });
+    const vehicle = await createWorkshopVehicle({ customerId: customerA.id, placas: "WOLFIVA0", vin: "3N1CN7AP9ML812347", marca: "Nissan", modelo: "Versa", anio: "2021", kilometrajeActual: "50000" }) as { id: string };
     const quote = await createWorkshopQuote({ creationKey:crypto.randomUUID(), vehicleId: vehicle.id, incluyeIva: false, servicioTitulo: "Revisión", items: [{ tipo: "SERVICIO", concepto: "Revisión", cantidad: "1", unidad: "serv.", precioUnitarioNeto: "100.00", costoUnitarioNeto: "40.00" }] });
     const saved = await prisma.workshopQuote.findUniqueOrThrow({ where: { id: quote.id }, include: { items: true } });
     expect(saved.incluyeIva).toBe(false);

@@ -1,13 +1,16 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import { takeWolfSlug } from "@/test/helpers";
 import { reconcileWolfPrograms } from "./wolf-production";
 import { WOLF_LOYALTY_PLANS } from "./wolf-plans";
 const db=new PrismaClient();let orgId:string;const ids:string[]=[];
 async function program(name="Nueva promo",goal=11,reward="Bebida gratis",organizationId=orgId){return db.loyaltyProgram.create({data:{organizationId,name,isPrimary:true,versions:{create:{organizationId,version:1,visitGoal:goal,rewardType:"FREE_ITEM",rewardName:reward}}}})}
+let release=async()=>{};
+beforeAll(async()=>{release=await takeWolfSlug()},60_000);
 beforeEach(async()=>{const org=await db.organization.create({data:{slug:"taller-wolf",name:"Wolf validation",n8nWebhookSecret:randomUUID()}});orgId=org.id;ids.push(orgId);await db.organizationModule.createMany({data:["WORKSHOP","LOYALTY"].map(module=>({organizationId:orgId,module:module as "WORKSHOP"|"LOYALTY",status:"ACTIVE" as const}))})});
 afterEach(async()=>{await db.auditLog.deleteMany({where:{organizationId:{in:ids}}});await db.loyaltyProgram.deleteMany({where:{organizationId:{in:ids}}});await db.organizationModule.deleteMany({where:{organizationId:{in:ids}}});await db.organization.deleteMany({where:{id:{in:ids}}});ids.length=0});
-afterAll(async()=>{await db.$disconnect()});
+afterAll(async()=>{await release();await db.$disconnect()});
 describe("approved Wolf production benefits",()=>{
   it("preview lists the incorrect benefit and missing approved plans without writing",async()=>{
     await program();const before=await db.loyaltyProgram.findMany({where:{organizationId:orgId}});

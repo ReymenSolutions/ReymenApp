@@ -1,9 +1,11 @@
+import { WorkshopToday } from "@/components/workshop/WorkshopToday";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getServerT, getServerLang } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { getEnabledModules } from "@/lib/modules";
+import { getOrgTimezone } from "@/lib/business-day";
 import { getRoiData } from "@/lib/roi";
 import { getPlan, planName } from "@/lib/plans";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -79,7 +81,7 @@ export default async function PortalReportsPage({ searchParams }: { searchParams
   const orgId = session.user.organizationId;
   const access = await getEnabledModules(orgId);
   const hasResale = access.includes("RESALE") && canManageResale(session.user.role);
-  if (!hasResale && !["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY"].some(m => access.includes(m as PlatformModule))) return redirect("/portal/home");
+  if (!hasResale && !["CRM", "AUTOMATIONS", "AI_WHATSAPP", "FOOD_OPS", "LOYALTY", "WORKSHOP"].some(m => access.includes(m as PlatformModule))) return redirect("/portal/home");
   const params = await searchParams;
   const range = parseReportRange(params.range);
   const period = params.reventaPeriodo === "hoy" || params.reventaPeriodo === "7" ? params.reventaPeriodo : "30";
@@ -123,6 +125,7 @@ export default async function PortalReportsPage({ searchParams }: { searchParams
   return (
     <div>
       <PageHeader title={t.reportsTitle} description={t.reportsDesc} />
+      <WorkshopToday month organizationId={orgId} role={session.user.role} timezone={await getOrgTimezone(orgId)} es={lang === "es"} />
 
       {resale && (
         <Card id="reventa" className="mb-6 scroll-mt-24">

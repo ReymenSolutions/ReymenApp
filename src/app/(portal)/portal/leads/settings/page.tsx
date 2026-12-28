@@ -28,12 +28,12 @@ export default async function LeadFollowUpSettingsPage() {
     <div>
       <Link href="/portal/leads" className="mb-3 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700">
         <ArrowLeft className="h-3.5 w-3.5" />
-        {lang === "es" ? "Leads" : "Leads"}
+        {lang === "es" ? "Contactos" : "Contacts"}
       </Link>
 
       <PageHeader
         title={lang === "es" ? "Seguimientos automáticos" : "Automated follow-ups"}
-        description={lang === "es" ? "Reglas de seguimiento por estado del lead" : "Follow-up rules by lead status"}
+        description={lang === "es" ? "Reglas de seguimiento por estado del contacto" : "Follow-up rules by lead status"}
       />
 
       <Card>

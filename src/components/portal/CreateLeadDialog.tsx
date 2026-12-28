@@ -66,7 +66,7 @@ export function CreateLeadDialog() {
         <Button size="sm">
           <Plus className="h-4 w-4" />
           {/* Reventa (ronda 8): «lead» se dice «contacto». */}
-          {lang === "es" ? (resale ? "Agregar contacto" : "Nuevo lead") : "New lead"}
+          {lang === "es" ? (resale ? "Agregar contacto" : "Nuevo contacto") : "New lead"}
         </Button>
       </DialogTrigger>
       <DialogContent>

@@ -2,6 +2,7 @@ import type { AgentMode } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { INBOX_CHANNELS } from "@/lib/channels";
 import { DEFAULT_AGENT_MODE, getAgentModes } from "@/lib/agent-mode";
+import { getConnectedChannels } from "@/lib/whatsapp-connection";
 import { getPlan, limitsFor, ORG_PLAN_SELECT } from "@/lib/plans";
 import { UserError } from "@/lib/user-error";
 
@@ -17,6 +18,8 @@ export type AgentCap = {
   source: "custom" | "override" | "plan";
   /** Agentes activos hoy. */
   active: number;
+  /** De los activos, los que tienen el canal conectado: es el número que se muestra al cliente. */
+  working: number;
   /** Cuántos tiene de más respecto al tope (0 si cumple). */
   overBy: number;
 };
@@ -26,10 +29,11 @@ export const countActiveAgents = (modes: Record<string, AgentMode>) => Object.va
 export async function getAgentCap(organizationId: string): Promise<AgentCap> {
   const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: ORG_PLAN_SELECT });
   if (!org) throw new UserError("Cliente no encontrado");
-  const [plan, modes] = await Promise.all([getPlan(org.plan), getAgentModes(organizationId)]);
+  const [plan, modes, connected] = await Promise.all([getPlan(org.plan), getAgentModes(organizationId), getConnectedChannels(organizationId)]);
   const { aiAgents: cap, aiAgentsSource: source } = limitsFor(org, plan);
   const active = countActiveAgents(modes);
-  return { cap, source, active, overBy: cap === null ? 0 : Math.max(0, active - cap) };
+  const working = connected.filter((channel) => modes[channel] !== "OFF").length;
+  return { cap, source, active, working, overBy: cap === null ? 0 : Math.max(0, active - cap) };
 }
 
 /**

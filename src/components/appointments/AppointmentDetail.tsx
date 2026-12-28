@@ -13,6 +13,7 @@ import type { StaffRequestView } from '@/lib/workshop/appointment-requests';
 import { AppointmentRequestPanel } from './AppointmentRequestPanel';
 import { ARRIVAL_NOTICE, clock, isArrival, isIncomplete, reason, remindCustomerText, sourceLabel, statusLabel, timeRange, appointmentWhatsapp, dayKey, type AgendaItem } from './presentation';
 import s from './appointments.module.css';
+import { askConfirm } from "@/components/ui/confirm";
 export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,canAuthorize=false}:{item:AgendaItem;timezone:string;workshop:boolean;canQuote:boolean;request?:StaffRequestView|null;canAuthorize?:boolean}) {
   const {lang}=usePreferences();const es=lang==='es';const router=useRouter();
   const [status,setStatus]=useState(item.status),[busy,setBusy]=useState(false);
@@ -20,11 +21,11 @@ export function AppointmentDetail({item,timezone,workshop,canQuote,request=null,
   async function change(value:AppointmentStatus) {
     if (busy) return;
     const cancel=value==="CANCELLED";
-    if (cancel && !window.confirm([
-      es?"¿Cancelar esta cita?":"Cancel this appointment?", date, timeRange(item,timezone),
-      item.contact?.name || item.title,
-      workshop ? [car,item.vehicle.placas].filter(Boolean).join(" · ") || (es?"Auto sin especificar":"Vehicle unspecified") : ""
-    ].filter(Boolean).join("\n"))) return;
+    if (cancel && !(await askConfirm({ title: es?"¿Cancelar esta cita?":"Cancel this appointment?", rows: [
+      [es?"Fecha":"Date", date], [es?"Hora":"Time", timeRange(item,timezone)],
+      ...(workshop ? [[es?"Auto":"Vehicle", [car,item.vehicle.placas].filter(Boolean).join(" · ") || (es?"Auto sin especificar":"Vehicle unspecified")] as [string,string]] : []),
+      [es?"Cliente":"Customer", item.contact?.name || item.title],
+    ], confirm: es?"Sí, cancelar cita":"Yes, cancel it", danger: true }))) return;
     setBusy(true);
     try {
       const result=cancel ? await updateAppointmentStatus(item.id,value,{status,startTime:item.startTime,endTime:item.endTime})

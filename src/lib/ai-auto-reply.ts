@@ -14,6 +14,7 @@ import { escalationAlertEmail } from "./email-templates";
 import { appUrl } from "./app-url";
 import { messagePreview } from "@/lib/channels";
 import { buildBusinessContext } from "@/lib/rulebook";
+import { taskForEscalation } from "@/lib/workshop/auto-tasks";
 import { buildDraftMessages, generateText, isDraftProviderConfigured } from "@/lib/ai-draft";
 import { AiBudgetError } from "@/lib/ai/budget";
 import { customerNeedsHuman } from "./ai/human-request";
@@ -108,6 +109,7 @@ async function finishJob(tx: Prisma.TransactionClient, job: WebhookEvent, reason
 
 /** No resend after an uncertain provider/send attempt. Keep the record and hand it to a person. */
 async function alertEscalation(organizationId: string, conversationId: string) {
+  await taskForEscalation(organizationId, conversationId);
   try {
     const conv = await prisma.conversation.findFirst({ where: { id: conversationId, organizationId }, include: { organization: { select: { name: true } } } });
     if (!conv) return;

@@ -23,6 +23,16 @@ export const NEW_PIPELINE_STAGES: { name: string; order: number; isWon?: boolean
   { name: "Perdido", order: 3, isLost: true },
 ];
 
+/** Un embudo nuevo en un taller: el camino real de un auto, desde que pregunta hasta que se entrega. */
+export const WORKSHOP_STAGES: typeof DEFAULT_STAGES = [
+  { name: "Nuevo", order: 0, leadStatus: "NEW" },
+  { name: "Por cotizar", order: 1, leadStatus: "CONTACTED" },
+  { name: "Cotizado", order: 2, leadStatus: "PROPOSAL" },
+  { name: "Autorizado, en el taller", order: 3, leadStatus: "PROPOSAL" },
+  { name: "Entregado", order: 4, isWon: true, leadStatus: "WON" },
+  { name: "No autorizó", order: 5, isLost: true, leadStatus: "LOST" },
+];
+
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** Crea un embudo con sus etapas. El primero de la organización queda como principal. */

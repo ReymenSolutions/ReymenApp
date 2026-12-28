@@ -14,6 +14,8 @@ import { SmartcardCardFrame } from "./SmartcardCardFrame";
  */
 
 export interface CardPreviewData {
+  /** Garantía guardada en la configuración del taller; sin ella la tarjeta no promete ninguna. */
+  warranty?: string;
   displayName: string;
   jobTitle?: string;
   company?: string;

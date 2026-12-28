@@ -19,7 +19,10 @@ import { Prisma, type WorkshopOrderStatus } from "@prisma/client";
 import { workshopStock } from "@/lib/workshop/inventory";
 import { normalizeLine } from "@/lib/text";
 import { phoneKey } from "@/lib/phone";
-import { customerFromWonLead, ensureWorkshopCustomer } from "@/lib/workshop/customers";
+import { closeQuoteTask, syncOrderTasks, taskForSentQuote } from "@/lib/workshop/auto-tasks";
+import { loyaltyVisitForDelivery } from "@/lib/workshop/loyalty-visit";
+import { BELL_KINDS } from "@/lib/workshop/bell-kinds";
+import { customerFromWonLead, ensureWorkshopCustomer, phoneOwner, type PhoneOwner } from "@/lib/workshop/customers";
 import { vehicleYear } from "@/lib/workshop/vehicle-year";
 import { boardCar } from "@/lib/workshop/panel-board";
 
@@ -98,6 +101,7 @@ export async function convertLeadToCustomer(leadId: string) {
 }
 
 const vehicleInput = z.object({
+  phoneConfirmed: z.boolean().optional(),
   customerId: z.string(),
   newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: z.string().trim().min(10).max(30) }).optional(),
   placas: z.string().trim().max(20).optional(),
@@ -108,7 +112,8 @@ const vehicleInput = z.object({
   kilometrajeActual: z.string().optional(),
 });
 
-export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>) {
+/** Si el teléfono del cliente nuevo ya es de alguien, no guarda nada y devuelve de quién es; se repite con `phoneConfirmed`. */
+export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>): Promise<{ id: string; owner?: undefined } | { id?: undefined; owner: PhoneOwner }> {
   const session = await auth();
   const orgId = session?.user.organizationId;
   if (!orgId || !["OWNER", "ADMIN", "SUPER_ADMIN"].includes(session.user.role)) throw new UserError("No autorizado");
@@ -132,6 +137,10 @@ export async function createWorkshopVehicle(input: z.input<typeof vehicleInput>)
   if (existing) throw new UserError("Las placas o el VIN ya están registrados; reutiliza ese vehículo");
 
   if (plates && placeholderIdentifier(plates)) throw new UserError("Revisa las placas o déjalas vacías");
+  if (data.newCustomer && !data.phoneConfirmed) {
+    const owner = await phoneOwner(prisma, orgId, data.newCustomer.phone);
+    if (owner) return { owner };
+  }
   const vehicle = await prisma.$transaction(async tx=>{
     const customer = known ?? await ensureWorkshopCustomer(tx, orgId, data.newCustomer!);
     if (!customer) throw new UserError("Escribe un teléfono de 10 dígitos para el cliente");
@@ -582,6 +591,7 @@ export async function markWorkshopQuoteSent(quoteId: string) {
   const updated = await prisma.workshopQuote.updateMany({ where: { id: quoteId, organizationId: orgId, estado: "BORRADOR", folio: { not: null } }, data: { estado: "ENVIADA", enviadaEn: new Date() } });
   if (!updated.count) throw new UserError("Emite primero el PDF o revisa el estado de la cotización");
   await logAudit({ organizationId: orgId, userId, action: "workshop.quote.sent", resource: "WorkshopQuote", resourceId: quoteId });
+  await taskForSentQuote(orgId, quoteId);
   revalidatePath("/portal/workshop");
 }
 
@@ -598,6 +608,7 @@ export async function approveWorkshopQuote(quoteId: string, evidence: unknown) {
   const updated = await prisma.workshopQuote.updateMany({ where: { id: quoteId, organizationId: orgId, estado: quote.estado, updatedAt:quote.updatedAt }, data: { estado: "APROBADA", aprobacionDetalle:medium.data,...(quote.estado === "ENVIADA" ? {aprobadaEn: new Date(), aprobadaVia: medium.data.via} : {}) } });
   if (!updated.count) throw new UserError("Solo se puede aprobar una cotización enviada");
   await logAudit({ organizationId: orgId, userId, action: "workshop.quote.approved", resource: "WorkshopQuote", resourceId: quoteId, metadata: { via: medium.data.via } });
+  await closeQuoteTask(orgId, quoteId);
   revalidatePath("/portal/workshop");
 }
 
@@ -944,6 +955,7 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
     return next;
   });
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.advance", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { estado: result } });
+  await syncOrderTasks(orgId, orderId);
   revalidatePath("/portal/workshop");
 }
 
@@ -1016,6 +1028,7 @@ export async function addWorkshopAuthorizedLine(orderId: string, input: z.input<
     throw error;
   }
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.line.authorized", resource: "WorkshopOrderItem", resourceId: result.id, metadata: { orderId, via: d.autorizadaVia } });
+  await syncOrderTasks(orgId, orderId);
   revalidatePath("/portal/workshop");
   return result;
 }
@@ -1042,6 +1055,7 @@ export async function recordWorkshopOrderPayment(orderId: string, input: z.input
   const amount = paymentAmount(d.monto);
   const result = await prisma.$transaction(tx => postOrderPayment(tx, orgId, userId, orderId, amount, d));
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.payment", resource: "WorkshopCashMovement", resourceId: result.id, metadata: { orderId, monto: amount.toFixed(2) } });
+  await syncOrderTasks(orgId, orderId);
   revalidatePath("/portal/workshop");
   return result;
 }
@@ -1101,10 +1115,12 @@ export async function reportWorkshopPayment(orderId:string,input:z.input<typeof 
 export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, correction?:{version:string;reason:string;acknowledged?:string[]}) {
   const {orgId,userId,role}=await requireWorkshopOwner();
   if(typeof confirm!=="boolean") throw new UserError("Revisa el pago");
+  let orderId = "";
   const warning = await prisma.$transaction(async tx=>{
     const where={id:noticeId,organizationId:orgId};
     const related=await tx.workshopPaymentNotice.findFirstOrThrow({where,select:{orderId:true}});
-    await lockPaymentOrder(tx,orgId,related.orderId);
+    orderId = related.orderId;
+    await lockPaymentOrder(tx,orgId,orderId);
     const notice=await tx.workshopPaymentNotice.findFirstOrThrow({where});
     if(notice.reviewedAt) {
       if (notice.confirmed === confirm) return;
@@ -1128,6 +1144,7 @@ export async function reviewWorkshopPayment(noticeId:string, confirm:boolean, co
     await tx.workshopPaymentNotice.update({where:{id:noticeId},data:{confirmed:confirm,reviewedAt:new Date(),reviewedById:userId}});
   });
   if (warning) return warning;
+  await syncOrderTasks(orgId, orderId);
   revalidatePath("/portal/workshop");
 }
 
@@ -1203,13 +1220,16 @@ const settingsInput = z.object({
   garantiaDias: z.coerce.number().int().min(0).max(3650),
   garantiaKm: z.coerce.number().int().min(0).max(100_000),
   telefono: z.string().trim().refine((v) => !v || phoneKey(v)?.length === 10).transform((v) => (v ? phoneKey(v) : null)).optional(),
+  direccion: z.string().trim().max(160).transform((v) => normalizeLine(v) || null).optional(),
+  avisosApagados: z.array(z.enum(BELL_KINDS)).max(BELL_KINDS.length).optional(),
+  festivosAbiertos: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(100).transform((days) => [...new Set(days)].sort()).optional(),
   diasCerrados: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v)))).max(100).transform((days) => [...new Set(days)].sort()).optional(),
 });
 
 export async function saveWorkshopSettings(input: z.input<typeof settingsInput>) {
   const { orgId, userId } = await requireWorkshopOwner();
   const parsed = settingsInput.safeParse(input);
-  if (!parsed.success) throw new UserError("Revisa la vigencia, la garantía, el teléfono y los días cerrados");
+  if (!parsed.success) throw new UserError("Revisa la vigencia, la garantía, el teléfono, la dirección y los días cerrados");
   await prisma.workshopSettings.upsert({
     where: { organizationId: orgId },
     create: { organizationId: orgId, ...parsed.data },
@@ -1267,6 +1287,8 @@ export async function deliverWorkshopOrder(orderId:string, input:z.input<typeof 
     if (kilometrajeEntrega !== null) await tx.workshopVehicle.update({ where: { id: order.vehicleId }, data: { kilometrajeActual: kilometrajeEntrega } });
   });
   await logAudit({ organizationId: orgId, userId, action: "workshop.order.deliver", resource: "WorkshopWorkOrder", resourceId: orderId, metadata: { kilometrajeEntrega, parts, unchanged, unreadable } });
+  await loyaltyVisitForDelivery(orgId, orderId, userId);
+  await syncOrderTasks(orgId, orderId);
   revalidatePath("/portal/workshop");
   return result;
 }
@@ -1327,6 +1349,7 @@ export async function closeWorkshopQuote(id:string, reason:string) {
     await tx.workshopQuote.update({where:{id},data:{estado:"RECHAZADA",cerradaEn:new Date(),cierreMotivo:note}});
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.quote.close",resource:"WorkshopQuote",resourceId:id,metadata:{reason:note}});
+  await closeQuoteTask(orgId, id);
   revalidatePath("/portal/workshop");
 }
 
@@ -1358,6 +1381,7 @@ export async function refundWorkshopOrder(id:string, input:z.input<typeof correc
     await tx.workshopWorkOrder.update({where:{id},data:{anticipo:{decrement:amount},saldo:{increment:amount}}});
   });
   await logAudit({organizationId:orgId,userId,action:"workshop.order.refund",resource:"WorkshopWorkOrder",resourceId:id,metadata:{amount:amount.toFixed(2),method:d.method,reason:d.reason}});
+  await syncOrderTasks(orgId, id);
   revalidatePath("/portal/workshop");
 }
 
@@ -1396,6 +1420,7 @@ export async function cancelWorkshopOrder(id:string,input:z.input<typeof cancelI
     await tx.workshopWorkOrder.update({where:{id},data:{cancelRequestKey:d.requestKey,cancelFingerprint:fingerprint,estado:"CANCELADA",canceladaEn:new Date(),cancelacionMotivo:d.reason,importeAcordadoCancelacion:retained,anticipo:retained,saldo:0,remindAfter:null}});
     await tx.auditLog.create({data:{organizationId:orgId,userId,action:"workshop.order.cancel",resource:"WorkshopWorkOrder",resourceId:id,metadata:{reason:d.reason,retained:retained.toFixed(2),refund:refund.toFixed(2),waivedBalance:order.saldo.toFixed(2),returns:d.returns}}});
   });
+  await syncOrderTasks(orgId, id);
   revalidatePath("/portal/workshop");
 }
 

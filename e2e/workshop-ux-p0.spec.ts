@@ -25,6 +25,8 @@ test.beforeEach(async ({page}) => {
   await db.rateLimitHit.deleteMany({where:{key:{startsWith:"login:"}}});
   await login(page);
 });
+/** Acepta la ventana de confirmación de la app. */
+const accept = (page: Page) => page.getByRole("alertdialog").locator("[data-confirm]").click();
 async function loseReply(page: Page, skip = 0) {
   await page.route("**/portal/workshop**", async route => {
     if (!route.request().headers()["next-action"] || skip-- > 0) return route.continue();
@@ -42,8 +44,8 @@ test("P0-02 · recuperar compra pagada tras perder respuesta", async ({page}) =>
   await page.locator("input[name=proveedor]").fill("Proveedor UX");
   await page.getByLabel("Refacción", {exact:true}).selectOption(part.id);
   await loseReply(page, 1);
-  page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Guardar compra"}).click();
+  await accept(page);
   const where = {organizationId, proveedor:"Proveedor UX"};
   await expect.poll(() => db.workshopPurchase.count({where})).toBe(1);
   await page.reload();
@@ -60,8 +62,8 @@ test("P0-03 · recuperar abono y registrar otro deliberadamente", async ({page})
   const card = page.locator("#order-"+id);
   const pay = async () => {
     await card.getByLabel("Monto del pago").fill("200");
-    page.once("dialog",dialog=>dialog.accept());
     await card.getByRole("button",{name:"Registrar pago",exact:true}).click();
+    await accept(page);
   };
   const balance = async () => (await db.workshopWorkOrder.findUniqueOrThrow({where:{id}})).saldo.toString();
   await loseReply(page);
@@ -88,7 +90,7 @@ test("P0-08 · la recarga recupera el único borrador manual", async ({page}) =>
   await loseReply(page);
   await page.getByRole("button",{name:"Guardar borrador"}).click();
   await expect.poll(() => db.workshopQuote.count({where:{organizationId,servicioTitulo:"Servicio UX-08"}})).toBe(1);
-  page.once("dialog",d=>d.accept());
+  page.once("dialog",d=>d.accept()); // aviso del propio navegador al recargar con cambios
   await page.reload();
   await expect(page.getByRole("link",{name:"Abrir cotización"})).toBeVisible();
   await page.getByRole("button",{name:"Crear otra cotización"}).click();
@@ -164,8 +166,8 @@ test("P0-07 · localizar y comprar la pieza 201", async ({page}) => {
   await page.getByLabel("Buscar por código o nombre").fill(part.sku);
   await page.getByRole("button",{name:"Buscar pieza"}).click();
   await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
-  page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Guardar compra"}).click();
+  await accept(page);
   await expect.poll(() => db.workshopInventoryMovement.count({where:{organizationId,partId:part.id}})).toBe(1);
   await fits(page);
 });
@@ -213,14 +215,11 @@ test("P1-20 · revisar una compra pagada y volver sin egreso", async ({page}) =>
   await page.locator("input[name=proveedor]").fill("Revisión UX20");
   await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
   await page.getByLabel("Costo unitario neto").fill("100.03");
-  const prompt=page.waitForEvent("dialog").then(async dialog=>{
-    const message=dialog.message();
-    await dialog.dismiss();
-    return message;
-  });
   await page.getByRole("button",{name:"Guardar compra"}).click();
-  const message=await prompt;
-  expect(message).toMatch(/Subtotal \$100.03[\s\S]+IVA \$16.00[\s\S]+Total \$116.03 MXN[\s\S]+Efectivo/);
+  const ask=page.getByRole("alertdialog");
+  await expect(ask).toContainText(/Efectivo[\s\S]*Subtotal\$100\.03 MXN[\s\S]*IVA\$16\.00 MXN[\s\S]*Total\$116\.03 MXN/);
+  await fits(page);
+  await ask.getByRole("button",{name:"Volver"}).click();
   await expect(page.getByRole("button",{name:"Guardar compra"})).toBeEnabled();
   expect(await db.workshopPurchase.count({where:{organizationId,proveedor:"Revisión UX20"}})).toBe(0);
 });
@@ -237,17 +236,16 @@ for (const quote of [true,false]) test("B1 · dos pestañas con "+(quote?"cotiza
     else {
       await p.locator("[name=proveedor]").fill("Prueba B1-"+i);
       await p.getByLabel("Refacción",{exact:true}).selectOption({index:1});
-      p.on("dialog",d=>d.accept());
     }
   }
   const count=()=>quote?db.workshopQuote.count({where:{organizationId,servicioTitulo:{startsWith:"Prueba B1-"}}}):
     db.workshopPurchase.count({where:{organizationId,proveedor:{startsWith:"Prueba B1-"}}});
-  await page.getByRole("button",{name}).click();
+  await page.getByRole("button",{name}).click(); if(!quote) await accept(page);
   await expect.poll(count).toBe(1);
-  await tab.getByRole("button",{name}).click();
+  await tab.getByRole("button",{name}).click(); if(!quote) await accept(tab);
   await expect(tab.getByRole("link",{name:"Abrir la guardada"})).toBeVisible();
   await expect(quote?tab.getByLabel("Concepto",{exact:true}):tab.locator("[name=proveedor]")).toHaveValue("Prueba B1-1");
-  await tab.getByRole("button",{name:"Guardar esta como otra"}).click();
+  await tab.getByRole("button",{name:"Guardar esta como otra"}).click(); if(!quote) await accept(tab);
   await expect.poll(count).toBe(2);
   await tab.close();
 });
@@ -323,11 +321,11 @@ test("P2-23 · deshacer y volver a mis cotizaciones con filtros",async({page})=>
   await page.getByRole("button",{name:"Quitar línea"}).first().click();
   await page.getByRole("button",{name:"Deshacer última eliminación"}).click();
   await expect(page.getByLabel("Concepto",{exact:true}).first()).toHaveValue("UX23");
-  page.once("dialog",d=>d.dismiss());
   await page.getByRole("link",{name:"Volver a cotizaciones"}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Volver"}).click();
   await expect(page.getByLabel("Concepto",{exact:true}).first()).toHaveValue("UX23");
-  page.once("dialog",d=>d.accept());
   await page.getByRole("link",{name:"Volver a cotizaciones"}).click();
+  await accept(page);
   await page.waitForURL(/view=mine&q=UX23/);
 });
 
@@ -342,17 +340,16 @@ for (const quote of [true,false]) test("B1 · corregir el importe tras perder la
     await page.goto(root+"?tab=purchases&view=paid");
     await page.locator("[name=proveedor]").fill(title);
     await page.getByLabel("Refacción",{exact:true}).selectOption(part.id);
-    page.on("dialog",d=>d.accept());
   }
   const save=page.getByRole("button",{name:quote?"Guardar borrador":"Guardar compra"});
   await loseReply(page,quote?0:1);
-  await save.click();
+  await save.click(); if(!quote) await accept(page);
   const count=()=>quote?db.workshopQuote.count({where:{organizationId,servicioTitulo:title}}):
     db.workshopPurchase.count({where:{organizationId,proveedor:title}});
   await expect.poll(count).toBe(1);
   const amount=page.getByLabel(quote?"Precio unitario neto":"Costo unitario neto",{exact:true});
   await amount.fill("101");
-  await save.click();
+  await save.click(); if(!quote) await accept(page);
   await expect(page.getByRole("link",{name:"Abrir la guardada"})).toBeVisible();
   await expect(amount).toHaveValue("101");
   expect(await count()).toBe(1);

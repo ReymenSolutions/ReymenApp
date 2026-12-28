@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
+import { mxn } from "./format";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont } from "pdf-lib";
 import sharp from "sharp";
 import type { ClientQuote } from "./pdf";
-import { WOLF_PUBLIC_PHONE } from "./business";
+import { spacedPhone, type WorkshopBusiness } from "./business";
 import { workshopQuoteFilename } from "./quote-filename";
 
 const WIDTH = 595;
@@ -14,6 +15,9 @@ const GRAY = rgb(0.38, 0.4, 0.43);
 const LINE = rgb(0.84, 0.85, 0.86);
 const PALE = rgb(0.96, 0.96, 0.96);
 
+/** $1,900.00 */
+const money = (value: { toString(): string }) => mxn(value).replace(" MXN", "");
+
 export type WolfOrderInfo = { status: string; deliveredAt: Date | null; invoiceRequested: boolean };
 
 const ORDER_STATUS: Record<string, string> = {
@@ -22,12 +26,12 @@ const ORDER_STATUS: Record<string, string> = {
 };
 
 /** Orden de trabajo con el mismo formato de Taller Wolf que la cotización. */
-export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo, phone?: string): Promise<Uint8Array> {
-  return buildWolfQuotePdf(order, info, phone);
+export function buildWolfOrderPdf(order: ClientQuote, info: WolfOrderInfo, business?: WorkshopBusiness): Promise<Uint8Array> {
+  return buildWolfQuotePdf(order, info, business);
 }
 
 /** Versión para el cliente: usa solo precios de venta y el logo limpio entregado por Taller Wolf. */
-export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo, phone = WOLF_PUBLIC_PHONE): Promise<Uint8Array> {
+export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInfo, business?: WorkshopBusiness): Promise<Uint8Array> {
   if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
@@ -81,18 +85,24 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
     if (current) lines.push(current);
     return lines;
   }
+  // Solo lo que está guardado: un dato que falta no se inventa ni deja un renglón vacío.
+  const contact = [
+    ...(business?.address ? wrap(business.address, regular, 8.5, 272) : []),
+    ...(business?.phone ? [`Tel. y WhatsApp: ${spacedPhone(business.phone)}`] : []),
+    ...(business?.hours ? [`Horario: ${business.hours}`] : []),
+  ].slice(0, 4);
   function header(page: PDFPage, continuation = false) {
     page.drawImage(logo, { x: 42, y: 744, width: 76, height: 78 });
-    draw(page, "TALLER WOLF", 130, 791, 18, bold, BLACK, 260);
-    draw(page, "MECÁNICA QUE TE RESPALDA", 130, 773, 7.5, bold, RED, 265);
-    draw(page, "Servicio automotriz · Monterrey, N.L.", 130, 758, 8, regular, GRAY, 270);
+    draw(page, "TALLER WOLF", 130, 800, 18, bold, BLACK, 260);
+    draw(page, "MECÁNICA QUE TE RESPALDA", 130, 787, 7.5, bold, RED, 265);
+    contact.forEach((text, index) => draw(page, text, 130, 773 - index * 11, 8.5, regular, BLACK, 272));
     draw(page, continuation ? `${kind} · CONTINUACIÓN` : kind, 410, 795, 9, bold, RED, 143);
     draw(page, quote.folio, 410, 776, 13, bold, BLACK, 143);
     page.drawLine({ start: { x: 42, y: 733 }, end: { x: 553, y: 733 }, thickness: 2, color: RED });
   }
   function footer(page: PDFPage) {
     page.drawLine({ start: { x: 42, y: 45 }, end: { x: 553, y: 45 }, thickness: 0.6, color: LINE });
-    draw(page, `Taller Wolf · Burocratas 515, Col. Burócratas del Estado, Monterrey, N.L. · WhatsApp ${phone}`, 42, 31, 7, regular, GRAY, 511);
+    draw(page, ["Taller Wolf", business?.address, business?.phone && `Tel. y WhatsApp ${spacedPhone(business.phone)}`].filter(Boolean).join(" · "), 42, 31, 7, regular, GRAY, 511);
   }
   let page = doc.addPage([WIDTH, HEIGHT]);
   header(page);
@@ -104,7 +114,7 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
     { x: 42, w: 166, title: "VEHÍCULO", rows: [`${quote.vehicle.marca ?? ""} ${quote.vehicle.modelo ?? ""} ${quote.vehicle.anio ?? ""}`, quote.identificacionSinPlacas ? "Sin placas" : `Placas: ${quote.vehicle.placas}`, quote.identificacionSinPlacas ? "ID: "+quote.identificacionSinPlacas : `VIN: ${quote.vehicle.vin || "—"}`, quote.odometroIlegible ? "Odómetro no legible" : `Km: ${quote.vehicle.kilometrajeActual}`] },
     { x: 214, w: 166, title: "CLIENTE", rows: [quote.customer.name, `Tel.: ${quote.customer.phone}`] },
     { x: 386, w: 167, title: "SERVICIO", rows: order
-      ? [quote.servicioTitulo, `Estado: ${ORDER_STATUS[order.status] ?? order.status}`, ...(order.deliveredAt ? [`Entregada: ${order.deliveredAt.toLocaleDateString("es-MX", { timeZone: "America/Monterrey" })}`] : []), ...(order.invoiceRequested ? ["Factura solicitada"] : [])]
+      ? [quote.servicioTitulo, `Estado: ${ORDER_STATUS[order.status] ?? order.status}`, ...(order.deliveredAt ? [`Entregada: ${order.deliveredAt.toLocaleDateString("es-MX", { timeZone: "America/Monterrey" })}`] : [])]
       : [quote.servicioTitulo, ...(quote.tiempoEstimado ? [`Tiempo: ${quote.tiempoEstimado}`] : []), `Vigencia: ${quote.vigenciaDias} días`] },
   ];
   for (const card of cards) {
@@ -131,8 +141,8 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
     const detailLines = item.detalle ? wrap(item.detalle, regular, 7, 303) : [];
     titleLines.forEach((text, index) => draw(page, text, 50, y - index * 11, 8.5, bold, BLACK, 303));
     draw(page, `${item.cantidad.toString()} ${item.unidad}`, 370, y, 8, regular, BLACK, 48);
-    draw(page, `$${item.precioUnitarioNeto.toFixed(2)}`, 424, y, 8, regular, BLACK, 62);
-    draw(page, `$${item.importeNeto.toFixed(2)}`, 494, y, 8, bold, BLACK, 54);
+    draw(page, money(item.precioUnitarioNeto), 424, y, 8, regular, BLACK, 62);
+    draw(page, money(item.importeNeto), 494, y, 8, bold, BLACK, 54);
     // Renglón: concepto, su descripción justo debajo y una línea con aire arriba y abajo.
     y -= (titleLines.length - 1) * 11 + 11;
     for (const text of detailLines) {
@@ -145,14 +155,14 @@ export async function buildWolfQuotePdf(quote: ClientQuote, order?: WolfOrderInf
   }
   if (y < 155) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); y = 690; }
   draw(page, "Subtotal neto", 376, y - 3, 9, regular, BLACK, 106);
-  draw(page, `$${quote.subtotalNeto.toFixed(2)}`, 494, y - 3, 9, bold, BLACK, 54);
+  draw(page, money(quote.subtotalNeto), 494, y - 3, 9, bold, BLACK, 54);
   if (quote.incluyeIva !== false) {
     draw(page, "IVA (16%)", 376, y - 20, 9, regular, BLACK, 106);
-    draw(page, `$${quote.iva.toFixed(2)}`, 494, y - 20, 9, bold, BLACK, 54);
+    draw(page, money(quote.iva), 494, y - 20, 9, bold, BLACK, 54);
   }
   page.drawRectangle({ x: 342, y: y - 62, width: 211, height: 28, color: RED });
   draw(page, quote.incluyeIva === false ? "TOTAL SIN IVA" : "TOTAL CON IVA", 350, y - 52, 9, bold, rgb(1, 1, 1), 112);
-  draw(page, `$${quote.total.toFixed(2)}`, 476, y - 52, 10, bold, rgb(1, 1, 1), 68);
+  draw(page, money(quote.total), 476, y - 52, 10, bold, rgb(1, 1, 1), 68);
   y -= 83;
   if (y < 115) { page = doc.addPage([WIDTH, HEIGHT]); header(page, true); footer(page); y = 688; }
   draw(page, "CONDICIONES Y GARANTÍA", 42, y, 9, bold, RED);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordSiteFailure } from "@/lib/workshop/bell";
 import { z } from "zod";
 import { clientIp } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -75,6 +76,7 @@ export async function POST(request: NextRequest) {
     return limited ?? reply(await requestAppointment(data));
   } catch (error) {
     if (error instanceof AppointmentRequestError) return reply({ error: error.code, ...error.details }, STATUS[error.code]);
+    await recordSiteFailure(process.env.WORKSHOP_WOLF_ORG_ID, "chat");
     console.error("[wolf/appointment-requests] failed", error instanceof Error ? error.name : "error");
     return reply({ error: "server" }, 500);
   }

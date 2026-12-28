@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { TaskItem } from "@/lib/tasks";
 import { TaskFormDialog, type TaskUserOption } from "./TaskFormDialog";
 import { TASK_COPY, TASK_TYPE_LABEL, type TaskLang } from "./copy";
+import { askConfirm } from "@/components/ui/confirm";
 
 const TYPE_ICON = { CALL: Phone, WHATSAPP: MessageCircle, EMAIL: Mail, MEETING: Users, VISIT: MapPin, OTHER: ListTodo } as const;
 
@@ -47,8 +48,8 @@ function TaskRowView({ task, users, currentUser, timeZone, overdue, showLead, op
     });
   }
 
-  function remove() {
-    if (!confirm(t.confirmDelete)) return;
+  async function remove() {
+    if (!(await askConfirm({ title: t.confirmDelete, confirm: lang === "es" ? "Sí, eliminar" : "Yes, delete", danger: true }))) return;
     startTransition(async () => {
       try {
         await deleteTask(task.id);

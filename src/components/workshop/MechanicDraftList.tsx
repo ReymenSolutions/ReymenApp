@@ -6,6 +6,7 @@ import {useRouter} from "next/navigation";
 import {toast} from "sonner";
 import {discardMechanicDraft} from "@/actions/workshop";
 import {getErrorMessage} from "@/lib/user-error";
+import { askConfirm } from "@/components/ui/confirm";
 
 export function MechanicDraftList({es,title,drafts,total,page,pages,pageHref}:{
   es:boolean; title:string; drafts:{id:string;label:string;href?:string}[];
@@ -14,7 +15,7 @@ export function MechanicDraftList({es,title,drafts,total,page,pages,pageHref}:{
   const router=useRouter();
   const [busy,setBusy]=useState(false);
   async function discard(id:string,label:string) {
-    if (!window.confirm((es?"¿Descartar este borrador? El registro se conserva.":"Discard this draft? The record is kept.")+"\n"+label)) return;
+    if (!(await askConfirm({title:es?"¿Descartar este borrador?":"Discard this draft?",note:(es?"El registro se conserva.":"The record is kept.")+"\n"+label,confirm:es?"Sí, descartar":"Yes, discard",danger:true}))) return;
     setBusy(true);
     try {
       await discardMechanicDraft(id);

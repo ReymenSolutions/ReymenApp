@@ -8,6 +8,8 @@ import { PaymentReceipt, usePaymentReceipt } from "./PaymentReceipt";
 import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { mergeReception, receptionChanges, type Decisions } from "@/lib/workshop/reception";
 import { getErrorMessage } from "@/lib/user-error";
+import { mxn } from "@/lib/workshop/format";
+import { askConfirm } from "@/components/ui/confirm";
 
 type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
 
@@ -152,16 +154,19 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
     {estado === "RECEPCION" && <button className={button} disabled={busy || !!draft || !!conflict} onClick={() => run(() => advanceWorkshopOrder(id, "DIAGNOSTICO", version), es ? "Orden en diagnóstico" : "Order in diagnosis")}>{es ? "Pasar a diagnóstico" : "Move to diagnosis"}</button>}
     {estado === "DIAGNOSTICO" && <button className={button} disabled={busy || !!draft || !!conflict} onClick={() => run(() => advanceWorkshopOrder(id, "EN_REPARACION", version), es ? "Trabajo iniciado" : "Work started")}>{es ? "Iniciar reparación" : "Start repair"}</button>}
     {estado === "EN_REPARACION" && <button className={button} disabled={busy} onClick={() => run(() => advanceWorkshopOrder(id, "LISTA_PARA_ENTREGA"), es ? "Lista para entregar" : "Ready for delivery")}>{es ? "Lista para entregar" : "Ready for delivery"}</button>}
-    {canManageFinancials && saldo !== undefined && <div className="text-xs font-semibold text-slate-700">{es ? "Saldo pendiente" : "Outstanding balance"}: ${saldo} MXN</div>}
+    {canManageFinancials && saldo !== undefined && <div className="text-xs font-semibold text-slate-700">{es ? "Saldo pendiente" : "Outstanding balance"}: {mxn(saldo)}</div>}
     {canManageFinancials && facturaSolicitada !== undefined && <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={facturaSolicitada} disabled={busy || ["ENTREGADA", "CANCELADA"].includes(estado)} onChange={(event) => run(() => setWorkshopInvoiceRequested(id, event.target.checked), es ? "Solicitud de factura actualizada" : "Invoice request updated")} />{es ? "El cliente solicitó factura (se emite fuera de Reymen)" : "Customer requested an invoice (issued outside Reymen)"}</label>}
     {canManageFinancials && saldo !== undefined && <PaymentReceipt attempt={attempt} es={es} balance={saldo}/>}
-    {!attempt.receipt && !attempt.failed && !attempt.checking && canManageFinancials && saldo !== undefined && Number(saldo) > 0 && estado !== "CANCELADA" && (estado !== "ENTREGADA" || canCollectDelivered) && <div id={`payment-${id}`} className="flex flex-wrap items-center gap-2"><p className="w-full text-sm font-semibold">{es ? "Registrar un pago" : "Record a payment"}</p><input placeholder={es ? "Monto" : "Amount"} aria-label={es ? "Monto del pago" : "Payment amount"} className={`${field} max-w-40`} type="number" min="0.01" step="0.01" max={saldo} value={payment} onChange={(event) => setPayment(event.target.value)} /><select aria-label={es ? "Método de pago" : "Payment method"} className={field} value={method} onChange={(event) => setMethod(event.target.value as typeof method)}><option value="EFECTIVO">{es ? "Efectivo" : "Cash"}</option><option value="TRANSFERENCIA">{es ? "Transferencia" : "Bank transfer"}</option><option value="TARJETA">{es ? "Tarjeta" : "Card"}</option></select><button className={button} disabled={busy || !(Number(payment) > 0)} onClick={() => {
-      const methodName = es ? method : ({EFECTIVO:"Cash",TARJETA:"Card",TRANSFERENCIA:"Transfer"})[method];
+    {!attempt.receipt && !attempt.failed && !attempt.checking && canManageFinancials && saldo !== undefined && Number(saldo) > 0 && estado !== "CANCELADA" && (estado !== "ENTREGADA" || canCollectDelivered) && <div id={`payment-${id}`} className="flex flex-wrap items-center gap-2"><p className="w-full text-sm font-semibold">{es ? "Registrar un pago" : "Record a payment"}</p><input placeholder={es ? "Monto" : "Amount"} aria-label={es ? "Monto del pago" : "Payment amount"} className={`${field} max-w-40`} type="number" min="0.01" step="0.01" max={saldo} value={payment} onChange={(event) => setPayment(event.target.value)} /><select aria-label={es ? "Método de pago" : "Payment method"} className={field} value={method} onChange={(event) => setMethod(event.target.value as typeof method)}><option value="EFECTIVO">{es ? "Efectivo" : "Cash"}</option><option value="TRANSFERENCIA">{es ? "Transferencia" : "Bank transfer"}</option><option value="TARJETA">{es ? "Tarjeta" : "Card"}</option></select><button className={button} disabled={busy || !(Number(payment) > 0)} onClick={async () => {
+      const methodName = (es ? {EFECTIVO:"Efectivo",TARJETA:"Tarjeta",TRANSFERENCIA:"Transferencia"} : {EFECTIVO:"Cash",TARJETA:"Card",TRANSFERENCIA:"Transfer"})[method];
       const remaining = (Number(saldo)-Number(payment)).toFixed(2);
-      if (!window.confirm([folio,methodName,"$"+payment+" MXN",(es?"Saldo posterior $":"New balance $")+remaining,es?"¿Registrar pago?":"Record payment?"].join("\n"))) return;
+      if (!(await askConfirm({ title: es?"¿Registrar pago?":"Record payment?", rows: [
+        [es?"Orden":"Order", folio], [es?"Método":"Method", methodName], [es?"Saldo actual":"Current balance", mxn(saldo)],
+        [es?"Pago":"Payment", mxn(payment)], [es?"Saldo que queda":"Remaining balance", mxn(remaining)],
+      ], confirm: es?"Sí, registrar":"Yes, record" }))) return;
       void run(async () => {const requestKey = await attempt.begin();
       const saved = await recordWorkshopOrderPayment(id, { scope, requestKey, monto: payment, metodo: method, expectedBalance: saldo });
-      attempt.complete(requestKey, { id: saved.id, label: "$" + Number(payment).toFixed(2) + " MXN" });
+      attempt.complete(requestKey, { id: saved.id, label: mxn(payment) });
       setPayment("");}, es ? "Pago registrado" : "Payment recorded");}}>{["RECEPCION","DIAGNOSTICO","ESPERA_AUTORIZACION"].includes(estado) ? (es ? "Registrar anticipo" : "Record deposit") : (es ? "Registrar pago" : "Record payment")}</button></div>}
     {estado === "LISTA_PARA_ENTREGA" && <div className="space-y-2">
       {canManageFinancials && saldo !== undefined && Number(saldo) > 0 && <div className="grid gap-2">
@@ -170,8 +175,8 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
           <label>{es?"Motivo de corrección":"Reason for correction"}<input className={field} value={creditReason} onChange={e=>setCreditReason(e.target.value)}/></label>
         </>}
         <label>{es?"Condiciones del crédito":"Credit terms"}<input className={field} value={creditNote} onChange={e=>setCreditNote(e.target.value)}/></label>
-        <button className={button} disabled={busy || creditNote.trim().length < 10 || (canCollectDelivered && creditReason.trim().length<10)} onClick={()=>{
-          if (!window.confirm([folio,(es?"Saldo $":"Balance $")+saldo,creditNote,creditReason,es?"¿Confirmar crédito?":"Confirm credit?"].join("\n"))) return;
+        <button className={button} disabled={busy || creditNote.trim().length < 10 || (canCollectDelivered && creditReason.trim().length<10)} onClick={async ()=>{
+          if (!(await askConfirm({title:es?"¿Confirmar crédito?":"Confirm credit?",note:[creditNote,creditReason].filter(Boolean).join("\n"),rows:[[es?"Orden":"Order",folio],[es?"Saldo a crédito":"Balance on credit",mxn(saldo)]],confirm:es?"Sí, confirmar":"Yes, confirm"}))) return;
           void run(async ()=>{await authorizeWorkshopCredit(id,creditNote,version,creditReason);setCreditNote("");setCreditReason("");},es?"Crédito registrado":"Credit recorded");
         }}>{canCollectDelivered ? (es?"Corregir crédito":"Correct credit") : (es?"Autorizar crédito":"Authorize credit")}</button>
       </div>}
@@ -185,11 +190,11 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
           <input type="radio" name={"parts-"+id} checked={parts===option} onChange={()=>setParts(option)}/> {partsLabel[option]}
         </label>)}
         {!same && !noReading && mileage !== null && mileage===kilometrajeIngreso && <p>{es?"Confirma que no cambió el kilometraje.":"Confirm that mileage is unchanged."}</p>}
-        <button className={button} disabled={busy || !parts || (noReading ? exitReason.trim().length<3 : mileage===null || (!same && mileage===kilometrajeIngreso))} onClick={()=>{
+        <button className={button} disabled={busy || !parts || (noReading ? exitReason.trim().length<3 : mileage===null || (!same && mileage===kilometrajeIngreso))} onClick={async ()=>{
           if (!parts) return;
           const credit = saldo === undefined ? (es?"Caja comprobará el saldo.":"The register will check the balance.") :
-            (es?"Saldo $":"Balance $")+saldo+" "+(creditTerms ?? "");
-          if(!window.confirm([folio,partsLabel[parts],noReading ? exitReason : mileage+" km",credit,es?"¿Cerrar y entregar?":"Close and deliver?"].join("\n"))) return;
+            mxn(saldo)+(creditTerms ? " · "+creditTerms : "");
+          if(!(await askConfirm({title:es?"¿Cerrar y entregar?":"Close and deliver?",rows:[[es?"Orden":"Order",folio],[es?"Piezas":"Parts",partsLabel[parts]],[es?"Odómetro":"Odometer",noReading ? exitReason : mileage+" km"],[es?"Saldo":"Balance",credit]],confirm:es?"Sí, entregar":"Yes, deliver"}))) return;
           void run(()=>deliverWorkshopOrder(id,{version,confirmed:true,parts,unchanged:same,mileage,unreadable:noReading,reason:exitReason}),
             es?"Orden entregada":"Order delivered");
         }}>{es?"Marcar entregada":"Mark delivered"}</button>

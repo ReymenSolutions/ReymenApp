@@ -1,5 +1,6 @@
 "use server";
 
+import { syncAppointmentTask } from "@/lib/workshop/auto-tasks";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import { recordMetric, METRIC_KEYS } from "@/lib/metrics";
 import { localDateString } from "@/lib/business-day";
 import { ensureCustomerContact } from "@/lib/customer-contacts";
 import { ArrivalBookingError, arrivalConfiguration, arrivalSlotsInTx } from "@/lib/workshop/arrival-booking";
+import type { PhoneOwner } from "@/lib/workshop/customers";
 import { createWorkshopVehicle } from "./workshop";
 
 async function requireAgenda() {
@@ -48,18 +50,23 @@ const input = z.object({
   vehicleId: z.string().min(1).optional(),
   // Auto nuevo, de un cliente conocido o nuevo: queda dado de alta en el taller.
   vehicle: z.object({
-    customerId: z.string(), newCustomer: z.object({ name: z.string(), phone: z.string() }).optional(),
+    phoneConfirmed: z.boolean().optional(), customerId: z.string(), newCustomer: z.object({ name: z.string(), phone: z.string() }).optional(),
     marca: z.string(), modelo: z.string(), anio: z.string(), placas: z.string().optional(),
   }).optional(),
 }).refine((v) => !!v.vehicleId !== !!v.vehicle);
 
 /** `vehicleId` vuelve siempre: si la hora se ocupó, el auto recién creado no se da de alta otra vez al reintentar. */
-export async function createWorkshopAppointment(raw: z.input<typeof input>): Promise<{ id: string } | { error: string; vehicleId: string }> {
+export async function createWorkshopAppointment(raw: z.input<typeof input>): Promise<{ id: string } | { error: string; vehicleId: string } | { owner: PhoneOwner }> {
   const { orgId, userId } = await requireAgenda();
   const parsed = input.safeParse(raw);
   if (!parsed.success) throw new UserError("Elige cliente, auto y horario");
   const d = parsed.data;
-  const vehicleId = d.vehicleId ?? (await createWorkshopVehicle(d.vehicle!)).id;
+  let vehicleId = d.vehicleId;
+  if (!vehicleId) {
+    const created = await createWorkshopVehicle(d.vehicle!);
+    if (created.owner) return { owner: created.owner };
+    vehicleId = created.id;
+  }
   try {
     const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: vehicleId, organizationId: orgId }, select: { id: true, marca: true, modelo: true, placas: true, customerId: true } });
     if (!vehicle) throw new UserError("Vehículo no encontrado");
@@ -77,6 +84,7 @@ export async function createWorkshopAppointment(raw: z.input<typeof input>): Pro
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     await logAudit({ organizationId: orgId, userId, action: "workshop.appointment.create", resource: "Appointment", resourceId: appointment.id, metadata: { vehicleId } });
+    await syncAppointmentTask(orgId, appointment.id);
     await recordMetric(orgId, METRIC_KEYS.APPOINTMENTS_BOOKED);
     revalidatePath("/portal/appointments");
     return appointment;

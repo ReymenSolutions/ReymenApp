@@ -1521,6 +1521,12 @@ model WorkshopSettings {
   telefono String?
   /// Días cerrados además del horario semanal, como AAAA-MM-DD en la zona del negocio.
   diasCerrados String[] @default([])
+  /// Festivos oficiales en los que este taller sí abre. Los demás se cierran de fábrica (lib/workshop/holidays.ts).
+  festivosAbiertos String[] @default([])
+  /// Avisos de la campana que este taller apagó (lib/workshop/bell.ts).
+  avisosApagados String[] @default([])
+  /// Dirección pública del taller (PDF). Null = la publicada en el sitio.
+  direccion String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id])

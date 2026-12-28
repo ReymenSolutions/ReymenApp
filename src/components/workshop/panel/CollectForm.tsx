@@ -1,5 +1,6 @@
 "use client";
 
+import { mxn } from "@/lib/workshop/format";
 import { useState } from "react";
 import { recordWorkshopOrderPayment } from "@/actions/workshop";
 import type { CollectRow } from "@/lib/workshop/panel-board";
@@ -24,7 +25,7 @@ export function CollectForm({ row, es, scope, onDone, onCancel }: { row: Collect
     try {
       const requestKey = await attempt.begin();
       const saved = await recordWorkshopOrderPayment(row.id, { scope, requestKey, monto: value, metodo: method, expectedBalance: row.balance });
-      attempt.complete(requestKey, { id: saved.id, label: "$" + Number(value).toFixed(2) + " MXN" });
+      attempt.complete(requestKey, { id: saved.id, label: mxn(value) });
       onDone(money(value, es));
     } catch (cause) { setError(getErrorMessage(cause, es ? "No se pudo registrar el pago" : "Could not record the payment")); setBusy(false); }
   }

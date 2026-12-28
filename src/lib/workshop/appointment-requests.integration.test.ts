@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { cleanupOrg, createTestOrg, createTestUser } from "@/test/helpers";
+import { cleanupOrg, createTestOrg, createTestUser, takeWolfSlug } from "@/test/helpers";
 import { bookArrival, getArrivalSlots } from "./arrival-booking";
 import { decideAppointmentRequest, processAppointmentRequests, requestAppointment, respondToAppointmentRequest } from "./appointment-requests";
 
@@ -22,7 +22,9 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
   const row = (id: string) => prisma.appointmentRequest.findUniqueOrThrow({ where: { id }, include: { appointment: true, conversation: { include: { messages: true } } } });
   const codes = (results: PromiseSettledResult<unknown>[]) => results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => (r.reason as { code?: string }).code);
 
+  let release = async () => {};
   beforeAll(async () => {
+    release = await takeWolfSlug();
     org = await createTestOrg("Chat appointments fixture");
     owner = await createTestUser(org.id, "OWNER", "appt-owner");
     admin = await createTestUser(org.id, "ADMIN", "appt-admin");
@@ -31,12 +33,12 @@ describe("citas del chat con autorización (PostgreSQL)", () => {
     const service = await prisma.service.create({ data: { organizationId: org.id, name: "Recepción", durationMinutes: 30 } });
     await prisma.availabilityRule.createMany({ data: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ organizationId: org.id, dayOfWeek, startMinute: 540, endMinute: 1140 })) });
     for (const [k, v] of Object.entries({ WORKSHOP_WOLF_LANDING_ENABLED: "true", WORKSHOP_WOLF_ORG_ID: org.id, WORKSHOP_WOLF_BOOKING_ENABLED: "true", WORKSHOP_WOLF_CHAT_BOOKING_ENABLED: "true", WORKSHOP_WOLF_ARRIVAL_SERVICE_ID: service.id })) vi.stubEnv(k, v);
-  });
+  }, 60_000);
   beforeEach(async () => {
     await prisma.appointmentReminderLog.deleteMany({ where: { appointment: { organizationId: org.id } } });
     await prisma.appointment.deleteMany({ where: { organizationId: org.id } });
   });
-  afterAll(async () => { vi.unstubAllEnvs(); if (org) await cleanupOrg(org.id); });
+  afterAll(async () => { vi.unstubAllEnvs(); if (org) await cleanupOrg(org.id); await release(); });
 
   it("dos clientes a la vez por el mismo horario: uno lo aparta y el otro no deja contacto", async () => {
     const before = await prisma.lead.count({ where: { organizationId: org.id } });

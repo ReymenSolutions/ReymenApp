@@ -9,6 +9,8 @@ import {
   reviewWorkshopPayment,
 } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
+import { mxn } from "@/lib/workshop/format";
+import { askConfirm } from "@/components/ui/confirm";
 
 const button =
   "rounded-lg border border-slate-400 px-3 py-2 text-sm font-semibold disabled:opacity-50";
@@ -37,9 +39,12 @@ export function ReviewNotice({
   const [busy, setBusy] = useState(false);
   const [reason,setReason] = useState("");
   async function act(confirm: boolean) {
-    if (!snooze && !window.confirm([folio,"$"+amount+" MXN",confirm ?
-      (es?"¿Confirmar este ingreso en Caja?":"Post this income to the register?") :
-      (es?"¿Descartar sin registrar dinero? Puedes corregirlo desde la orden.":"Dismiss without posting money? You can correct it from the order.")].join("\n"))) return;
+    if (!snooze && !(await askConfirm({
+      title: confirm ? (es?"¿Confirmar este ingreso en Caja?":"Post this income to the register?") : (es?"¿Descartar sin registrar dinero?":"Dismiss without posting money?"),
+      note: confirm ? undefined : (es?"Puedes corregirlo desde la orden.":"You can correct it from the order."),
+      rows: [...(folio ? [[es?"Orden":"Order",folio] as [string,string]] : []),[es?"Monto":"Amount",mxn(amount)]],
+      confirm: confirm ? (es?"Sí, registrar":"Yes, post it") : (es?"Sí, descartar":"Yes, dismiss"), danger: !confirm,
+    }))) return;
     setBusy(true);
     try {
       if (snooze) await postponeWorkshopCollection(id);
@@ -47,9 +52,9 @@ export function ReviewNotice({
         const correction = correctionVersion ? {version:correctionVersion,reason} : undefined;
         const result = await reviewWorkshopPayment(id, confirm, correction);
         if (result?.duplicates && correction) {
-          if (!window.confirm(es
-            ? `Ya hay un cobro manual de $${amount} MXN en esta orden, posterior al aviso. Puede ser el mismo dinero. ¿Registrar otro ingreso de todos modos?`
-            : `This order already has a manual payment of $${amount} MXN recorded after the notice. It may be the same money. Post another income anyway?`)) return;
+          if (!(await askConfirm(es
+            ? { title: "¿Registrar otro ingreso de todos modos?", note: `Ya hay un cobro manual de ${mxn(amount)} en esta orden, posterior al aviso. Puede ser el mismo dinero.`, confirm: "Sí, registrar otro", danger: true }
+            : { title: "Post another income anyway?", note: `This order already has a manual payment of ${mxn(amount)} recorded after the notice. It may be the same money.`, confirm: "Yes, post another", danger: true }))) return;
           const again = await reviewWorkshopPayment(id, confirm, {...correction,acknowledged:result.duplicates});
           if (again?.duplicates) throw new Error(es ? "Hubo otro cobro. Vuelve a revisarlo." : "Another payment was recorded. Review it again.");
         }

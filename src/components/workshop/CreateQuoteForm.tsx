@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { useWorkshopAttempt } from "./useWorkshopAttempt";
 import { createWorkshopQuote, recoverManualQuote } from "@/actions/workshop";
 import { getErrorMessage } from "@/lib/user-error";
+import { askConfirm } from "@/components/ui/confirm";
+import { durationText, mxn } from "@/lib/workshop/format";
 
 type Line = {
   tipo: "REFACCION" | "MANO_DE_OBRA" | "SERVICIO";
@@ -68,6 +70,7 @@ export function CreateQuoteForm({
     nameEn: string;
     precioVentaNeto: string;
     costoNeto: string;
+    duracionMin?: number | null;
   }[];
   initialVehicleId?: string;
   initialService?: string;
@@ -93,6 +96,7 @@ export function CreateQuoteForm({
   },[dirty]);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState(initialService?.slice(0, 160) ?? "");
+  const [duration, setDuration] = useState(edit?.tiempoEstimado ?? "");
   const [conflict, setConflict] = useState<{id:string; label?:string}>();
   const [busy, setBusy] = useState(false);
   const [incluyeIva, setIncluyeIva] = useState(edit?.incluyeIva ?? true);
@@ -164,8 +168,10 @@ export function CreateQuoteForm({
     }
   }
 
-  const goBack=<Link href={back} className="text-sm font-semibold text-blue-800 underline" onClick={e=>{
-    if (busy || (dirty && !window.confirm(es?"Hay cambios sin guardar. ¿Salir y perderlos?":"Unsaved changes. Leave and discard them?"))) e.preventDefault();
+  const goBack=<Link href={back} className="text-sm font-semibold text-blue-800 underline" onClick={async e=>{
+    if (!busy && !dirty) return;
+    e.preventDefault();
+    if (!busy && await askConfirm(es?{title:"¿Salir y perder los cambios?",note:"Hay cambios sin guardar.",confirm:"Sí, salir",danger:true}:{title:"Leave and discard changes?",note:"You have unsaved changes.",confirm:"Yes, leave",danger:true})) router.push(back);
   }}>← {es?"Volver a cotizaciones":"Back to quotes"}</Link>;
   if (manual && attempt.checking) return <p role="status">{es?"Consultando el último intento…":"Checking last attempt…"}</p>;
   if (manual && attempt.failed) return <button onClick={attempt.retry}>{es ? "Volver a consultar el borrador" : "Check the draft again"}</button>;
@@ -212,8 +218,8 @@ export function CreateQuoteForm({
             className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
           >
             {es
-              ? "Total sin IVA. Si el cliente pidió factura, revisa esta elección antes de enviar la cotización."
-              : "Total without VAT. If the customer requested an invoice, review this choice before sending the quote."}
+              ? "El total va sin IVA. Revisa esta elección antes de enviar la cotización."
+              : "The total has no VAT. Review this choice before sending the quote."}
           </p>
         )}
       </div>
@@ -252,7 +258,8 @@ export function CreateQuoteForm({
           <input
             className={field}
             name="tiempoEstimado"
-            defaultValue={edit?.tiempoEstimado}
+            value={duration}
+            onChange={(e) => setDuration(e.target.value)}
             maxLength={100}
           />
         </label>
@@ -282,6 +289,7 @@ export function CreateQuoteForm({
               if (!service) return;
               const name = es ? service.nameEs : service.nameEn;
               setTitle(name);
+              if (service.duracionMin) setDuration(durationText(service.duracionMin));
               setItems((lines) => [
                 {
                   ...blankLine(),
@@ -300,8 +308,8 @@ export function CreateQuoteForm({
               <option key={s.id} value={s.id}>
                 {es ? s.nameEs : s.nameEn} ·{" "}
                 {s.precioVentaNeto !== ""
-                  ? `$${s.precioVentaNeto} MXN`
-                  : es ? "se cotiza" : "quoted per job"}
+                  ? mxn(s.precioVentaNeto)
+                  : es ? "Precio por definir" : "Price to be set"}
               </option>
             ))}
           </select>
@@ -341,6 +349,7 @@ export function CreateQuoteForm({
                         (row) => row.id === event.target.value,
                       );
                       if (!service) return;
+                      if (service.duracionMin && !duration.trim()) setDuration(durationText(service.duracionMin));
                       setItems((current) =>
                         current.map((line, i) =>
                           i === index

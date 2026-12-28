@@ -10,6 +10,7 @@ import { usePreferences } from "@/context/preferences";
 import { createPipeline, deletePipeline, renamePipeline, setDefaultPipeline } from "@/actions/pipeline-stages";
 import { getErrorMessage } from "@/lib/user-error";
 import { PipelineStagesPanel, type StageRow } from "./PipelineStagesPanel";
+import { askConfirm } from "@/components/ui/confirm";
 
 export interface PipelineRow {
   id: string;
@@ -45,8 +46,8 @@ export function PipelinesManager({ pipelines, canManage }: { pipelines: Pipeline
     });
   }
 
-  function handleDelete(p: PipelineRow) {
-    if (!confirm(es ? `¿Eliminar el embudo «${p.name}»?` : `Delete the "${p.name}" pipeline?`)) return;
+  async function handleDelete(p: PipelineRow) {
+    if (!(await askConfirm({ title: es ? `¿Eliminar el embudo «${p.name}»?` : `Delete the "${p.name}" pipeline?`, confirm: es ? "Sí, eliminar" : "Yes, delete", danger: true }))) return;
     run(() => deletePipeline(p.id), es ? "No se pudo eliminar" : "Could not delete");
   }
 
@@ -78,7 +79,7 @@ export function PipelinesManager({ pipelines, canManage }: { pipelines: Pipeline
                 <h3 className="text-sm font-semibold text-slate-900">{p.name}</h3>
               )}
               {p.isDefault && <Badge className="text-xs">{es ? "Principal" : "Main"}</Badge>}
-              <span className="text-xs text-slate-400">{es ? `${opportunityCount} oportunidades` : `${opportunityCount} opportunities`}</span>
+              <span className="text-xs text-slate-400">{es ? `${opportunityCount} ${opportunityCount === 1 ? "oportunidad" : "oportunidades"}` : `${opportunityCount} opportunities`}</span>
               {canManage && (
                 <div className="ml-auto flex items-center gap-1">
                   {!p.isDefault && (
@@ -101,12 +102,12 @@ export function PipelinesManager({ pipelines, canManage }: { pipelines: Pipeline
       })}
 
       {canManage && (
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <Input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreate(); } }}
-            placeholder={es ? "Nuevo embudo (ej. Renovaciones)" : "New pipeline (e.g. Renewals)"}
+            placeholder={es ? "Nombre del embudo" : "New pipeline (e.g. Renewals)"}
             aria-label={es ? "Nuevo embudo" : "New pipeline"}
             className="h-9 max-w-xs text-sm"
           />

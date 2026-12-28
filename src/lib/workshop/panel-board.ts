@@ -4,6 +4,7 @@ import { collectionAlertsWhere, DAY_MS } from "./collection-reminders";
 import { listPendingDrafts } from "./pending-drafts";
 import { completeChecklist } from "./reception";
 import { vehicleLabel } from "./vehicle-identity";
+import { webAppointmentsWhere } from "./web-appointments";
 
 const LIMIT = 50;
 /** Un auto registrado que nadie cotizó sigue a la vista este tiempo. */
@@ -18,13 +19,14 @@ export type CollectRow = BoardCar & {
   notices: { id: string; amount: string; method: "EFECTIVO" | "TRANSFERENCIA" | "TARJETA"; advance: boolean; at: string; by: string | null }[];
 };
 export type Board = {
-  quote: { count: number; rows: QuoteRow[] };
+  webAppointments: number;
+  quote: { count: number; requests: number; rows: QuoteRow[] };
   approve: { count: number; expiring: number; rows: ApproveRow[] };
   shop: { count: number; rows: ShopRow[] };
   collect: { count: number; notices: number; rows: CollectRow[] };
   recent: (BoardCar & { id: string })[];
   incomeToday: string;
-  cash: { open: boolean; overdue: boolean; openedAt: string };
+  cash: CashState;
 };
 
 const vehicle = { select: { id: true, marca: true, modelo: true, anio: true, placas: true, vin: true, identificacionAlterna: true } } as const;
@@ -35,21 +37,52 @@ export function boardCar(v: VehicleRow, c: { name: string | null; phone: string 
   return { car: [v.marca, v.modelo, v.anio].filter(Boolean).join(" ") || (es ? "Vehículo" : "Vehicle"), plate: v.placas ?? "", customer: c.name || c.phone || "" };
 }
 
+/** Qué cuenta en cada etapa. Panel, Inicio, Hoy, Dashboard y Reportes usan estas mismas condiciones, por eso coinciden. */
+export function boardWhere(organizationId: string, now: Date) {
+  return {
+    request: { organizationId, discardedAt: null, quote: { is: null } },
+    received: { organizationId, createdAt: { gte: new Date(now.getTime() - RECEIVED_DAYS * DAY_MS) }, quotes: { none: {} }, orders: { none: {} }, leadRequests: { none: {} } },
+    draft: { organizationId, estado: "BORRADOR" as const, cerradaEn: null },
+    approve: { organizationId, estado: { in: ["ENVIADA" as const, "APROBADA" as const] }, cerradaEn: null, workOrder: { is: null } },
+    shop: { organizationId, estado: { in: ["RECEPCION" as const, "DIAGNOSTICO" as const, "ESPERA_AUTORIZACION" as const, "EN_REPARACION" as const] } },
+    collect: { organizationId, OR: [
+      { estado: "LISTA_PARA_ENTREGA" as const },
+      { estado: "ENTREGADA" as const, saldo: { gt: 0 }, creditoAutorizadoEn: { not: null } },
+      { paymentNotices: { some: { reviewedAt: null } } },
+    ] },
+    receivable: { organizationId, saldo: { gt: 0 }, OR: [{ estado: { notIn: ["ENTREGADA" as const, "CANCELADA" as const] } }, { estado: "ENTREGADA" as const, creditoAutorizadoEn: { not: null } }] },
+  };
+}
+
+export type CashState = { open: boolean; overdue: boolean; openedAt: string };
+export function cashState(settings: { cajaAbiertaEn: Date | null; cajaCerradaEn: Date | null } | null, startOfToday: Date): CashState {
+  const open = !!settings?.cajaAbiertaEn && !settings.cajaCerradaEn;
+  return { open, overdue: open && settings!.cajaAbiertaEn! < startOfToday, openedAt: settings?.cajaAbiertaEn?.toISOString() ?? "" };
+}
+
+export type WorkshopNumbers = { requests: number; webAppointments: number; toQuote: number; approve: number; shop: number; collect: number; appointmentsToday: number; receivable: string; receivableOrders: number; incomeToday: string; incomeMonth: string; cash: CashState };
+/** Los números del taller para las pantallas de fuera de Talleres. */
+export async function workshopNumbers(db: PrismaClient, organizationId: string, timezone: string, now: Date): Promise<WorkshopNumbers> {
+  const where = boardWhere(organizationId, now), today = resolvePeriod({ p: "today" }, timezone, now), month = resolvePeriod({ p: "month" }, timezone, now);
+  const income = (from: Date, to: Date) => db.workshopCashMovement.aggregate({ where: { organizationId, tipo: "INGRESO", fecha: { gte: from, lt: to } }, _sum: { monto: true } });
+  const [requests, webAppointments, received, mechanic, drafts, approve, shop, collect, appointmentsToday, receivable, incomeToday, incomeMonth, settings] = await Promise.all([
+    db.workshopLeadRequest.count({ where: where.request }), db.appointment.count({ where: webAppointmentsWhere(organizationId, now) }),
+    db.workshopVehicle.count({ where: where.received }), listPendingDrafts(db, organizationId, null, 1), db.workshopQuote.count({ where: where.draft }),
+    db.workshopQuote.count({ where: where.approve }), db.workshopWorkOrder.count({ where: where.shop }), db.workshopWorkOrder.count({ where: where.collect }),
+    db.appointment.count({ where: { organizationId, status: { in: ["SCHEDULED", "CONFIRMED"] }, startTime: { gte: today.from, lt: today.to } } }),
+    db.workshopWorkOrder.aggregate({ where: where.receivable, _sum: { saldo: true }, _count: true }), income(today.from, today.to), income(month.from, month.to),
+    db.workshopSettings.findUnique({ where: { organizationId }, select: { cajaAbiertaEn: true, cajaCerradaEn: true } }),
+  ]);
+  return { requests, webAppointments, toQuote: requests + received + mechanic.total + drafts, approve, shop, collect, appointmentsToday,
+    receivable: (receivable._sum.saldo ?? 0).toString(), receivableOrders: receivable._count, incomeToday: (incomeToday._sum.monto ?? 0).toString(), incomeMonth: (incomeMonth._sum.monto ?? 0).toString(), cash: cashState(settings, today.from) };
+}
+
 /** Lo que está esperando a alguien en el taller, agrupado por lo que sigue. */
 export async function loadPanelBoard(db: PrismaClient, organizationId: string, timezone: string, now: Date, es: boolean): Promise<Board> {
   const base = "/portal/workshop";
   const today = resolvePeriod({ p: "today" }, timezone, now);
-  const requestWhere = { organizationId, discardedAt: null, quote: { is: null } };
-  const receivedWhere = { organizationId, createdAt: { gte: new Date(now.getTime() - RECEIVED_DAYS * DAY_MS) }, quotes: { none: {} }, orders: { none: {} }, leadRequests: { none: {} } };
-  const draftWhere = { organizationId, estado: "BORRADOR" as const, cerradaEn: null };
-  const approveWhere = { organizationId, estado: { in: ["ENVIADA" as const, "APROBADA" as const] }, cerradaEn: null, workOrder: { is: null } };
-  const shopWhere = { organizationId, estado: { in: ["RECEPCION" as const, "DIAGNOSTICO" as const, "ESPERA_AUTORIZACION" as const, "EN_REPARACION" as const] } };
-  const collectWhere = { organizationId, OR: [
-    { estado: "LISTA_PARA_ENTREGA" as const },
-    { estado: "ENTREGADA" as const, saldo: { gt: 0 }, creditoAutorizadoEn: { not: null } },
-    { paymentNotices: { some: { reviewedAt: null } } },
-  ] };
-  const [requests, requestCount, received, receivedCount, mechanic, drafts, draftCount, sent, sentCount, shop, shopCount, collect, collectCount, due, recent, income, settings] = await Promise.all([
+  const { request: requestWhere, received: receivedWhere, draft: draftWhere, approve: approveWhere, shop: shopWhere, collect: collectWhere } = boardWhere(organizationId, now);
+  const [requests, requestCount, received, receivedCount, mechanic, drafts, draftCount, sent, sentCount, shop, shopCount, collect, collectCount, due, recent, income, settings, webAppointments] = await Promise.all([
     db.workshopLeadRequest.findMany({ where: requestWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: LIMIT, select: { id: true, marca: true, modelo: true, anio: true, placas: true, servicioFalla: true, createdAt: true, lead: { select: { name: true, phone: true } } } }),
     db.workshopLeadRequest.count({ where: requestWhere }),
     db.workshopVehicle.findMany({ where: receivedWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: LIMIT, select: { ...vehicle.select, createdAt: true, customer } }),
@@ -67,6 +100,7 @@ export async function loadPanelBoard(db: PrismaClient, organizationId: string, t
     db.workshopVehicle.findMany({ where: { organizationId }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: 6, select: { ...vehicle.select, customer } }),
     db.workshopCashMovement.aggregate({ where: { organizationId, tipo: "INGRESO", fecha: { gte: today.from, lt: today.to } }, _sum: { monto: true } }),
     db.workshopSettings.findUnique({ where: { organizationId }, select: { cajaAbiertaEn: true, cajaCerradaEn: true } }),
+    db.appointment.count({ where: webAppointmentsWhere(organizationId, now) }),
   ]);
 
   const reporterIds = [...new Set(collect.flatMap((o) => o.paymentNotices.map((n) => n.reportedById)))];
@@ -83,9 +117,9 @@ export async function loadPanelBoard(db: PrismaClient, organizationId: string, t
     daysLeft: q.enviadaEn ? Math.ceil((q.enviadaEn.getTime() + q.vigenciaDias * DAY_MS - now.getTime()) / DAY_MS) : 0,
     approved: q.estado === "APROBADA" && !!q.aprobacionDetalle, href: `${base}?tab=quotes&view=mine&quoteId=${q.id}`,
   }));
-  const open = !!settings?.cajaAbiertaEn && !settings.cajaCerradaEn;
   return {
-    quote: { count: requestCount + receivedCount + mechanic.total + draftCount, rows: queued.slice(0, LIMIT) },
+    webAppointments,
+    quote: { requests: requestCount, count: requestCount + receivedCount + mechanic.total + draftCount, rows: queued.slice(0, LIMIT) },
     approve: { count: sentCount, expiring: approveRows.filter((q) => q.daysLeft <= 2).length, rows: approveRows },
     shop: { count: shopCount, rows: shop.map((o) => {
       const has = (phase: string) => o.photos.some((p) => p.phase === phase);
@@ -104,6 +138,6 @@ export async function loadPanelBoard(db: PrismaClient, organizationId: string, t
     }) },
     recent: recent.map((v) => ({ id: v.id, ...boardCar(v, v.customer, es) })),
     incomeToday: (income._sum.monto ?? 0).toString(),
-    cash: { open, overdue: open && settings!.cajaAbiertaEn! < today.from, openedAt: settings?.cajaAbiertaEn?.toISOString() ?? "" },
+    cash: cashState(settings, today.from),
   };
 }

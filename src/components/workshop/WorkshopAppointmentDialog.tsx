@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { usePreferences } from "@/context/preferences";
 import { createWorkshopAppointment, getWorkshopSlots } from "@/actions/workshop-appointments";
+import { confirmPhoneOwner } from "./confirmPhoneOwner";
 import { getErrorMessage, translateMessage } from "@/lib/user-error";
 import { maxVehicleYear } from "@/lib/workshop/vehicle-year";
 
@@ -45,10 +46,16 @@ export function WorkshopAppointmentDialog({ customers, services, timezone, canCr
     const data = new FormData(event.currentTarget), text = (key: string) => String(data.get(key) ?? "");
     setBusy(true);
     try {
-      const result = await createWorkshopAppointment({
+      const send = (phoneConfirmed: boolean) => createWorkshopAppointment({
         serviceId, startsAt: slot, reason: text("reason"),
-        ...(newVehicle ? { vehicle: { customerId: customerId === NEW ? "" : customerId, newCustomer: customerId === NEW ? { name: text("name"), phone: text("phone") } : undefined, marca: text("marca"), modelo: text("modelo"), anio: text("anio"), placas: text("placas") } } : { vehicleId: savedVehicle || vehicleId }),
+        ...(newVehicle ? { vehicle: { phoneConfirmed, customerId: customerId === NEW ? "" : customerId, newCustomer: customerId === NEW ? { name: text("name"), phone: text("phone") } : undefined, marca: text("marca"), modelo: text("modelo"), anio: text("anio"), placas: text("placas") } } : { vehicleId: savedVehicle || vehicleId }),
       });
+      let result = await send(false);
+      if ("owner" in result) {
+        if (!await confirmPhoneOwner(result.owner, es)) return;
+        result = await send(true);
+      }
+      if ("owner" in result) return;
       if ("error" in result) { setSavedVehicle(result.vehicleId); toast.error(translateMessage(result.error)); await load(serviceId, day); return; }
       toast.success(es ? "Cita guardada" : "Appointment saved");
       reset(); setOpen(false); router.refresh();

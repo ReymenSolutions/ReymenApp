@@ -15,3 +15,9 @@ export function isWorkshopBusiness(industry: string | null | undefined, active: 
 export function modulesForVertical(industry: string | null | undefined, active: PlatformModule[]): PlatformModule[] {
   return isWorkshopBusiness(industry, active) ? active.filter((module) => !mayBelongToOtherVertical(module)) : active;
 }
+
+/** Plantillas de automatización que se ofrecen a un taller: las suyas y las de uso general. */
+export const templateFitsWorkshop = (industry: string | null | undefined) => {
+  const value = (industry ?? "").trim().toLowerCase();
+  return ["", "general", "other", "otro", "all"].includes(value) || /taller|workshop|automot|mecanic/.test(value);
+};

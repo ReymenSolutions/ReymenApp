@@ -1,5 +1,6 @@
 "use client";
 
+import { mxn } from "@/lib/workshop/format";
 import { useWorkshopAttempt } from "./useWorkshopAttempt";
 import { recoverManualQuote } from "@/actions/workshop";
 import Link from "next/link";
@@ -187,8 +188,7 @@ export function OrderCorrections({
           : "Refunds, corrections and cancellation"}
       </summary>
       <p className="my-2">
-        {es ? "Pagos netos recibidos" : "Net payments received"}: ${order.paid}{" "}
-        MXN · {es ? "Saldo" : "Balance"}: ${order.balance} MXN
+        {es ? "Pagos netos recibidos" : "Net payments received"}: {mxn(order.paid)} · {es ? "Saldo" : "Balance"}: {mxn(order.balance)}
       </p>
       <ul className="my-3 divide-y text-sm">
         {order.payments.map((p) => (
@@ -201,7 +201,7 @@ export function OrderCorrections({
       {order.reason && (
         <p>
           {es ? "Cancelada" : "Canceled"} · {order.reason} ·{" "}
-          {es ? "Importe conservado" : "Amount retained"}: ${order.retained} MXN
+          {es ? "Importe conservado" : "Amount retained"}: {mxn(order.retained)}
         </p>
       )}
       {!isClosed && (

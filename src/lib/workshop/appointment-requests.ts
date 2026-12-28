@@ -3,6 +3,7 @@ import { Prisma, type AppointmentRequest, type AppointmentRequestStatus } from "
 import { z } from "zod";
 import { localDateString } from "@/lib/business-day";
 import { messagePreview } from "@/lib/channels";
+import { syncAppointmentTask } from "@/lib/workshop/auto-tasks";
 import { emitDomainEvent } from "@/lib/domain-events";
 import { METRIC_KEYS, recordMetric } from "@/lib/metrics";
 import { phoneKey } from "@/lib/phone";
@@ -302,6 +303,12 @@ async function transition(tx: Tx, current: AppointmentRequest, to: AppointmentRe
   return tx.appointmentRequest.findFirstOrThrow({ where: { id: current.id, organizationId: current.organizationId } });
 }
 
+/** La tarea de recordar la cita sigue a la decisión: se abre al confirmar y se cierra al rechazar o retirar. */
+async function syncReminder(organizationId: string, requestId: string) {
+  const request = await prisma.appointmentRequest.findFirst({ where: { id: requestId, organizationId }, select: { appointmentId: true } });
+  if (request) await syncAppointmentTask(organizationId, request.appointmentId);
+}
+
 /**
  * Decisión del negocio sobre la versión que vio quien decide. Repetir la misma decisión (doble toque) no hace nada más; si
  * otra persona se adelantó, falla con `stale`. Quien llama comprueba antes el permiso (`appointments:authorize`).
@@ -340,6 +347,7 @@ export async function decideAppointmentRequest(input: { organizationId: string; 
     await audit(tx, updated, decision.type, userId, { fromStart: appointment.startTime.toISOString(), toStart: start.toISOString() });
     return { status: updated.status, repeated: false };
   });
+  await syncReminder(organizationId, requestId);
   if (result.status === "APPROVED" && !result.repeated) await recordMetric(organizationId, METRIC_KEYS.APPOINTMENTS_BOOKED, 1, now);
   return result;
 }
@@ -363,6 +371,7 @@ export async function respondToAppointmentRequest(input: { organizationId: strin
     await audit(tx, updated, accept ? "customer_accept" : "customer_withdraw", null, { startTime: appointment.startTime.toISOString() });
     return accept;
   });
+  await syncReminder(organizationId, requestId);
   if (confirmed) await recordMetric(organizationId, METRIC_KEYS.APPOINTMENTS_BOOKED, 1, now);
   return (await getCustomerRequest(organizationId, requesterHandle, now))!;
 }

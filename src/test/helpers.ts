@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { generateSlug, generateWebhookSecret } from "@/lib/utils";
-import type { UserRole } from "@prisma/client";
+import { PrismaClient, type UserRole } from "@prisma/client";
 import { createPipelineWithStages, DEFAULT_PIPELINE_NAME, DEFAULT_STAGES } from "@/lib/pipelines";
 
 /** Grants CRM + AI_WHATSAPP + AUTOMATIONS — mirrors the backfill every pre-existing org received when modules were introduced, so tests exercise the "already has access" case by default. */
@@ -147,4 +147,15 @@ export async function runTickWhenFree(now: Date, opts: { organizationId?: string
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error("El reloj de automatizaciones siguió ocupado");
+}
+
+/**
+ * Turno para el slug «taller-wolf», que es único: las pruebas que lo necesitan corren en archivos paralelos sobre la misma base.
+ * Pídelo antes de crear la organización y suéltalo después de borrarla.
+ */
+export async function takeWolfSlug(): Promise<() => Promise<void>> {
+  const url = new URL(process.env.DATABASE_URL!); url.searchParams.set("connection_limit", "1");
+  const holder = new PrismaClient({ datasourceUrl: url.toString() });
+  await holder.$queryRaw`SELECT pg_advisory_lock(hashtext('test:taller-wolf'))::text`;
+  return () => holder.$disconnect();
 }

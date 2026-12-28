@@ -10,6 +10,7 @@ import { usePreferences } from "@/context/preferences";
 import { createService, updateService, deleteService } from "@/actions/services";
 import { formatCurrency } from "@/lib/utils";
 import { getErrorMessage } from "@/lib/user-error";
+import { askConfirm } from "@/components/ui/confirm";
 
 interface ServiceRow {
   id: string;
@@ -57,12 +58,12 @@ export function ServicesManager({ services }: { services: ServiceRow[] }) {
     });
   }
 
-  function handleDelete(id: string, appointmentCount: number) {
+  async function handleDelete(id: string, appointmentCount: number) {
     if (appointmentCount > 0) {
       toast.error(lang === "es" ? "No se puede eliminar un servicio con citas asociadas. Desactívalo." : "Cannot delete a service with appointments. Deactivate it instead.");
       return;
     }
-    if (!confirm(lang === "es" ? "¿Eliminar este servicio?" : "Delete this service?")) return;
+    if (!(await askConfirm({ title: lang === "es" ? "¿Eliminar este servicio?" : "Delete this service?", confirm: lang === "es" ? "Sí, eliminar" : "Yes, delete", danger: true }))) return;
     startTransition(async () => {
       try {
         await deleteService(id);

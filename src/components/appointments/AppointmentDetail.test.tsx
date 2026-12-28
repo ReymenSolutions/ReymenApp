@@ -46,7 +46,7 @@ it("confirma fecha, persona y auto al cancelar desde ambos controles",async()=>{
   try {
     render(<AppointmentDetail item={{...item,vehicle:{marca:"Ford",modelo:"Fiesta",placas:"UX18"}}} timezone="America/New_York" workshop canQuote={false}/>);
     fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
-    expect(confirm.mock.calls[0][0]).toMatch(/2026[\s\S]*Cliente A[\s\S]*Fiesta · UX18/);
+    expect(confirm.mock.calls[0][0]).toMatch(/2026[\s\S]*Fiesta · UX18[\s\S]*Cliente A/);
     expect(mocks.update).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"CANCELLED"}});

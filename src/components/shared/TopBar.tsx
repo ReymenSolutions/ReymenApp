@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { roleLabel } from "@/lib/role-label";
 import { usePreferences, type Theme, type Lang } from "@/context/preferences";
 import { updateAvatar, changePassword, removeAvatar } from "@/actions/profile";
 import { startImpersonation, stopImpersonation, getPortalUsers, refreshImpersonationImage, type PortalUser } from "@/actions/impersonation";
@@ -328,7 +329,7 @@ export function TopBar({ title, onMenuClick }: TopBarProps) {
             <span className="h-2 w-2 animate-pulse rounded-full bg-amber-950 shrink-0" />
             <span>
               {t.impersonatingAs}: <strong>{session.user.name || session.user.email}</strong>
-              <span className="ml-2 text-xs opacity-75">({session.user.role})</span>
+              <span className="ml-2 text-xs opacity-75">({roleLabel(session.user.role, lang)})</span>
             </span>
           </div>
           <button
@@ -439,7 +440,7 @@ export function TopBar({ title, onMenuClick }: TopBarProps) {
               <p className="text-sm font-medium leading-none text-slate-900">
                 {session?.user?.name ?? session?.user?.email}
               </p>
-              <p className="mt-0.5 text-xs leading-none text-slate-500">{userRole}</p>
+              <p className="mt-0.5 text-xs leading-none text-slate-500">{roleLabel(userRole, lang)}</p>
             </div>
           </button>
 
@@ -463,7 +464,7 @@ export function TopBar({ title, onMenuClick }: TopBarProps) {
                   <p className="truncate text-sm font-semibold text-slate-900">{session?.user?.name ?? "—"}</p>
                   <p className="truncate text-xs text-slate-500">{session?.user?.email}</p>
                   <span className="mt-0.5 inline-block rounded bg-brand-100 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 uppercase tracking-wide">
-                    {userRole}
+                    {roleLabel(userRole, lang)}
                   </span>
                 </div>
               </div>
@@ -785,7 +786,7 @@ export function TopBar({ title, onMenuClick }: TopBarProps) {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
-                        {user.role}
+                        {roleLabel(user.role, lang)}
                       </span>
                       {impersonateLoadingId === user.id && (
                         <Loader2 className="h-4 w-4 animate-spin text-brand-600" />

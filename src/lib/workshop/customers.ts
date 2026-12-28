@@ -31,6 +31,17 @@ export async function ensureWorkshopCustomer(tx: Tx, organizationId: string, inp
   return { id: created.id, name: created.name, phone: created.phone, created: true };
 }
 
+export type PhoneOwner = { name: string | null; phone: string; customer: boolean; vehicles: string[] };
+/** De quién es ya ese teléfono en el negocio: primero el cliente del taller y, si no hay, el contacto del CRM. Null = es nuevo. */
+export async function phoneOwner(tx: Tx, organizationId: string, phone: string | null | undefined): Promise<PhoneOwner | null> {
+  const key = phoneKey(phone);
+  if (!key || key.length < 10) return null;
+  const customer = await tx.customer.findUnique({ where: { organizationId_phoneKey: { organizationId, phoneKey: key } }, select: { name: true, phone: true, workshopVehicles: { select: { marca: true, modelo: true, anio: true, placas: true }, orderBy: { createdAt: "desc" }, take: 3 } } });
+  if (customer) return { name: customer.name, phone: customer.phone, customer: true, vehicles: customer.workshopVehicles.map((v) => [v.marca, v.modelo, v.anio, v.placas].filter(Boolean).join(" ")) };
+  const lead = await tx.lead.findFirst({ where: { organizationId, phoneKey: key, deletedAt: null }, select: { name: true, phone: true }, orderBy: { createdAt: "asc" } });
+  return lead ? { name: lead.name, phone: lead.phone ?? phone!, customer: false, vehicles: [] } : null;
+}
+
 /**
  * Quien ya es contacto y vuelve a llenar un formulario del sitio (mismo teléfono y mismo nombre) usa su misma ficha. Con otro
  * nombre se crea aparte, porque el teléfono no está verificado, y el equipo lo ve en «posibles duplicados».

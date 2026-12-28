@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/modules";
+import { isWorkshopOrg, requireModule } from "@/lib/modules";
+import { templateFitsWorkshop } from "@/lib/vertical";
+import { plural } from "@/lib/workshop/format";
+import { WorkshopAutomations } from "@/components/workshop/WorkshopAutomations";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { TemplateFilters } from "@/components/portal/TemplateFilters";
 import { TemplatePackages } from "@/components/portal/TemplatePackages";
@@ -88,31 +91,36 @@ export default async function PortalTemplatesPage() {
   // same gate the install action itself already enforces server-side.
   await requireModule(orgId, "AUTOMATIONS");
 
-  const [{ templates, installedIds, packages, orgIndustry }, lang, t] = await Promise.all([
+  const [market, workshop, lang, t] = await Promise.all([
     getTemplateMarketplace(orgId),
+    isWorkshopOrg(orgId),
     getServerLang(),
     getServerT(),
   ]);
+  const { installedIds, orgIndustry } = market;
+  const fits = (row: { industry: string }) => !workshop || templateFitsWorkshop(row.industry);
+  const templates = market.templates.filter((row) => fits(row) || installedIds.includes(row.id)), packages = market.packages.filter(fits);
   const INDUSTRY_LABELS = INDUSTRY_LABELS_BY_LANG[lang];
   const CATEGORY_LABELS = lang === "es" ? CATEGORY_LABELS_ES : CATEGORY_LABELS_EN;
 
   return (
     <div>
       <PageHeader
-        title={lang === "es" ? "Templates de Automatización" : "Automation Templates"}
-        description={lang === "es" ? `${templates.length} templates disponibles · ${installedIds.length} instalados` : `${templates.length} templates available · ${installedIds.length} installed`}
+        title={lang === "es" ? "Plantillas de automatización" : "Automation Templates"}
+        description={lang === "es" ? `${plural(templates.length, "plantilla disponible", "plantillas disponibles")} · ${plural(installedIds.length, "instalada", "instaladas")}` : `${templates.length} templates available · ${installedIds.length} installed`}
       />
 
       <PortalSectionTabs tabs={getAutomationsTabs(t)} />
+      {workshop && <WorkshopAutomations organizationId={orgId} es={lang === "es"} />}
 
       <div className="info-box mb-5 rounded-lg border border-brand-100 bg-brand-50 p-4">
         <div className="flex items-start gap-3">
           <Zap className="info-box-icon h-5 w-5 text-brand-600 mt-0.5 flex-shrink-0" />
           <div>
-            <p className="info-box-title text-sm font-medium text-brand-900">{lang === "es" ? "Templates pre-construidos por Reymen" : "Pre-built templates by Reymen"}</p>
+            <p className="info-box-title text-sm font-medium text-brand-900">{lang === "es" ? "Plantillas listas de Reymen" : "Pre-built templates by Reymen"}</p>
             <p className="info-box-text text-sm text-brand-700 mt-0.5">
               {lang === "es"
-                ? "Instala un template en un clic y activa automatizaciones probadas para tu industria. Usa el buscador o los filtros de categoría para encontrar el template adecuado."
+                ? "Instala una plantilla con un clic. Usa el buscador o las categorías para encontrar la que necesitas."
                 : "Install a template in one click and activate proven automations for your industry. Use the search or category filters to find the right template."}
             </p>
           </div>

@@ -72,7 +72,7 @@ describe("Taller Wolf de punta a punta", () => {
     expect(await customers()).toHaveLength(1);
     expect(again.map((row) => row.id)).toEqual([customer.id, customer.id]);
 
-    const vehicle = await workshop.createWorkshopVehicle({ customerId: customer.id, placas: "FLU0001", marca: "Nissan", modelo: "Versa", anio: "2020", kilometrajeActual: "50000" });
+    const vehicle = await workshop.createWorkshopVehicle({ customerId: customer.id, placas: "FLU0001", marca: "Nissan", modelo: "Versa", anio: "2020", kilometrajeActual: "50000" }) as { id: string };
     const quote = await workshop.createWorkshopQuote({ creationKey: crypto.randomUUID(), vehicleId: vehicle.id, servicioTitulo: "Frenos", items: items() });
     await workshop.issueWorkshopQuote(quote.id);
     await workshop.markWorkshopQuoteSent(quote.id);
@@ -105,9 +105,10 @@ describe("Taller Wolf de punta a punta", () => {
   });
 
   it("alta de auto con cliente nuevo: el mismo teléfono reutiliza al cliente", async () => {
-    const vehicle = (phone: string, placas: string) => workshop.createWorkshopVehicle({ customerId: "", newCustomer: { name: "Cliente Mostrador", phone }, marca: "Kia", modelo: "Rio", anio: "2021", placas });
+    const vehicle = (phone: string, placas: string, phoneConfirmed = false) => workshop.createWorkshopVehicle({ phoneConfirmed, customerId: "", newCustomer: { name: "Cliente Mostrador", phone }, marca: "Kia", modelo: "Rio", anio: "2021", placas });
     await vehicle("8110000002", "FLU0002");
-    await vehicle("+52 81 1000 0002", "FLU0003");
+    expect(await vehicle("+52 81 1000 0002", "FLU0003")).toMatchObject({ owner: { name: "Cliente Mostrador", customer: true } });
+    await vehicle("+52 81 1000 0002", "FLU0003", true);
     const rows = await prisma.customer.findMany({ where: { organizationId: wolf.id, phoneKey: "8110000002" }, include: { workshopVehicles: true } });
     expect(rows).toHaveLength(1);
     expect(rows[0].workshopVehicles).toHaveLength(2);

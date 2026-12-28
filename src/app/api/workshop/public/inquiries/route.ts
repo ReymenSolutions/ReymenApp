@@ -4,6 +4,7 @@ import { clientIp } from "@/lib/client-ip";
 import { UserError } from "@/lib/user-error";
 import { getWolfLandingOrg, submitWolfInquiry, wolfInquirySchema } from "@/lib/workshop/landing";
 import { prisma } from "@/lib/prisma";
+import { recordSiteFailure } from "@/lib/workshop/bell";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
 import { phoneKey } from "@/lib/phone";
 import { normalizeWhatsapp } from "@/lib/public-api";
@@ -79,6 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof UserError) return NextResponse.json({ error: "capacity" }, { status: 422 });
+    await recordSiteFailure(org.id, "cotizar");
     console.error("[workshop/inquiry]", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500 });
   }

@@ -1,3 +1,4 @@
+import { WorkshopToday } from "@/components/workshop/WorkshopToday";
 import { daysAgoStart, getOrgTimezone } from "@/lib/business-day";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -140,10 +141,10 @@ export default async function PortalHomePage() {
 
   const numbers: { label: string; value: string; hint?: string; href: string }[] = [];
   if (sales) numbers.push({ label: t.sales, value: formatMoney(sales.today.gross), hint: t.salesCount(sales.today.count), href: "/portal/food/sales" });
-  numbers.push({ label: t.appointments, value: String(appointments), href: "/portal/appointments" });
+  if (!has("WORKSHOP")) numbers.push({ label: t.appointments, value: String(appointments), href: "/portal/appointments" });
   if (has("CRM")) numbers.push({ label: t.newClients, value: String(newClients), href: "/portal/leads" });
 
-  const name = firstNameOf(session.user.name, org?.name);
+  const name = firstNameOf((await prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true } }))?.name ?? session.user.name, org?.name);
   const greeting = `${t[dayPartIn(org?.timezone ?? "America/Mexico_City")]}${name ? `, ${name}` : ""}`;
 
   return (
@@ -169,6 +170,8 @@ export default async function PortalHomePage() {
           <ArrowRight className="h-5 w-5 flex-shrink-0 text-brand-600" />
         </Link>
       )}
+
+      <WorkshopToday organizationId={orgId} role={session.user.role} timezone={tz} es={lang !== "en"} />
 
       <section aria-labelledby="home-today" className="mb-8">
         <h2 id="home-today" className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">

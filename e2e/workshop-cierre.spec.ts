@@ -1,3 +1,4 @@
+import { officialHolidays } from "../src/lib/workshop/holidays";
 import { test, expect, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { assertFiscalDisposable, FISCAL_BROWSER_ORG as organizationId, FISCAL_BROWSER_PASSWORD, seedFiscalBrowser } from "../scripts/fixtures/workshop-fiscal-e2e";
@@ -80,7 +81,8 @@ test("cita interna con horarios reales", async ({ page }) => {
   await dialog.locator("select").nth(1).selectOption({ index: 2 });
   await dialog.locator("select").nth(2).selectOption(serviceId);
   const day = new Date(Date.now() + 4 * 86_400_000);
-  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  // Ni fin de semana ni festivo: esos días el taller no da horarios.
+  while ([0, 6].includes(day.getUTCDay()) || officialHolidays(day.getUTCFullYear()).includes(day.toISOString().slice(0, 10))) day.setUTCDate(day.getUTCDate() + 1);
   await dialog.getByLabel("Fecha").fill(day.toISOString().slice(0, 10));
   await dialog.locator("fieldset button").first().click();
   await fits(page, "cita-nueva");
@@ -109,8 +111,8 @@ test("servicio con precio aparece al cotizar", async ({ page }) => {
   await page.goto("/portal/workshop/quotes/new");
   await page.locator("select[name=vehicleId]").selectOption({ index: 1 });
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
-  const service = page.locator("select").filter({ has: page.locator("option", { hasText: "PRUEBA Afinación · $1500.00 MXN" }) });
-  await service.selectOption({ label: "PRUEBA Afinación · $1500.00 MXN" });
+  const service = page.locator("select").filter({ has: page.locator("option", { hasText: "PRUEBA Afinación · $1,500.00 MXN" }) });
+  await service.selectOption({ label: "PRUEBA Afinación · $1,500.00 MXN" });
   await expect(page.locator("input[name=servicioTitulo]")).toHaveValue("PRUEBA Afinación");
 });
 

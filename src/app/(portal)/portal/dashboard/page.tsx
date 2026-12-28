@@ -1,3 +1,4 @@
+import { WorkshopToday } from "@/components/workshop/WorkshopToday";
 import { daysAgoStart, getOrgTimezone } from "@/lib/business-day";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -39,7 +40,8 @@ async function getPortalMetrics(orgId: string) {
     prisma.lead.count({ where: { organizationId: orgId, deletedAt: null, createdAt: { gte: today } } }),
     prisma.automation.count({ where: { organizationId: orgId, status: "ACTIVE" } }),
     prisma.automation.count({ where: { organizationId: orgId, status: "ERROR" } }),
-    prisma.conversation.count({ where: { organizationId: orgId, status: "OPEN" } }),
+    // Lo mismo que se ve en Mensajes: abiertas y escaladas, sin las archivadas.
+    prisma.conversation.count({ where: { organizationId: orgId, archivedAt: null, status: { in: ["OPEN", "ESCALATED"] } } }),
     prisma.conversation.count({ where: { organizationId: orgId, status: "ESCALATED" } }),
     prisma.request.count({ where: { organizationId: orgId, status: "OPEN" } }),
     prisma.lead.findMany({
@@ -97,7 +99,7 @@ export default async function PortalDashboardPage() {
     needsAttention.push({ label: t.dashboardAutomationErrorsNote, count: metrics.automationErrors, href: "/portal/automations" });
   }
   if (hasModule("AI_WHATSAPP") && metrics.escalatedConversations > 0) {
-    needsAttention.push({ label: t.dashboardEscalatedNote, count: metrics.escalatedConversations, href: "/portal/conversations" });
+    needsAttention.push({ label: lang === "es" && metrics.escalatedConversations === 1 ? "conversación escalada sin atender" : t.dashboardEscalatedNote, count: metrics.escalatedConversations, href: "/portal/conversations" });
   }
   if (metrics.openRequests > 0) {
     needsAttention.push({ label: t.dashboardOpenRequestsNote, count: metrics.openRequests, href: "/portal/requests" });
@@ -108,9 +110,10 @@ export default async function PortalDashboardPage() {
     <div>
       <PageHeader
         title={t.dashboard}
-        description={[t.welcomeBack, firstNameOf(session.user.name, orgName?.name)].filter(Boolean).join(", ")}
+        description={[t.welcomeBack, firstNameOf((await prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true } }))?.name ?? session.user.name, orgName?.name)].filter(Boolean).join(", ")}
       />
       <ResaleCrmGlossary where="dashboard" />
+      <WorkshopToday organizationId={session.user.organizationId} role={session.user.role} timezone={await getOrgTimezone(session.user.organizationId)} es={lang === "es"} />
 
       {!onboarding.allDone && !onboarding.onboardingCompletedAt && (
         <Link

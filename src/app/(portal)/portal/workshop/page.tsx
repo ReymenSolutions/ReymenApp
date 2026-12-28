@@ -10,6 +10,12 @@ import { loadOrderProfits, type OrderProfit as OrderProfitData } from "@/lib/wor
 import { takeWorkshopOrder } from "@/actions/workshop";
 import { WorkshopGuide } from "@/components/workshop/WorkshopGuide";
 import { QuoteCorrections, OrderCorrections } from "@/components/workshop/WorkshopCorrections";
+import { WebAppointments } from "@/components/workshop/WebAppointments";
+import { SiteStatus } from "@/components/workshop/SiteStatus";
+import { siteStatus } from "@/lib/workshop/bell";
+import { CashBox } from "@/components/workshop/CashBox";
+import { listWebAppointments, webAppointmentsWhere } from "@/lib/workshop/web-appointments";
+import { mxn, plural } from "@/lib/workshop/format";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus, Wrench } from "lucide-react";
@@ -19,7 +25,7 @@ import { prisma } from "@/lib/prisma";
 import { resolvePeriod } from "@/lib/loyalty/period";
 import { WorkshopSummary } from "@/components/workshop/WorkshopSummary";
 import { PanelBoard } from "@/components/workshop/panel/PanelBoard";
-import { loadPanelBoard } from "@/lib/workshop/panel-board";
+import { boardWhere, cashState, loadPanelBoard } from "@/lib/workshop/panel-board";
 import { WorkshopPeriodFilters } from "@/components/workshop/WorkshopPeriodFilters";
 import { CreateVehicleForm } from "@/components/workshop/CreateVehicleForm";
 import { DraftVehicleForm } from "@/components/workshop/DraftVehicleForm";
@@ -37,7 +43,7 @@ import { WorkshopFilters } from "@/components/workshop/WorkshopFilters";
 import { workshopDateFilter } from "@/lib/workshop/date-filters";
 import { WorkshopContactsTable } from "@/components/workshop/WorkshopContactsTable";
 import { WorkshopSettingsForm } from "@/components/workshop/WorkshopSettingsForm";
-import { workshopPhone } from "@/lib/workshop/business";
+import { workshopBusiness } from "@/lib/workshop/business";
 import { WorkshopServices } from "@/components/workshop/WorkshopServices";
 
 type Tab = "panel" | "quotes" | "orders" | "vehicles" | "contacts" | "inventory" | "purchases" | "cash" | "settings" | "guide" | "invoices";
@@ -171,6 +177,8 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   };
   const onPending = tab.id === "quotes" && quoteView === "pending";
   const samePendingFilter = !q && !client && !vehicle && !createdAt.createdAt;
+  const webAppointmentTotal = ctx.mechanicId ? 0 : await prisma.appointment.count({ where: webAppointmentsWhere(ctx.organizationId, now) });
+  const webAppointments = onPending && !q && !client && !vehicle && webAppointmentTotal ? await listWebAppointments(prisma, ctx.organizationId, now) : [];
   const [pendingRequests, filteredCount] = await Promise.all([
     prisma.workshopLeadRequest.count({ where: pendingWhere }),
     onPending && !samePendingFilter ? prisma.workshopLeadRequest.count({ where: filteredPendingWhere }) : Promise.resolve(0),
@@ -180,10 +188,12 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   const workshopRequests = tab.id === "quotes" && quoteView === "pending"
     ? await prisma.workshopLeadRequest.findMany({ where: filteredPendingWhere, select: { id: true, vehicleId: true, vehicle:{select:{id:true,placas:true,vin:true,identificacionAlterna:true}}, viewedAt: true, createdAt: true, placas: true, marca: true, modelo: true, anio: true, kilometraje: true, servicioFalla: true, lead: { select: { id: true, name: true, phone: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (currentRequestPage - 1) * requestPageSize, take: requestPageSize })
     : [];
+  const requestOwners = new Map((workshopRequests.length ? await prisma.customer.findMany({ where: { organizationId: ctx.organizationId, phoneKey: { in: workshopRequests.map((r) => phoneKey(r.lead.phone)).filter((k): k is string => !!k) } }, select: { id: true, name: true, phoneKey: true } }) : []).map((c) => [c.phoneKey, c]));
   const settings = tab.id === "settings" && ctx.canManageFinancials
-    ? await prisma.workshopSettings.findUnique({ where: { organizationId: ctx.organizationId }, select: { vigenciaDias: true, garantiaDias: true, garantiaKm: true, telefono: true, diasCerrados: true } })
+    ? await prisma.workshopSettings.findUnique({ where: { organizationId: ctx.organizationId }, select: { vigenciaDias: true, garantiaDias: true, garantiaKm: true, diasCerrados: true, festivosAbiertos: true, avisosApagados: true } })
     : null;
-  const businessPhone = tab.id === "settings" ? await workshopPhone(ctx.organizationId) : null;
+  const site = tab.id === "settings" && ctx.canManageFinancials ? await siteStatus(ctx.organizationId, now) : null;
+  const business = tab.id === "settings" ? await workshopBusiness(ctx.organizationId) : null;
   const services = tab.id === "settings" && ctx.canManageFinancials
     ? await prisma.workshopService.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, nameEs: true, nameEn: true, costoNeto: true, precioVentaNeto: true, duracionMin: true, active: true, provisional: true }, orderBy: { nameEs: "asc" } })
     : [];
@@ -226,7 +236,9 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
     const groups = await tx.workshopCashMovement.groupBy({ by:["tipo"], where:cashWhere, _sum:{monto:true}, _count:true });
     return [movements,groups] as const;
   }, {isolationLevel:"RepeatableRead"}) : [[],[]];
-  const receivables = showCash ? await prisma.workshopWorkOrder.findMany({ where: { organizationId: ctx.organizationId, saldo: { gt: 0 }, OR: [{ estado: { notIn: ["ENTREGADA", "CANCELADA"] } }, { estado: "ENTREGADA", creditoAutorizadoEn: { not: null } }] }, select: { id: true, folio: true, saldo: true, customer: { select: { name: true, phone: true } } }, orderBy: { createdAt: "asc" }, take: 20 }) : [];
+  const receivables = showCash ? await prisma.workshopWorkOrder.findMany({ where: boardWhere(ctx.organizationId, now).receivable, select: { id: true, folio: true, saldo: true, customer: { select: { name: true, phone: true } } }, orderBy: { createdAt: "asc" }, take: 20 }) : [];
+  const cashBox = showCash ? { ...cashState(await prisma.workshopSettings.findUnique({ where: { organizationId: ctx.organizationId }, select: { cajaAbiertaEn: true, cajaCerradaEn: true } }), today.from),
+    today: ((await prisma.workshopCashMovement.aggregate({ where: { organizationId: ctx.organizationId, tipo: "INGRESO", fecha: { gte: today.from, lt: today.to } }, _sum: { monto: true } }))._sum.monto ?? 0).toString() } : null;
   const movementCount = cashGroups.reduce((sum, g) => sum + g._count, 0);
   const methodNames = es ? {EFECTIVO:"Efectivo",TRANSFERENCIA:"Transferencia",TARJETA:"Tarjeta"}
     : {EFECTIVO:"Cash",TRANSFERENCIA:"Transfer",TARJETA:"Card"};
@@ -262,12 +274,12 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
   return (
     <div className="min-w-0">
       {tab.id !== "panel" && <header className="mb-4 rounded-xl overflow-hidden border border-[#04275A] bg-gradient-to-br from-[#031738] via-[#04275A] to-[#063C82] px-5 py-6 text-white sm:px-8">
-        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#FF858C]"><Wrench aria-hidden="true" className="h-3.5 w-3.5" />Workshop · {ctx.orgName}</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">Reymen Workshop</h1>
+        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#FF858C]"><Wrench aria-hidden="true" className="h-3.5 w-3.5" />{ctx.orgName}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#FFFFFF] sm:text-4xl">{es ? "Talleres" : "Workshop"}</h1>
         <p className="mt-1 text-sm text-[#F2F4F6]/80">{es ? "Vehículos, trabajos y caja en un solo lugar" : "Vehicles, jobs and cash in one place"}</p>
       </header>}
       {tab.id === "panel" && <h1 className="sr-only">{es ? "Panel del taller" : "Workshop dashboard"}</h1>}
-      <WorkshopTabs tabs={tabs} selected={tab.id} lang={ctx.lang} pending={pendingRequests} />
+      <WorkshopTabs tabs={tabs} selected={tab.id} lang={ctx.lang} pending={pendingRequests + webAppointmentTotal} />
       <div className="space-y-5">
       {tab.id === "guide" && <WorkshopGuide es={es} canManageFinancials={ctx.canManageFinancials} mechanic={!!ctx.mechanicId}/>}
       {ctx.mechanicId && tab.id==="orders" && <MechanicDraftForm key={ctx.attemptScope} scope={ctx.attemptScope} es={es}/>}
@@ -286,10 +298,10 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
           total={technical.total} page={technical.page} pages={technical.pages} pageHref={"/portal/workshop?tab=quotes&view="+quoteView+"&dpage="}
           drafts={technical.drafts.map(d=>({id:d.id,href:"/portal/workshop/quotes/new?mechanicDraftId="+d.id+"&origin="+quoteOrigin,
             label:[d.content.vehicle,d.content.title,d.author.name,d.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})].join(" · ")}))}/>}
-        <WorkshopQuoteSections lang={ctx.lang} view={quoteView} pending={pendingRequests} />
+        <WorkshopQuoteSections lang={ctx.lang} view={quoteView} pending={pendingRequests + webAppointmentTotal} />
         {periodFilters}
         <WorkshopFilters key={pageHref(1)} lang={ctx.lang} tab="quotes" view={quoteView} values={filterValues} statusFilter={quoteView === "mine"} />
-        {quoteView === "pending" && <><WorkshopRequests origin={quoteOrigin} lang={ctx.lang} requests={workshopRequests} canManage={ctx.canManageFinancials} canReview={ctx.canPrintQuotes} now={now} />
+        {quoteView === "pending" && <><WebAppointments rows={webAppointments} total={webAppointmentTotal} timezone={ctx.timezone} es={es} /><WorkshopRequests origin={quoteOrigin} lang={ctx.lang} requests={workshopRequests.map((r) => ({ ...r, owner: requestOwners.get(phoneKey(r.lead.phone) ?? "") ?? null }))} canManage={ctx.canManageFinancials} canReview={ctx.canPrintQuotes} now={now} />
           {totalRequests > requestPageSize && <nav aria-label={es ? "Páginas de solicitudes" : "Request pages"} className="flex items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-800"><span>{es ? "Página" : "Page"} {currentRequestPage} / {Math.ceil(totalRequests / requestPageSize)} · {totalRequests}</span><div className="flex gap-2">{currentRequestPage > 1 && <Link className="rounded border border-slate-300 px-3 py-1 text-blue-800" href={pageHref(currentRequestPage - 1)}>{es ? "Anterior" : "Previous"}</Link>}{currentRequestPage * requestPageSize < totalRequests && <Link className="rounded border border-slate-300 px-3 py-1 text-blue-800" href={pageHref(currentRequestPage + 1)}>{es ? "Siguiente" : "Next"}</Link>}</div></nav>}
         </>}
       </>}
@@ -301,15 +313,16 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
           {requestPage*50<Math.max(customerCount,leadCount) && <Link href={pageHref(requestPage+1)}>{es?"Siguiente":"Next"}</Link>}
         </nav>}
       </>}
-      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopSettingsForm lang={ctx.lang} defaults={{ ...(settings ?? { vigenciaDias: 15, garantiaDias: 90, garantiaKm: 5000, diasCerrados: [] }), telefono: businessPhone ?? "" }} />}
+      {tab.id === "settings" && ctx.canManageFinancials && <WorkshopSettingsForm lang={ctx.lang} defaults={{ ...(settings ?? { vigenciaDias: 15, garantiaDias: 90, garantiaKm: 5000, diasCerrados: [], festivosAbiertos: [], avisosApagados: [] }), telefono: business?.phone ?? "", direccion: business?.address ?? "", hours: business?.hours ?? null, timezone: ctx.timezone, today: today.toDay }} />}
+      {site && <SiteStatus site={site} es={es} timezone={ctx.timezone} />}
       {tab.id === "settings" && ctx.canInvoice && <Link className="text-blue-800 underline dark:text-blue-200" href="/portal/workshop/invoices?settings=1">{es ? "Facturación · Configurar emisor sandbox" : "Invoicing · Configure sandbox issuer"}</Link>}
       {tab.id === "settings" && ctx.canManageFinancials && <WorkshopServices lang={ctx.lang} services={services.map((service) => ({ ...service, costoNeto: service.costoNeto?.toFixed(2) ?? "", precioVentaNeto: service.precioVentaNeto?.toFixed(2) ?? "", duracionMin: service.duracionMin?.toString() ?? "" }))} />}
       {tab.id === "inventory" && ctx.canManageFinancials && <CreatePartForm lang={ctx.lang} />}
       {tab.id === "inventory" && ctx.canManageFinancials && inventoryParts.length > 0 && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Existencias" : "Stock"}</h2><ul className="mt-3 divide-y divide-slate-200">{inventoryParts.slice(0,20).map((part) => { const qty = stock.get(part.id) ?? new Prisma.Decimal(0); const margin = part.precioVentaNeto.minus(part.costoNeto); return <li id={"part-"+part.id} key={part.id} className="py-3 text-sm [overflow-wrap:anywhere]"><p className="whitespace-pre-wrap font-semibold">{part.sku} · {part.nombre}</p><dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
         <div><dt className="text-xs text-slate-500">{es ? "Existencia" : "Stock"}</dt><dd className={qty.lt(part.stockMinimo) ? "font-semibold text-red-700" : "font-semibold"}>{qty.toString()} {part.unidad}</dd></div>
-        <div><dt className="text-xs text-slate-500">{es ? "Costo sin IVA" : "Cost before tax"}</dt><dd>${part.costoNeto.toFixed(2)}</dd></div>
-        <div><dt className="text-xs text-slate-500">{es ? "Precio sin IVA" : "Price before tax"}</dt><dd>${part.precioVentaNeto.toFixed(2)}</dd></div>
-        <div><dt className="text-xs text-slate-500">{es ? "Margen" : "Margin"}</dt><dd className={margin.lt(0) ? "text-red-700" : undefined}>${margin.toFixed(2)}{part.precioVentaNeto.gt(0) ? ` · ${margin.div(part.precioVentaNeto).mul(100).toFixed(0)}%` : ""}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Costo sin IVA" : "Cost before tax"}</dt><dd>{mxn(part.costoNeto)}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Precio sin IVA" : "Price before tax"}</dt><dd>{mxn(part.precioVentaNeto)}</dd></div>
+        <div><dt className="text-xs text-slate-500">{es ? "Margen" : "Margin"}</dt><dd className={margin.lt(0) ? "text-red-700" : undefined}>{mxn(margin)}{part.precioVentaNeto.gt(0) ? ` · ${margin.div(part.precioVentaNeto).mul(100).toFixed(0)}%` : ""}</dd></div>
       </dl></li>; })}</ul></section>}
       {tab.id === "inventory" && ctx.canManageFinancials && <nav className="flex flex-wrap gap-4 p-3">
         {requestPage > 1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
@@ -317,17 +330,18 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
         {inventoryParts.length > 20 && <Link href={pageHref(requestPage+1)}>{es?"Siguiente":"Next"}</Link>}
       </nav>}
       {tab.id === "purchases" && ctx.canManageFinancials && <div id="new-purchase"><CreatePurchaseForm scope={ctx.attemptScope} key={ctx.attemptScope + query.view} initiallyPaid={query.view === "paid"} lang={ctx.lang} parts={purchaseParts.map((part) => ({ ...part, precioVentaNeto: part.precioVentaNeto.toString(), costoNeto: part.costoNeto.toString() }))} /></div>}
-      {purchases.length > 0 && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Compras" : "Purchases"}</h2><ul className="mt-3 divide-y divide-slate-200">{purchases.map((purchase) => <li id={"purchase-"+purchase.id} key={purchase.id} className="flex justify-between gap-2 py-2 text-sm"><span>{purchase.proveedor} · {purchase.fecha.toLocaleDateString(es ? "es-MX" : "en-US")}</span><span>${purchase.total.toFixed(2)} MXN</span></li>)}</ul></section>}
+      {purchases.length > 0 && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? "Compras" : "Purchases"}</h2><ul className="mt-3 divide-y divide-slate-200">{purchases.map((purchase) => <li id={"purchase-"+purchase.id} key={purchase.id} className="flex justify-between gap-2 py-2 text-sm"><span>{purchase.proveedor} · {purchase.fecha.toLocaleDateString(es ? "es-MX" : "en-US")}</span><span>{mxn(purchase.total)}</span></li>)}</ul></section>}
+      {cashBox && <CashBox es={es} cash={cashBox} timezone={ctx.timezone} />}
       {showCash && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
         <h2 className="font-semibold">{query.status === "income" ? (es?"Reporte de ingresos":"Income report") : (es?"Movimientos de caja":"Cash movements")}</h2>
-        <p>{movementCount} {es?"movimientos con los filtros actuales":"transactions matching these filters"}</p>
+        <p className="text-sm text-slate-700">{preset ? (es ? "Del periodo elegido arriba" : "For the period chosen above") : query.from || query.to ? (es ? "De las fechas elegidas" : "For the chosen dates") : (es ? "De todas las fechas" : "All dates")}: {es ? plural(movementCount, "movimiento", "movimientos") : plural(movementCount, "transaction", "transactions")}</p>
         {cashGroups.map(group=><p key={group.tipo} className="font-bold">
-          {group.tipo==="INGRESO" ? (es?"Ingresos":"Income") : (es?"Egresos":"Expenses")} · ${group._sum.monto?.toFixed(2)} MXN</p>)}
+          {group.tipo==="INGRESO" ? (es?"Ingresos":"Income") : (es?"Egresos":"Expenses")} · {mxn(group._sum.monto)}</p>)}
         {!cashRows.length && <p>{movementCount ? (es?"Sin movimientos en esta página.":"No transactions on this page.") : (es?"Aún no hay movimientos con estos filtros. Aquí aparecen los pagos de las órdenes y las compras pagadas.":"No transactions match these filters yet. Order payments and paid purchases appear here.")}</p>}
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
           <h3 className="font-semibold">{es?"Órdenes por cobrar":"Orders to collect"}</h3>
           {receivables.length ? <ul className="mt-1 divide-y divide-slate-200">{receivables.map(order=><li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span>{order.folio} · {order.customer.name ?? order.customer.phone} · {es?"saldo":"balance"} ${order.saldo.toFixed(2)} MXN</span>
+            <span>{order.folio} · {order.customer.name ?? order.customer.phone} · {es?"saldo":"balance"} {mxn(order.saldo)}</span>
             <Link className="font-semibold text-blue-800 underline" href={`/portal/workshop?tab=orders&orderId=${order.id}#order-${order.id}`}>{es?"Registrar pago":"Record payment"}</Link>
           </li>)}</ul> : <p className="mt-1">{es?"No hay órdenes con saldo pendiente.":"No orders with a pending balance."}</p>}
         </div>
@@ -336,7 +350,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
           <strong> · {m.workOrder?.organizationId === ctx.organizationId ? m.workOrder.folio :
             m.purchase?.organizationId === ctx.organizationId && m.purchase.folioProveedor || (es?"Sin folio":"No reference")}</strong>
           <div>{m.concepto} · {methodNames[m.metodo]}</div>
-          <b>{m.tipo==="EGRESO"?"−":"+"}${m.monto.toFixed(2)} MXN</b>
+          <b>{m.tipo==="EGRESO"?"−":"+"}{mxn(m.monto)}</b>
         </li>)}</ul>
         <nav className="flex flex-wrap justify-between gap-3 text-sm">
           {requestPage>1 && <Link href={pageHref(requestPage-1)}>{es?"Anterior":"Previous"}</Link>}
@@ -344,8 +358,8 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
           {movementCount>requestPage*cashPageSize && <Link href={pageHref(requestPage+1)}>{es?"Siguiente":"Next"}</Link>}
         </nav>
       </section>}
-      {tab.id === "quotes" && quoteView === "mine" && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><div className="space-y-3">{query.quoteId && <><Link href="/portal/workshop?tab=quotes&view=mine" className="underline">{es?"Volver a mis cotizaciones":"Back to my quotes"}</Link><h2 className="text-xl font-semibold">{es?"4 / 4 · Enviar por WhatsApp":"4 / 4 · Send via WhatsApp"}</h2></>}{quotes.map((quote) => <article key={quote.id} className="rounded-card border border-slate-200 p-4 text-sm text-slate-800 shadow-card"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-slate-500">{es ? "Folio / cliente" : "Number / customer"}</span><p className="font-semibold">{quote.folio || (es ? "Borrador sin folio" : "Draft without number")}</p><p>{quote.customer.name || quote.customer.phone}</p></div><div><span className="text-xs text-slate-500">{es ? "Vehículo / servicio" : "Vehicle / service"}</span><p>{quote.vehicle.marca} {quote.vehicle.modelo} {quote.vehicle.anio} · {vehicleLabel(quote.vehicle,es)}</p><p className="font-medium">{quote.servicioTitulo}</p></div><div><span className="text-xs text-slate-500">{es ? "Vigencia / fecha" : "Validity / date"}</span><p>{validityLabel(quote.enviadaEn, quote.vigenciaDias, now, es)}</p><p>{quote.createdAt.toLocaleDateString(es ? "es-MX" : "en-US")}</p></div><div><span className="text-xs text-slate-500">{es ? "Estado / total" : "Status / total"}</span><p className="font-semibold">{quote.estado}</p><p>${Number(quote.total).toFixed(2)} MXN · {quote.incluyeIva ? (es ? "con IVA" : "with VAT") : (es ? "sin IVA" : "without VAT")}</p></div></div>{quote.cierreMotivo && <p className="mt-2">{es?"Cancelada":"Canceled"} · {quote.cierreMotivo}</p>}{ctx.canManageFinancials && <QuoteCorrections origin={quoteOrigin} scope={ctx.attemptScope} id={quote.id} es={es} draft={quote.estado==="BORRADOR" && !quote.folio} closed={!!quote.cerradaEn} converted={!!quote.workOrder}/>}
-{!quote.incluyeIva && quote.workOrder?.facturaSolicitada && <p className="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{es ? "El cliente solicitó factura y esta cotización está sin IVA. Revisa antes de continuar." : "The customer requested an invoice and this quote has no VAT. Review before proceeding."}</p>}<div className="mt-3 space-y-2 border-t border-slate-200 pt-3">{ctx.canManageFinancials && quote.estado === "BORRADOR" && !quote.folio && (!quote.vehicle.placas || quote.vehicle.kilometrajeActual === null) &&
+      {tab.id === "quotes" && quoteView === "mine" && <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><div className="space-y-3">{query.quoteId && <><Link href="/portal/workshop?tab=quotes&view=mine" className="underline">{es?"Volver a mis cotizaciones":"Back to my quotes"}</Link><h2 className="text-xl font-semibold">{es?"4 / 4 · Enviar por WhatsApp":"4 / 4 · Send via WhatsApp"}</h2></>}{quotes.map((quote) => <article key={quote.id} className="rounded-card border border-slate-200 p-4 text-sm text-slate-800 shadow-card"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-slate-500">{es ? "Folio / cliente" : "Number / customer"}</span><p className="font-semibold">{quote.folio || (es ? "Borrador sin folio" : "Draft without number")}</p><p>{quote.customer.name || quote.customer.phone}</p></div><div><span className="text-xs text-slate-500">{es ? "Vehículo / servicio" : "Vehicle / service"}</span><p>{quote.vehicle.marca} {quote.vehicle.modelo} {quote.vehicle.anio} · {vehicleLabel(quote.vehicle,es)}</p><p className="font-medium">{quote.servicioTitulo}</p></div><div><span className="text-xs text-slate-500">{es ? "Vigencia / fecha" : "Validity / date"}</span><p>{validityLabel(quote.enviadaEn, quote.vigenciaDias, now, es)}</p><p>{quote.createdAt.toLocaleDateString(es ? "es-MX" : "en-US")}</p></div><div><span className="text-xs text-slate-500">{es ? "Estado / total" : "Status / total"}</span><p className="font-semibold">{quote.estado}</p><p>{mxn(quote.total)} · {quote.incluyeIva ? (es ? "con IVA" : "with VAT") : (es ? "sin IVA" : "without VAT")}</p></div></div>{quote.cierreMotivo && <p className="mt-2">{es?"Cancelada":"Canceled"} · {quote.cierreMotivo}</p>}{ctx.canManageFinancials && <QuoteCorrections origin={quoteOrigin} scope={ctx.attemptScope} id={quote.id} es={es} draft={quote.estado==="BORRADOR" && !quote.folio} closed={!!quote.cerradaEn} converted={!!quote.workOrder}/>}
+{ctx.canInvoice && !quote.incluyeIva && quote.workOrder?.facturaSolicitada && <p className="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{es ? "El cliente solicitó factura y esta cotización está sin IVA. Revisa antes de continuar." : "The customer requested an invoice and this quote has no VAT. Review before proceeding."}</p>}<div className="mt-3 space-y-2 border-t border-slate-200 pt-3">{ctx.canManageFinancials && quote.estado === "BORRADOR" && !quote.folio && (!quote.vehicle.placas || quote.vehicle.kilometrajeActual === null) &&
   <DraftVehicleForm es={es} quoteId={quote.id} quoteVersion={quote.updatedAt.toISOString()} vehicleVersion={quote.vehicle.updatedAt.toISOString()}
     missingPlates={!quote.vehicle.placas} missingMileage={quote.vehicle.kilometrajeActual===null}
     identifier={quote.vehicle.vin || quote.vehicle.identificacionAlterna} plateReason={quote.sinPlacasMotivo} mileageReason={quote.odometroMotivo} />}
@@ -353,7 +367,7 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
       {ctx.mechanicId && tab.id === "orders" && !rows.length && <p>{es?"No tienes trabajos asignados.":"You have no assigned jobs."}</p>}
       {tab.id==="vehicles" && q && !rows.length && <p id="workshop-results">{es?"No encontramos autos con esos datos.":"No vehicles matched your search."}</p>}
       {rows.length > 0 ? <section id="workshop-results" className="rounded-card border border-slate-200 bg-white p-4 shadow-card"><h2 className="font-semibold">{es ? tab.es : tab.en}</h2><ul className="mt-3 divide-y divide-slate-200">{rows.map((row) => <li id={`order-${row.id}`} key={row.id} className="py-3 text-sm text-slate-700">{"folio" in row ? <><strong className="block text-base text-slate-900">{row.folio} · {vehicleLabel(row.vehicle,es)} · {row.customer.name ?? (es ? "Cliente" : "Customer")}</strong>{!ctx.mechanicId && <Link href={`/portal/workshop/vehicles/${row.vehicle.id}`} className="mt-1 inline-block text-xs font-semibold text-blue-800 underline">{es ? "Ver historial y revisiones recomendadas" : "View history and suggested checks"}</Link>}{row.photos.length>0 && <details><summary>{es?"Fotos de la orden":"Order photos"} ({row.photos.length})</summary>{row.photos.map((photo,i)=><a key={photo.id} className="mr-3 inline-block py-2 underline" target="_blank" rel="noopener noreferrer" href={`/api/workshop/photos/${photo.id}`}>{photo.phase==="RECEPCION"?(es?"Antes":"Before"):photo.phase==="ENTREGA"?(es?"Después":"After"):(es?"Proceso":"In progress")} · {i+1}</a>)}</details>}{query.review==="cancel" && ctx.canManageFinancials && "items" in row && <section className="my-3 rounded border p-3"><h3 className="font-semibold">{es?"Revisar cancelación":"Review cancellation"}</h3><p>{row.diagnostico} · {row.estado}</p><p>{es?"Conceptos autorizados":"Authorized items"}: {row.items?.map(i=>i.cantidad+" × "+i.concepto).join(", ")}</p><p>{es?"Movimientos de inventario registrados":"Inventory movements recorded"}: {row.inventoryMovements?.length ? (es?"Sí":"Yes") : (es?"No":"No")}</p></section>}
-      {"anticipo" in row && row.anticipo?.gt(0) && <p>{es?"Pagos recibidos":"Payments received"}: ${row.anticipo.toFixed(2)} MXN</p>}
+      {"anticipo" in row && row.anticipo?.gt(0) && <p>{es?"Pagos recibidos":"Payments received"}: {mxn(row.anticipo)}</p>}
       {profitByOrder.get(row.id) && <OrderProfit profit={profitByOrder.get(row.id)!} es={es} />}
       {ctx.canManageFinancials && row.photos.length > 0 && <BeforeAfterShare orderId={row.id} folio={row.folio} photos={row.photos} es={es} />}
       {ctx.mechanicId && <MechanicPaymentNotice id={row.id} es={es} notices={(row.paymentNotices ?? []).map(notice => ({
@@ -361,11 +375,11 @@ export default async function WorkshopPage({ searchParams }: { searchParams: Pro
         when: notice.createdAt.toLocaleString(es ? "es-MX" : "en-US", { timeZone: ctx.timezone }),
       }))}/>}
       {dismissed.filter(n=>n.orderId===row.id && n.reviewedAt).map(n=><details key={n.id}>
-        <summary>{es?"Aviso descartado":"Dismissed notice"} · ${n.amount.toFixed(2)} · {n.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}</summary>
+        <summary>{es?"Aviso descartado":"Dismissed notice"} · {mxn(n.amount)} · {n.createdAt.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}</summary>
         <ReviewNotice id={n.id} es={es} folio={row.folio} amount={n.amount.toFixed(2)} correctionVersion={n.reviewedAt!.toISOString()}/>
       </details>)}
       {ctx.canManageFinancials && "updatedAt" in row && row.updatedAt && <OrderCorrections es={es} order={{id:row.id,version:row.updatedAt.toISOString(),state:row.estado,paid:row.anticipo?.toFixed(2)??"0",balance:row.saldo?.toFixed(2)??"0",reason:row.cancelacionMotivo??null,retained:row.importeAcordadoCancelacion?.toFixed(2)??null,movements:(row.inventoryMovements??[]).map(m=>({id:m.id,name:("part" in m ? (m.part as {nombre:string}).nombre : authorizedLineParts.find(p=>p.id===m.partId)?.nombre) ?? m.partId,quantity:m.cantidad.toString()})),payments:(row.cashMovements??[]).map(p=>({id:p.id,type:p.tipo,amount:p.monto.toFixed(2),method:p.metodo,description:p.concepto,when:p.fecha.toLocaleString(es?"es-MX":"en-US",{timeZone:ctx.timezone})}))}}/>}
-<>{ctx.canInvoice && ["LISTA_PARA_ENTREGA","ENTREGADA"].includes(row.estado) && <Link className="my-2 inline-block rounded-lg bg-blue-700 px-4 py-2 text-white" href={`/portal/workshop/invoices?orderId=${row.id}`}>{es ? "Facturar · Sandbox" : "Invoice · Sandbox"}</Link>}</><OrderOperations folio={row.folio} creditTerms={row.creditoAutorizadoNota} version={row.updatedAt.toISOString()} scope={ctx.attemptScope} quoteId={row.quoteId} canCollectDelivered={"creditoAutorizadoEn" in row && !!row.creditoAutorizadoEn} id={row.id} estado={row.estado} kilometrajeIngreso={row.kilometrajeIngreso} nivelCombustible={row.nivelCombustible} fallaReportada={row.fallaReportada} diagnostico={row.diagnostico} reason={row.motivoOdometro} checklist={{ sinDanos:checklistField(row.checklistRecepcion, "sinDanos"), danosPrevios: checklistField(row.checklistRecepcion, "danosPrevios"), testigos: checklistField(row.checklistRecepcion, "testigos"), pertenencias: checklistField(row.checklistRecepcion, "pertenencias") }} saldo={balanceByOrder.get(row.id)} facturaSolicitada={invoiceByOrder.get(row.id)} canManageFinancials={ctx.canManageFinancials} lang={ctx.lang} />{ctx.canManageFinancials && ["DIAGNOSTICO", "EN_REPARACION"].includes(row.estado) && <AddAuthorizedLine orderId={row.id} parts={authorizedLineParts} lang={ctx.lang} />}</> : <Link href={`/portal/workshop/vehicles/${row.id}`} className="font-medium text-blue-800 underline">{vehicleLabel(row,es)} · {row.marca ?? ""} {row.modelo ?? ""} · {row.vin ?? "—"}</Link>}</li>)}</ul></section>
+<>{ctx.canInvoice && ["LISTA_PARA_ENTREGA","ENTREGADA"].includes(row.estado) && <Link className="my-2 inline-block rounded-lg bg-blue-700 px-4 py-2 text-white" href={`/portal/workshop/invoices?orderId=${row.id}`}>{es ? "Facturar · Sandbox" : "Invoice · Sandbox"}</Link>}</><OrderOperations folio={row.folio} creditTerms={row.creditoAutorizadoNota} version={row.updatedAt.toISOString()} scope={ctx.attemptScope} quoteId={row.quoteId} canCollectDelivered={"creditoAutorizadoEn" in row && !!row.creditoAutorizadoEn} id={row.id} estado={row.estado} kilometrajeIngreso={row.kilometrajeIngreso} nivelCombustible={row.nivelCombustible} fallaReportada={row.fallaReportada} diagnostico={row.diagnostico} reason={row.motivoOdometro} checklist={{ sinDanos:checklistField(row.checklistRecepcion, "sinDanos"), danosPrevios: checklistField(row.checklistRecepcion, "danosPrevios"), testigos: checklistField(row.checklistRecepcion, "testigos"), pertenencias: checklistField(row.checklistRecepcion, "pertenencias") }} saldo={balanceByOrder.get(row.id)} facturaSolicitada={ctx.canInvoice ? invoiceByOrder.get(row.id) : undefined} canManageFinancials={ctx.canManageFinancials} lang={ctx.lang} />{ctx.canManageFinancials && ["DIAGNOSTICO", "EN_REPARACION"].includes(row.estado) && <AddAuthorizedLine orderId={row.id} parts={authorizedLineParts} lang={ctx.lang} />}</> : <Link href={`/portal/workshop/vehicles/${row.id}`} className="font-medium text-blue-800 underline">{vehicleLabel(row,es)} · {row.marca ?? ""} {row.modelo ?? ""} · {row.vin ?? "—"}</Link>}</li>)}</ul></section>
       : !ctx.mechanicId && tab.id !== "guide" && tab.id !== "cash" && tab.id !== "panel" && tab.id !== "quotes" && tab.id !== "vehicles" && tab.id !== "contacts" && tab.id !== "settings" && emptySection && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">{emptySection}</div>}
       </div>
     </div>

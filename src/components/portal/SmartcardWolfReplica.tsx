@@ -217,7 +217,7 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
                 <span style={{ fontSize: 17, fontWeight: 700 }}>{t("Cómo llegar", "Get directions")}</span>
               </span>
             )}
-            <p style={line(9.5, "#B4B5BC", 8.2)}>{t("Garantía 90 días / 5,000 km • Factura bajo demanda", "90-day / 5,000 km warranty • Invoice on request")}</p>
+            {data.warranty && <p style={line(9.5, "#B4B5BC", 8.2)}>{data.warranty}</p>}
             <p style={line(11, "#B3B4BB", 13.5)}>
               {t("Creado con Reymen", "Made with Reymen")} • v{WOLF_TEMPLATE_VERSION} • {t("Reportar problema", "Report a problem")}
             </p>

@@ -1,4 +1,5 @@
 "use client";
+import { mxn } from "@/lib/workshop/format";
 import { recoverWorkshopPayment } from "@/actions/workshop";
 import { useWorkshopAttempt } from "./useWorkshopAttempt";
 
@@ -11,7 +12,7 @@ export function PaymentReceipt({ attempt, es, balance }: { attempt: ReturnType<t
   if (attempt.failed) return <button onClick={attempt.retry}>{es ? "Consultar el último pago" : "Check last payment"}</button>;
   if (!attempt.receipt) return null;
   return <div className="flex flex-wrap items-center gap-2 break-words rounded-lg border p-2 text-sm">
-    <p role="status">{es ? "Pago registrado" : "Payment recorded"} · {attempt.receipt.label} · {es ? "Saldo" : "Balance"} ${balance}</p>
+    <p role="status">{es ? "Pago registrado" : "Payment recorded"} · {attempt.receipt.label} · {es ? "Saldo" : "Balance"} {mxn(balance)}</p>
     {Number(balance) > 0 && <button className="rounded-md border p-2 font-semibold" onClick={attempt.another}>
       {es ? "Registrar otro abono" : "Record another payment"}
     </button>}

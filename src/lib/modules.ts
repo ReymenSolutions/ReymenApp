@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "./prisma";
 import type { PlatformModule } from "@prisma/client";
 import { UserError } from "./user-error";
-import { mayBelongToOtherVertical, modulesForVertical } from "./vertical";
+import { isWorkshopBusiness, mayBelongToOtherVertical, modulesForVertical } from "./vertical";
 
 /**
  * Commercial module entitlements — distinct from RBAC (permissions.ts,
@@ -89,6 +89,15 @@ export async function requireModule(organizationId: string, module: PlatformModu
   if (!(await hasModule(organizationId, module))) {
     redirect("/portal/dashboard");
   }
+}
+
+/** ¿Es un taller? Decide qué sugerencias, plantillas y diseños de otros giros no se le muestran. */
+export async function isWorkshopOrg(organizationId: string): Promise<boolean> {
+  const [org, rows] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: organizationId }, select: { industry: true } }),
+    prisma.organizationModule.findMany({ where: { organizationId, status: "ACTIVE" }, select: { module: true } }),
+  ]);
+  return isWorkshopBusiness(org?.industry, rows.map((row) => row.module));
 }
 
 export async function getEnabledModules(organizationId: string): Promise<PlatformModule[]> {

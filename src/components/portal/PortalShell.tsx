@@ -3,6 +3,8 @@
 import { Suspense } from "react";
 import { NavigationProgress } from "@/components/shared/NavigationProgress";
 import { ScrollMemory } from "@/components/shared/ScrollMemory";
+import { ConfirmHost } from "@/components/ui/confirm";
+import { usePreferences } from "@/context/preferences";
 import { PullToRefresh } from "@/components/shared/PullToRefresh";
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -29,6 +31,7 @@ interface PortalShellProps {
 export function PortalShell({ aiCenterEnabled = false, orgName, orgLogoUrl, enabledModules, pendingConversations, children }: PortalShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const { lang } = usePreferences();
   useEffect(() => { setMobileOpen(false); }, [pathname]);
   useEffect(() => {
     const close = () => setMobileOpen(false);
@@ -60,6 +63,7 @@ export function PortalShell({ aiCenterEnabled = false, orgName, orgLogoUrl, enab
             <NavigationProgress />
           </Suspense>
           <PullToRefresh>{children}</PullToRefresh>
+          <ConfirmHost lang={lang} />
         </main>
       </div>
     </div>

@@ -17,9 +17,9 @@ export function WorkshopFilters({ lang, tab, view, values, statusFilter = false 
   if (view) clear.set("view", view);
   for (const key of ["p", "from", "to"] as const) if (values[key]) clear.set(key, values[key]);
   const searchPlaceholder = {
-    quotes: statusFilter ? (es ? "Folio, servicio, placa o cliente" : "Number, service, plate or customer") : (es ? "Servicio, cliente o teléfono" : "Service, customer or phone"),
+    quotes: statusFilter ? (es ? "Folio, placa o cliente" : "Number, service, plate or customer") : (es ? "Servicio o cliente" : "Service, customer or phone"),
     orders: es ? "Folio o falla" : "Number or reported issue",
-    vehicles: es ? "Marca, modelo, placa o VIN" : "Make, model, plate or VIN",
+    vehicles: es ? "Marca, placa o VIN" : "Make, model, plate or VIN",
     contacts: es ? "Nombre o teléfono" : "Name or phone",
     inventory: es ? "SKU o refacción" : "SKU or part",
     purchases: es ? "Proveedor o folio" : "Supplier or number",

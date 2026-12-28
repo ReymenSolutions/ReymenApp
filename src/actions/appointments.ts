@@ -1,5 +1,6 @@
 "use server";
 
+import { syncAppointmentTask } from "@/lib/workshop/auto-tasks";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -222,6 +223,7 @@ export async function rescheduleAppointment(data: z.infer<typeof rescheduleSchem
     resourceId: existing.id,
     metadata: { fromStart: existing.startTime, toStart: start },
   });
+  await syncAppointmentTask(organizationId, existing.id);
 
   revalidatePath("/portal/appointments");
   return { success: true, remindCustomer };
@@ -286,6 +288,7 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
     });
   }
 
+  await syncAppointmentTask(organizationId, appointmentId);
   revalidatePath("/portal/appointments");
   return { success: true, remindCustomer };
 }

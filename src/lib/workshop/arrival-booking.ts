@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { syncAppointmentTask } from "@/lib/workshop/auto-tasks";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -90,8 +91,9 @@ export async function bookArrival(raw: ArrivalBookingInput, now=new Date()) {
       const lead=known??await tx.lead.create({data:{organizationId:orgId,name:data.name,phone,phoneKey:phoneKey(phone),source:data.source==="smartcard"?"smartcard":"landing",tags:["workshop","appointment"],doNotContact:true,metadata:{channel:data.source,landing:"taller-wolf",vehicle,servicioFalla:data.notes||"Visita al taller",consent}},select:{id:true}});
       const appointment=await tx.appointment.create({data:{organizationId:orgId,leadId:lead.id,serviceId:config.service.id,title:"Visita al taller · recepción",description:["Horario de llegada. No garantiza atención inmediata ni inicio de reparación.",data.notes,[vehicle.marca,vehicle.modelo,vehicle.placas].filter(Boolean).join(" · ")].filter(Boolean).join("\n"),startTime:start,endTime:new Date(start.getTime()+config.service.durationMinutes*60_000),status:"SCHEDULED",source:data.source==="smartcard"?"wolf_smartcard":"wolf_web",metadata:{requestKey:data.requestKey,payloadHash:digest,vehicle,consent}},select:{id:true}});
       await tx.auditLog.create({data:{organizationId:orgId,action:"workshop.arrival_booked",resource:"Appointment",resourceId:appointment.id,metadata:{source:data.source}}});
-      return {success:true,startsAt:start.toISOString(),created:true,newLead:!known};
+      return {success:true,startsAt:start.toISOString(),created:true,newLead:!known,id:appointment.id};
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:15000,timeout:30000});
+    if("id" in result&&result.id)await syncAppointmentTask(orgId,result.id);
     if(result.created)await Promise.all([recordMetric(orgId,METRIC_KEYS.APPOINTMENTS_BOOKED,1,now),...(result.newLead?[recordMetric(orgId,METRIC_KEYS.LEADS_CAPTURED,1,now)]:[])]);
     return {success:result.success,startsAt:result.startsAt};
   } catch (error) {

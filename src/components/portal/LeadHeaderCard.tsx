@@ -10,6 +10,7 @@ import { formatPhone } from "@/lib/phone";
 import { getErrorMessage } from "@/lib/user-error";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { LeadStatus } from "@prisma/client";
+import { askConfirm } from "@/components/ui/confirm";
 
 const STATUSES: LeadStatus[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"];
 
@@ -104,7 +105,7 @@ export function LeadHeaderCard({ lead, canUpdateStatus, canDelete }: Props) {
   }
 
   async function remove() {
-    if (!confirm(c.confirmDelete)) return;
+    if (!(await askConfirm({ title: c.confirmDelete, confirm: c.delete, danger: true }))) return;
     setBusy(true);
     try {
       await deleteLead(lead.id);
