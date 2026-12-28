@@ -154,7 +154,7 @@ export function InboxClient({ items, tab, folder, query, pending, initialId }: {
         </h1>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
           {t.subtitle}
-          <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+          <span className="inline-flex items-center gap-1 text-xs text-slate-600">
             <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" /> {t.legend}
           </span>
         </p>

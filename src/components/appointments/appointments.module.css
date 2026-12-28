@@ -1,5 +1,6 @@
 .root {
   --accent:#3169ff;
+  --accent-ink:#1d4ed8;
   --surface:#fff;
   --page:#f3f6fb;
   --ink:#15223b;
@@ -19,6 +20,7 @@
   margin:auto
 }
 :global(.dark) .root {
+  --accent-ink:#93b4ff;
   --surface:#121d33;
   --page:#080f1d;
   --ink:#eef3ff;
@@ -322,7 +324,7 @@
   color:var(--muted)
 }
 .cardFooter a,.back {
-  color:var(--accent);
+  color:var(--accent-ink);
   font-weight:700
 }
 .count {

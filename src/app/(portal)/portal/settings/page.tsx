@@ -133,7 +133,7 @@ export default async function PortalSettingsPage() {
                 ))}
               </ul>
             )}
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-600">
               {lang === "es" ? "Tu plan incluye" : "Your plan includes"}: {planModules.map((m) => getModuleLabel(lang)[m]).join(", ")}
             </p>
             {canManageBilling && <SubscriptionStatus view={billing} lang={lang} />}
@@ -171,14 +171,14 @@ export default async function PortalSettingsPage() {
                         <p className="text-sm font-medium text-slate-900">
                           {isCurrentUser ? <OwnNameForm name={user.name ?? ""} /> : user.name ?? t.noName}
                           {isCurrentUser && (
-                            <span className="ml-1.5 text-xs text-slate-400">{t.you}</span>
+                            <span className="ml-1.5 text-xs text-slate-600">{t.you}</span>
                           )}
                         </p>
                         <Badge variant={isOwner ? "default" : "secondary"} className="text-xs">
                           {roleLabel(user.role, lang)}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-400">{user.email}</p>
+                      <p className="text-xs text-slate-600">{user.email}</p>
                     </div>
                     {canManageTeam && !isCurrentUser && !isOwner && (
                       <div className="flex items-center gap-1">

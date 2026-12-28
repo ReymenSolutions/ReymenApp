@@ -444,12 +444,16 @@
 
   /* ---------- Abierto / cerrado (hora de Monterrey) ---------- */
   var status = $("#status"), statusText = $("#status-text");
-  var HOURS = { 1: [9, 19], 2: [9, 19], 3: [9, 19], 4: [9, 19], 5: [9, 19], 6: [9, 15] };
-  var fmt = function (h) { return (h > 12 ? h - 12 : h) + ":00 " + (h >= 12 ? "pm" : "am"); };
+  // Horario y dirección los manda el sistema (loadBusiness). Lo escrito aquí y en el HTML es el respaldo si no contesta.
+  var HOURS = { 1: [[9, 19]], 2: [[9, 19]], 3: [[9, 19]], 4: [[9, 19]], 5: [[9, 19]], 6: [[9, 15]] }, business = null;
+  var fmt = function (h) {
+    var hour = Math.floor(h), minute = Math.round((h - hour) * 60);
+    return (hour % 12 || 12) + ":" + (minute < 10 ? "0" : "") + minute + " " + (hour % 24 >= 12 ? "pm" : "am");
+  };
   function nowMty() {
     var parts = {};
     try {
-      new Intl.DateTimeFormat("en-US", { timeZone: "America/Monterrey", weekday: "short", hour: "numeric", minute: "numeric", hour12: false })
+      new Intl.DateTimeFormat("en-US", { timeZone: (business && business.timezone) || "America/Monterrey", weekday: "short", hour: "numeric", minute: "numeric", hour12: false })
         .formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
     } catch (e) { return null; }
     return { day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday), h: (+parts.hour % 24) + (+parts.minute) / 60 };
@@ -459,20 +463,98 @@
     if (!n) return;
     $$("#hours [data-days]").forEach(function (el) { el.classList.toggle("today", el.getAttribute("data-days").split(",").indexOf(String(n.day)) > -1); });
     if (!status || !statusText) return;
-    var today = HOURS[n.day], open = today && n.h >= today[0] && n.h < today[1];
-    status.classList.toggle("open", !!open);
-    if (open) { statusText.innerHTML = "<strong>" + t("open") + "</strong> · " + t("closes") + " " + fmt(today[1]); return; }
+    var today = HOURS[n.day] || [], now = today.filter(function (r) { return n.h >= r[0] && n.h < r[1]; })[0], later = today.filter(function (r) { return n.h < r[0]; })[0];
+    status.classList.toggle("open", !!now);
+    if (now) { statusText.innerHTML = "<strong>" + t("open") + "</strong> · " + t("closes") + " " + fmt(now[1]); return; }
     var label;
-    if (today && n.h < today[0]) label = t("today") + " " + fmt(today[0]);
+    if (later) label = t("today") + " " + fmt(later[0]);
     else {
-      var d = n.day;
-      do { d = (d + 1) % 7; } while (!HOURS[d]);
-      label = d === (n.day + 1) % 7 ? t("tomorrow") + " " + fmt(HOURS[d][0]) : t("on") + " " + t("days")[d] + " " + t("at") + " " + fmt(HOURS[d][0]);
+      var d = n.day, tries = 0;
+      do { d = (d + 1) % 7; } while (!HOURS[d] && ++tries < 7);
+      if (!HOURS[d]) { statusText.innerHTML = "<strong>" + t("closed") + "</strong>"; return; }
+      label = d === (n.day + 1) % 7 ? t("tomorrow") + " " + fmt(HOURS[d][0][0]) : t("on") + " " + t("days")[d] + " " + t("at") + " " + fmt(HOURS[d][0][0]);
     }
     statusText.innerHTML = "<strong>" + t("closed") + "</strong> · " + t("opens") + " " + label;
   }
   langListeners.push(updateStatus);
   setInterval(updateStatus, 60000);
+
+  /* ---------- Dirección y horario de Reymen: los mismos que usan las citas, el chat y los PDF ---------- */
+  /** Días seguidos con el mismo horario, juntos y empezando en lunes. */
+  function hourGroups(language, withClosed) {
+    var names = T[language].days, to = language === "en" ? " to " : " a ", and = language === "en" ? " and " : " y ", groups = [];
+    [1, 2, 3, 4, 5, 6, 0].forEach(function (day, position) {
+      var text = (HOURS[day] || []).map(function (r) { return fmt(r[0]) + to + fmt(r[1]); }).join(and);
+      if (!text && !withClosed) return;
+      var last = groups[groups.length - 1];
+      if (last && last.text === text && last.end === position - 1) { last.end = position; last.days.push(day); }
+      else groups.push({ end: position, days: [day], text: text });
+    });
+    return groups.map(function (g) {
+      var name = names[g.days[0]] + (g.days.length > 1 ? to + names[g.days[g.days.length - 1]] : "");
+      return { days: g.days, name: name.charAt(0).toUpperCase() + name.slice(1), text: g.text || (language === "en" ? "Closed" : "Cerrado") };
+    });
+  }
+  function renderBusiness() {
+    if (!business) return;
+    if (business.address) {
+      $$("[data-biz=address]").forEach(function (el) { el.textContent = business.address; });
+      var copy = $("#copy-address");
+      if (copy) { copy.textContent = business.address; copy.setAttribute("data-copy", business.address); }
+      $$("[data-biz-map]").forEach(function (el) { el.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(business.address); });
+    }
+    if (business.hasHours) {
+      $$("[data-biz=hours]").forEach(function (el) {
+        el.textContent = hourGroups(el.getAttribute("data-biz-lang") || lang).map(function (g) { return g.name + ", " + g.text; }).join(" · ") + ".";
+      });
+      // Pie: la primera línea lleva todo el horario agrupado y las demás se retiran.
+      $$("[data-i18n='f.h1'], [data-biz-foot]").forEach(function (first) {
+        first.removeAttribute("data-i18n"); first.setAttribute("data-biz-foot", "");
+        var list = first.parentNode;
+        $$("[data-i18n='f.h2'], [data-biz-extra]", list).forEach(function (el) { el.remove(); });
+        hourGroups(lang).forEach(function (g, i) {
+          var line = g.name + ", " + g.text;
+          if (!i) { first.textContent = line; return; }
+          var li = document.createElement("li"); li.setAttribute("data-biz-extra", ""); li.textContent = line; list.appendChild(li);
+        });
+      });
+      var table = $("#hours");
+      if (table) {
+        table.textContent = "";
+        hourGroups(lang, true).forEach(function (g) {
+          [g.name, g.text].forEach(function (text) { var cell = document.createElement("span"); cell.setAttribute("data-days", g.days.join(",")); cell.textContent = text; table.appendChild(cell); });
+        });
+      }
+    }
+    // Para buscadores: los mismos datos en la ficha estructurada.
+    var ld = $("#ld-business");
+    if (ld) try {
+      var data = JSON.parse(ld.textContent), DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      var iso = function (h) { var m = Math.round(h * 60); return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); };
+      if (business.address) data.address = business.address;
+      if (business.hasHours) {
+        delete data.openingHours;
+        data.openingHoursSpecification = [];
+        Object.keys(HOURS).forEach(function (d) { HOURS[d].forEach(function (r) { data.openingHoursSpecification.push({ "@type": "OpeningHoursSpecification", dayOfWeek: DAY[d], opens: iso(r[0]), closes: iso(r[1]) }); }); });
+      }
+      ld.textContent = JSON.stringify(data);
+    } catch (e) {}
+    updateStatus();
+  }
+  langListeners.push(renderBusiness);
+  function loadBusiness() {
+    if (!window.fetch) return;
+    fetch("/api/workshop/public/business").then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+      if (!data || typeof data !== "object") return;
+      var hours = {};
+      Object.keys(data.week || {}).forEach(function (day) { hours[day] = data.week[day].map(function (r) { return [r[0] / 60, r[1] / 60]; }); });
+      business = { address: data.address, timezone: data.timezone, hasHours: Object.keys(hours).length > 0 };
+      if (business.hasHours) HOURS = hours;
+      renderBusiness();
+      var frame = map && map.querySelector("iframe");
+      if (frame && business.address) { frame.remove(); loadMap(); }
+    }).catch(function () { /* Sin respuesta se queda lo que trae la página. */ });
+  }
 
   /* ---------- Copiar dirección ---------- */
   var copyBtn = $("#copy-address");
@@ -489,8 +571,8 @@
   function loadMap() {
     if (!map || map.querySelector("iframe")) return;
     var f = document.createElement("iframe");
-    f.title = t("mapTitle");
-    f.src = "https://www.google.com/maps?q=" + MAP_Q + "&z=17&hl=" + (lang === "en" ? "en" : "es") + "&output=embed";
+    f.title = business && business.address ? (lang === "en" ? "Map: " : "Mapa: ") + business.address : t("mapTitle");
+    f.src = "https://www.google.com/maps?q=" + (business && business.address ? encodeURIComponent(business.address) : MAP_Q) + "&z=17&hl=" + (lang === "en" ? "en" : "es") + "&output=embed";
     f.loading = "lazy";
     f.referrerPolicy = "strict-origin-when-cross-origin";
     map.innerHTML = "";
@@ -499,6 +581,7 @@
   function setConsent(v) { store.set("tw-consent", v); if (cookie) cookie.hidden = true; if (v === "all") loadMap(); }
   var consent = store.get("tw-consent");
   if (consent === "all") loadMap();
+  loadBusiness();
   if (cookie && !consent) setTimeout(function () { cookie.hidden = false; }, 1200);
   $$("[data-consent]").forEach(function (b) {
     b.addEventListener("click", function () { var v = b.getAttribute("data-consent"); setConsent(v); toast(v === "all" ? t("savedMap") : t("saved")); });

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { isSameOriginRequest } from "@/lib/same-origin";
 import { BEFORE_AFTER_MAX_CAPTION, BEFORE_AFTER_MAX_PHOTOS, buildBeforeAfterPdf } from "@/lib/workshop/before-after-pdf";
 
 export const runtime = "nodejs";
@@ -16,8 +17,7 @@ const Body = z.object({
 
 /** Genera al momento el documento «Antes y después» con las fotos elegidas. No guarda nada. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const session = await auth();
   const orgId = session?.user.organizationId;
   if (!orgId) return new Response(null, { status: 401 });

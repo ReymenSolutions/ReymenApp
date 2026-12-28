@@ -23,6 +23,7 @@ const EN: Record<string, string> = {
   "La cita cambió. Revisa la fecha y el estado antes de cancelar.": "This appointment changed. Check the date and status before cancelling.",
   "Confirma kilometraje y piezas antes de entregar.": "Confirm mileage and parts before delivery.",
   "Escribe el motivo de la corrección en al menos diez caracteres.": "Enter a correction reason of at least ten characters.",
+  "Solo falta la foto de recepción. Súbela en «Subir foto · recepción» y vuelve a intentar.": "Only the arrival photo is missing. Add it under “Upload photo · reception” and try again.",
   "Completa combustible, kilometraje o motivo, daños y objetos de valor. Sube fotos de recepción.": "Complete fuel, mileage or reason, damage and valuables. Upload arrival photos.",
   "Indica el combustible y el kilometraje o el motivo de lectura imposible.": "Enter fuel and mileage or explain why the odometer cannot be read.",
   "Elige el medio y completa la evidencia de autorización.": "Choose the approval method and provide the supporting details.",

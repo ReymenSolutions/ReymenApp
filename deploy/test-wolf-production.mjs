@@ -29,6 +29,8 @@ response=await fetch(`${url}/api/workshop/public/inquiries`);assert.equal(respon
 response=await fetch(`${url}/api/workshop/public/inquiries`,{method:'POST',body:'x'.repeat(9000)});assert.equal(response.status,413);
 response=await fetch(`${url}/api/workshop/public/arrival-slots?date=2026-12-07`);assert.equal(response.status,202);
 response=await fetch(`${url}/api/workshop/public/arrival-slots`,{method:'POST'});assert.equal(response.status,403);
+response=await fetch(`${url}/api/workshop/public/business`);assert.equal(response.status,202);
+response=await fetch(`${url}/api/workshop/public/business`,{method:'POST'});assert.equal(response.status,403);
 response=await fetch(`${url}/api/workshop/public/appointments`,{method:'POST',body:'{}'});assert.equal(response.status,202);
 response=await fetch(`${url}/api/workshop/public/appointments`);assert.equal(response.status,403);
 const redirect=await new Promise((resolve,reject)=>{const req=request(`${url}/path?value=1`,{headers:{host:'www.tallerwolf.com'}},res=>{res.resume();resolve({status:res.statusCode,location:res.headers.location})});req.on('error',reject);req.end()});assert.equal(redirect.status,308);assert.equal(redirect.location,'https://tallerwolf.com/path?value=1');

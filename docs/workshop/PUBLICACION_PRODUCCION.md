@@ -27,6 +27,7 @@ El sitio publicado es la carpeta `sites/taller-wolf/v8`, sin compilación aparte
 |---|---|---|
 | `/api/workshop/public/inquiries` | Cotizar | POST |
 | `/api/workshop/public/arrival-slots` | Horarios libres | GET |
+| `/api/workshop/public/business` | Dirección y horario que muestran las páginas | GET |
 | `/api/workshop/public/appointments` | Agendar | POST |
 | `/api/workshop/public/appointment-requests` | Cita desde el chat | POST |
 | `/api/public/chat` | Chat | POST |

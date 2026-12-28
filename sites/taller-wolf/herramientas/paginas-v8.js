@@ -151,7 +151,7 @@ function footer() {
           ${tag("h4", "f.contact", "Contacto", "Contact")}
           <ul>
             <li><a href="tel:+528711079931">871 107 9931</a></li>
-            <li>Burocratas 515, Monterrey, N.L.</li>
+            <li data-biz="address">Burocratas 515, Monterrey, N.L.</li>
             ${tag("li", "f.h1", "Lunes a viernes, 9:00 am a 7:00 pm", "Monday to Friday, 9:00 am to 7:00 pm")}
             ${tag("li", "f.h2", "Sábado, 9:00 am a 3:00 pm", "Saturday, 9:00 am to 3:00 pm")}
           </ul>
@@ -334,7 +334,7 @@ const OG = `
   <meta property="og:description" content="Mecánica que te respalda. Garantía de 90 días o 5,000 km en mano de obra. Cotiza por WhatsApp al 871 107 9931.">
   <meta property="og:image" content="taller-wolf-logo-limpio.png">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","name":"Taller Wolf","slogan":"Mecánica que te respalda","image":"taller-wolf-logo-limpio.png","telephone":"+528711079931","address":{"@type":"PostalAddress","streetAddress":"Burocratas 515, Colonia Burócratas del Estado","addressLocality":"Monterrey","addressRegion":"N.L.","postalCode":"64380","addressCountry":"MX"},"geo":{"@type":"GeoCoordinates","latitude":25.7094361,"longitude":-100.3697586},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"09:00","closes":"19:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Saturday","opens":"09:00","closes":"15:00"}]}</script>`;
+  <script type="application/ld+json" id="ld-business">{"@context":"https://schema.org","@type":"AutoRepair","name":"Taller Wolf","slogan":"Mecánica que te respalda","image":"taller-wolf-logo-limpio.png","telephone":"+528711079931","address":{"@type":"PostalAddress","streetAddress":"Burocratas 515, Colonia Burócratas del Estado","addressLocality":"Monterrey","addressRegion":"N.L.","postalCode":"64380","addressCountry":"MX"},"geo":{"@type":"GeoCoordinates","latitude":25.7094361,"longitude":-100.3697586},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"09:00","closes":"19:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Saturday","opens":"09:00","closes":"15:00"}]}</script>`;
 
 function renderHome() {
   const quoteHtml = fs.readFileSync(path.join(out, "cotizar.html"), "utf8");
@@ -498,7 +498,7 @@ page({file:"agendar.html",titleKey:"t.arrival",titleEs:"Agendar visita | Taller 
 /* ================= Ubicación ================= */
 page({
   file: "ubicacion.html", titleKey: "t.location", titleEs: "Ubicación | Taller Wolf", titleEn: "Location | Taller Wolf",
-  desc: "Taller Wolf: Burocratas 515, Colonia Burócratas del Estado, 64380 Monterrey, N.L. Lunes a viernes 9 a 19 h, sábado 9 a 15 h.",
+  desc: "Dirección, horario y mapa de Taller Wolf, taller mecánico en Monterrey, N.L.",
   waFloat: true,
   main: `  <main class="page">
       <div class="container">
@@ -514,7 +514,7 @@ page({
                 <span data-days="0" data-i18n="u.sun">${tr("u.sun", "Domingo", "Sunday")}</span><span data-days="0" data-i18n="u.closed">${tr("u.closed", "Cerrado", "Closed")}</span>
               </div>
             </div>
-            <a class="btn btn-ghost btn-sm" href="https://www.google.com/maps/search/?api=1&amp;query=Burocratas%20515%2C%20Bur%C3%B3cratas%20del%20Estado%2C%2064380%20Monterrey%2C%20N.L." target="_blank" rel="noopener noreferrer"><span data-i18n="u.dir">${tr("u.dir", "Cómo llegar", "Get directions")}</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-ghost btn-sm" data-biz-map href="https://www.google.com/maps/search/?api=1&amp;query=Burocratas%20515%2C%20Bur%C3%B3cratas%20del%20Estado%2C%2064380%20Monterrey%2C%20N.L." target="_blank" rel="noopener noreferrer"><span data-i18n="u.dir">${tr("u.dir", "Cómo llegar", "Get directions")}</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <div class="card map reveal" style="--delay:.1s" id="map">
             <div class="map-gate">
@@ -545,7 +545,7 @@ function legal(file, titleKey, tEs, tEn, desc, es, en) {
 
 legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "Cómo trata Taller Wolf los datos personales de sus clientes.", `
         <h2>Responsable</h2>
-        <p><strong>Taller Wolf</strong> (en adelante, "el Taller"), con domicilio en Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, México, es responsable del tratamiento de tus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
+        <p><strong>Taller Wolf</strong> (en adelante, "el Taller"), con domicilio en <span data-biz="address">Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León</span>, México, es responsable del tratamiento de tus datos personales conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
         <h2>Qué datos usamos</h2>
         <p>Solo los que tú decides compartirnos al pedir una cotización, agendar una visita o usar el chat:</p>
         <ul><li>Nombre y teléfono o WhatsApp.</li><li>Datos de tu vehículo: marca, modelo, año, placas y kilometraje.</li><li>La descripción del servicio o falla que reportas.</li><li>Los mensajes que escribes en el chat del sitio y, si los dejas ahí, tu nombre y WhatsApp.</li></ul>
@@ -568,7 +568,7 @@ legal("privacidad.html", "t.privacy", "Aviso de privacidad", "Privacy notice", "
         <p>Si este aviso cambia, publicaremos la nueva versión en esta misma página con su fecha de actualización.</p>`, `
         <p class="note">The Spanish version of this notice prevails.</p>
         <h2>Data controller</h2>
-        <p><strong>Taller Wolf</strong> ("the Shop"), located at Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León, Mexico, is responsible for processing your personal data under Mexico's Federal Law on the Protection of Personal Data Held by Private Parties.</p>
+        <p><strong>Taller Wolf</strong> ("the Shop"), located at <span data-biz="address">Burocratas 515, Colonia Burócratas del Estado, Monterrey, Nuevo León</span>, Mexico, is responsible for processing your personal data under Mexico's Federal Law on the Protection of Personal Data Held by Private Parties.</p>
         <h2>What data we use</h2>
         <p>Only what you choose to share with us when requesting a quote, booking a visit or using the chat:</p>
         <ul><li>Your name and phone or WhatsApp number.</li><li>Your vehicle details: make, model, year, license plate and mileage.</li><li>A description of the service you need or the issue you're reporting.</li><li>The messages you write in the site chat and, if you leave them there, your name and WhatsApp number.</li></ul>
@@ -599,7 +599,7 @@ legal("terminos.html", "t.terms", "Términos y condiciones", "Terms and conditio
         <h2>Garantía</h2>
         <ul><li><strong>Mano de obra:</strong> 90 días o 5,000 km, lo que ocurra primero.</li><li><strong>Refacciones:</strong> cuentan con la garantía de su fabricante.</li><li>Te entregamos las refacciones que se reemplazaron en tu vehículo.</li></ul>
         <h2>Horario</h2>
-        <p>Lunes a viernes de 9:00 am a 7:00 pm y sábados de 9:00 am a 3:00 pm.</p>
+        <p data-biz="hours" data-biz-lang="es">Lunes a viernes de 9:00 am a 7:00 pm y sábados de 9:00 am a 3:00 pm.</p>
         <h2>Uso del sitio</h2>
         <p>No está permitido usar este sitio para enviar mensajes automatizados, falsos o abusivos. El formulario tiene límites de envío para evitarlo.</p>
         <h2>Marca y contenido</h2>
@@ -616,7 +616,7 @@ legal("terminos.html", "t.terms", "Términos y condiciones", "Terms and conditio
         <h2>Warranty</h2>
         <ul><li><strong>Labor:</strong> 90 days or 5,000 km, whichever comes first.</li><li><strong>Parts:</strong> covered by their manufacturer's warranty.</li><li>We hand you back the parts that were replaced in your vehicle.</li></ul>
         <h2>Hours</h2>
-        <p>Monday to Friday from 9:00 am to 7:00 pm and Saturdays from 9:00 am to 3:00 pm.</p>
+        <p data-biz="hours" data-biz-lang="en">Monday to Friday from 9:00 am to 7:00 pm and Saturdays from 9:00 am to 3:00 pm.</p>
         <h2>Use of the site</h2>
         <p>You may not use this site to send automated, false or abusive messages. The form has sending limits to prevent this.</p>
         <h2>Brand and content</h2>

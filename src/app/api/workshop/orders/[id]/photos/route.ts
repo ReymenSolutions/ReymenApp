@@ -2,6 +2,8 @@ import { auth } from "@/lib/auth";
 import { hasModule } from "@/lib/modules";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { isSameOriginRequest } from "@/lib/same-origin";
+import { isHeic, type PhotoErrorCode } from "@/lib/workshop/photo-errors";
 import sharp from "sharp";
 
 export const runtime = "nodejs";
@@ -20,7 +22,10 @@ function phaseFor(state: string) {
   return PHOTO_PHASE_BY_STATE[state as keyof typeof PHOTO_PHASE_BY_STATE];
 }
 
-async function boundedFormData(request: Request): Promise<FormData | null> {
+/** Cada rechazo dice su causa: la pantalla la traduce a qué hacer (lib/workshop/photo-errors.ts). */
+const reject = (status: number, error: PhotoErrorCode, headers?: HeadersInit) => Response.json({ error }, { status, headers });
+
+async function boundedFormData(request: Request): Promise<FormData | "too_large" | null> {
   const contentType = request.headers.get("content-type");
   if (!contentType?.startsWith("multipart/form-data")) return null;
   const reader = request.body?.getReader();
@@ -31,7 +36,7 @@ async function boundedFormData(request: Request): Promise<FormData | null> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_REQUEST_BYTES) { await reader.cancel(); return null; }
+    if (total > MAX_REQUEST_BYTES) { await reader.cancel(); return "too_large"; }
     chunks.push(value);
   }
   const bytes = new Uint8Array(total);
@@ -49,33 +54,35 @@ function imageMime(bytes: Uint8Array): string | null {
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  // Detrás del proxy `request.url` trae el host interno (0.0.0.0:3000): compararlo directo rechazaba todas las fotos.
+  if (!isSameOriginRequest(request)) return reject(403, "origin");
   const session = await auth();
   const orgId = session?.user.organizationId;
-  if (!orgId) return new Response(null, { status: 401 });
-  if (!["OWNER", "ADMIN", "SUPER_ADMIN", "AGENT"].includes(session.user.role) || !(await hasModule(orgId, "WORKSHOP"))) return new Response(null, { status: 403 });
+  if (!orgId) return reject(401, "session");
+  if (!["OWNER", "ADMIN", "SUPER_ADMIN", "AGENT"].includes(session.user.role) || !(await hasModule(orgId, "WORKSHOP"))) return reject(403, "forbidden");
   const { id } = await params;
   const where = { id, organizationId: orgId, ...(session.user.role==="AGENT"?{mecanicoAsignadoId:session.user.id}:{}) };
   const order = await prisma.workshopWorkOrder.findFirst({ where, select: { estado: true } });
-  if (!order) return new Response(null, { status: 404 });
+  if (!order) return reject(404, "not_found");
   const expectedPhase = phaseFor(order.estado);
-  if (!expectedPhase) return new Response(null, { status: 409 });
+  if (!expectedPhase) return reject(409, "state");
   const rate = await checkRateLimit(`workshop-photo:${orgId}:${session.user.id}`, { limit: 60, windowMs: 3600_000 });
-  if (!rate.allowed) return Response.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds ?? 3600) } });
+  if (!rate.allowed) return reject(429, "rate_limited", { "Retry-After": String(rate.retryAfterSeconds ?? 3600) });
   const body = await boundedFormData(request);
-  if (!body) return new Response("Invalid image", { status: 400 });
+  if (body === "too_large") return reject(413, "too_large");
+  if (!body) return reject(400, "unreadable");
   const phase = body.get("phase");
   const file = body.get("file");
-  if (phase !== expectedPhase) return new Response(null, { status: 409 });
-  if (!(file instanceof File) || file.size === 0 || file.size > MAX_BYTES) return new Response("Invalid image", { status: 400 });
+  if (phase !== expectedPhase) return reject(409, "state");
+  if (!(file instanceof File) || file.size === 0) return reject(400, "empty");
+  if (file.size > MAX_BYTES) return reject(413, "too_large");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!imageMime(bytes)) return new Response("Unsupported image", { status: 400 });
+  if (!imageMime(bytes)) return reject(415, isHeic(bytes) ? "heic" : "format");
   let normalized: Buffer;
   try {
     normalized = await sharp(bytes, { limitInputPixels: 25_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
-  } catch { return new Response("Invalid image", { status: 400 }); }
-  if (normalized.byteLength > MAX_STORED_BYTES) return Response.json({ error: "photo_too_large" }, { status: 413 });
+  } catch { return reject(400, "unreadable"); }
+  if (normalized.byteLength > MAX_STORED_BYTES) return reject(413, "too_large");
   const photo = await prisma.$transaction(async (tx) => {
     // Serializa la cuota incluso cuando llegan fotos para órdenes distintas.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"workshop-photo-quota:" + orgId}))`;
@@ -84,18 +91,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!current) return { status: 404 as const };
     if (phaseFor(current.estado) !== expectedPhase) return { status: 409 as const };
     if (await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: id } }) >= MAX_ORDER_PHOTOS) {
-      return { status: 422 as const, scope: "order" };
+      return { status: 422 as const, scope: "order_quota" as const };
     }
     if (await tx.workshopPhoto.count({ where: { organizationId: orgId } }) >= MAX_ORG_PHOTOS) {
-      return { status: 422 as const, scope: "organization" };
+      return { status: 422 as const, scope: "organization_quota" as const };
     }
     const created = await tx.workshopPhoto.create({ data: { organizationId: orgId, workOrderId: id, phase: expectedPhase, contentType: "image/jpeg", bytes: Uint8Array.from(normalized), uploadedById: session.user.id }, select: { id: true } });
     return { status: 201 as const, id: created.id };
   });
   if (photo.status === 422) {
     console.warn("[workshop/photos] quota reached", { orgId, scope: photo.scope });
-    return Response.json({ error: "photo_quota" }, { status: 422 });
+    return reject(422, photo.scope);
   }
-  if (photo.status !== 201) return new Response(null, { status: photo.status });
+  if (photo.status !== 201) return reject(photo.status, photo.status === 404 ? "not_found" : "state");
   return Response.json({ id: photo.id }, { status: 201 });
 }

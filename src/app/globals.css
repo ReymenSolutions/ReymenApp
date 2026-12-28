@@ -370,6 +370,9 @@ body {
   color: #fbbf24;
 }
 /* Sobre amarillo vivo (franja de TEST, vista de administrador) y en globos blancos del mapa el texto sigue oscuro. */
+.dark .bg-violet-100.text-violet-700 {
+  color: #5b21b6;
+}
 .dark .bg-amber-400.text-amber-950,
 .dark .bg-amber-400 .text-amber-950 {
   color: #451a03;

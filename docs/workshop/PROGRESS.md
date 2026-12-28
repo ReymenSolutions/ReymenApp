@@ -690,3 +690,19 @@ Con dos cuentas y dos organizaciones repetir pérdida de respuesta y doble toque
 - El costo de una refacción es el de su última compra. Los servicios guardan duración estimada.
 - Un taller no ve Bienes Raíces ni Restaurante aunque el módulo esté encendido.
 - Pasos de publicación, sin ejecutar: `PUBLICACION_PRODUCCION.md`. La facturación sigue fuera de esta ronda.
+
+## 2026-12-28 · Correcciones tras la segunda vuelta en TEST
+
+**Foto de recepción (#9).** La ruta de fotos comparaba el `Origin` del navegador con `new URL(request.url).origin`. Detrás del proxy esa URL trae el host interno (`https://0.0.0.0:3000`), así que rechazaba con 403 todas las fotos, sin importar el archivo. Comprobado en TEST con una ruta que hace la misma comparación. Las pruebas no lo veían porque usaban `localhost` en los dos lados y la de cancelación saltaba la recepción escribiendo en la base.
+- Fotos y «Antes y después» usan `isSameOriginRequest`, igual que Reventa.
+- El proxy corta en 1 MB aunque la pantalla prometía 5 MB. La foto se reduce en el celular antes de subir (`compressImage`).
+- HEIC se acepta donde el navegador puede abrirlo (Safari). Donde no, se dice qué hacer.
+- Cada rechazo dice su causa y qué hacer (`src/lib/workshop/photo-errors.ts`). Si solo falta la foto para pasar a diagnóstico, el aviso lo dice.
+
+**Contactos repetidos (#5).** La fusión ya movía solicitudes, citas, tareas, chat, cliente y autos. Se agregó que conserve la nota de la ficha repetida, y una prueba con el par PRUEBA-MUSE y envíos posteriores por los tres formularios.
+
+**Dirección y horario.** Una fuente por dato: `WorkshopSettings.direccion` (Talleres → Configuración) y `AvailabilityRule` (Citas → Configurar). El sitio los lee de `GET /api/workshop/public/business`; lo escrito en el HTML queda como respaldo si no contesta. No se cambió ningún valor guardado.
+- La SmartCard publicada vive en otra base y se cambia aparte.
+- La ruta nueva necesita la regla de nginx incluida en esta rama: en TEST hay que correr también `refresh-wolf-site.sh`.
+
+**Pruebas:** `workshop-tercera-vuelta.integration.test.ts` y `photo-errors.test.ts`.

@@ -467,7 +467,7 @@ describe("workshop tenant integration", () => {
       return uploadPhoto(new Request(`http://localhost/api/workshop/orders/${order.id}/photos`, { method: "POST", headers: { origin: "http://localhost" }, body: form }), { params: Promise.resolve({ id: order.id }) });
     }
     const oversized = new Request(`http://localhost/api/workshop/orders/${order.id}/photos`, { method: "POST", headers: { origin: "http://localhost", "content-type": "multipart/form-data; boundary=test" }, body: new Uint8Array(5 * 1024 * 1024 + 16 * 1024 + 1) });
-    expect((await uploadPhoto(oversized, { params: Promise.resolve({ id: order.id }) })).status).toBe(400);
+    expect((await uploadPhoto(oversized, { params: Promise.resolve({ id: order.id }) })).status).toBe(413);
     expect((await addPhoto("RECEPCION")).status).toBe(201);
     expect(await saveWorkshopReception(order.id, {version:beforeReception,kilometrajeIngreso:30000,nivelCombustible:"lleno",fallaReportada:"Cambio de filtro",danosPrevios:"",testigos:"",pertenencias:""}))
       .toMatchObject({conflict:true,fields:{nivelCombustible:"medio"}});

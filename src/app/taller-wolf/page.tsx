@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getWolfLandingOrg, WOLF_LOGO } from "@/lib/workshop/landing";
 import { WolfInquiryForm } from "@/components/workshop/WolfInquiryForm";
 import { prisma } from "@/lib/prisma";
+import { workshopBusiness } from "@/lib/workshop/business";
 import { PROVISIONAL_WORKSHOP_SERVICES } from "@/lib/workshop/services";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export default async function TallerWolfPage() {
   if (!org) notFound();
   if (process.env.WORKSHOP_WOLF_SITE_ORIGIN) redirect(process.env.WORKSHOP_WOLF_SITE_ORIGIN);
   const catalog = await prisma.workshopService.findMany({ where: { organizationId: org.id }, select: { nameEs: true, nameEn: true, active: true, provisional: true }, orderBy: { nameEs: "asc" } });
+  const [business, english] = await Promise.all([workshopBusiness(org.id), workshopBusiness(org.id, "en")]);
   const services = catalog.length ? catalog.filter((service) => service.active).map((service) => [service.nameEs, service.nameEn]) : PROVISIONAL_WORKSHOP_SERVICES;
   const provisional = !catalog.length || catalog.some((service) => service.active && service.provisional);
   return <main className="min-h-screen bg-[#090909] text-white">
@@ -38,7 +40,7 @@ export default async function TallerWolfPage() {
         <div><h2 className="text-2xl font-bold">Cómo trabajamos / How it works</h2><ol className="mt-5 space-y-3 text-sm text-white/75"><li>1. Solicita una cotización con los datos de tu vehículo. / Send your vehicle details.</li><li>2. Revisamos y diagnosticamos la falla. / We inspect and diagnose the issue.</li><li>3. Apruebas la cotización antes del trabajo. / You approve the quote before work starts.</li><li>4. Entregamos el vehículo con la garantía aplicable. / We return your vehicle with the applicable warranty.</li></ol></div>
         <div className="rounded-xl border border-white/15 bg-white/5 p-5 text-sm leading-relaxed text-white/75"><h2 className="text-lg font-bold text-white">Garantía / Warranty</h2><p className="mt-3">90 días o 5,000 km en mano de obra, lo que ocurra primero. Las refacciones tienen la garantía de su fabricante. Todo trabajo adicional requiere autorización previa. / 90 days or 5,000 km on labor, whichever comes first. Parts carry their manufacturer warranty. Additional work requires prior approval.</p></div>
       </section>
-      <section id="cotizar" className="grid gap-8 border-t border-white/15 py-10 md:grid-cols-2"><div><h2 className="text-2xl font-bold">Pide tu cotización / Request a quote</h2><p className="mt-3 text-sm text-white/70">Comparte la información de tu vehículo y la falla. El taller se comunicará contigo sobre esta solicitud. / Share your vehicle details and the issue. The workshop will contact you about this request.</p><div className="mt-8 space-y-2 text-sm text-white/75"><p>Burocratas 515, Colonia Burócratas del Estado, Monterrey, N.L.</p><p>WhatsApp: <a className="underline" href="tel:+528711079931">871 107 9931</a></p><p>Lunes a viernes 9:00–19:00 · Sábado 9:00–15:00</p><p className="text-white/55">Monday–Friday 9:00–19:00 · Saturday 9:00–15:00</p></div></div><WolfInquiryForm /></section>
+      <section id="cotizar" className="grid gap-8 border-t border-white/15 py-10 md:grid-cols-2"><div><h2 className="text-2xl font-bold">Pide tu cotización / Request a quote</h2><p className="mt-3 text-sm text-white/70">Comparte la información de tu vehículo y la falla. El taller se comunicará contigo sobre esta solicitud. / Share your vehicle details and the issue. The workshop will contact you about this request.</p><div className="mt-8 space-y-2 text-sm text-white/75"><p>{business.address}</p><p>WhatsApp: <a className="underline" href="tel:+528711079931">871 107 9931</a></p>{business.hours && <p>{business.hours}</p>}{english.hours && <p className="text-white/55">{english.hours}</p>}</div></div><WolfInquiryForm /></section>
       <footer className="border-t border-white/15 pt-6 text-xs text-white/45">Taller Wolf · Sistema operado con Reymen</footer>
     </div>
   </main>;

@@ -72,7 +72,7 @@ export function LeadDuplicatesPanel({ leadId, duplicates }: { leadId: string; du
             <DialogDescription>
               {lang === "es"
                 ? `Todo lo de "${target?.name}" (autos, cotizaciones, órdenes, citas, notas y oportunidades) pasa a este contacto, y "${target?.name}" queda archivado. Esta acción no se puede deshacer.`
-                : `Opportunities, notes and appointments from "${target?.name}" will move to this lead, and "${target?.name}" will be archived. This cannot be undone.`}
+                : `Requests, vehicles, quotes, orders, appointments, tasks, notes and opportunities from "${target?.name}" will move to this lead, and "${target?.name}" will be archived. This cannot be undone.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -925,10 +925,11 @@ export async function advanceWorkshopOrder(orderId: string, requestedState: Work
     if (next === "DIAGNOSTICO") {
       const photos = await tx.workshopPhoto.count({ where: { organizationId: orgId, workOrderId: orderId, phase: "RECEPCION" } });
       const list = (order.checklistRecepcion ?? {}) as Record<string,string>;
-      if (!photos || !order.nivelCombustible?.trim() || !completeChecklist(list) ||
+      if (!order.nivelCombustible?.trim() || !completeChecklist(list) ||
         (order.kilometrajeIngreso === null && !(order.odometroIlegible && order.motivoOdometro?.trim())) ||
         (!order.vehicle.placas && !order.quote.identificacionSinPlacas))
         throw new UserError("Completa combustible, kilometraje o motivo, daños y objetos de valor. Sube fotos de recepción.");
+      if (!photos) throw new UserError("Solo falta la foto de recepción. Súbela en «Subir foto · recepción» y vuelve a intentar.");
     }
     if (next === "EN_REPARACION") {
       if (!order.diagnostico?.trim()) throw new UserError("Registra el diagnóstico antes de iniciar el trabajo");

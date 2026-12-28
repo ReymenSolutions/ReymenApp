@@ -128,7 +128,7 @@ export function TemplateFilters({ templates, installedIds, industryLabels, categ
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-200 py-12 text-center">
-          <p className="text-sm text-slate-400">{lang === "es" ? "No hay plantillas con esos filtros" : "No templates found with those filters"}</p>
+          <p className="text-sm text-slate-600">{lang === "es" ? "No hay plantillas con esos filtros" : "No templates found with those filters"}</p>
           <button
             onClick={() => { setQuery(""); setSelectedCategory(null); }}
             className="mt-2 text-xs text-brand-600 hover:underline"

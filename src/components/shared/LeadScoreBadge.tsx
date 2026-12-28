@@ -29,7 +29,7 @@ export function LeadScoreBadge({ score, reason, showTooltip = false, size = "sm"
 
   if (score === null || score === undefined) {
     return (
-      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-400">
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
         {t.noScore}
       </span>
     );

@@ -162,7 +162,7 @@ export function CrmReportSections({
           </CardHeader>
           <CardContent>
             {report.sources.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">
+              <p className="py-6 text-center text-sm text-slate-600">
                 {t.noData}
               </p>
             ) : (
@@ -269,7 +269,7 @@ export function CrmReportSections({
           </CardHeader>
           <CardContent>
             {closing.count === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">
+              <p className="py-6 text-center text-sm text-slate-600">
                 {t.noData}
               </p>
             ) : (
@@ -316,7 +316,7 @@ export function CrmReportSections({
           </CardHeader>
           <CardContent>
             {losses.total === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">
+              <p className="py-6 text-center text-sm text-slate-600">
                 {t.noData}
               </p>
             ) : (

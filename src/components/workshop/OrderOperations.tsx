@@ -9,6 +9,8 @@ import { useRefreshSuccess } from "./useWorkshopAttempt";
 import { mergeReception, receptionChanges, type Decisions } from "@/lib/workshop/reception";
 import { getErrorMessage } from "@/lib/user-error";
 import { mxn } from "@/lib/workshop/format";
+import { compressImage } from "@/components/resale/compress-image";
+import { PHOTO_HINT, PHOTO_SEND_LIMIT, looksHeic, photoErrorCode, photoErrorText, type PhotoErrorCode } from "@/lib/workshop/photo-errors";
 import { askConfirm } from "@/components/ui/confirm";
 
 type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
@@ -16,6 +18,7 @@ type Phase = "RECEPCION" | "PROCESO" | "ENTREGA";
 export function OrderOperations({ folio, creditTerms, reason, version, scope, quoteId, canCollectDelivered = false, id, estado, kilometrajeIngreso, nivelCombustible, fallaReportada, diagnostico, checklist, saldo, facturaSolicitada, canManageFinancials, lang }: { folio: string; creditTerms?:string|null; version: string; scope: string; quoteId: string; canCollectDelivered?:boolean; id: string; estado: string; kilometrajeIngreso: number | null; reason?:string|null; nivelCombustible: string | null; fallaReportada: string | null; diagnostico: string | null; checklist: { sinDanos?:string; danosPrevios?: string; testigos?: string; pertenencias?: string }; saldo?: string; facturaSolicitada?: boolean; canManageFinancials: boolean; lang: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const attempt = usePaymentReceipt(canManageFinancials ? scope : "", quoteId);
   const refresh = useRefreshSuccess();
   const [payment, setPayment] = useState("");
@@ -49,19 +52,29 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
     finally { setBusy(false); }
   }
 
-  async function upload(phase: Phase, file: File | null) {
+  async function upload(phase: Phase, input: HTMLInputElement) {
+    const file = input.files?.[0];
     if (!file) return;
-    setBusy(true);
+    setBusy(true); setPhotoError("");
+    const fail = (code: PhotoErrorCode) => new Error(photoErrorText(code, es));
     try {
-      const data = new FormData(); data.set("phase", phase); data.set("file", file);
-      const response = await fetch(`/api/workshop/orders/${id}/photos`, { method: "POST", body: data });
-      if (response.status === 422) throw new Error(es ? "Se alcanzó el límite de fotos. Consulta al administrador del taller." : "The photo quota was reached. Contact the shop administrator.");
-      if (response.status === 429) throw new Error(es ? "Se alcanzó el límite temporal de cargas. Intenta más tarde." : "The temporary upload limit was reached. Try again later.");
-      if (response.status === 413) throw new Error(es ? "Usa una foto más pequeña o de menor resolución." : "Use a smaller or lower resolution photo.");
-      if (!response.ok) throw new Error(es ? "Revisa la foto (JPG, PNG o WebP, máximo 5 MB) y el estado de la orden" : "Check the photo (JPG, PNG or WebP, max 5 MB) and order state");
+      if (!file.size) throw fail("empty");
+      // Se reduce en el propio celular: una foto de cámara pesa varios MB y el proxy corta en 1 MB.
+      const photo = await compressImage(file);
+      if (photo === file && looksHeic(file)) throw fail("heic");
+      if (photo.size > PHOTO_SEND_LIMIT) throw fail("too_large");
+      const data = new FormData(); data.set("phase", phase); data.set("file", photo);
+      const response = await fetch(`/api/workshop/orders/${id}/photos`, { method: "POST", body: data })
+        .catch(() => { throw new Error(es ? "Se cortó la conexión. Revisa tu internet y vuelve a subir la foto." : "The connection dropped. Check your internet and upload the photo again."); });
+      if (response.redirected || !response.ok) throw fail(await photoErrorCode(response));
       toast.success(es ? "Foto guardada" : "Photo saved"); router.refresh();
-    } catch (error) { toast.error(getErrorMessage(error, es ? "No se pudo subir" : "Upload failed")); }
-    finally { setBusy(false); }
+    } catch (error) {
+      const message = getErrorMessage(error, photoErrorText("server", es));
+      setPhotoError(message); toast.error(message);
+    } finally {
+      input.value = ""; // Permite volver a elegir el mismo archivo.
+      setBusy(false);
+    }
   }
 
   const fields = { kilometrajeIngreso: String(kilometrajeIngreso ?? ""), unreadable:kilometrajeIngreso === null ? "yes" : "",
@@ -147,7 +160,8 @@ export function OrderOperations({ folio, creditTerms, reason, version, scope, qu
       </div>}
       <button disabled={busy || !!conflict || !editable} className={`${button} sm:col-span-2`}>{es ? "Guardar datos del vehículo" : "Save vehicle details"}</button>
     </form>}
-    {["RECEPCION", "EN_REPARACION", "LISTA_PARA_ENTREGA"].includes(estado) && <label className="block text-xs text-slate-600">{es ? "Subir foto" : "Upload photo"} · {estado === "LISTA_PARA_ENTREGA" ? (es ? "entrega" : "delivery") : estado === "EN_REPARACION" ? (es ? "proceso" : "work") : (es ? "recepción" : "reception")}<input className="mt-1 block w-full text-xs" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => upload(estado === "LISTA_PARA_ENTREGA" ? "ENTREGA" : estado === "EN_REPARACION" ? "PROCESO" : "RECEPCION", event.target.files?.[0] ?? null)} /></label>}
+    {["RECEPCION", "EN_REPARACION", "LISTA_PARA_ENTREGA"].includes(estado) && <label className="block text-xs text-slate-600">{es ? "Subir foto" : "Upload photo"} · {estado === "LISTA_PARA_ENTREGA" ? (es ? "entrega" : "delivery") : estado === "EN_REPARACION" ? (es ? "proceso" : "work") : (es ? "recepción" : "reception")}<input className="mt-1 block w-full text-xs" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={busy} onChange={(event) => upload(estado === "LISTA_PARA_ENTREGA" ? "ENTREGA" : estado === "EN_REPARACION" ? "PROCESO" : "RECEPCION", event.currentTarget)} /><span className="mt-1 block">{PHOTO_HINT[es ? "es" : "en"]}</span></label>}
+    {photoError && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">{photoError}</p>}
     {editable && (draft || conflict) && <p role="status" className="text-sm font-semibold">
       {es ? "Guarda los cambios de recepción y diagnóstico antes de avanzar." : "Save reception and diagnosis changes before continuing."}
     </p>}

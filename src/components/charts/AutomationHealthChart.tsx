@@ -23,7 +23,7 @@ export function AutomationHealthChart({ success, failed, pending }: AutomationHe
   if (data.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center">
-        <p className="text-sm text-slate-400">{lang === "es" ? "Sin eventos de automatización" : "No automation events"}</p>
+        <p className="text-sm text-slate-600">{lang === "es" ? "Sin eventos de automatización" : "No automation events"}</p>
       </div>
     );
   }

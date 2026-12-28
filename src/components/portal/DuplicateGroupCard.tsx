@@ -29,7 +29,7 @@ const COPY = {
     merge: "Fusionar en el más antiguo",
     confirmTitle: "¿Fusionar estos contactos?",
     confirmDesc: (keep: string, n: number) =>
-      `Las notas, oportunidades, citas, conversaciones y seguimientos de ${n === 1 ? "el otro contacto" : `los otros ${n} contactos`} pasan a ${keep}, y ${n === 1 ? "ese contacto se elimina" : "esos contactos se eliminan"}. Esto no se puede deshacer.`,
+      `Las solicitudes, citas, tareas, autos, cotizaciones, notas, oportunidades y conversaciones de ${n === 1 ? "el otro contacto" : `los otros ${n} contactos`} pasan a ${keep}, y ${n === 1 ? "ese contacto se elimina" : "esos contactos se eliminan"}. Esto no se puede deshacer.`,
     cancel: "Cancelar",
     confirm: "Fusionar",
     done: "Contactos fusionados",
@@ -43,7 +43,7 @@ const COPY = {
     merge: "Merge into the oldest",
     confirmTitle: "Merge these contacts?",
     confirmDesc: (keep: string, n: number) =>
-      `Notes, opportunities, appointments, conversations and follow-ups from ${n === 1 ? "the other contact" : `the other ${n} contacts`} move to ${keep}, and ${n === 1 ? "that contact is deleted" : "those contacts are deleted"}. This can't be undone.`,
+      `Requests, appointments, tasks, vehicles, quotes, notes, opportunities and conversations from ${n === 1 ? "the other contact" : `the other ${n} contacts`} move to ${keep}, and ${n === 1 ? "that contact is deleted" : "those contacts are deleted"}. This can't be undone.`,
     cancel: "Cancel",
     confirm: "Merge",
     done: "Contacts merged",

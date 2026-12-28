@@ -302,6 +302,8 @@ export async function mergeLeads(primaryLeadId: string, duplicateLeadId: string)
         phone: primary.phone ?? duplicate.phone,
         phoneKey: primary.phoneKey ?? duplicate.phoneKey,
         doNotContact: primary.doNotContact || duplicate.doNotContact,
+        // La nota de la ficha del duplicado también es historial: se agrega sin borrar la que ya había.
+        notes: [...new Set([primary.notes, duplicate.notes].map((note) => note?.trim()).filter(Boolean))].join("\n\n") || null,
         // Campos personalizados: los del contacto que se conserva mandan; los vacíos se completan con los del duplicado.
         customFields: { ...asRecord(duplicate.customFields), ...asRecord(primary.customFields) },
       },
