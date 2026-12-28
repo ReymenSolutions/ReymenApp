@@ -128,7 +128,14 @@ const conversationEventSchema = z.object({
   message: z.object({ role: z.enum(["USER", "ASSISTANT", "SYSTEM"]), content: z.string(), externalId: optionalText }),
 });
 
-export async function processConversationEvent(payload: unknown, orgId: string, binding?: { connectionId: string; externalThreadId: string; generation: number }): Promise<{ conversationId: string }> {
+export type ConversationEventOptions = {
+  /** Quien llama contesta en la misma petición: el mensaje no entra también a la cola automática. */
+  answeredByCaller?: boolean;
+  /** Visitante que no ha dejado sus datos: no se le crea contacto ni ocupa cupo del plan. */
+  anonymous?: boolean;
+};
+
+export async function processConversationEvent(payload: unknown, orgId: string, binding?: { connectionId: string; externalThreadId: string; generation: number }, options: ConversationEventOptions = {}): Promise<{ conversationId: string }> {
   const body = conversationEventSchema.parse(payload);
   const key = phoneKey(body.contactPhone);
   const handle = body.contactHandle?.trim().slice(0, 200) || null;
@@ -186,14 +193,14 @@ export async function processConversationEvent(payload: unknown, orgId: string, 
       } });
     }
     if (body.message.role === "USER") {
-      await enqueueAutoReply(tx, orgId, conv.id, message.id);
+      if (!options.answeredByCaller) await enqueueAutoReply(tx, orgId, conv.id, message.id);
       await enqueuePipelineAnalysis(tx, orgId, conv.id, message.id);
     }
     return { conversation: conv, inserted: true };
   });
 
   // CRM identity remains shared across channels; conversation identity is channel-specific.
-  if (!conversation.leadId) {
+  if (!conversation.leadId && !options.anonymous) {
     const leadId = await resolveLeadForConversation(orgId, { contactPhone: body.contactPhone, contactEmail: email, contactHandle: handle, contactName: body.contactName, channel: conversation.channel, channelConnectionId: conversation.channelConnectionId }, body.message.role === "USER", conversation.id);
     if (leadId) await prisma.conversation.updateMany({ where: { id: conversation.id, organizationId: orgId, leadId: null }, data: { leadId } });
   }

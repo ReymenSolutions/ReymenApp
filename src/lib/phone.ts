@@ -10,3 +10,15 @@ export function phoneKey(phone: string | null | undefined): string | null {
   if (digits.length < 7) return null;
   return digits.slice(-10);
 }
+
+export function formatPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const key = digits.slice(-10);
+  return /^(?:52(?:1)?)?\d{10}$/.test(digits) ? `${key.slice(0, 2)} ${key.slice(2, 6)} ${key.slice(6)}` : phone;
+}
+
+/** 871 107 9931 */
+export function spacedPhone(phone: string) {
+  const key = phoneKey(phone);
+  return key?.length === 10 ? `${key.slice(0, 3)} ${key.slice(3, 6)} ${key.slice(6)}` : phone;
+}

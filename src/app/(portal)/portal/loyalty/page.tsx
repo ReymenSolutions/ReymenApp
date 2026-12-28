@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { hasModule } from "@/lib/modules";
+import { hasModule, isWorkshopOrg } from "@/lib/modules";
 import { Suspense } from "react";
 import { Users, ScanLine, DollarSign, Receipt, Gift, PieChart } from "lucide-react";
 import { getLoyaltyContext } from "@/lib/loyalty/context";
@@ -29,6 +29,7 @@ export default async function LoyaltyOverviewPage({ searchParams }: { searchPara
     listRecentMembers(ctx.orgId, program.id, branch, program.rule.visitGoal, 6),
   ]);
   const foods = await hasModule(ctx.orgId, "FOOD_OPS");
+  const workshop = await isWorkshopOrg(ctx.orgId);
   const k = a.kpis;
   const topZones = a.zones.zones.slice(0, 5);
 
@@ -37,9 +38,9 @@ export default async function LoyaltyOverviewPage({ searchParams }: { searchPara
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Link href="/portal/loyalty/members" className="rounded-card border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><strong>{lang === "es" ? "1. Busca a tu cliente" : "1. Find your customer"}</strong><p className="mt-1 text-sm text-slate-500">{lang === "es" ? "Consulta su tarjeta, sellos y premios por nombre o teléfono." : "Find their card, stamps and rewards by name or phone."}</p></Link>
         {foods && <Link href="/portal/customers" className="rounded-card border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><strong>{lang === "es" ? "2. Consulta sus compras" : "2. View their purchases"}</strong><p className="mt-1 text-sm text-slate-500">{lang === "es" ? "En Clientes encuentras los importes pagados y las cancelaciones." : "Customers shows paid amounts and cancellations."}</p></Link>}
-        <Link href="/portal/loyalty/program" className="rounded-card border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><strong>{lang === "es" ? "3. Configura los premios" : "3. Set up rewards"}</strong><p className="mt-1 text-sm text-slate-500">{lang === "es" ? "Define cuántas visitas se necesitan. Cada cliente elige su programa." : "Choose how many visits are needed. Each customer selects their program."}</p></Link>
+        <Link href="/portal/loyalty/program" className="rounded-card border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><strong>{lang === "es" ? `${foods ? 3 : 2}. Configura los premios` : `${foods ? 3 : 2}. Set up rewards`}</strong><p className="mt-1 text-sm text-slate-500">{lang === "es" ? "Define cuántas visitas se necesitan. Cada cliente elige su programa." : "Choose how many visits are needed. Each customer selects their program."}</p></Link>
       </div>
-      <p className="mb-5 rounded-lg bg-brand-50 p-4 text-sm text-brand-900 dark:bg-slate-900 dark:text-slate-200">{lang === "es" ? "Al cobrar en caja con el teléfono de un cliente inscrito, su visita se procesa automáticamente según las reglas del programa. Usa Agregar visita manual solo cuando necesites registrar una visita que no viene de una venta." : "At checkout, an enrolled customer’s phone links their sale to an automatic visit under the program rules. Add a manual visit only for a visit that does not come from a sale."}</p>
+      <p className="mb-5 rounded-lg bg-brand-50 p-4 text-sm text-brand-900 dark:bg-slate-900 dark:text-slate-200">{workshop ? (lang === "es" ? "Al entregar una orden de Talleres, la visita del cliente inscrito se registra sola, una vez por orden. Usa Agregar visita manual solo para una visita que no viene de una orden." : "Delivering a workshop order records the enrolled customer’s visit once per order. Add a manual visit only for one that does not come from an order.") : lang === "es" ? "Al cobrar en caja con el teléfono de un cliente inscrito, su visita se procesa automáticamente según las reglas del programa. Usa Agregar visita manual solo cuando necesites registrar una visita que no viene de una venta." : "At checkout, an enrolled customer’s phone links their sale to an automatic visit under the program rules. Add a manual visit only for a visit that does not come from a sale."}</p>
       <Suspense>
         <LoyaltyFilters
           period={period.key}

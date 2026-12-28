@@ -53,8 +53,16 @@ export function dayPartIn(timeZone: string, now = new Date()): DayPart {
 
 const TITLES = new Set(["dr", "dra", "lic", "licda", "ing", "arq", "mtro", "mtra", "prof", "sr", "sra", "srta", "c", "don", "doña", "mr", "mrs", "ms", "miss"]);
 
+const plainWords = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function looksLikeBusiness(name: string, businessName: string) {
+  const business = plainWords(businessName), words = plainWords(name);
+  return words.length > 0 && words[0] === business[0] && words.every((word) => business.includes(word));
+}
+
 /** Primer nombre para saludar, sin título: "Dr. Carlos Ramírez" → "Carlos"; sin nombre, nada. */
-export function firstNameOf(name: string | null | undefined): string | null {
+export function firstNameOf(name: string | null | undefined, businessName?: string | null): string | null {
+  // La cuenta se dio de alta con el nombre del negocio: mejor saludar sin nombre que decir «Buenos días, Taller».
+  if (name && businessName && looksLikeBusiness(name, businessName)) return null;
   const words = name?.trim().split(/\s+/).filter(Boolean) ?? [];
   const first = words.find((w) => !TITLES.has(w.replace(/\.$/, "").toLowerCase()));
   return first ?? null;

@@ -47,7 +47,7 @@ export default async function KnowledgeBasePage() {
   return (
     <div>
       <PageHeader
-        title={lang === "es" ? "Base de Conocimiento y Rulebook" : "Knowledge Base & Rulebook"}
+        title={lang === "es" ? "Base de conocimiento y reglas del negocio" : "Knowledge base and business rules"}
         description={lang === "es" ? `${articles.length} artículos · ${activeCount} activos` : `${articles.length} articles · ${activeCount} active`}
         actions={canEditRulebook ? <ArticleDialog mode="create" /> : undefined}
       />

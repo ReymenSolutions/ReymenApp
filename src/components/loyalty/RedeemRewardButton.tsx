@@ -11,6 +11,7 @@ import { usePreferences } from "@/context/preferences";
 import { pickDict } from "@/lib/i18n-dict";
 import { loyaltyStrings } from "@/lib/i18n-loyalty";
 import { useStationBranch } from "./useStationBranch";
+import { askConfirm } from "@/components/ui/confirm";
 
 export function RedeemRewardButton({
   rewardId,
@@ -34,7 +35,7 @@ export function RedeemRewardButton({
   const [loading, setLoading] = useState(false);
 
   async function redeem() {
-    if (!window.confirm(L.redeemConfirm(rewardName))) return;
+    if (!(await askConfirm({ title: L.redeemConfirm(rewardName), confirm: lang === "es" ? "Sí, canjear" : "Yes, redeem" }))) return;
     setLoading(true);
     try {
       await redeemLoyaltyReward({ rewardId, branch });

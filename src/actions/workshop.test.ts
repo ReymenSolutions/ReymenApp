@@ -11,7 +11,7 @@ const audit = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth }));
 vi.mock("@/lib/modules", () => ({ assertModuleEnabled }));
-vi.mock("@/lib/prisma", () => ({ prisma: { customer: { findFirst: customerFindFirst }, workshopVehicle: { findFirst: vehicleFindFirst, create: vehicleCreate } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction:(fn:(tx:unknown)=>unknown)=>fn({$executeRaw:vi.fn(),$queryRaw:async()=>[],workshopVehicle:{create:vehicleCreate}}), customer: { findFirst: customerFindFirst }, workshopVehicle: { findFirst: vehicleFindFirst, create: vehicleCreate } } }));
 vi.mock("@/lib/audit", () => ({ logAudit: audit }));
 
 const { createWorkshopVehicle } = await import("./workshop");

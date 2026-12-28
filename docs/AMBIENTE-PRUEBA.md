@@ -19,8 +19,9 @@ VPS, pero con su propia base, sus propios contenedores y sus propias llaves.
   - teléfonos y correos de contactos, clientes, Lealtad y proveedores se cambian por ficticios;
   - las automatizaciones quedan en pausa y los canales de WhatsApp/Meta apagados;
   - las llaves de cada negocio son nuevas;
-  - todos los usuarios entran con la contraseña de prueba;
-  - se conservan nombres, menú, ventas e historial.
+  - solo las cuentas activas indicadas en `TEST_CLONE_LOGIN_ALLOWLIST` conservan acceso en el clon. Usan la contraseña de TEST y empiezan sin sesiones previas;
+  - Workshop conserva folios, relaciones, estados y montos. Los nombres de contactos del taller, datos de vehículos, fotos, notas y demás campos identificables de Workshop se sustituyen por datos de prueba o se limpian;
+  - otros módulos pueden conservar nombres, texto libre, menú, ventas e historial.
 - **A producción solo se le lee.** El clon usa `pg_dump`; los scripts se niegan a correr en la carpeta de producción
   y la limpieza se niega a correr contra la base de producción.
 - **Franja amarilla «AMBIENTE DE PRUEBA»** en todas las pantallas, y «PRUEBA ·» en el título de la pestaña.
@@ -37,14 +38,18 @@ sudo -u emilianorm -H git clone "$(sudo -u emilianorm -H git -C $PROD remote get
 sudo -u $O -H git clone "$(sudo -u $O -H git -C $POSPROD remote get-url origin)" /tmp/reymen-pos-test && sudo mv /tmp/reymen-pos-test $P/reymen-test/pos
 ```
 
-3. **Llaves de prueba, primer despliegue y clon de producción:**
+3. **Llaves de prueba y primer despliegue:**
 
 ```bash
-T=/home/emilianorm/reymen-test; sudo $T/app/deploy/test/init.sh && sudo $T/app/deploy/test/update.sh main && sudo $T/pos/deploy/test-update.sh main && sudo $T/app/deploy/test/clone-prod.sh
+T=/home/emilianorm/reymen-test; sudo $T/app/deploy/test/init.sh && sudo $T/app/deploy/test/update.sh main && sudo $T/pos/deploy/test-update.sh main
 ```
 
-Al final aparecen los **códigos de enlace del POS de prueba**: se usan en `postest.reymen.mx` → Admin → Conexión.
-La contraseña para entrar a `apptest.reymen.mx` con cualquier usuario:
+4. **Si necesitas refrescar TEST**, edita `.env.test` y pon los correos de las cuentas activas autorizadas, separados por coma, en `TEST_CLONE_LOGIN_ALLOWLIST`. Ejecuta `clone-prod.sh` solo cuando esté autorizado reemplazar los datos visibles de TEST.
+
+El proceso restaura, migra y sanea una base candidata aislada. Si falla uno de esos pasos, la base activa se conserva. Al activar la copia, el script muestra el nombre `reymen_test_previous_…` de la base anterior retenida. Si falla el arranque después del intercambio, conserva esa base y coordina la reversión con el responsable de TEST. Limita el acceso a las bases retenidas y dales una fecha de retiro. Una base anterior a esta corrección puede conservar datos históricos sin sanear.
+
+Al clonar, los **códigos de enlace del POS de prueba** se usan en `postest.reymen.mx` → Admin → Conexión.
+La contraseña de prueba para las cuentas autorizadas se consulta en el VPS:
 
 ```bash
 sudo grep TEST_PASSWORD /home/emilianorm/reymen-test/app/.env.test
@@ -76,3 +81,13 @@ El APK de producción abre siempre `pos.reymen.mx`. Para probar el POS:
 - El ambiente de prueba no tiene reloj (cron): los recordatorios y seguimientos no corren solos ahí.
 - Los textos de las conversaciones se copian tal cual (sin teléfonos ni correos): da acceso a prueba solo a quien
   ya ve producción.
+
+### Actualizar Workshop y la web privada de Taller Wolf juntos
+
+Con el CI en verde, ejecuta en el VPS:
+
+```bash
+sudo /home/emilianorm/reymen-test/app/deploy/test/update.sh codex/workshop-wolf-site-crm && sudo /home/emilianorm/reymen-test/app/deploy/test/refresh-wolf-site.sh
+```
+
+La recarga utiliza el sitio y la contraseña ya configurados. Localiza un único contenedor nginx-proxy compatible en `proxy-net` y verifica la configuración de Nginx. Si no puede identificarlo, el sitio conserva su contenedor previo y hay que revisar el proxy. Si ese proxy se recrea y cambia de IP, vuelve a ejecutar `refresh-wolf-site.sh`. Valida el formulario en TEST con dos conexiones distintas autorizadas y comprueba que el log del sitio privado muestra IP de cliente separada.

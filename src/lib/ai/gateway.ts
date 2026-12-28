@@ -17,7 +17,7 @@ export { runPilotAiCall, closePilotRoot, reconcilePilotCall } from "./pilot/gate
 //
 // El ledger NO guarda prompts, respuestas ni datos personales.
 
-export type AiCallInput = { system: string; messages: ChatTurn[]; maxOutputTokens: number; model?: string };
+export type AiCallInput = { system: string; messages: ChatTurn[]; maxOutputTokens: number; model?: string; timeoutMs?: number };
 
 export type AiCallResult =
   | { text: string; model: string; inputTokens: number; outputTokens: number }
@@ -150,7 +150,7 @@ export async function runAiCall(ctx: AiUsageContext, input: AiCallInput): Promis
   const started = Date.now();
   let result: ProviderResult;
   try {
-    result = await activeProvider.call({ system: input.system, messages: input.messages, model: activeModel, maxOutputTokens: input.maxOutputTokens });
+    result = await activeProvider.call({ system: input.system, messages: input.messages, model: activeModel, maxOutputTokens: input.maxOutputTokens, ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}) });
   } catch (err) {
     // Un error del proveedor puede haber consumido tokens que no conocemos: queda FAILED con 0 y el código del error.
     await finish(usageId, ctx.organizationId, usedProviderName, activeModel, { status: "FAILED", usage: ZERO, errorCode: (err instanceof Error ? err.message : String(err)).slice(0, 120), latencyMs: Date.now() - started });

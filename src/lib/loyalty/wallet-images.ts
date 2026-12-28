@@ -62,3 +62,11 @@ export async function renderIconPng(icon: CardIconKey, background: string, color
   cache.set(key, png);
   return png;
 }
+
+/** Local, trusted brand asset only; no user-controlled paths or remote fetches. */
+export async function renderWolfLogoPng(size: number): Promise<Buffer> {
+  const { readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const source = await readFile(join(process.cwd(), "public", "taller-wolf-logo-limpio.png"));
+  return sharp(source).resize(size, size, { fit: "contain", background: "#111214" }).png().toBuffer();
+}

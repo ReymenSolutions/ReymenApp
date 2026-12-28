@@ -38,8 +38,18 @@ const SUGGESTIONS: { es: string; en: string; type: CustomFieldType; options?: { 
   { es: "Acepta promociones", en: "Accepts promotions", type: "BOOLEAN" },
 ];
 
+const WORKSHOP_SUGGESTIONS: typeof SUGGESTIONS = [
+  { es: "Aseguradora", en: "Insurer", type: "TEXT" },
+  { es: "Empresa o flotilla", en: "Company or fleet", type: "TEXT" },
+  { es: "Horario para llamar", en: "Best time to call", type: "TEXT" },
+  { es: "Fecha de nacimiento", en: "Date of birth", type: "DATE" },
+  { es: "Cómo nos conoció", en: "How they found us", type: "SELECT", options: { es: "Recomendación, Redes sociales, Google, Otro", en: "Referral, Social media, Google, Other" } },
+  { es: "Acepta promociones", en: "Accepts promotions", type: "BOOLEAN" },
+];
+
 /** Configuración de los campos propios del cliente para sus contactos. */
-export function CustomFieldsPanel({ fields, canManage, max }: { fields: FieldRow[]; canManage: boolean; max: number }) {
+export function CustomFieldsPanel({ fields, canManage, max, workshop = false }: { fields: FieldRow[]; canManage: boolean; max: number; workshop?: boolean }) {
+  const suggestions = workshop ? WORKSHOP_SUGGESTIONS : SUGGESTIONS;
   const { lang } = usePreferences();
   const es = lang === "es";
   const [pending, startTransition] = useTransition();
@@ -82,7 +92,7 @@ export function CustomFieldsPanel({ fields, canManage, max }: { fields: FieldRow
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
         {es
-          ? "Datos propios de tu negocio que quieres guardar de cada contacto (por ejemplo, la aseguradora de un paciente). Aparecen en la ficha del contacto y en la exportación."
+          ? "Datos propios de tu negocio que quieres guardar de cada contacto (por ejemplo, su aseguradora). Aparecen en la ficha del contacto y en la exportación."
           : "Your own business data to keep for each contact (for example, a patient's insurer). They show in the contact's page and in the export."}
       </p>
 
@@ -146,9 +156,9 @@ export function CustomFieldsPanel({ fields, canManage, max }: { fields: FieldRow
       {canManage && (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <p className="text-sm font-medium text-slate-800">{es ? "Agregar un campo" : "Add a field"}</p>
-          {!full && active.length < SUGGESTIONS.length + 1 && (
+          {!full && active.length < suggestions.length + 1 && (
             <div className="flex flex-wrap gap-1.5">
-              {SUGGESTIONS.filter((s) => !taken.has(s[es ? "es" : "en"].toLowerCase())).map((s) => (
+              {suggestions.filter((s) => !taken.has(s[es ? "es" : "en"].toLowerCase())).map((s) => (
                 <button
                   key={s.en}
                   type="button"

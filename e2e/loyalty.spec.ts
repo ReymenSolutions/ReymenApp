@@ -66,7 +66,7 @@ test("public signup creates a Customer-linked opaque card with no marketing cons
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
   await expect(page).toHaveURL(/\/tarjeta\/[A-Za-z0-9_-]{24}$/);
-  await expect(page.getByText("Hola, Ana", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ana", { exact: true })).toBeVisible();
   await expect(page.getByText("8155510099")).toHaveCount(0);
   const member = await prisma.loyaltyMember.findFirstOrThrow({ where: { organizationId: orgId }, include: { customer: true } });
   expect(member.customerId).toBeTruthy(); expect(member.customer?.consentAccepted).toBe(false);
@@ -82,7 +82,8 @@ test("business creates another program and a member chooses it from their card",
   const second = await prisma.loyaltyProgram.findFirstOrThrow({ where: { organizationId: orgId, name: "Segundo Club" } });
   const first = await prisma.loyaltyMember.findFirstOrThrow({ where: { organizationId: orgId } });
   await page.goto(`/lealtad/${slug}/tarjeta/${first.publicToken}`);
-  await page.locator("#member-program").selectOption(second.id);
+  await page.getByRole("button", { name: /^(Cambiar|Change)$/ }).click();
+  await page.getByRole("radio", { name: "Segundo Club", exact: true }).check();
   await page.getByRole("button", { name: /Elegir programa|Choose program/ }).click();
   await expect.poll(() => prisma.loyaltyMember.count({ where: { organizationId: orgId, programId: second.id, isSelected: true } })).toBe(1);
   await expect(page.getByText("Segundo Club", { exact: true }).last()).toBeVisible();
@@ -206,6 +207,6 @@ test("suspension hides navigation, blocks routes and public cards, preserves mem
   await page.goto("/portal/loyalty/members"); await expect(page).toHaveURL(/\/portal\/dashboard/);
   const member = await prisma.loyaltyMember.findFirstOrThrow({ where: { organizationId: orgId } });
   await page.goto(`/lealtad/${slug}/tarjeta/${member.publicToken}`);
-  await expect(page.getByText("Hola, Ana")).toHaveCount(0);
+  await expect(page.getByText("Ana", { exact: true })).toHaveCount(0);
   expect(await prisma.loyaltyMember.findMany({ where: { organizationId: orgId }, select: { id: true }, orderBy: { id: "asc" } })).toEqual(previousMembers);
 });

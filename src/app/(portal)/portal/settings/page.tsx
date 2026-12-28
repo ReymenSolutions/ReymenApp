@@ -14,7 +14,8 @@ import { PipelinesManager } from "@/components/portal/PipelinesManager";
 import { formatDate } from "@/lib/utils";
 import { can } from "@/lib/permissions";
 import { customPlanName, getOrgLimits, getPlan, getPlans, monthlyPriceMxn, planDescription, planName } from "@/lib/plans";
-import { getEnabledModules } from "@/lib/modules";
+import { isWorkshopOrg, getEnabledModules } from "@/lib/modules";
+import { getAgentCap } from "@/lib/agent-cap";
 
 import { accentTone } from "@/lib/plan-accent";
 import { getModuleLabel } from "@/lib/modules";
@@ -22,6 +23,8 @@ import { isStripeConfigured, stripePriceIdFor } from "@/lib/stripe";
 import { getBillingView } from "@/lib/billing";
 import { SubscriptionStatus } from "@/components/portal/SubscriptionStatus";
 import type { UserRole } from "@prisma/client";
+import { OwnNameForm } from "@/components/portal/OwnNameForm";
+import { roleLabel } from "@/lib/role-label";
 import { CustomFieldsPanel } from "@/components/portal/CustomFieldsPanel";
 import { MAX_CUSTOM_FIELDS } from "@/lib/custom-fields";
 import { BranchesPanel } from "@/components/portal/BranchesPanel";
@@ -65,6 +68,8 @@ export default async function PortalSettingsPage() {
   const billing = await getBillingView(org.id);
   // Con plan «A la medida» el cliente ve sus propios límites y módulos, no los de su plan base.
   const limits = await getOrgLimits(org.id);
+  const agentCap = await getAgentCap(org.id);
+  const workshop = await isWorkshopOrg(org.id);
   const planModules = limits.custom ? await getEnabledModules(org.id) : plan.modules;
   const stripeEnabled = isStripeConfigured();
   const hasActiveSubscription =
@@ -112,7 +117,7 @@ export default async function PortalSettingsPage() {
                 { label: t.includedLeads, value: limits.leads === null ? t.unlimited : limits.leads.toLocaleString("en-US") },
                 { label: t.users, value: limits.users === null ? t.unlimited : limits.users },
                 { label: t.automations, value: limits.automations === null ? t.unlimitedF : limits.automations },
-                ...(limits.custom ? [{ label: lang === "es" ? "Agentes IA" : "AI agents", value: limits.aiAgents === null ? t.unlimited : limits.aiAgents }] : []),
+                ...(planModules.includes("AI_WHATSAPP") ? [{ label: lang === "es" ? "Canales con IA (funcionando / incluidos)" : "AI channels (working / included)", value: `${agentCap.working} / ${limits.aiAgents === null ? t.unlimited : limits.aiAgents}` }] : []),
               ].map(({ label, value }) => (
                 <div key={label} className="flex justify-between text-sm">
                   <span className="text-slate-500">{label}</span>
@@ -164,13 +169,13 @@ export default async function PortalSettingsPage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium text-slate-900">
-                          {user.name ?? t.noName}
+                          {isCurrentUser ? <OwnNameForm name={user.name ?? ""} /> : user.name ?? t.noName}
                           {isCurrentUser && (
                             <span className="ml-1.5 text-xs text-slate-400">{t.you}</span>
                           )}
                         </p>
-                        <Badge variant={isOwner ? "default" : "secondary"} className="capitalize text-xs">
-                          {user.role.toLowerCase()}
+                        <Badge variant={isOwner ? "default" : "secondary"} className="text-xs">
+                          {roleLabel(user.role, lang)}
                         </Badge>
                       </div>
                       <p className="text-xs text-slate-400">{user.email}</p>
@@ -211,6 +216,7 @@ export default async function PortalSettingsPage() {
                 fields={customFields.map((f) => ({ id: f.id, label: f.label, type: f.type, options: f.options, isActive: f.isActive }))}
                 canManage={canManageBilling}
                 max={MAX_CUSTOM_FIELDS}
+                workshop={workshop}
               />
             </CardContent>
           </Card>

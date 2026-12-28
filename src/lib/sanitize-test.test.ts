@@ -33,15 +33,22 @@ describe("ambiente de prueba · limpieza de la copia de producción", () => {
     await prisma.lead.create({ data: { organizationId: otherOrgId, name: "Otro", phone: otherLeadPhone, phoneKey: "5599990000" } });
   });
   afterAll(async () => {
+    const where = { organizationId: { in: [orgId, otherOrgId].filter(Boolean) } };
+    await prisma.workshopPhoto.deleteMany({ where });
+    await prisma.workshopWorkOrder.deleteMany({ where });
+    await prisma.workshopQuote.deleteMany({ where });
+    await prisma.workshopLeadRequest.deleteMany({ where });
+    await prisma.workshopVehicle.deleteMany({ where });
     await cleanupOrg(orgId);
     await cleanupOrg(otherOrgId);
   });
 
   it("se niega fuera de prueba o contra la base de producción", () => {
-    const ok = { REYMEN_ENV: "test", TEST_PASSWORD: "una-clave-larga", DATABASE_URL: "postgresql://u:p@reymen-test-postgres:5432/reymen" };
+    const ok = { REYMEN_ENV: "test", TEST_PASSWORD: "una-clave-larga", DATABASE_URL: "postgresql://reymen_test:p@reymen-test-postgres:5432/reymen_test_candidate_20261130153000_42" };
     expect(() => assertSafeTarget(ok)).not.toThrow();
     expect(() => assertSafeTarget({ ...ok, REYMEN_ENV: "production" })).toThrow(/REYMEN_ENV=test/);
-    expect(() => assertSafeTarget({ ...ok, DATABASE_URL: "postgresql://u:p@reymen-ai-ops-preview-postgres:5432/reymen" })).toThrow(/PRODUCCIÓN/);
+    expect(() => assertSafeTarget({ ...ok, DATABASE_URL: ok.DATABASE_URL.replace("reymen-test-postgres", "reymen-ai-ops-preview-postgres") })).toThrow(/candidata/);
+    expect(() => assertSafeTarget({ ...ok, DATABASE_URL: ok.DATABASE_URL.replace(/reymen_test_candidate_.*$/, "reymen_test") })).toThrow(/candidata/);
     expect(() => assertSafeTarget({ ...ok, TEST_PASSWORD: "corta" })).toThrow(/TEST_PASSWORD/);
   });
 
@@ -78,6 +85,45 @@ describe("ambiente de prueba · limpieza de la copia de producción", () => {
 
     // El otro negocio quedó igual.
     expect((await prisma.lead.findFirstOrThrow({ where: { organizationId: otherOrgId } })).phone).toBe(otherLeadPhone);
+  });
+
+  it("neutraliza datos y fotos de Workshop, permite solo las cuentas elegidas y conserva el historial", async () => {
+    const marker = "MARCADOR PRIVADO DE PRUEBA";
+    const data = { organizationId: orgId };
+    const lead = await prisma.lead.create({ data: { ...data, name: marker, notes: marker, metadata: { vehicle: { vin: marker } }, customFields: { comment: marker } } });
+    const note = await prisma.note.create({ data: { ...data, leadId: lead.id, content: marker } });
+    const customer = await prisma.customer.create({ data: { ...data, leadId: lead.id, name: marker, phone: "8112003344", phoneKey: "8112003344", postalCode: "64000", consentAccepted: true } });
+    const vehicle = await prisma.workshopVehicle.create({ data: { ...data, customerId: customer.id, placas: "WLF123", vin: "3N1CN7AP9ML812345", kilometrajeActual: 43000 } });
+    const outsideCustomer = await prisma.customer.create({ data: { organizationId: otherOrgId, phone: "8112003344", phoneKey: "8112003344" } });
+    const outside = await prisma.workshopVehicle.create({ data: { organizationId: otherOrgId, customerId: outsideCustomer.id, placas: "WLF123" } });
+    const req = await prisma.workshopLeadRequest.create({ data: { ...data, leadId: lead.id, vehicleId: vehicle.id, requestKey: crypto.randomUUID(), marca: "Marca", modelo: "Modelo", anio: 2024, placas: "WLF123", kilometraje: 43000, servicioFalla: marker } });
+    const quote = await prisma.workshopQuote.create({ data: { ...data, customerId: customer.id, vehicleId: vehicle.id, requestId: req.id, servicioTitulo: marker, notas: marker } });
+    const order = await prisma.workshopWorkOrder.create({ data: { ...data, quoteId: quote.id, customerId: customer.id, vehicleId: vehicle.id, folio: "QA-01", saldo: 120, kilometrajeIngreso: 43000, diagnostico: marker, fotosRecepcion: [marker], checklistRecepcion: { texto: marker } } });
+    const photo = await prisma.workshopPhoto.create({ data: { ...data, workOrderId: order.id, phase: "RECEPCION", contentType: "image/jpeg", bytes: new Uint8Array(Buffer.from(marker)) } });
+    const owner = await prisma.user.findFirstOrThrow({ where: data });
+    const other = await createTestUser(orgId, "AGENT", "no-autorizado");
+    const opts = { orgIds: [orgId], password: "clave-de-prueba-123" };
+    await expect(sanitize(prisma, { ...opts, allowedEmails: ["inexistente@example.com"] })).rejects.toThrow(/usuarios activos/i);
+    expect((await prisma.workshopVehicle.findUniqueOrThrow({ where: { id: vehicle.id } })).placas).toBe("WLF123");
+    expect((await sanitize(prisma, { ...opts, allowedEmails: [owner.email] })).counts.workshopPhotos).toBe(1);
+
+    const saved = await prisma.workshopWorkOrder.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { photos: true, customer: { include: { lead: { include: { noteHistory: true } } } }, vehicle: true, quote: { include: { request: true } } },
+    });
+    expect(saved).toMatchObject({
+      folio: "QA-01", fotosRecepcion: null, checklistRecepcion: null, kilometrajeIngreso: 0,
+      vehicle: { id: vehicle.id, placas: null, vin: null, kilometrajeActual: null },
+      customer: { postalCode: null, consentAccepted: false, lead: { metadata: null, customFields: null, notes: null, doNotContact: true, noteHistory: [{ id: note.id, content: "Nota de prueba" }] } },
+      quote: { notas: null, request: { id: req.id, placas: null, kilometraje: null } },
+    });
+    expect(saved.saldo.toString()).toBe("120");
+    expect(saved.photos[0].id).toBe(photo.id);
+    expect([...saved.photos[0].bytes.slice(0, 3)]).toEqual([255, 216, 255]);
+    expect(JSON.stringify({ ...saved, photos: [] })).not.toContain(marker);
+    expect((await prisma.workshopVehicle.findUniqueOrThrow({ where: { id: outside.id } })).placas).toBe("WLF123");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).isActive).toBe(true);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: other.id } })).isActive).toBe(false);
   });
 });
 

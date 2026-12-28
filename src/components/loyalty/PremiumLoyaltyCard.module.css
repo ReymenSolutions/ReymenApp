@@ -1,0 +1,128 @@
+.card {
+  position: relative; isolation: isolate; overflow: hidden; min-width: 0;
+  padding: clamp(18px, 5vw, 26px); border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--card-ink) 48%, transparent);
+  background-color: var(--card-base); color: var(--card-ink);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--card-ink) 30%, transparent), 0 16px 35px rgba(0,0,0,.28);
+}
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+.logo { width: 134px; height: 96px; object-fit: contain; object-position: left center; }
+.identity { min-width: 0; text-align: right; }
+.business { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
+.label { margin-top: 5px; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; color: var(--card-muted); }
+.quote { margin: 24px 0 14px; font-size: 10px; line-height: 1.6; letter-spacing: .2em; text-transform: uppercase; color: var(--card-muted); overflow-wrap: anywhere; }
+.divider { border-top: 1px solid color-mix(in srgb, var(--card-ink) 20%, transparent); padding-top: 14px; margin-top: 16px; }
+.name { font-size: 18px; line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+.detail { margin-top: 4px; font-size: 12px; color: var(--card-muted); overflow-wrap: anywhere; }
+.counter { font-size: clamp(28px, 7vw, 38px); line-height: 1.2; font-weight: 750; margin-top: 13px; font-variant-numeric: tabular-nums; }
+.progressRow { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.track { flex: 1; height: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--card-ink) 30%, transparent); border-radius: 99px; background: rgba(0,0,0,.2); }
+.fill { height: 100%; border-radius: inherit; background: var(--card-accent); transition: width .25s ease; }
+.percent { flex-shrink: 0; border-radius: 8px; padding: 3px 9px; background: var(--card-accent); color: var(--card-on-accent); font-size: 15px; font-weight: 750; }
+.remaining { margin-top: 9px; font-size: 13px; color: var(--card-muted); }
+.reward { color: var(--reward-ink, #6ee7b7); display: flex; align-items: flex-start; gap: 9px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.reward svg { flex-shrink: 0; margin-top: 2px; }
+.choice { margin: 20px 0; padding: 18px; border-radius: 20px; border: 1px solid #384150; background: #13171f; color: #f8fafc; }
+.choice select { background: #13171f; color: #f8fafc; border-color: #657080; min-height: 44px; }
+.choice button { min-height: 44px; border-radius: 99px; font-weight: 650; }
+.choice button:disabled { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+.choiceLabel { margin-bottom: 8px; color: #b7bbc4; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.programPill { display: flex; gap: 8px; align-items: center; border: 1px solid #8b9098; border-radius: 99px; padding: 4px; padding-left: 14px; min-width: 0; }
+.programName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.choice .changeButton { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; border: 0; padding: 0 12px; min-height: 44px; font-size: 13px; }
+.choice .confirmButton { display: block; width: min(100%, 250px); margin: 16px auto 0; border: 1px solid #8b9098; background: transparent; color: #f8fafc; padding: 8px 16px; font-size: 14px; }
+.programOptions { margin-top: 16px; padding: 8px; border: 1px solid #657080; border-radius: 14px; }
+.programOptions legend { padding: 0 6px; font-size: 12px; }
+.programOption { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px; font-size: 13px; line-height: 1.4; cursor: pointer; }
+.programOption input { flex-shrink: 0; }
+.programOption span { overflow-wrap: anywhere; }
+.choiceError { margin-top: 12px; color: #fecaca; font-size: 13px; }
+.choice button:focus-visible, .programOption:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* Alternating woven bundles and fiber highlights; transparent to retain brand colors. */
+.card {
+  background-color: var(--card-base);
+  background-image: linear-gradient(var(--carbon-veil, transparent), var(--carbon-veil, transparent)), radial-gradient(ellipse at 15% 0%, rgba(255,255,255,.06), transparent 65%), url("/loyalty/carbon-weave.svg");
+  background-size: auto, auto, 20px 20px;
+}
+
+.unified {
+  overflow: hidden; border-radius: 26px; color: var(--card-ink); background: var(--card-base);
+  border: 1px solid color-mix(in srgb, var(--card-ink) 40%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 22px 45px rgba(0,0,0,.35);
+}
+.unified .card { border: 0; border-radius: 0; box-shadow: none; }
+.unified .choice {
+  margin: 0; padding: 22px 24px; border: 0; border-radius: 0;
+  border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent);
+  background-color: #202427; color: #f8fafc;
+  background-image: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.045), transparent 75%), url("/loyalty/matte-grain.svg");
+}
+.unified .choiceLabel { color: #b7bbc4; }
+.unified .confirmButton { color: #f8fafc; }
+.unified .programOptions { background: #202427; }
+.qrSection { padding: 24px; text-align: center; color: #111827; border-top: 1px solid #d1d5db; background-color: #f1f2f0; background-image: url("/loyalty/matte-grain.svg"); }
+.qrSection p { color: #475569; }
+.qrImage { display: block; margin-inline: auto; padding: 12px; border-radius: 14px; background: #fff; }
+.qrReward { display: flex; justify-content: center; align-items: flex-start; gap: 8px; margin-top: 20px; padding: 12px; border-radius: 12px; background: rgba(22,101,52,.06); color: #166534; font-size: 14px; }
+.qrReward svg { flex-shrink: 0; margin-top: 2px; }
+.joinedDetails { margin: 0; padding: 22px 24px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); color: #d1d5db; background-color: #191d20; background-image: url("/loyalty/matte-grain.svg"); text-align: center; font-size: 12px; line-height: 1.7; font-style: normal; }
+
+.availableRewardBox { padding: 20px 24px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); background: rgba(16,185,129,.10); color: var(--reward-ink); text-align: center; }
+/* Wolf reference skin: presentation only, no changes to program/card behavior. */
+.wolfBlack { display: flex; flex-direction: column; gap: 16px; color: #f8fafc; }
+.wolfBlack .card {
+  --card-base: #050505; --card-ink: #fff; --card-muted: #c5c7cd;
+  --reward-ink: #ff5a5a;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 22px;
+  padding: clamp(22px, 6vw, 30px); box-shadow: 0 18px 44px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.18);
+  background-image: linear-gradient(120deg,#00000065,#000000a0),radial-gradient(ellipse at 50% 0%,#ffffff12,transparent 65%),url("/loyalty/wolf-carbon-twill.svg");
+  background-size: auto,auto,12px 12px;
+  border-color: #d0d1d366;
+  box-shadow: 0 18px 44px #000a,inset 0 0 0 2px #0009,inset 0 2px 2px #ffffff80;
+}
+.wolfBlack .header { align-items: flex-start; }
+.wolfBlack .logo { width: 166px; height: 132px; max-width: 54%; }
+.wolfBlack .business { padding-top: 6px; font-size: 12px; letter-spacing: .1em; font-weight: 900; color: #d6d7db; }
+.wolfBlack .label { font-size: 9px; letter-spacing: .08em; color: #c5c7cd; }
+.wolfBlack .quote { margin-top: 12px; font-size: 10px; }
+.wolfBlack .counter { font-size: clamp(32px, 8vw, 44px); font-weight: 900; }
+.wolfBlack .track { height: 6px; }
+.wolfBlack .fill { background: linear-gradient(90deg, #e30613, #ff5a5a); }
+.wolfBlack .percent { background: #e30613; color: #fff; }
+.wolfBlack .remaining { color: #ff5a5a; }
+.wolfBlack .reward { color: #6ee7b7; }
+.wolfBlack .reward { font-size: 13px; }
+.wolfBlack .choice {
+  margin: 0; padding: 20px 24px; border-radius: 20px;
+  background: url("/loyalty/matte-grain.svg"),linear-gradient(120deg, #0b0c0d, #191b1e); border: 1px solid rgba(255,255,255,.07);
+  box-shadow: 0 12px 28px rgba(0,0,0,.4); color: #f8fafc;
+}
+.wolfBlack .choice .changeButton { background: #e30613 !important; color: #fff !important; }
+.wolfBlack .programOptions { background: #111214; }
+.wolfBlack .qrSection { background: #fff; border: 0; border-radius: 20px 20px 0 0; color: #111; padding: 26px 24px; }
+.wolfBlack .qrSection > p { color: #111; }
+.wolfBlack .qrImage { width: 240px; max-width: 100%; }
+.wolfBlack .qrReward { display: block; padding: 0; background: transparent; color: #111; margin-top: 24px; font-size: 20px; line-height: 1.5; }
+.wolfBlack .qrReward svg { display: none; }
+.wolfBlack .qrReward strong { display: block; font-size: 23px; font-weight: 900; color: #166534; }
+.wolfBlack .joinedDetails {
+  margin-top: -16px; border: 0; border-radius: 0 0 20px 20px;
+  background: linear-gradient(120deg, #101214, #1b1e21); color: #c5c7cd;
+  padding: 22px 20px; font-style: normal;
+}
+.wolfBlack .joinedDetails p:first-child { color: #f8fafc; font-size: 15px; font-weight: 700; }
+.wolfBlack .availableRewardBox { color: #6ee7b7; background: rgba(227,6,19,.08); border-radius: 16px; border-color: rgba(227,6,19,.2); }
+.wolfBlack .availableRewardBox p, .wolfBlack .availableRewardBox span { color: #6ee7b7; }
+.rewardDescription { display: block; margin-top: 8px; font-size: 12px; line-height: 1.5; }
+.wolfLockup { display: flex; align-items: center; flex-shrink: 0; gap: 1em; font-size: clamp(7px, 2.15vw, 10px); width: 21em; min-height: 8em; }
+.wolfHead, .wolfWord { display: block; position: relative; overflow: hidden; flex-shrink: 0; }
+.wolfHead { width: 5.2em; height: 6em; }
+.wolfWord { width: 14.8em; height: 3.2em; }
+.wolfHead img, .wolfWord img { position: absolute; max-width: none; height: auto; }
+.wolfHead img { width: 9em; left: -2em; top: -.5em; }
+.wolfWord img { width: 18em; left: -1.5em; top: -13.1em; }
+.wolfBlack .qrSection [role="alert"] { background: #fff5f5; color: #a0000a; border-color: #e30613; }
+
+.wolfBackdrop { background: radial-gradient(ellipse at 45% 10%,#22282a55,transparent 65%),url("/loyalty/matte-grain.svg"),linear-gradient(125deg,#080d0f,#111719 50%,#05090b) !important; }

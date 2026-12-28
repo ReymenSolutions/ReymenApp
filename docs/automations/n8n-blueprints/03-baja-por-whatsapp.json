@@ -1,0 +1,268 @@
+{
+  "name": "Blueprint · Baja de recordatorios por WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Baja por palabra clave\nSi el cliente responde BAJA / STOP (configurable), revoca su consentimiento en el sistema origen con un aviso firmado y le confirma la baja.\n\nVerifica `hub.verify_token` y la firma `X-Hub-Signature-256` de Meta.",
+        "height": 340,
+        "width": 420
+      },
+      "id": "1deda049-5042-4374-b151-67eced988541",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "path": "whatsapp/inbound",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "0319b704-3973-4b4d-98f6-1dda37f1db42",
+      "name": "Webhook WhatsApp entrante",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "79bd4690-4286-40aa-881a-1c97683104b1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verificación GET de Meta (hub.challenge) y firma X-Hub-Signature-256 del POST.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst q = item.json.query || {};\nif (q['hub.mode'] === 'subscribe') {\n  const ok = q['hub.verify_token'] === $env.WHATSAPP_VERIFY_TOKEN;\n  return [{ json: { kind: 'challenge', ok, challenge: ok ? String(q['hub.challenge']) : '' } }];\n}\nlet raw = '';\ntry { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) {}\nconst sig = String(item.json.headers?.['x-hub-signature-256'] || '').replace(/^sha256=/, '');\nconst expected = crypto.createHmac('sha256', $env.WHATSAPP_APP_SECRET || '').update(raw).digest('hex');\nconst a = Buffer.from(expected, 'hex'), b = Buffer.from(/^[0-9a-f]{64}$/i.test(sig) ? sig : '00', 'hex');\nconst ok = !!raw && a.length === b.length && crypto.timingSafeEqual(a, b);\nreturn [{ json: { kind: 'event', ok, body: ok ? JSON.parse(raw) : null } }];"
+      },
+      "id": "f10c8c4f-cb74-47ec-9f66-a0b00aac9c87",
+      "name": "Verificar Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.kind === 'challenge' ? $json.challenge : 'ok' }}",
+        "options": {
+          "responseCode": "={{ $json.ok ? 200 : 403 }}"
+        }
+      },
+      "id": "3a336df4-2bcb-4a32-91e7-f039c65a025c",
+      "name": "Responder a Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d0556972-d387-4f0d-b98b-bb382b6b0867",
+              "leftValue": "={{ $json.kind === 'event' && $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "83f0a549-b504-49fe-bf36-f75f31486dce",
+      "name": "¿Evento válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Detecta palabras de baja en mensajes entrantes de WhatsApp Cloud API.\nconst words = String($env.OPT_OUT_KEYWORDS || 'baja,stop,alto,cancelar,unsubscribe').split(',').map(w => w.trim().toLowerCase());\nconst crypto = require('crypto');\nconst secret = $env.REMINDERS_SIGNING_SECRET;\nconst out = [];\nfor (const item of $input.all()) {\n  const changes = (item.json.body?.entry || []).flatMap(e => e.changes || []);\n  for (const ch of changes) {\n    for (const m of ch.value?.messages || []) {\n      const text = String(m.text?.body || m.button?.text || '').trim().toLowerCase();\n      if (!words.includes(text)) continue;\n      const body = JSON.stringify({ phone: m.from, channel: 'whatsapp', reason: 'user_keyword', keyword: text, at: new Date().toISOString(), providerMessageId: m.id });\n      const ts = String(Math.floor(Date.now() / 1000));\n      out.push({ json: { body, ts, signature: 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex'), phone: m.from } });\n    }\n  }\n}\nreturn out;"
+      },
+      "id": "6cd34ec5-d9e4-4df1-aa41-b1c082d61fcc",
+      "name": "Detectar baja y firmar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONSENT_REVOKE_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c9aa43b5-78bf-4ccd-993e-b8f2f2e96d09",
+      "name": "Revocar consentimiento en el origen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + ($env.WHATSAPP_API_VERSION || 'v21.0') + '/' + $env.WHATSAPP_PHONE_NUMBER_ID + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Detectar baja y firmar').item.json.phone, type: 'text', text: { body: $env.OPT_OUT_CONFIRMATION || 'Listo: ya no recibirás recordatorios. / Done: you will no longer receive reminders.' } }) }}",
+        "options": {}
+      },
+      "id": "f7f11c3f-47e8-4772-aa02-1762fbebebe8",
+      "name": "Confirmar baja al cliente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR",
+          "name": "WhatsApp Cloud API (Bearer)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook WhatsApp entrante": {
+      "main": [
+        [
+          {
+            "node": "Verificar Meta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verificar Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Meta": {
+      "main": [
+        [
+          {
+            "node": "Responder a Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder a Meta": {
+      "main": [
+        [
+          {
+            "node": "¿Evento válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Evento válido?": {
+      "main": [
+        [
+          {
+            "node": "Detectar baja y firmar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Detectar baja y firmar": {
+      "main": [
+        [
+          {
+            "node": "Revocar consentimiento en el origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revocar consentimiento en el origen": {
+      "main": [
+        [
+          {
+            "node": "Confirmar baja al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -20,7 +20,7 @@ export function LeadDoNotContactToggle({ leadId, initialDoNotContact }: { leadId
         setDoNotContact(next);
         toast.success(
           next
-            ? (lang === "es" ? "Lead marcado como no contactar" : "Lead marked as do-not-contact")
+            ? (lang === "es" ? "Contacto marcado como no contactar" : "Lead marked as do-not-contact")
             : (lang === "es" ? "Seguimientos automáticos reactivados" : "Automated follow-ups re-enabled")
         );
       } catch (e) {
@@ -38,7 +38,7 @@ export function LeadDoNotContactToggle({ leadId, initialDoNotContact }: { leadId
           ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
           : "border-slate-200 text-slate-500 hover:bg-slate-50"
       }`}
-      title={lang === "es" ? "Excluye a este lead de los seguimientos automáticos" : "Excludes this lead from automated follow-ups"}
+      title={lang === "es" ? "Excluye a este contacto de los seguimientos automáticos" : "Excludes this lead from automated follow-ups"}
     >
       <span className="flex items-center gap-1.5">
         {doNotContact ? <BellOff className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}

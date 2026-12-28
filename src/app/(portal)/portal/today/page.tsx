@@ -1,10 +1,13 @@
+import { WorkshopToday } from "@/components/workshop/WorkshopToday";
 import { CrmTabs } from "@/components/portal/CrmTabs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Calendar, CheckCircle2, ListTodo, MessageSquare, Send, TrendingUp, UserPlus } from "lucide-react";
+import { ArrowRight, Calendar, CheckCircle2, FileText, ListTodo, MessageSquare, Send, TrendingUp, UserPlus } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/modules";
+import { hasModule, requireModule } from "@/lib/modules";
+import { boardWhere } from "@/lib/workshop/panel-board";
+import { listWebAppointments, webAppointmentsWhere } from "@/lib/workshop/web-appointments";
 import { getServerLang } from "@/lib/i18n-server";
 import { getTodayView } from "@/lib/crm-today";
 import { getMyDueTasks } from "@/lib/tasks";
@@ -86,8 +89,8 @@ function Block({ icon: Icon, title, hint, total, rows, moreLabel, tone }: { icon
           <li key={r.key}>
             <Link href={r.href} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-slate-900">{r.title}</span>
-                {r.detail && <span className="block truncate text-sm text-slate-500">{r.detail}</span>}
+                <span className="block font-medium text-slate-900">{r.title}</span>
+                {r.detail && <span className="block text-sm text-slate-500">{r.detail}</span>}
               </span>
               {r.badge && (
                 <span className={cn("flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", r.badgeTone === "red" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{r.badge}</span>
@@ -124,15 +127,21 @@ export default async function TodayPage() {
   const t = COPY[l];
   const tz = org?.timezone ?? "America/Mexico_City";
   const now = new Date();
-  const [view, myTasks] = await Promise.all([getTodayView(orgId, tz, now), getMyDueTasks(orgId, session.user.id, tz, now)]);
+  const workshop = session.user.role !== "AGENT" && await hasModule(orgId, "WORKSHOP");
+  const requestWhere = boardWhere(orgId, now).request;
+  const [view, myTasks, webAppointments, webAppointmentTotal, requests, requestTotal] = await Promise.all([getTodayView(orgId, tz, now), getMyDueTasks(orgId, session.user.id, tz, now),
+    workshop ? listWebAppointments(prisma, orgId, now, 8) : [], workshop ? prisma.appointment.count({ where: webAppointmentsWhere(orgId, now) }) : 0,
+    workshop ? prisma.workshopLeadRequest.findMany({ where: requestWhere, orderBy: { createdAt: "asc" }, take: 8, select: { id: true, createdAt: true, marca: true, modelo: true, anio: true, servicioFalla: true, lead: { select: { name: true } } } }) : [],
+    workshop ? prisma.workshopLeadRequest.count({ where: requestWhere }) : 0]);
 
-  const total = myTasks.total + view.waiting.total + view.newLeads.total + view.followUps.total + view.appointments.total + view.staleOpportunities.total;
+  const total = webAppointmentTotal + requestTotal + myTasks.total + view.waiting.total + view.newLeads.total + view.followUps.total + view.appointments.total + view.staleOpportunities.total;
   const more = (shown: number, all: number) => t.more(all - shown);
 
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={t.title} description={t.desc} />
       <CrmTabs />
+      <WorkshopToday organizationId={orgId} role={session.user.role} timezone={tz} es={l === "es"} />
 
       {total === 0 ? (
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
@@ -159,6 +168,24 @@ export default async function TodayPage() {
                 badgeTone: late ? "red" : "amber",
               };
             })}
+          />
+          <Block
+            icon={Calendar}
+            tone="bg-amber-50 text-amber-600"
+            title={l === "es" ? "Citas pedidas en línea por confirmar" : "Online appointments to confirm"}
+            hint={l === "es" ? "Apartaron horario y nadie les ha confirmado." : "They booked a time and nobody has confirmed it."}
+            total={webAppointmentTotal}
+            moreLabel={more(webAppointments.length, webAppointmentTotal)}
+            rows={webAppointments.map((a) => ({ key: a.id, href: `/portal/appointments/${a.id}`, title: a.name, detail: a.detail || undefined, badge: new Date(a.startsAt).toLocaleString(l === "en" ? "en-US" : "es-MX", { timeZone: tz, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), badgeTone: "amber" }))}
+          />
+          <Block
+            icon={FileText}
+            tone="bg-amber-50 text-amber-600"
+            title={l === "es" ? "Solicitudes del sitio por cotizar" : "Website requests to quote"}
+            hint={l === "es" ? "Llenaron el formulario y esperan precio." : "They filled in the form and are waiting for a price."}
+            total={requestTotal}
+            moreLabel={more(requests.length, requestTotal)}
+            rows={requests.map((r) => ({ key: r.id, href: `/portal/workshop/quotes/new?requestId=${r.id}`, title: r.lead.name, detail: `${r.marca} ${r.modelo} ${r.anio}. ${r.servicioFalla}`, badge: ago(r.createdAt, l), badgeTone: "amber" }))}
           />
           <Block
             icon={MessageSquare}

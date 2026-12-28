@@ -3,6 +3,8 @@
 import { Suspense } from "react";
 import { NavigationProgress } from "@/components/shared/NavigationProgress";
 import { ScrollMemory } from "@/components/shared/ScrollMemory";
+import { ConfirmHost } from "@/components/ui/confirm";
+import { usePreferences } from "@/context/preferences";
 import { PullToRefresh } from "@/components/shared/PullToRefresh";
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -29,6 +31,7 @@ interface PortalShellProps {
 export function PortalShell({ aiCenterEnabled = false, orgName, orgLogoUrl, enabledModules, pendingConversations, children }: PortalShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const { lang } = usePreferences();
   useEffect(() => { setMobileOpen(false); }, [pathname]);
   useEffect(() => {
     const close = () => setMobileOpen(false);
@@ -54,12 +57,13 @@ export function PortalShell({ aiCenterEnabled = false, orgName, orgLogoUrl, enab
       />
       <div className="flex flex-1 flex-col min-h-0 min-w-0">
         <TopBar onMenuClick={drawer.open} />
-        <main className={`flex-1 min-w-0 overflow-x-hidden ${mobileOpen ? "overflow-y-hidden lg:overflow-y-auto" : "overflow-y-auto"} overscroll-y-contain p-4 sm:p-6`}>
+        <main className={`flex-1 min-w-0 overflow-x-hidden ${mobileOpen ? "overflow-y-hidden lg:overflow-y-auto" : "overflow-y-auto"} overscroll-y-contain p-4 sm:p-6 ${pathname.startsWith("/portal/reventa") ? "max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom)+var(--test-banner-height,0px))]" : ""}`}>
           <ScrollMemory />
           <Suspense fallback={null}>
             <NavigationProgress />
           </Suspense>
           <PullToRefresh>{children}</PullToRefresh>
+          <ConfirmHost lang={lang} />
         </main>
       </div>
     </div>

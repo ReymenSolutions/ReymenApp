@@ -34,7 +34,7 @@ describe("RulebookEditor", () => {
     expect(screen.getByRole("button", { name: "Guardado" })).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Reglas duras"), "No inventes precios");
     await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Rulebook guardado"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Reglas guardadas"));
     expect(saveRulebook).toHaveBeenCalledWith({ ...empty, rules: "No inventes precios" });
     // El botón vuelve a "Guardado" cuando React termina de actualizar: se espera en lugar de leerlo al instante (bajo carga fallaba a veces).
     expect(await screen.findByRole("button", { name: "Guardado" })).toBeDisabled();

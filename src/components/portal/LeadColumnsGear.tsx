@@ -25,7 +25,7 @@ const BASE_LABEL: Record<BaseColumn, { es: string; en: string }> = {
   contact: { es: "Contacto", en: "Contact" },
   source: { es: "Origen", en: "Source" },
   status: { es: "Estado", en: "Status" },
-  score: { es: "Score AI", en: "AI Score" },
+  score: { es: "Calificación IA", en: "AI Score" },
   date: { es: "Fecha", en: "Date" },
 };
 

@@ -8,41 +8,74 @@ need_env
 
 POS_TEST_DIR="${POS_TEST_DIR:-$(cd .. && pwd)/pos}"
 
-echo "Esto BORRA la base de prueba y la reemplaza con una copia limpia de producción."
+database_url="$(envval DATABASE_URL)"
+if [[ ! "$database_url" =~ ^postgresql://reymen_test:[^/@?#]+@reymen-test-postgres:5432/reymen_test$ ]] || [ "$PROD_DB_CONTAINER" = "$DB_CONTAINER_TEST" ]; then
+  echo "✗ Revisa las conexiones: se requiere la base dedicada de TEST y un origen distinto." >&2
+  exit 1
+fi
+allowlist="$(sudo sed -n 's/^TEST_CLONE_LOGIN_ALLOWLIST=//p' .env.test)"
+if [ -z "${allowlist//[[:space:],]/}" ]; then
+  echo "✗ Configura TEST_CLONE_LOGIN_ALLOWLIST en .env.test antes de clonar." >&2
+  exit 1
+fi
+
+echo "Esto reemplaza los datos visibles en TEST. La base anterior se conserva para recuperación."
 read -r -p "Escribe CLONAR para continuar: " ok
 [ "$ok" = "CLONAR" ] || { echo "Cancelado."; exit 1; }
 
-tcompose up -d test-postgres
+exec 9>/run/lock/reymen-test-clone.lock
+flock -n 9 || { echo "✗ Ya hay un clonado en curso." >&2; exit 1; }
+
+umask 077
+workspace="$(mktemp -d)"
+clone_id="$(date -u +%Y%m%d%H%M%S)_$$"
+candidate="reymen_test_candidate_$clone_id"
+previous="reymen_test_previous_$clone_id"
+candidate_created=false
+app_stopped=false
+swapped=false
+test_db() { sudo docker exec "$DB_CONTAINER_TEST" "$@"; }
+cleanup() {
+  local status=$?
+  if "$candidate_created" && ! "$swapped"; then
+    test_db dropdb -U reymen_test --if-exists --force "$candidate" >/dev/null || echo "✗ No se pudo eliminar la base candidata aislada: $candidate" >&2
+  fi
+  if "$app_stopped" && ! "$swapped"; then
+    tcompose up -d app || echo "✗ No se pudo reiniciar la app con la base anterior." >&2
+  fi
+  sudo rm -rf -- "$workspace"
+  return "$status"
+}
+trap cleanup EXIT
+
+tcompose up -d --wait test-postgres
 build_tools
-tcompose stop app >/dev/null 2>&1 || true
 
 echo "→ Respaldando producción (solo lectura) ..."
-dump="$(mktemp)"
-trap 'rm -f "$dump"' EXIT
+dump="$workspace/produccion.dump"
 sudo docker exec "$PROD_DB_CONTAINER" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-privileges' > "$dump"
 [ -s "$dump" ] || { echo "✗ No se pudo respaldar producción." >&2; exit 1; }
 
-echo "→ Restaurando en la base de prueba ..."
-sudo docker exec "$DB_CONTAINER_TEST" sh -c 'dropdb -U reymen_test --if-exists --force reymen_test_new; createdb -U reymen_test reymen_test_new'
-# pg_restore avisa (y sale con error) por detalles sin importancia, como el dueño del esquema public: se revisa que
-# los datos hayan llegado en vez de confiar en su código de salida.
-sudo docker exec -i "$DB_CONTAINER_TEST" pg_restore -U reymen_test -d reymen_test_new --no-owner --no-privileges < "$dump" 2>/tmp/reymen-test-restore.log || true
-orgs_count="$(sudo docker exec "$DB_CONTAINER_TEST" psql -U reymen_test -d reymen_test_new -tAc 'SELECT count(*) FROM "Organization"' 2>/dev/null || echo 0)"
-if [ "${orgs_count:-0}" -lt 1 ]; then
-  echo "✗ La copia no se restauró bien (sin negocios). La base de prueba anterior sigue igual." >&2
-  tail -20 /tmp/reymen-test-restore.log >&2 || true
-  exit 1
-fi
-echo "  $orgs_count negocios copiados."
-sudo docker exec "$DB_CONTAINER_TEST" sh -c 'psql -U reymen_test -d postgres -qc "DROP DATABASE IF EXISTS reymen_test WITH (FORCE)" && psql -U reymen_test -d postgres -qc "ALTER DATABASE reymen_test_new RENAME TO reymen_test"'
+echo "→ Restaurando una base candidata aislada ..."
+test_db createdb -U reymen_test "$candidate"
+candidate_created=true
+sudo docker exec -i "$DB_CONTAINER_TEST" pg_restore -U reymen_test -d "$candidate" --exit-on-error --no-owner --no-privileges < "$dump"
+orgs_count="$(test_db psql -U reymen_test -d "$candidate" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM "Organization"')"
+[ "$orgs_count" -ge 1 ] || { echo "✗ La copia restaurada no contiene negocios." >&2; exit 1; }
 
-echo "→ Migraciones de esta rama ..."
-tools reymen-test-tools npx prisma migrate deploy
+candidate_url="${database_url%/*}/$candidate"
+echo "→ Aplicando migraciones y saneando la base candidata ..."
+tools_at "$candidate_url" reymen-test-tools npx prisma migrate deploy
+posdir="$workspace/pos"
+mkdir "$posdir"
+tools_at "$candidate_url" -e TEST_CLONE_LOGIN_ALLOWLIST="$allowlist" -v "$posdir:/out" reymen-test-tools npx tsx prisma/sanitize-test.ts /out/pos.json
 
-echo "→ Limpiando datos personales y llaves ..."
-posdir="$(mktemp -d)"
-sudo chmod 777 "$posdir"
-tools -v "$posdir:/out" reymen-test-tools npx tsx prisma/sanitize-test.ts /out/pos.json
+echo "→ Activando la copia saneada ..."
+app_stopped=true
+tcompose stop app
+test_db psql -U reymen_test -d postgres -v ON_ERROR_STOP=1 -c "BEGIN; ALTER DATABASE reymen_test RENAME TO $previous; ALTER DATABASE $candidate RENAME TO reymen_test; COMMIT;"
+swapped=true
+echo "✓ Base TEST anterior conservada como $previous."
 
 # POS de prueba: misma llave nueva de cada negocio y su código de enlace.
 if [ -f "$POS_TEST_DIR/.env.test" ] && [ -s "$posdir/pos.json" ]; then
@@ -52,8 +85,6 @@ if [ -f "$POS_TEST_DIR/.env.test" ] && [ -s "$posdir/pos.json" ]; then
     && echo "✓ POS de prueba actualizado con las llaves nuevas." \
     || echo "⚠ No se pudo reiniciar el POS de prueba; corre su deploy/test-update.sh." >&2
 fi
-sudo rm -rf "$posdir"
-
 tcompose up -d app
 wait_healthy
-echo "  Entra con el correo de cualquier usuario y la contraseña de prueba:  sudo grep TEST_PASSWORD .env.test"
+echo "  Entra con una de las cuentas autorizadas del ambiente de prueba."

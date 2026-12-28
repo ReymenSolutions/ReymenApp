@@ -15,7 +15,7 @@ export const anthropicProvider: AiProvider = {
   name: "anthropic",
   defaultModel: () => process.env.AI_DRAFT_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL,
   isConfigured: () => !!process.env.ANTHROPIC_API_KEY,
-  async call({ system, messages, model, maxOutputTokens }: ProviderCall): Promise<ProviderResult> {
+  async call({ system, messages, model, maxOutputTokens, timeoutMs }: ProviderCall): Promise<ProviderResult> {
     const client = injectedClient ?? new Anthropic({ maxRetries: 1, timeout: 60_000 });
     const response = await client.beta.messages.create({
       model,
@@ -28,7 +28,7 @@ export const anthropicProvider: AiProvider = {
       // Las instrucciones del negocio cambian poco: se cachean para las siguientes respuestas.
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       messages: messages as Anthropic.Beta.BetaMessageParam[],
-    });
+    }, timeoutMs ? { timeout: timeoutMs, maxRetries: 0 } : undefined);
     const u = response.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
     // En Anthropic la entrada NO incluye lo leído ni lo escrito en caché (se cobran aparte) y el razonamiento va dentro de la salida.
     const usage = { inputTokens: u.input_tokens ?? 0, outputTokens: u.output_tokens ?? 0, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0, reasoningTokens: 0 };

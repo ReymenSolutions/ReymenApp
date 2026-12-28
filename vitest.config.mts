@@ -8,7 +8,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/promote-wolf-profile.test.mjs"],
     exclude: ["**/node_modules/**", "**/e2e/**", "smartcard-public/**"],
     coverage: {
       provider: "v8",

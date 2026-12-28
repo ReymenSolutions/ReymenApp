@@ -24,6 +24,11 @@ class TwoFactorInvalidSignin extends CredentialsSignin {
   code = "totp_invalid";
 }
 
+/** Rastro para soporte sin correo, contraseña ni códigos: solo el motivo y, si la cuenta existe, su id. */
+function logFailedLogin(reason: string, userId?: string) {
+  console.warn(JSON.stringify({ event: "login_failed", reason, userId: userId ?? null, at: new Date().toISOString() }));
+}
+
 async function consumeBackupCode(userId: string, code: string, hashes: string[]): Promise<boolean> {
   const normalized = code.trim().toUpperCase();
   for (const hash of hashes) {
@@ -65,7 +70,7 @@ const nextAuth = NextAuth({
       },
       async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials);
-        if (!parsed.success) return null;
+        if (!parsed.success) { logFailedLogin("invalid_input"); return null; }
 
         const { email, password } = parsed.data;
         // URLSearchParams (used by the client signIn() call) stringifies an
@@ -81,7 +86,7 @@ const nextAuth = NextAuth({
             ? checkRateLimit(`login:ip:${ip}`, { limit: loginIpRateLimit(), windowMs: 10 * 60 * 1000 })
             : Promise.resolve({ allowed: true }),
         ]);
-        if (!emailLimit.allowed || !ipLimit.allowed) throw new RateLimitedSignin();
+        if (!emailLimit.allowed || !ipLimit.allowed) { logFailedLogin("rate_limited"); throw new RateLimitedSignin(); }
 
         const user = await prisma.user.findUnique({
           where: { email, isActive: true },
@@ -98,7 +103,10 @@ const nextAuth = NextAuth({
           password,
           user?.passwordHash && !orgSuspended ? user.passwordHash : DUMMY_PASSWORD_HASH
         );
-        if (!user || !user.passwordHash || orgSuspended || !isValid) return null;
+        if (!user || !user.passwordHash || orgSuspended || !isValid) {
+          logFailedLogin(!user ? "unknown_or_inactive_account" : !user.passwordHash ? "no_password" : orgSuspended ? "organization_suspended" : "wrong_password", user?.id);
+          return null;
+        }
 
         if (user.totpEnabled) {
           if (!totpCode) throw new TwoFactorRequiredSignin();
@@ -106,6 +114,7 @@ const nextAuth = NextAuth({
           const validTotp = user.totpSecret ? verifyTotpCode(user.totpSecret, totpCode) : false;
           const validBackup =
             !validTotp && (await consumeBackupCode(user.id, totpCode, user.totpBackupCodeHashes));
+          if (!validTotp && !validBackup) logFailedLogin("invalid_second_factor", user.id);
           if (!validTotp && !validBackup) throw new TwoFactorInvalidSignin();
         }
 

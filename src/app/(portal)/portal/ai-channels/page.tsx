@@ -8,6 +8,7 @@ import { getAgentModes } from "@/lib/agent-mode";
 import { getAgentCap } from "@/lib/agent-cap";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
+import { getWhatsappConnection } from "@/lib/whatsapp-connection";
 import { isDraftProviderConfigured } from "@/lib/ai-draft";
 import { formatDateTime } from "@/lib/utils";
 import { AiCenterFrame } from "@/components/portal/ai-center/Frame";
@@ -21,6 +22,8 @@ export default async function ChannelsPage() {
   const { session, organizationId, lang } = await centerContext(); const c = aiCenterCopy(lang), canEdit = can(session.user.role, "knowledge_base:manage");
   const [activity, modes, cap, assistant] = await Promise.all([getCenterChannelActivity(organizationId), getAgentModes(organizationId), getAgentCap(organizationId), canEdit ? prisma.whatsAppAssistant.findUnique({ where: { organizationId } }) : null]);
   const accountsEnabled = channelConnectionsEnabled();
+  const phone = assistant?.phoneNumber ?? (await prisma.whatsAppAssistant.findUnique({ where: { organizationId }, select: { phoneNumber: true } }))?.phoneNumber;
+  const whatsapp = await getWhatsappConnection(organizationId, phone);
   const accounts = canEdit && accountsEnabled ? await listChannelConnections() : [];
   const agents = canEdit && accountsEnabled ? await prisma.agentInstance.findMany({ where: { organizationId, status: "LEGACY", definitionKey: "legacy-assistant", legacyAssistantId: assistant?.isActive ? assistant.id : "" }, select: { id: true, publicName: true } }) : [];
   const pilotMember = privateChatEnabled() && can(session.user.role, "conversations:view") ? await prisma.user.findFirst({ where: { id: session.user.id, organizationId, isActive: true }, select: { id: true } }) : null;
@@ -41,6 +44,6 @@ export default async function ChannelsPage() {
   </div>]));
   return <AiCenterFrame lang={lang} role={session.user.role} title={c.channels} description={c.channelIntro}>
     <p className="text-sm text-slate-500">{c.connectionNote}</p>
-    <AgentModesPanel initial={modes} cap={{ cap: cap.cap, overBy: cap.overBy }} canEdit={canEdit} aiConfigured={isDraftProviderConfigured()} plainLanguage channelDetails={details} channelFooter={footers} secondaryChannels={pilot ? ["webchat"] : []} />
+    <AgentModesPanel initial={modes} cap={{ cap: cap.cap, overBy: cap.overBy }} canEdit={canEdit} aiConfigured={isDraftProviderConfigured()} plainLanguage disconnected={whatsapp.state === "disconnected" && !accounts.some(account => account.channel === "whatsapp") ? ["whatsapp"] : []} channelDetails={details} channelFooter={footers} secondaryChannels={pilot ? ["webchat"] : []} />
   </AiCenterFrame>;
 }

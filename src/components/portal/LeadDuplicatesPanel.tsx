@@ -32,7 +32,7 @@ export function LeadDuplicatesPanel({ leadId, duplicates }: { leadId: string; du
     startTransition(async () => {
       try {
         await mergeLeads(leadId, target.id);
-        toast.success(lang === "es" ? "Leads fusionados" : "Leads merged");
+        toast.success(lang === "es" ? "Contactos unidos" : "Leads merged");
         setTarget(null);
         router.refresh();
       } catch (e) {
@@ -46,7 +46,7 @@ export function LeadDuplicatesPanel({ leadId, duplicates }: { leadId: string; du
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
         <div className="flex items-center gap-2 text-amber-800">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-          <p className="text-xs font-medium">
+          <p className="text-sm font-semibold">
             {lang === "es" ? "Posibles contactos duplicados" : "Possible duplicate contacts"}
           </p>
         </div>
@@ -55,7 +55,7 @@ export function LeadDuplicatesPanel({ leadId, duplicates }: { leadId: string; du
             <div key={dup.id} className="flex items-center justify-between rounded bg-white px-2.5 py-1.5 text-xs">
               <div>
                 <p className="font-medium text-slate-800">{dup.name}</p>
-                <p className="text-slate-400">{dup.email ?? dup.phone ?? ""}</p>
+                <p className="text-slate-600">{dup.email ?? dup.phone ?? ""}</p>
               </div>
               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setTarget(dup)}>
                 {lang === "es" ? "Fusionar" : "Merge"}
@@ -71,7 +71,7 @@ export function LeadDuplicatesPanel({ leadId, duplicates }: { leadId: string; du
             <DialogTitle>{lang === "es" ? "Confirmar fusión" : "Confirm merge"}</DialogTitle>
             <DialogDescription>
               {lang === "es"
-                ? `Se moverán las oportunidades, notas y citas de "${target?.name}" a este lead, y "${target?.name}" quedará archivado. Esta acción no se puede deshacer.`
+                ? `Todo lo de "${target?.name}" (autos, cotizaciones, órdenes, citas, notas y oportunidades) pasa a este contacto, y "${target?.name}" queda archivado. Esta acción no se puede deshacer.`
                 : `Opportunities, notes and appointments from "${target?.name}" will move to this lead, and "${target?.name}" will be archived. This cannot be undone.`}
             </DialogDescription>
           </DialogHeader>

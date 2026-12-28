@@ -38,7 +38,7 @@ const COPY = {
     subtitle: "Todos tus mensajes en un solo lugar",
     tabs: { all: "Todos", whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", webchat: "Chat del sitio", email: "Correo y consultas" } as Record<InboxTabKey, string>,
     folders: { inbox: "Entrada", archived: "Archivadas", all: "Todo" } as Record<InboxFolder, string>,
-    search: "Buscar por nombre, correo, teléfono o mensaje…",
+    search: "Nombre, teléfono o mensaje",
     legend: "Punto rojo = el cliente espera respuesta",
     needsReply: "Pendiente",
     answered: "Respondida",

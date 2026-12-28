@@ -1,5 +1,8 @@
 "use client";
 
+import { WOLF_LOYALTY_PLANS } from "@/lib/loyalty/wolf-plans";
+import { loyaltyBranding, WOLF_LOYALTY_STYLE } from "@/lib/loyalty/branding";
+import premiumCss from "./PremiumLoyaltyCard.module.css";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -57,6 +60,7 @@ export interface ProgramFormValues {
   scope: "ORGANIZATION" | "BRANCH";
   branchId: string;
   /** Diseño de la tarjeta; vacío = el de siempre. */
+  cardTemplate: string;
   cardColor: string;
   cardAccent: string;
   cardIcon: string;
@@ -66,12 +70,16 @@ const SELECT = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 tex
 
 export function ProgramForm({
   initial,
+  wolf = false,
+  logoUrl,
   branches,
   businessName,
   isNew,
   readOnly,
 }: {
   initial: ProgramFormValues;
+  wolf?: boolean;
+  logoUrl?: string | null;
   branches: { id: string; name: string }[];
   businessName: string;
   isNew: boolean;
@@ -88,7 +96,7 @@ export function ProgramForm({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await saveLoyaltyProgram({ ...v, visitGoal: Number(v.visitGoal), cardIcon: v.cardIcon as never });
+      const res = await saveLoyaltyProgram({ ...v, cardTemplate: v.cardTemplate === "premium" ? "premium" : v.cardTemplate === "classic" ? "classic" : null, visitGoal: Number(v.visitGoal), cardIcon: v.cardIcon as never });
       if (res.ruleChanged && !res.created) toast.success(L.savedNewVersion(res.version));
       else toast.success(L.savedToast);
       router.refresh();
@@ -100,11 +108,33 @@ export function ProgramForm({
   }
 
   const goal = Math.min(50, Math.max(2, Number(v.visitGoal) || 2));
+  const previewBrand = loyaltyBranding({ slug: wolf ? "taller-wolf" : "", logoUrl }, v);
+  const wolfBlack = previewBrand.wolf && previewBrand.theme.cardTemplate === "premium";
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       <form onSubmit={submit} className="space-y-5 lg:col-span-3">
         <fieldset disabled={readOnly} className="space-y-5">
+          {wolf && <div className="rounded-xl border border-red-200 p-4 text-sm">
+            <p>{lang === "es" ? "Taller Wolf · Mecánica que te respalda. Define las visitas y el beneficio antes de activar el programa." : "Taller Wolf · Mechanics that back you up. Set the visits and reward before activating the program."}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {WOLF_LOYALTY_PLANS.map((plan) => <Button key={plan.id} type="button" variant="outline" className="h-auto whitespace-normal p-3" onClick={() => setV((current) => ({ ...current, ...WOLF_LOYALTY_STYLE, name: plan.name, description: plan.description, visitGoal: plan.visitGoal, rewardType: plan.rewardType, rewardValue: plan.rewardValue, rewardName: plan.rewardName, rewardDescription: plan.rewardDescription, rewardHeadline: plan.rewardHeadline }))}>
+                {lang === "es" ? plan.rewardName : plan.id === "descuento-10" ? "10% discount" : plan.id === "aceite-gratis" ? "Free oil change" : "50% off brake pad replacement"} · 10 {lang === "es" ? "visitas" : "visits"}
+              </Button>)}
+            </div>
+            <p className="mt-2 text-xs">{lang === "es" ? "Seleccionar una opción prepara el formulario. Guarda cada programa por separado; si editas uno existente, sus reglas cambiarán al guardar." : "Selecting an option fills the form. Save each program separately; saving an existing program changes its rules."}</p>
+            <Button type="button" variant="outline" className="mt-2" onClick={() => setV((current) => ({ ...current, ...WOLF_LOYALTY_STYLE }))}>
+              {lang === "es" ? "Aplicar diseño Wolf" : "Apply Wolf design"}
+            </Button>
+          </div>}
+          <div className="space-y-2">
+            <Label htmlFor="p-template">{lang === "es" ? "Plantilla de tarjeta" : "Card template"}</Label>
+            <select id="p-template" className={SELECT} value={v.cardTemplate || (wolf ? "premium" : "classic")} onChange={(e) => set("cardTemplate", e.target.value)}>
+              <option value="classic">{lang === "es" ? "Clásica" : "Classic"}</option>
+              <option value="premium">Premium</option>
+            </select>
+            <p className="text-xs text-slate-500">{lang === "es" ? "Solo cambia el diseño web. Conserva las visitas y recompensas; Wallet usa su propio formato compatible." : "Changes the web design only. Visits and rewards are preserved; Wallet uses its own compatible format."}</p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="p-name">{L.programName}</Label>
@@ -245,17 +275,24 @@ export function ProgramForm({
       {/* Vista previa de la tarjeta del cliente */}
       <div className="lg:col-span-2">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{L.previewTitle}</p>
+        <div className={wolfBlack ? premiumCss.wolfBlack : undefined}>
         <LoyaltyCardFace
-          style={{ cardColor: v.cardColor, cardAccent: v.cardAccent, cardIcon: v.cardIcon }}
+          visualIdentity={wolfBlack ? "wolf-black" : undefined}
+          lang={lang}
+          businessName={businessName}
+          rewardName={v.rewardName || undefined}
+          style={previewBrand.theme}
+          logoUrl={previewBrand.logoUrl}
           topLabel={businessName}
           title={v.name || L.programNamePh}
-          greeting={L.hello("Mariana")}
+          greeting={wolfBlack ? (lang === "es" ? "Tu nombre" : "Your name") : L.hello(wolf ? (lang === "es" ? "Tu nombre" : "Your name") : "Mariana")}
           headline={L.visitsOf(Math.min(7, goal - 1), goal)}
           current={Math.min(7, goal - 1)}
           goal={goal}
           footer={<>{L.remainingVisits(goal - Math.min(7, goal - 1))} · {v.rewardName || L.rewardNamePh}</>}
-          quote={v.rewardHeadline || null}
+          quote={wolfBlack ? "Mecánica que te respalda" : v.rewardHeadline || null}
         />
+        </div>
       </div>
     </div>
   );

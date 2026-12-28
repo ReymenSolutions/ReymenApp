@@ -18,6 +18,8 @@ Todo pasa por n8n: Reymen no guarda tokens de Twilio ni de Meta. Cada mensaje qu
 
 > WhatsApp deja responder texto libre solo dentro de las **24 h** desde el último mensaje del cliente. Para escribirle primero (automatizaciones, seguimientos) se necesita **plantilla aprobada**.
 
+Los renglones `dueno` y `plantillasCitas` son solo para los avisos de citas de Taller Wolf ([guía](../workshop/WHATSAPP_CONEXION.md)). Los demás negocios los dejan vacíos y nada cambia para ellos.
+
 ## 2. Instagram y Messenger con Meta — `n8n/workflows/reymen-inbox-meta.json`
 1. Importa el archivo en n8n.
 2. Nodo **Configuración**: `verifyToken` (una palabra que inventas), `appSecret` (App de Meta → Configuración → Básica) y por cliente `pageId`, `instagramId` (si tiene Instagram conectado a la página), `pageToken` (token de la página con `pages_messaging`, `instagram_manage_messages`, `leads_retrieval`, `pages_manage_metadata`), `orgId` y `llave`.

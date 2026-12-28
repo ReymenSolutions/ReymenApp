@@ -1,5 +1,6 @@
 "use server";
 
+import { closeEscalationTask, taskForEscalation } from "@/lib/workshop/auto-tasks";
 import { assertRoutable, lockConnection } from "@/lib/channel-connections/service";
 import { sendConversationOutbound } from "@/lib/channel-connections/outbound";
 
@@ -51,6 +52,7 @@ export async function escalateConversation(conversationId: string) {
     where: { id: conversationId },
     data: { status: "ESCALATED", escalatedAt: new Date(), aiHandled: false },
   });
+  await taskForEscalation(session.user.organizationId, conversationId);
   await recordMetric(session.user.organizationId, METRIC_KEYS.CONVERSATIONS_ESCALATED);
 
   const adminUrl = appUrl("/admin/escalations");
@@ -114,6 +116,7 @@ export async function resolveConversation(conversationId: string) {
     where: { id: conversationId },
     data: { status: "RESOLVED", resolvedAt: new Date() },
   });
+  await closeEscalationTask(session.user.organizationId, conversationId);
 
   revalidatePath(`/portal/conversations/${conversationId}`);
   revalidatePath("/portal/conversations");

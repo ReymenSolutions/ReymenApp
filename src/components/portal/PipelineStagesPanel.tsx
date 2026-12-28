@@ -12,6 +12,7 @@ import {
 } from "@/actions/pipeline-stages";
 import { getErrorMessage } from "@/lib/user-error";
 import type { LeadStatus } from "@prisma/client";
+import { askConfirm } from "@/components/ui/confirm";
 
 export interface StageRow {
   id: string;
@@ -81,12 +82,12 @@ export function PipelineStagesPanel({ stages, canManage, pipelineId, showHelp = 
     });
   }
 
-  function handleDelete(stageId: string, opportunityCount: number) {
+  async function handleDelete(stageId: string, opportunityCount: number) {
     if (opportunityCount > 0) {
       toast.error(lang === "es" ? "No se puede eliminar una etapa con oportunidades activas" : "Cannot delete a stage with active opportunities");
       return;
     }
-    if (!confirm(lang === "es" ? "¿Eliminar esta etapa?" : "Delete this stage?")) return;
+    if (!(await askConfirm({ title: lang === "es" ? "¿Eliminar esta etapa?" : "Delete this stage?", confirm: lang === "es" ? "Sí, eliminar" : "Yes, delete", danger: true }))) return;
     startTransition(async () => {
       try {
         await deletePipelineStage(stageId);
@@ -117,12 +118,12 @@ export function PipelineStagesPanel({ stages, canManage, pipelineId, showHelp = 
           : "When an opportunity reaches a stage, the contact moves to the status you choose here. Status only moves forward (never back), and a contact is marked lost when its last open opportunity is lost."}
       </p>}
       {stages.map((stage, i) => (
-        <div key={stage.id} className="flex items-center gap-2 rounded-md border border-slate-100 p-2">
+        <div key={stage.id} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-100 p-2">
           {canManage ? (
             <Input
               defaultValue={stage.name}
               onBlur={(e) => e.target.value !== stage.name && handleRename(stage.id, e.target.value)}
-              className="h-8 flex-1 text-sm"
+              className="h-8 min-w-0 basis-full text-sm sm:flex-1 sm:basis-0"
               disabled={isPending}
             />
           ) : (

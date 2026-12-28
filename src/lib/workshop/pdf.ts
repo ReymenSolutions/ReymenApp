@@ -1,7 +1,12 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { mxn as money } from "./format";
+import { spacedPhone, type WorkshopBusiness } from "./business";
 
-type ClientQuote = {
+export type ClientQuote = {
   folio: string;
+  identificacionSinPlacas?: string | null;
+  odometroIlegible?: boolean;
+  incluyeIva?: boolean;
   servicioTitulo: string;
   tiempoEstimado: string | null;
   vigenciaDias: number;
@@ -16,11 +21,11 @@ type ClientQuote = {
   items: { concepto: string; detalle: string | null; cantidad: { toString(): string }; unidad: string; precioUnitarioNeto: { toFixed(n: number): string }; importeNeto: { toFixed(n: number): string }; ivaImporte: { toFixed(n: number): string }; importeConIva: { toFixed(n: number): string } }[];
 };
 
-const mxn = (value: { toFixed(n: number): string }) => `$${value.toFixed(2)} MXN`;
+const mxn = (value: { toFixed(n: number): string }) => money(value.toFixed(2));
 
 /** Recibe exclusivamente campos visibles al cliente; los costos no forman parte de su contrato de entrada. */
-async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, title: string, extra: string[] = []): Promise<Uint8Array> {
-  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || !quote.vehicle.placas?.trim() || !quote.vehicle.vin?.trim() || quote.vehicle.kilometrajeActual === null) {
+async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, title: string, extra: string[] = [], business?: WorkshopBusiness): Promise<Uint8Array> {
+  if (!quote.folio || !quote.customer.name?.trim() || !quote.customer.phone.trim() || (!quote.vehicle.placas?.trim() && !quote.identificacionSinPlacas) || (quote.vehicle.kilometrajeActual === null && !quote.odometroIlegible)) {
     throw new Error("Missing mandatory quote identity");
   }
   const doc = await PDFDocument.create();
@@ -54,26 +59,27 @@ async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, tit
   page.drawText(title, { x: left, y: 770, size: 11, font: regular, color: rgb(0.82, 0.92, 1) });
   page.drawText(clean(quote.folio), { x: 390, y: 770, size: 12, font: bold, color: rgb(1, 1, 1), maxWidth: 160 });
   y = 712;
+  for (const text of [business?.address, business?.phone && `Tel.: ${spacedPhone(business.phone)}`, business?.hours && `Horario: ${business.hours}`]) if (text) line(text, 9, false, muted);
   line(`Cliente / Customer: ${quote.customer.name}`, 11, true);
   line(`Telefono / Phone: ${quote.customer.phone}`);
   line(`Vehiculo / Vehicle: ${[quote.vehicle.marca, quote.vehicle.modelo, quote.vehicle.anio].filter(Boolean).join(" ")}`);
-  line(`Placas / Plates: ${quote.vehicle.placas}     VIN: ${quote.vehicle.vin}`);
-  line(`Kilometraje / Mileage: ${quote.vehicle.kilometrajeActual} km`);
+  line(quote.identificacionSinPlacas ? "Sin placas / No plates · ID " + quote.identificacionSinPlacas : `Placas / Plates: ${quote.vehicle.placas}     VIN: ${quote.vehicle.vin || "—"}`);
+  line(quote.odometroIlegible ? "Odómetro no legible / Unreadable odometer" : `Kilometraje / Mileage: ${quote.vehicle.kilometrajeActual} km`);
   line(`Servicio / Service: ${quote.servicioTitulo}`, 11, true);
   if (quote.tiempoEstimado) line(`Tiempo estimado / Estimated time: ${quote.tiempoEstimado}`);
   separator();
-  line("Concepto / Item                                    Cant.       Neto       IVA       Total", 9, true, muted);
+  line(quote.incluyeIva === false ? "Concepto / Item                                    Cant.       Neto       Total" : "Concepto / Item                                    Cant.       Neto       IVA       Total", 9, true, muted);
   separator();
   for (const item of quote.items) {
     line(`${item.concepto} (${item.cantidad.toString()} ${item.unidad})`, 10, true);
     if (item.detalle) line(item.detalle, 9, false, muted);
-    line(`Neto unit. ${mxn(item.precioUnitarioNeto)}   |   Neto ${mxn(item.importeNeto)}   |   IVA ${mxn(item.ivaImporte)}   |   Total ${mxn(item.importeConIva)}`, 8);
+    line(quote.incluyeIva === false ? `Neto unit. ${mxn(item.precioUnitarioNeto)}   |   Neto ${mxn(item.importeNeto)}   |   Total ${mxn(item.importeConIva)}` : `Neto unit. ${mxn(item.precioUnitarioNeto)}   |   Neto ${mxn(item.importeNeto)}   |   IVA ${mxn(item.ivaImporte)}   |   Total ${mxn(item.importeConIva)}`, 8);
     y -= 3;
   }
   separator();
   line(`Subtotal neto / Net subtotal: ${mxn(quote.subtotalNeto)}`, 11);
-  line(`IVA 16%: ${mxn(quote.iva)}`, 11);
-  line(`TOTAL CON IVA / TOTAL INCLUDING TAX: ${mxn(quote.total)}`, 14, true, blue);
+  if (quote.incluyeIva !== false) line(`IVA 16%: ${mxn(quote.iva)}`, 11);
+  line(`${quote.incluyeIva === false ? "TOTAL SIN IVA / TOTAL WITHOUT VAT" : "TOTAL CON IVA / TOTAL INCLUDING TAX"}: ${mxn(quote.total)}`, 14, true, blue);
   separator();
   line(`Vigencia / Validity: ${quote.vigenciaDias} dias naturales / calendar days`, 9);
   line(`Garantia en mano de obra / Labor warranty: ${quote.garantiaDias} dias o ${quote.garantiaKm} km, lo primero que ocurra.`, 9);
@@ -86,15 +92,14 @@ async function buildWorkshopDocumentPdf(orgName: string, quote: ClientQuote, tit
 }
 
 /** El contrato de entrada omite costos y utilidad por diseño. */
-export function buildWorkshopQuotePdf(orgName: string, quote: ClientQuote): Promise<Uint8Array> {
-  return buildWorkshopDocumentPdf(orgName, quote, "COTIZACION / QUOTE");
+export function buildWorkshopQuotePdf(orgName: string, quote: ClientQuote, business?: WorkshopBusiness): Promise<Uint8Array> {
+  return buildWorkshopDocumentPdf(orgName, quote, "COTIZACION / QUOTE", [], business);
 }
 
-export function buildWorkshopOrderPdf(orgName: string, order: ClientQuote, details: { status: string; deliveredAt: Date | null; invoiceRequested: boolean }): Promise<Uint8Array> {
+export function buildWorkshopOrderPdf(orgName: string, order: ClientQuote, details: { status: string; deliveredAt: Date | null; invoiceRequested: boolean }, business?: WorkshopBusiness): Promise<Uint8Array> {
   const extra = [
     `Estado / Status: ${details.status}`,
     ...(details.deliveredAt ? [`Entrega / Delivery: ${details.deliveredAt.toISOString().slice(0, 10)}`] : []),
-    `Factura solicitada / Invoice requested: ${details.invoiceRequested ? "Si / Yes" : "No"}`,
   ];
-  return buildWorkshopDocumentPdf(orgName, order, "ORDEN DE SERVICIO / WORK ORDER", extra);
+  return buildWorkshopDocumentPdf(orgName, order, "ORDEN DE SERVICIO / WORK ORDER", extra, business);
 }

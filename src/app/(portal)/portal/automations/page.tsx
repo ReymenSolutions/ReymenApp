@@ -2,8 +2,9 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/modules";
-import { getServerT } from "@/lib/i18n-server";
+import { requireModule, isWorkshopOrg } from "@/lib/modules";
+import { getServerLang, getServerT } from "@/lib/i18n-server";
+import { WorkshopAutomations } from "@/components/workshop/WorkshopAutomations";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -58,13 +59,16 @@ export default async function PortalAutomationsPage() {
   if (!session?.user.organizationId) return redirect("/login");
   await requireModule(session.user.organizationId, "AUTOMATIONS");
 
-  const [t, automations, activity, feedbackCases, attribution, editable] = await Promise.all([
+  const orgId = session.user.organizationId;
+  const [t, automations, activity, feedbackCases, attribution, editable, workshop, lang] = await Promise.all([
     getServerT(),
     getAutomations(session.user.organizationId),
     getSmartActivity(session.user.organizationId),
     getOpenFeedback(session.user.organizationId),
     getAttributionSummary(session.user.organizationId, 30),
     listOwnerEditableCounts(),
+    isWorkshopOrg(orgId),
+    getServerLang(),
   ]);
 
   return (
@@ -75,6 +79,7 @@ export default async function PortalAutomationsPage() {
       />
 
       <PortalSectionTabs tabs={getAutomationsTabs(t)} />
+      {workshop && <WorkshopAutomations organizationId={orgId} es={lang === "es"} />}
 
       {automations.length === 0 ? (
         <Card>

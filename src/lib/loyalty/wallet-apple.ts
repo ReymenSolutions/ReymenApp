@@ -14,7 +14,7 @@ import http2 from "node:http2";
 import forge from "node-forge";
 import { getAppUrl } from "@/lib/app-url";
 import { zipStore } from "./zip";
-import { renderIconPng } from "./wallet-images";
+import { renderIconPng, renderWolfLogoPng } from "./wallet-images";
 import type { WalletPassData } from "./wallet-data";
 
 export interface AppleWalletConfig {
@@ -151,8 +151,8 @@ export async function buildPkpass(data: WalletPassData, cfg: AppleWalletConfig):
     { name: "icon.png", data: await renderIconPng(style.icon, style.accent, style.onAccent, 29) },
     { name: "icon@2x.png", data: await renderIconPng(style.icon, style.accent, style.onAccent, 58) },
     { name: "icon@3x.png", data: await renderIconPng(style.icon, style.accent, style.onAccent, 87) },
-    { name: "logo.png", data: await renderIconPng(style.icon, style.accent, style.onAccent, 50, true) },
-    { name: "logo@2x.png", data: await renderIconPng(style.icon, style.accent, style.onAccent, 100, true) },
+    { name: "logo.png", data: data.brand === "wolf" ? await renderWolfLogoPng(50) : await renderIconPng(style.icon, style.accent, style.onAccent, 50, true) },
+    { name: "logo@2x.png", data: data.brand === "wolf" ? await renderWolfLogoPng(100) : await renderIconPng(style.icon, style.accent, style.onAccent, 100, true) },
   ];
   const manifest: Record<string, string> = {};
   for (const f of files) manifest[f.name] = createHash("sha1").update(f.data).digest("hex");

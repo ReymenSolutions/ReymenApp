@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reymen Reventa — Prototipo</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#e8eef7;color:#10233f}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 18px 48px}.hero{display:flex;justify-content:space-between;gap:24px;align-items:end;margin-bottom:22px}
+  h1{font-size:clamp(30px,5vw,54px);line-height:1.02;margin:0;color:#071b3a}.sub{font-size:18px;color:#43536b;max-width:680px;line-height:1.5}
+  .badge{background:#0b3b8f;color:white;padding:10px 14px;border-radius:999px;font-weight:800;white-space:nowrap}
+  .layout{display:grid;grid-template-columns:390px 1fr;gap:28px;align-items:start}.phone{background:#071b3a;border-radius:42px;padding:12px;box-shadow:0 24px 60px rgba(7,27,58,.28);position:sticky;top:20px}
+  .screen{background:#f7f9fc;border-radius:32px;min-height:760px;overflow:hidden;display:flex;flex-direction:column}.top{padding:24px 22px 14px;background:white;border-bottom:1px solid #e3e9f2}
+  .hello{font-size:15px;color:#61708a}.title{font-size:29px;font-weight:900;margin-top:2px}.content{padding:18px;flex:1}.view{display:none}.view.active{display:block}
+  .card{background:white;border:1px solid #e0e7f1;border-radius:22px;padding:18px;margin-bottom:14px;box-shadow:0 6px 18px rgba(16,35,63,.05)}
+  .money{font-size:38px;font-weight:950;letter-spacing:-.03em}.label{color:#61708a;font-size:15px}.green{color:#087f5b}.amber{color:#a15c00}.red{color:#c92a2a}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:17px;padding:16px 14px;font-size:17px;font-weight:850;cursor:pointer;width:100%;min-height:56px}
+  .primary{background:#0b5cff;color:white}.secondary{background:#e9f0ff;color:#0b3b8f}.soft{background:#eef2f7;color:#24344d}.success{background:#087f5b;color:white}.dangerSoft{background:#fff1f1;color:#b42318}
+  .bigAction{font-size:19px;padding:19px}.alert{border-left:6px solid #f59f00;background:#fff8e6}.alert strong{display:block;font-size:17px;margin-bottom:4px}
+  .product{display:flex;gap:14px;align-items:center}.thumb{width:76px;height:76px;border-radius:18px;display:grid;place-items:center;font-size:38px;background:linear-gradient(145deg,#dbeafe,#fef3c7);flex:0 0 auto}
+  .pname{font-weight:900;font-size:18px}.pmeta{color:#61708a;margin-top:3px}.price{font-size:22px;font-weight:950;margin-top:5px}.pill{display:inline-block;padding:5px 9px;border-radius:999px;font-size:13px;font-weight:850;margin-top:7px}
+  .pill.greenBg{background:#e6fcf5;color:#087f5b}.pill.amberBg{background:#fff4e5;color:#a15c00}.pill.blueBg{background:#e9f0ff;color:#0b3b8f}
+  .nav{display:grid;grid-template-columns:repeat(5,1fr);background:white;border-top:1px solid #e3e9f2;padding:8px 6px 12px}.nav button{border:0;background:transparent;font-size:12px;font-weight:800;color:#61708a;padding:7px 2px;cursor:pointer;border-radius:14px}
+  .nav button span{display:block;font-size:22px;line-height:1.1}.nav button.active{color:#0b5cff;background:#eef4ff}.nav .add{color:white;background:#0b5cff;border-radius:18px;margin:-18px 3px 0;padding-top:13px;box-shadow:0 10px 22px rgba(11,92,255,.3)}
+  .steps{display:flex;gap:7px;margin-bottom:16px}.steps i{height:7px;flex:1;border-radius:99px;background:#dbe3ef}.steps i.on{background:#0b5cff}
+  .photoBox{height:250px;border-radius:24px;background:linear-gradient(145deg,#dbeafe,#fff7ed);display:grid;place-items:center;text-align:center;padding:24px;border:2px dashed #9db8dd}
+  .photoBox .icon{font-size:64px}.question{font-size:25px;font-weight:950;line-height:1.2;margin:4px 0 14px}.input{width:100%;font-size:34px;font-weight:900;text-align:center;padding:18px;border:2px solid #cbd7e8;border-radius:18px;background:white;color:#10233f}
+  .hint{color:#61708a;line-height:1.45}.priceHero{text-align:center;padding:22px}.priceHero .amount{font-size:52px;font-weight:1000;letter-spacing:-.04em}.traffic{display:flex;gap:10px;align-items:flex-start;background:#e6fcf5;border:1px solid #96e6c9;border-radius:18px;padding:15px;margin:14px 0;text-align:left}
+  .chat{display:flex;gap:12px}.avatar{width:48px;height:48px;border-radius:50%;background:#dbeafe;display:grid;place-items:center;font-weight:950;color:#0b3b8f;flex:0 0 auto}.msg{line-height:1.45}.time{color:#8492aa;font-size:13px;margin-top:4px}
+  .panel{background:white;border-radius:26px;padding:26px;border:1px solid #dfe7f2;box-shadow:0 12px 34px rgba(16,35,63,.07)}.panel h2{margin:0 0 12px;font-size:28px}.panel p,.panel li{color:#43536b;line-height:1.6;font-size:16px}
+  .principles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}.principle{background:#f4f7fb;border-radius:18px;padding:16px}.principle b{display:block;margin-bottom:5px;color:#10233f}
+  .flow{display:grid;gap:10px;margin-top:16px}.flow div{display:flex;gap:12px;align-items:flex-start;background:#f8fafc;border:1px solid #e3eaf3;border-radius:16px;padding:14px}.num{width:30px;height:30px;border-radius:50%;background:#0b5cff;color:white;display:grid;place-items:center;font-weight:900;flex:0 0 auto}
+  .note{background:#fff8e6;border:1px solid #ffe1a8;border-radius:18px;padding:16px;color:#6b4a00;line-height:1.55}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}.phone{position:static;max-width:430px;margin:0 auto;width:100%}.hero{display:block}.badge{display:inline-block;margin-top:14px}.principles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h1>Reymen Reventa</h1>
+      <p class="sub">Prototipo pensado para vender sin complicarse: foto, costo, precio sugerido con explicación y venta en pocos toques. La app hace las cuentas.</p>
+    </div>
+    <div class="badge">Piloto · Marketplace + mercado</div>
+  </div>
+
+  <div class="layout">
+    <div class="phone" aria-label="Prototipo móvil">
+      <div class="screen">
+        <div class="top">
+          <div class="hello">Hola 👋</div>
+          <div class="title" id="screenTitle">Inicio</div>
+        </div>
+        <main class="content">
+          <section class="view active" id="view-inicio">
+            <div class="card">
+              <div class="label">Hoy vendiste</div>
+              <div class="money">$648</div>
+              <div class="green"><strong>Ganancia de hoy: $286</strong></div>
+            </div>
+            <div class="grid2">
+              <div class="card"><div class="label">Disponibles</div><div class="money" style="font-size:32px">18</div></div>
+              <div class="card"><div class="label">Apartados</div><div class="money" style="font-size:32px">3</div></div>
+            </div>
+            <div class="card alert">
+              <strong>Falta marcar una venta en Marketplace</strong>
+              La bolsa Coach ya se vendió. Toca para abrir la publicación.
+              <div style="height:12px"></div>
+              <button class="btn secondary">Abrir Marketplace</button>
+            </div>
+            <button class="btn primary bigAction" onclick="showView('agregar','Agregar producto')">📷 Agregar producto</button>
+            <div style="height:12px"></div>
+            <button class="btn soft bigAction" onclick="showView('productos','Productos')">Registrar una venta</button>
+          </section>
+
+          <section class="view" id="view-agregar">
+            <div class="steps"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+            <div class="question">¿Cuánto te costó?</div>
+            <div class="photoBox">
+              <div><div class="icon">👜</div><strong>Bolsa Coach Nolita 19</strong><div class="hint">Foto guardada</div></div>
+            </div>
+            <div style="height:16px"></div>
+            <input class="input" value="$2,750" aria-label="Costo">
+            <p class="hint">También puedes decirlo por voz: “Me costó dos mil setecientos cincuenta, tengo una”.</p>
+            <button class="btn primary bigAction" onclick="showView('precio','Precio sugerido')">Continuar</button>
+          </section>
+
+          <section class="view" id="view-precio">
+            <div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+            <div class="card priceHero">
+              <div class="label">Te conviene publicarla en</div>
+              <div class="amount">$2,999</div>
+              <div class="traffic"><div style="font-size:26px">🟢</div><div><strong>Precio revisado</strong><br>Nueva cuesta aprox. $3,200. Si la vendes en $2,999, ganas <strong>$249</strong>.</div></div>
+              <div class="label">No la bajes de</div>
+              <div style="font-size:30px;font-weight:950">$2,899</div>
+              <p class="hint">Margen delgado: la compraste cerca del precio de nueva.</p>
+            </div>
+            <button class="btn success bigAction" onclick="showView('productos','Productos')">Usar este precio</button>
+            <div style="height:10px"></div>
+            <button class="btn soft">Cambiar precio</button>
+          </section>
+
+          <section class="view" id="view-productos">
+            <div class="card product">
+              <div class="thumb">👜</div>
+              <div style="flex:1"><div class="pname">Bolsa Coach Nolita 19</div><div class="pmeta">Marketplace · 1 pieza</div><div class="price">$2,999</div><span class="pill greenBg">Disponible</span></div>
+            </div>
+            <button class="btn primary bigAction" onclick="showView('vendido','Venta guardada')">Ya se vendió</button>
+            <div style="height:18px"></div>
+            <div class="card product">
+              <div class="thumb">💄</div>
+              <div style="flex:1"><div class="pname">Set de bálsamos</div><div class="pmeta">Mercado · 4 piezas</div><div class="price">$349</div><span class="pill amberBg">1 apartado</span></div>
+            </div>
+            <div class="card product">
+              <div class="thumb">👟</div>
+              <div style="flex:1"><div class="pname">Tenis blancos</div><div class="pmeta">Facebook · 2 pares</div><div class="price">$799</div><span class="pill blueBg">Disponible</span></div>
+            </div>
+          </section>
+
+          <section class="view" id="view-mensajes">
+            <div class="card">
+              <div class="chat"><div class="avatar">M</div><div><strong>María · Bolsa Coach</strong><div class="msg">¿Me la dejas en $2,700? Paso hoy.</div><div class="time">Necesita tu respuesta · oferta debajo del piso</div></div></div>
+              <div style="height:14px"></div>
+              <div class="grid2"><button class="btn secondary">Responder yo</button><button class="btn soft">Rechazar oferta</button></div>
+            </div>
+            <div class="card">
+              <div class="chat"><div class="avatar">L</div><div><strong>Laura · Set de bálsamos</strong><div class="msg">La IA respondió precio y entrega. Quedó apartado hasta las 6:00 p.m.</div><div class="time">Apartado activo</div></div></div>
+              <div style="height:14px"></div>
+              <button class="btn primary">Registrar venta</button>
+            </div>
+            <div class="card alert"><strong>La IA no inventa</strong>Si no sabe un precio o dato, te pasa la conversación.</div>
+          </section>
+
+          <section class="view" id="view-vendido">
+            <div class="card priceHero">
+              <div style="font-size:64px">✅</div>
+              <div class="question">Venta guardada</div>
+              <div class="label">Vendiste la bolsa en</div>
+              <div class="amount" style="font-size:44px">$2,999</div>
+              <div class="green" style="font-size:20px"><strong>Ganaste $249</strong></div>
+              <p class="hint">Recuerda marcarla vendida en Marketplace para que no te sigan preguntando.</p>
+            </div>
+            <button class="btn primary bigAction">Abrir Marketplace</button>
+            <div style="height:10px"></div>
+            <button class="btn soft" onclick="showView('inicio','Inicio')">Volver al inicio</button>
+            <div style="height:10px"></div>
+            <button class="btn dangerSoft">Deshacer venta</button>
+          </section>
+
+          <section class="view" id="view-ventas">
+            <div class="card"><div class="label">Esta semana vendiste</div><div class="money">$4,820</div><div class="green"><strong>Ganancia: $1,940</strong></div></div>
+            <div class="card"><strong>Lo que más ganancia dejó</strong><p class="hint">Bolsa Coach Nolita 19 · $249</p></div>
+            <div class="card"><strong>Productos detenidos</strong><p class="hint">2 productos llevan más de 14 días sin venderse. Puedes bajar precio o volver a publicarlos.</p><button class="btn secondary">Ver productos</button></div>
+            <div class="grid2"><div class="card"><div class="label">Marketplace</div><div class="money" style="font-size:28px">$2,999</div></div><div class="card"><div class="label">Mercado</div><div class="money" style="font-size:28px">$1,821</div></div></div>
+          </section>
+        </main>
+        <nav class="nav">
+          <button class="active" data-nav="inicio" onclick="showView('inicio','Inicio')"><span>⌂</span>Inicio</button>
+          <button data-nav="productos" onclick="showView('productos','Productos')"><span>▦</span>Productos</button>
+          <button class="add" data-nav="agregar" onclick="showView('agregar','Agregar producto')"><span>＋</span>Agregar</button>
+          <button data-nav="mensajes" onclick="showView('mensajes','Mensajes')"><span>✉</span>Mensajes</button>
+          <button data-nav="ventas" onclick="showView('ventas','Ventas')"><span>$</span>Ventas</button>
+        </nav>
+      </div>
+    </div>
+
+    <section class="panel">
+      <h2>Diseñado para que no tenga que “saber de sistemas”</h2>
+      <p>La experiencia evita formularios largos, fórmulas y lenguaje técnico. Ella toma foto, dice cuánto le costó y confirma. Reymen investiga el precio, calcula ganancia, prepara la publicación y lleva el control.</p>
+      <div class="principles">
+        <div class="principle"><b>Una acción por pantalla</b>Botones grandes y una decisión clara a la vez.</div>
+        <div class="principle"><b>La app hace las cuentas</b>Nunca captura fórmulas ni calcula porcentajes.</div>
+        <div class="principle"><b>Precio explicado</b>“Nueva cuesta $3,200; publícala en $2,999; ganas $249”.</div>
+        <div class="principle"><b>Error sin castigo</b>Puede corregir, deshacer y volver atrás.</div>
+        <div class="principle"><b>Marketplace asistido</b>Enlace, captura, voz y botones rápidos; sin bots riesgosos.</div>
+        <div class="principle"><b>IA con límites</b>Solo usa precios aprobados. Si duda, le pasa la conversación.</div>
+      </div>
+      <h2>Flujo ideal</h2>
+      <div class="flow">
+        <div><div class="num">1</div><div><strong>Foto del producto</strong><br>La IA propone qué es y ella confirma.</div></div>
+        <div><div class="num">2</div><div><strong>Costo por teclado o voz</strong><br>“Me costó 2,750, tengo una”.</div></div>
+        <div><div class="num">3</div><div><strong>Precio revisado</strong><br>Ve precio sugerido, piso y ganancia en palabras simples.</div></div>
+        <div><div class="num">4</div><div><strong>Publicar y vender</strong><br>Marketplace manual asistido; Página, Instagram y WhatsApp con agente oficial.</div></div>
+        <div><div class="num">5</div><div><strong>“Ya se vendió”</strong><br>Confirma precio y canal. Reymen descuenta inventario y calcula ganancia.</div></div>
+      </div>
+      <div style="height:18px"></div>
+      <div class="note"><strong>Regla de oro:</strong> si registrar un producto toma más de un minuto o venderlo toma más de tres toques, el diseño está demasiado complicado para este piloto.</div>
+    </section>
+  </div>
+</div>
+<script>
+function showView(id,title){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+id).classList.add('active');
+  document.getElementById('screenTitle').textContent=title;
+  document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===id));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+</script>
+</body>
+</html>

@@ -9,8 +9,12 @@ como cliente de su propia plataforma: todo cae en una organización (slug `reyme
 | `POST /api/public/chat` | Chat → canal `webchat` del Inbox. Responde el Agente IA con el Rulebook y los guardarraíles; si duda, pide una persona o se agota la IA, la conversación pasa a *Escalada* y el visitante recibe `handoff: true`. |
 | `GET /api/public/plans` | Precios del catálogo. **Apagado (404)** hasta `PUBLIC_PLANS_ENABLED=true`. |
 
-Protección: origen permitido (CORS), límite por IP (leads 5/h, chat 20/10 min), 15 mensajes/h y 20 por sesión de chat, campo trampa
+Protección: origen obligatorio y permitido (CORS) en leads y chat, límite por IP (leads 5/h, chat 20/10 min), 15 mensajes/h y 20 por sesión de chat, campo trampa
 `website`, consentimiento obligatorio. No usan n8n.
+
+## Chat de tallerwolf.com
+
+`/api/public/chat` y `/api/public/leads` también atienden el sitio de Taller Wolf. El origen `WORKSHOP_WOLF_SITE_ORIGIN` se permite sin agregarlo a `WEB_ALLOWED_ORIGINS` y sus datos entran a `WORKSHOP_WOLF_ORG_ID`, no a `WEB_LEADS_ORG_SLUG`. Si esa variable falta o es inválida, el sitio de Wolf se rechaza con 403, aunque su dominio esté en `WEB_ALLOWED_ORIGINS`. Ahí la IA solo elige entre respuestas aprobadas y con el canal en Automático, y `leads` exige WhatsApp, `sessionId`, `operationId` y `contactVersion`. Detalle en `docs/workshop/PROGRESS.md`.
 
 ## Configuración manual (una vez)
 

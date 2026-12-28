@@ -185,6 +185,7 @@ export function SmartcardProfileDialog({
   const [addingLink, setAddingLink] = useState(false);
   const [busyLinkId, setBusyLinkId] = useState<string | null>(null);
   const [newLinkIcon, setNewLinkIcon] = useState("");
+  const [newLinkSubtitle, setNewLinkSubtitle] = useState("");
   const [tab, setTab] = useState<"perfil" | "apariencia" | "contacto" | "links" | "productos">("perfil");
   // false para un asesor editando su propia tarjeta: diseño y logo los fija la empresa.
   const [canEditDesign, setCanEditDesign] = useState(true);
@@ -261,14 +262,15 @@ export function SmartcardProfileDialog({
   async function handleAddLink() {
     if (!profileId) return;
     setAddingLink(true);
-    const result = await saveProfileLink(profileId, { title: newLinkTitle, url: newLinkUrl, icon: newLinkIcon || null });
+    const result = await saveProfileLink(profileId, { title: newLinkTitle, url: newLinkUrl, icon: newLinkIcon || null, subtitle: newLinkSubtitle || null });
     setAddingLink(false);
     if (!result.success) {
       toast.error(result.error);
       return;
     }
-    setLinks((prev) => [...prev, { id: result.linkId, title: newLinkTitle.trim(), url: newLinkUrl.trim(), icon: newLinkIcon || null, sortOrder: prev.length }]);
+    setLinks((prev) => [...prev, { id: result.linkId, title: newLinkTitle.trim(), url: newLinkUrl.trim(), icon: newLinkIcon || null, subtitle: newLinkSubtitle.trim() || null, sortOrder: prev.length }]);
     setNewLinkTitle("");
+    setNewLinkSubtitle("");
     setNewLinkUrl("");
     setNewLinkIcon("");
   }
@@ -476,6 +478,7 @@ export function SmartcardProfileDialog({
                   <div key={l.id} className="flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-sm">
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-slate-700">{l.title}</div>
+                      {l.subtitle && <div className="truncate text-xs text-slate-600">{l.subtitle}</div>}
                       <div className="truncate text-xs text-slate-500">
                         {l.url}
                         {l.icon && ` · ${LINK_ICON_OPTIONS.find((o) => o.value === l.icon)?.label ?? l.icon}`}
@@ -532,6 +535,14 @@ export function SmartcardProfileDialog({
                   {t("Agregar link", "Add link")}
                 </Button>
               </div>
+              <Input
+                value={newLinkSubtitle}
+                onChange={(e) => setNewLinkSubtitle(e.target.value)}
+                maxLength={120}
+                placeholder={t("Subtítulo opcional (ej. Programa fecha y hora con el taller)", "Optional subtitle (e.g. Pick a date and time)")}
+                aria-label={t("Subtítulo del link", "Link subtitle")}
+                className="mt-2"
+              />
             </div>
 
             </div>

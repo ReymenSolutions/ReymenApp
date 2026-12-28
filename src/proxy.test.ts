@@ -13,9 +13,10 @@ vi.mock("@/lib/auth.config", () => ({ authConfig: {} }));
 
 const { default: middleware } = await import("./proxy");
 
-function makeReq(pathname: string, session: unknown = null) {
+function makeReq(pathname: string, session: unknown = null, method = "GET") {
   return {
-    nextUrl: { pathname },
+    method,
+    nextUrl: new URL(pathname, "http://localhost"),
     url: `http://localhost${pathname}`,
     auth: session,
     cookies: { get: () => undefined },
@@ -66,5 +67,31 @@ describe("middleware", () => {
     }
     const res = (await middleware(makeReq("/tiendax/algo"), {} as never)) as Response;
     expect(res.status).toBe(307);
+  });
+});
+
+describe("Acceso a archivos fiscales / Fiscal file access", () => {
+  it.each(["pdf", "xml"])("delega GET con token al verificador de %s", async (format) => {
+    const request = makeReq(`/api/workshop/invoices/abc/${format}?token=prueba`);
+    const response = await middleware(request, {} as never) as Response;
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each([
+    ["GET", "/api/workshop/invoices/abc/pdf"],
+    ["GET", "/api/workshop/invoices/abc/xml?token="],
+    ["GET", "/api/workshop/invoices/abc/json?token=x"],
+    ["GET", "/api/workshop/invoices/abc/pdf/extra?token=x"],
+    ["GET", "/portal/workshop/invoices?token=x"],
+    ["POST", "/api/workshop/invoices/abc/pdf?token=x"],
+  ])("exige sesión en %s %s", async (method, path) => {
+    const response = await middleware(makeReq(path, null, method), {} as never) as Response;
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/login");
+  });
+
+  it("conserva el acceso al feed de Reventa", async () => {
+    const response = await middleware(makeReq("/api/resale/feed/catalog"), {} as never) as Response;
+    expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 });

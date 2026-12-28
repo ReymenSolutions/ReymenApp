@@ -3,6 +3,10 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getRealtyBellItems } from "@/lib/realty/bell";
 import { getTaskBellItems } from "@/lib/tasks";
+import { can } from "@/lib/permissions";
+import { getAppointmentBellItems } from "@/lib/workshop/appointment-requests";
+import { getWorkshopBellItems } from "@/lib/workshop/bell";
+import type { UserRole } from "@prisma/client";
 
 export async function GET() {
   const session = await auth();
@@ -14,7 +18,7 @@ export async function GET() {
   const orgFilter = isPortal ? { organizationId: session.user.organizationId! } : {};
 
   const now = new Date();
-  const [escalated, openRequests, seenAt, aiActions, alerts, lowFeedback, realtyItems, tasks] = await Promise.all([
+  const [escalated, openRequests, seenAt, aiActions, alerts, lowFeedback, realtyItems, tasks, appointmentItems, workshopItems] = await Promise.all([
     prisma.conversation.findMany({
       where: { ...orgFilter, status: "ESCALATED" },
       take: 5,
@@ -55,9 +59,16 @@ export async function GET() {
     isPortal ? getRealtyBellItems(session.user.organizationId!, session.user.id, session.user.role) : Promise.resolve([]),
     // Tareas del usuario vencidas o cuyo recordatorio ya llegó.
     isPortal ? getTaskBellItems(session.user.organizationId!, session.user.id, now) : Promise.resolve([]),
+    // Citas que pidió un cliente y esperan a quien puede autorizarlas.
+    isPortal && can(session.user.role as UserRole, "appointments:authorize") ? getAppointmentBellItems(session.user.organizationId!, now) : Promise.resolve([]),
+    // Taller: solicitudes, citas, autorizaciones, pagos, autos listos y saldos.
+    isPortal ? getWorkshopBellItems(session.user.organizationId!, session.user.role as UserRole, now) : Promise.resolve([]),
   ]);
 
   const items = [
+    // Un cliente está esperando y su horario está apartado: va primero.
+    ...appointmentItems,
+    ...workshopItems,
     ...escalated.map((c) => ({
       type: "escalation",
       label: "Conversación escalada",
@@ -99,7 +110,7 @@ export async function GET() {
       href: isPortal ? "/portal/requests" : "/admin/requests",
       at: r.createdAt,
     })),
-  ].slice(0, 8);
+  ].slice(0, workshopItems.length ? 14 : 8);
 
   // The badge only counts items newer than the last time the bell was
   // opened — the list itself still shows everything pending, so nothing

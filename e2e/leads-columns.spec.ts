@@ -43,7 +43,7 @@ test.describe("leads table: gear to choose columns", () => {
 
     await page.goto("/portal/leads");
     const table = page.locator("table");
-    await expect(table.getByRole("columnheader", { name: /score/i })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: /calificación ia/i })).toBeVisible();
 
     const gear = page.getByRole("button", { name: /columnas de la tabla/i });
     await expect(async () => {
@@ -56,17 +56,17 @@ test.describe("leads table: gear to choose columns", () => {
     await dialog.getByRole("button", { name: /agregar y mostrar/i }).click();
     await expect(dialog.getByRole("checkbox", { name: "Aseguradora" })).toBeChecked();
 
-    await dialog.getByRole("checkbox", { name: /score/i }).uncheck();
-    await expect(dialog.getByRole("checkbox", { name: /score/i })).not.toBeChecked();
+    await dialog.getByRole("checkbox", { name: /calificación ia/i }).uncheck();
+    await expect(dialog.getByRole("checkbox", { name: /calificación ia/i })).not.toBeChecked();
     await page.keyboard.press("Escape");
 
     await expect(table.getByRole("columnheader", { name: "Aseguradora" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /score/i })).toHaveCount(0);
+    await expect(table.getByRole("columnheader", { name: /calificación ia/i })).toHaveCount(0);
     await expect(table.getByRole("cell", { name: "GNP" })).toBeVisible();
 
     // La preferencia persiste al recargar.
     await page.reload();
     await expect(page.locator("table").getByRole("columnheader", { name: "Aseguradora" })).toBeVisible();
-    await expect(page.locator("table").getByRole("columnheader", { name: /score/i })).toHaveCount(0);
+    await expect(page.locator("table").getByRole("columnheader", { name: /calificación ia/i })).toHaveCount(0);
   });
 });

@@ -24,9 +24,12 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
+const SERVER_FAILURE = "No pudimos iniciar sesión por un problema del servidor o de tu conexión. Intenta de nuevo en un momento.";
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [pendingCredentials, setPendingCredentials] = useState<LoginForm | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [totpError, setTotpError] = useState<string | null>(null);
@@ -38,6 +41,12 @@ export default function LoginPage() {
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
+
+  // El aviso se queda en la pantalla: el flotante desaparece y parecía que no había pasado nada.
+  function fail(message: string) {
+    setFailure(message);
+    toast.error(message);
+  }
 
   async function attemptSignIn(email: string, password: string, code?: string) {
     // signIn() serializes options via URLSearchParams, which turns an
@@ -52,13 +61,16 @@ export default function LoginPage() {
 
     if (result?.error) {
       if (result.code === "rate_limited") {
-        toast.error("Demasiados intentos. Espera unos minutos e inténtalo de nuevo.");
+        fail("Demasiados intentos. Espera unos minutos e inténtalo de nuevo.");
       } else if (result.code === "totp_required") {
         setPendingCredentials({ email, password });
       } else if (result.code === "totp_invalid") {
         setTotpError("Código inválido. Intenta de nuevo.");
+      } else if (result.error === "CredentialsSignin") {
+        // No se dice si la cuenta existe: revelarlo ayudaría a adivinar correos registrados.
+        fail("Correo o contraseña incorrectos, o la cuenta no está activa. Revisa tus datos, usa «¿Olvidaste tu contraseña?» o escribe a soporte de Reymen.");
       } else {
-        toast.error("Credenciales incorrectas");
+        fail(SERVER_FAILURE);
       }
       return;
     }
@@ -68,11 +80,12 @@ export default function LoginPage() {
   }
 
   async function onSubmit(data: LoginForm) {
+    setFailure(null);
     setLoading(true);
     try {
       await attemptSignIn(data.email, data.password);
     } catch {
-      toast.error("Error al iniciar sesión");
+      fail(SERVER_FAILURE);
     } finally {
       setLoading(false);
     }
@@ -82,11 +95,12 @@ export default function LoginPage() {
     e.preventDefault();
     if (!pendingCredentials) return;
     setTotpError(null);
+    setFailure(null);
     setLoading(true);
     try {
       await attemptSignIn(pendingCredentials.email, pendingCredentials.password, totpCode);
     } catch {
-      toast.error("Error al iniciar sesión");
+      fail(SERVER_FAILURE);
     } finally {
       setLoading(false);
     }
@@ -121,6 +135,7 @@ export default function LoginPage() {
               </p>
               {totpError && <p className="text-xs text-red-500">{totpError}</p>}
             </div>
+            {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
             <Button type="submit" className="w-full" disabled={loading || !totpCode}>
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
               Verificar
@@ -177,6 +192,7 @@ export default function LoginPage() {
             )}
           </div>
 
+          {failure && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{failure}</p>}
           <Button type="submit" className="w-full" disabled={loading}>
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             Iniciar sesión

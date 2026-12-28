@@ -1,0 +1,484 @@
+{
+  "name": "Blueprint · Barrido programado de recordatorios",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Barrido programado\nAlternativa al webhook cuando el sistema origen no puede llamar a n8n.\n\nCada día pide `GET REMINDERS_DUE_URL` y procesa la lista con las mismas reglas: consentimiento, antiduplicados, horario silencioso, envío y acuse firmado.\n\nUsa solo UNO de los dos flujos (webhook o barrido) por organización.",
+        "height": 340,
+        "width": 420
+      },
+      "id": "ed42d2de-93b8-4975-b2b4-701788153409",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "={{ $env.REMINDERS_CRON || '17 10 * * *' }}"
+            }
+          ]
+        }
+      },
+      "id": "9259e4e2-988d-4abf-9cbb-833761dbe64d",
+      "name": "Cada día",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.REMINDERS_DUE_URL }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "e06b3c1a-cc5b-4245-a6d1-cd32ebe6cf80",
+      "name": "Pedir pendientes al sistema origen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR",
+          "name": "Sistema origen (Bearer)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normaliza la respuesta del endpoint de pendientes y aplica las mismas reglas que el webhook.\nconst quietStart = Number($env.REMINDERS_QUIET_START_HOUR || 21), quietEnd = Number($env.REMINDERS_QUIET_END_HOUR || 9);\nconst out = [];\nfor (const item of $input.all()) {\n  const list = Array.isArray(item.json.reminders) ? item.json.reminders : [];\n  for (const r of list) {\n    const phone = String(r?.contact?.phone || '').replace(/[^\\d]/g, '');\n    const c = r?.contact?.consent;\n    const ok = !!r?.idempotencyKey && c?.granted === true && c?.channel === r?.channel?.type && phone.length >= 10;\n    const tz = r?.organization?.timezone || 'UTC';\n    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));\n    const wait = (hour >= quietStart || hour < quietEnd) ? ((quietEnd - hour + 24) % 24) * 60 : 0;\n    out.push({ json: { ...r, phone, ok, status: ok ? 202 : 200, reason: ok ? null : 'no_consent_or_invalid', sendAt: new Date(Date.now() + wait * 60000).toISOString() } });\n  }\n}\nreturn out;"
+      },
+      "id": "bcd01392-83f4-4cb9-84b1-45daa98923bf",
+      "name": "Normalizar y validar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "f7454a3e-bc95-4fd4-b0d8-51a8fe46d321",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fcff834d-a38c-4430-8ce4-af092d29beb6",
+      "name": "¿Se puede enviar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c127baa3-4c97-46fa-ad8e-a6725545ed22",
+              "name": "deliveryStatus",
+              "value": "skipped",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ae844656-26a6-4f0e-9b15-fca45a01bb9d",
+      "name": "Marcar omitido",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemRepeatedAcrossExecutions",
+        "dedupeValue": "={{ $json.idempotencyKey }}",
+        "options": {}
+      },
+      "id": "acb18a06-d50c-47eb-af49-575478d443f4",
+      "name": "Antiduplicados (idempotencyKey)",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $json.sendAt }}"
+      },
+      "id": "9eff6c57-cee3-45c1-92c7-78d73b28c199",
+      "name": "Esperar fuera de horario silencioso",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        300
+      ],
+      "webhookId": "34c37b32-8895-41bf-9069-529fe6ca0a47"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + ($env.WHATSAPP_API_VERSION || 'v21.0') + '/' + $env.WHATSAPP_PHONE_NUMBER_ID + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.phone, type: 'template', template: { name: $json.channel.template, language: { code: $json.channel.language || 'es_MX' }, components: [{ type: 'body', parameters: ($json.channel.params || []).map(t => ({ type: 'text', text: String(t) })) }] } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c1075afa-260e-47b4-ae54-64219b5c83ca",
+      "name": "Enviar plantilla WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR",
+          "name": "WhatsApp Cloud API (Bearer)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7c591c8-af91-498c-84bc-c274e72294b5",
+              "name": "idempotencyKey",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.idempotencyKey }}",
+              "type": "string"
+            },
+            {
+              "id": "93174652-1374-4664-9e75-607ce8618278",
+              "name": "callbackUrl",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.callbackUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "2464f53f-81fd-4d93-9967-a357733b8522",
+              "name": "providerMessageId",
+              "value": "={{ $json.messages?.[0]?.id }}",
+              "type": "string"
+            },
+            {
+              "id": "bc154f31-0f21-47f2-92a3-743832225467",
+              "name": "deliveryStatus",
+              "value": "sent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "38a22715-e946-4387-b4a6-895565468a1d",
+      "name": "Marcar enviado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1c104170-ab5d-455a-bbd4-996191d743f0",
+              "name": "idempotencyKey",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.idempotencyKey }}",
+              "type": "string"
+            },
+            {
+              "id": "f6a12cc8-e47f-459d-ad20-f5d1d2129488",
+              "name": "callbackUrl",
+              "value": "={{ $('Antiduplicados (idempotencyKey)').item.json.callbackUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "103d6942-a256-4022-bf65-7d4631292bbb",
+              "name": "reason",
+              "value": "={{ $json.error?.message || 'provider_error' }}",
+              "type": "string"
+            },
+            {
+              "id": "fe491b29-f526-49d0-ba54-a5bdb5e5ff09",
+              "name": "deliveryStatus",
+              "value": "failed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "506782aa-2ddb-4add-8c31-cc212bb0e5b3",
+      "name": "Marcar fallido",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Firma el acuse que vuelve al sistema origen (mismo esquema que la entrada).\nconst crypto = require('crypto');\nconst secret = $env.REMINDERS_SIGNING_SECRET;\nreturn $input.all().map((item) => {\n  const src = item.json;\n  const body = JSON.stringify({\n    idempotencyKey: src.idempotencyKey,\n    status: src.deliveryStatus,\n    reason: src.reason || null,\n    providerMessageId: src.providerMessageId || null,\n    at: new Date().toISOString(),\n  });\n  const ts = String(Math.floor(Date.now() / 1000));\n  const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\n  return { json: { callbackUrl: src.callbackUrl || $env.REMINDERS_ACK_URL, body, ts, signature } };\n});"
+      },
+      "id": "82ad367b-8072-4303-b8e5-601a8ff6de98",
+      "name": "Firmar acuse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callbackUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000,
+          "retry": {}
+        }
+      },
+      "id": "4d2240ec-c5fe-48d1-9489-367e3043ef65",
+      "name": "Acuse al sistema origen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Cada día": {
+      "main": [
+        [
+          {
+            "node": "Pedir pendientes al sistema origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir pendientes al sistema origen": {
+      "main": [
+        [
+          {
+            "node": "Normalizar y validar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar y validar": {
+      "main": [
+        [
+          {
+            "node": "¿Se puede enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Se puede enviar?": {
+      "main": [
+        [
+          {
+            "node": "Antiduplicados (idempotencyKey)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar omitido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar omitido": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antiduplicados (idempotencyKey)": {
+      "main": [
+        [
+          {
+            "node": "Esperar fuera de horario silencioso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar fuera de horario silencioso": {
+      "main": [
+        [
+          {
+            "node": "Enviar plantilla WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar plantilla WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Marcar enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar fallido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar enviado": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar fallido": {
+      "main": [
+        [
+          {
+            "node": "Firmar acuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Firmar acuse": {
+      "main": [
+        [
+          {
+            "node": "Acuse al sistema origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

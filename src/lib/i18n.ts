@@ -23,7 +23,7 @@ export const strings = {
     onboarding: "Configuración inicial",
     appointments: "Citas",
     reports: "Reportes",
-    templates: "Templates",
+    templates: "Plantillas",
     requests: "Solicitudes",
     settings: "Configuración",
     signOut: "Cerrar sesión",
@@ -43,6 +43,7 @@ export const strings = {
     loyalty: "Lealtad",
     realty: "Real Estate",
     workshop: "Talleres",
+    resale: "Reventa",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notificaciones",
@@ -111,6 +112,7 @@ export const strings = {
     statusResolved: "Resuelto",
     statusClosed: "Cerrado",
     statusEscalated: "Escalado",
+    statusPendingApproval: "Por autorizar",
     statusScheduled: "Agendado",
     statusConfirmed: "Confirmado",
     statusCancelled: "Cancelado",
@@ -155,7 +157,7 @@ export const strings = {
     colContact: "Contacto",
     colSource: "Fuente",
     colStatus: "Estado",
-    colScore: "Score AI",
+    colScore: "Calificación IA",
     colDate: "Fecha",
     noLeadsFiltered: "No se encontraron contactos con esos filtros",
     pipelineTitle: "Pipeline de ventas",
@@ -195,7 +197,7 @@ export const strings = {
     clientSince: "Cliente desde",
     currentPlan: "Plan actual",
     plan: "Plan",
-    includedLeads: "Leads incluidos",
+    includedLeads: "Contactos incluidos",
     users: "Usuarios",
     unlimited: "Ilimitados",
     unlimitedF: "Ilimitadas",
@@ -214,7 +216,7 @@ export const strings = {
     confirmedAppointments: "Citas confirmadas",
     leadsLast30: "Leads — últimos 30 días",
     conversionFunnel: "Embudo de conversión",
-    automationHealth: "Salud de automatizaciones",
+    automationHealth: "Estado de las automatizaciones",
     leadsBySource: "Leads por fuente",
     // Funnel labels (short)
     funnelNew: "Nuevos",
@@ -371,7 +373,7 @@ export const strings = {
     adminAssistantConfigured: "Asistente configurado",
     adminAssistantNotConfigured: "Asistente sin configurar",
     adminEscalatedConversations: "Conversaciones escaladas",
-    adminPromptsConfigured: "Secciones del Rulebook completas",
+    adminPromptsConfigured: "Secciones de reglas completas",
     adminKbArticlesCount: "Artículos de base de conocimiento",
     adminConsumptionTitle: "Consumo (últimos 6 meses)",
 
@@ -601,6 +603,7 @@ export const strings = {
     loyalty: "Loyalty",
     realty: "Real Estate",
     workshop: "Workshop",
+    resale: "Resale",
 
     // ── User menu ────────────────────────────────────────────
     notifications: "Notifications",
@@ -669,6 +672,7 @@ export const strings = {
     statusResolved: "Resolved",
     statusClosed: "Closed",
     statusEscalated: "Escalated",
+    statusPendingApproval: "Awaiting approval",
     statusScheduled: "Scheduled",
     statusConfirmed: "Confirmed",
     statusCancelled: "Cancelled",

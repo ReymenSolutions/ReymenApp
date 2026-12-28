@@ -30,7 +30,9 @@ const CSP = [
   // script, which is what actually matters against XSS/supply-chain risk.
   SCRIPT_SRC,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: https://api.dicebear.com ${tileOrigin()}`,
+  // blob: = vista previa local de una foto recién elegida (Reventa, antes de subirla). Sin esto el navegador
+  // bloqueaba la vista previa y la reducción de fotos que usa <img> como respaldo.
+  `img-src 'self' data: blob: https://api.dicebear.com ${tileOrigin()}`,
   "font-src 'self' data:",
   // Same-origin API calls, plus Sentry's error/trace ingestion when SENTRY_DSN
   // is configured (no-op otherwise — CSP only restricts requests actually made).

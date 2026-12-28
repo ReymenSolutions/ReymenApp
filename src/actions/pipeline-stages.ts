@@ -1,5 +1,6 @@
 "use server";
 
+import { isWorkshopOrg } from "@/lib/modules";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +10,7 @@ import { assertModuleEnabled } from "@/lib/modules";
 import { logAudit } from "@/lib/audit";
 import { LeadStatus, type UserRole } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
-import { createPipelineWithStages, ensureDefaultPipeline, NEW_PIPELINE_STAGES } from "@/lib/pipelines";
+import { createPipelineWithStages, ensureDefaultPipeline, NEW_PIPELINE_STAGES, WORKSHOP_STAGES } from "@/lib/pipelines";
 
 /** Más de esto no se puede leer como tablero; nadie lo necesita. */
 const MAX_PIPELINES = 20;
@@ -165,7 +166,8 @@ export async function createPipeline(name: string) {
   const orgId = session.user.organizationId!;
   const parsedName = pipelineName.parse(name);
   if ((await prisma.pipeline.count({ where: { organizationId: orgId } })) >= MAX_PIPELINES) throw new UserError("Llegaste al máximo de embudos");
-  const pipeline = await prisma.$transaction((tx) => createPipelineWithStages(orgId, { name: parsedName, stages: NEW_PIPELINE_STAGES }, tx));
+  const workshop = await isWorkshopOrg(orgId);
+  const pipeline = await prisma.$transaction((tx) => createPipelineWithStages(orgId, { name: parsedName, stages: workshop ? WORKSHOP_STAGES : NEW_PIPELINE_STAGES }, tx));
   await logAudit({ organizationId: orgId, userId: session.user.id, action: "pipeline.create", resource: "Pipeline", resourceId: pipeline.id, metadata: { name: parsedName } });
   revalidatePipelineViews();
   return { success: true, pipelineId: pipeline.id };

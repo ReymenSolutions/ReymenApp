@@ -10,13 +10,13 @@ import { DuplicateGroupCard } from "@/components/portal/DuplicateGroupCard";
 
 const COPY = {
   es: {
-    back: "Leads",
+    back: "Contactos",
     title: "Contactos duplicados",
     desc: "Contactos que comparten teléfono o correo. Revisa cada grupo: al fusionar se conserva el más antiguo y se le pasa todo el historial del resto.",
     none: "No hay contactos duplicados. 🎉",
   },
   en: {
-    back: "Leads",
+    back: "Contacts",
     title: "Duplicate contacts",
     desc: "Contacts that share a phone or email. Review each group: merging keeps the oldest and moves everyone else's history onto it.",
     none: "No duplicate contacts. 🎉",

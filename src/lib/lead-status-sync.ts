@@ -1,6 +1,7 @@
 import type { LeadStatus, PipelineStage } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
+import { customerFromWonLead } from "./workshop/customers";
 
 const OPEN_RANK: Record<string, number> = { NEW: 0, CONTACTED: 1, QUALIFIED: 2, PROPOSAL: 3 };
 
@@ -62,5 +63,6 @@ export async function syncLeadStatusFromOpportunity(params: { organizationId: st
     resourceId: opp.leadId,
     metadata: { from: opp.lead.status, to: next, via: "pipeline", opportunityId: opp.id },
   });
+  if (next === "WON") await customerFromWonLead(params.organizationId, opp.leadId, params.userId ?? null);
   return next;
 }

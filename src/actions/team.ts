@@ -116,3 +116,14 @@ export async function updateTeamMember(userId: string, data: { name: string; rol
   revalidatePath("/portal/settings");
   return { success: true };
 }
+
+/** Cada quien corrige su propio nombre: es el que se usa para saludar y en los registros. */
+export async function updateOwnName(name: string) {
+  const session = await auth();
+  if (!session?.user.organizationId) throw new UserError("No autorizado");
+  const parsed = z.string().trim().min(2).max(80).safeParse(name);
+  if (!parsed.success) throw new UserError("Escribe tu nombre, de 2 a 80 letras");
+  await prisma.user.updateMany({ where: { id: session.user.id, organizationId: session.user.organizationId }, data: { name: parsed.data } });
+  await logAudit({ organizationId: session.user.organizationId, userId: session.user.id, action: "user.rename_self", resource: "User", resourceId: session.user.id });
+  revalidatePath("/portal", "layout");
+}

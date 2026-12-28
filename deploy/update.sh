@@ -27,7 +27,12 @@ compose_file="${COMPOSE_FILE_PATH:-$default_compose}"
 service="${APP_SERVICE:-app}"
 container="${APP_CONTAINER:-$default_container}"
 db_container="${DB_CONTAINER:-$default_db}"
-compose() { sudo docker compose -f "$compose_file" "$@"; }
+compose_args=(-f "$compose_file")
+# La configuración Wolf se guarda aparte: no reemplaza el compose ni los secretos locales.
+if [ "$compose_file" = "docker/docker-compose.preview.yml" ] && [ -f docker/docker-compose.wolf-production.yml ]; then
+  compose_args+=(-f docker/docker-compose.wolf-production.yml)
+fi
+compose() { sudo docker compose "${compose_args[@]}" "$@"; }
 
 # La carpeta del repo puede ser de otro usuario del VPS: git se corre como su
 # dueño (sus llaves de GitHub y sin el error de "dubious ownership").
@@ -127,4 +132,8 @@ else
   echo "✗ La app no quedó sana. Respuesta de /api/health: ${health:-(sin respuesta)}" >&2
   echo "  Revisa:  sudo docker compose -f $compose_file logs --tail=100 $service" >&2
   exit 1
+fi
+
+if [ "$compose_file" = "docker/docker-compose.preview.yml" ] && [ -f docker/docker-compose.wolf-production.yml ]; then
+  bash deploy/configure-wolf-production.sh
 fi

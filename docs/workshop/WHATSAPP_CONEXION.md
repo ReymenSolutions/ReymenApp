@@ -1,0 +1,439 @@
+# Conectar el WhatsApp de Taller Wolf
+
+Guía para Lance. Un paso a la vez: haz uno, comprueba lo que debes ver y sigue con el siguiente.
+
+**Hoy todo está apagado.** El proveedor previsto es Twilio (decisión provisional). Falta que Reynol elija el número.
+
+## Reglas
+
+- **Nunca pegues una clave en el chat**, ni con Claude ni con nadie, ni en una captura. Las claves van solo en n8n.
+- Donde veas **⚠️ DETENERSE**, para y pregúntale a Reynol. Ese paso cobra, pide tarjeta o no se puede deshacer.
+- **No uses el número que el taller ya tiene en WhatsApp.** Para pasarlo a Twilio hay que borrar esa cuenta de WhatsApp. Se usa un número nuevo.
+- Si la pantalla no se parece a lo que dice aquí, no adivines: mándale a Claude una foto sin claves.
+
+Los pasos, límites y costos se consultaron el **19 de diciembre de 2026**. Las páginas están al final.
+
+---
+
+## Parte A. Probar sin pagar
+
+Al terminar, un mensaje desde tu celular aparecerá en la bandeja de **TEST**. No necesitas tarjeta ni número propio.
+
+En esta parte **no sale nada** de Reymen: TEST no puede enviar WhatsApp. Es a propósito.
+
+### Paso 1. Crea la cuenta de Twilio
+
+1. Entra a `https://www.twilio.com/try-twilio`.
+2. Llena tu nombre, correo y contraseña. Confirma tu correo y tu celular.
+
+**Debes ver:** la página de inicio de Twilio, con el letrero de cuenta de prueba (Trial).
+
+**Pasa si…**
+- *Pide una tarjeta o dice «Upgrade»:* **⚠️ DETENERSE.** La cuenta de prueba no la necesita.
+- *Ya pasaron 30 días:* la cuenta de prueba vence. Avísale a Claude.
+
+### Paso 2. Abre el sandbox de WhatsApp
+
+El sandbox es un número de Twilio compartido, solo para pruebas.
+
+1. En el menú busca **Messaging → Try it out → Send a WhatsApp message**.
+2. Acepta las condiciones si las pide.
+
+**Debes ver:** un número de Estados Unidos (`+1 415 523 8886`), un código QR y una palabra que empieza con `join`.
+
+**Pasa si…**
+- *No aparece:* Twilio está cambiando sus pantallas. Busca **Try out WhatsApp** en la página de inicio, o abre la consola anterior (Legacy Console).
+
+### Paso 3. Une tu celular
+
+1. Escanea el código con tu celular, o manda por WhatsApp la frase `join …` a ese número.
+
+**Debes ver:** una respuesta de Twilio que dice que ya estás conectado.
+
+**Pasa si…**
+- *Deja de funcionar otro día:* la conexión dura 3 días. Manda otra vez la frase `join …`.
+
+### Paso 4. Abre el flujo en n8n
+
+1. Entra a n8n y crea un flujo nuevo.
+2. En los tres puntos de arriba elige **Import from file**.
+3. Elige `n8n/workflows/reymen-inbox-whatsapp-twilio.json`.
+
+**Debes ver:** un flujo con varios cuadros. Uno se llama **Configuración**. Arriba dice **Inactive**.
+
+**Pasa si…**
+- *Ya hay un flujo con ese nombre para otros negocios:* no lo borres ni lo reemplaces. Avísale a Claude: dos copias activas chocan, porque usan la misma dirección.
+
+### Paso 5. Llena el cuadro «Configuración»
+
+Ábrelo con doble clic. Cambia solo lo que está entre comillas:
+
+| Dónde | Qué pegas | De dónde sale |
+|---|---|---|
+| `reymenUrl` | `https://apptest.reymen.mx` | Es TEST. No uses la de producción |
+| `n8nUrl` | La dirección de n8n, sin `/` al final | La barra del navegador |
+| `twilioAccountSid` | Account SID | Página de inicio de Twilio |
+| `twilioAuthToken` | Auth Token 🔑 | Página de inicio de Twilio, botón para mostrarlo |
+| `whatsapp` | `+14155238886` | El número del sandbox |
+| `orgId` y `llave` 🔑 | ID y llave de conexión de Taller Wolf | En apptest: Admin → Clientes → Taller Wolf → botón de webhook |
+
+Deja `dueno` y las plantillas vacíos.
+
+🔑 = clave. Se pega aquí y en ningún otro lugar.
+
+Guarda el cuadro y el flujo. Después actívalo con el interruptor de arriba.
+
+**Debes ver:** el flujo dice **Active**.
+
+**Pasa si…**
+- *Dice que la dirección ya está en uso:* hay otra copia activa. Apaga la tuya y avísale a Claude.
+
+### Paso 6. Dile a Twilio a dónde mandar los mensajes
+
+1. En la pantalla del sandbox abre **Sandbox settings**.
+2. En **When a message comes in** pega `https://TU-N8N/webhook/reymen-twilio-entrante`, con la dirección de tu n8n.
+3. Elige **POST** y guarda.
+
+**Debes ver:** la dirección guardada al recargar la página.
+
+### Paso 7. Pruébalo
+
+1. Desde tu celular, manda «Hola, es una prueba» al número del sandbox.
+2. Abre apptest → **CRM → Inbox**.
+
+**Debes ver:** tu mensaje, con la etiqueta de WhatsApp.
+
+3. Abre **Agente IA**.
+
+**Debes ver:** el canal WhatsApp en **Sugerir**. El asistente propone un texto y una persona decide si lo envía. Déjalo así.
+
+**Pasa si…**
+- *No aparece el mensaje:* en n8n abre **Executions** y mira el último intento.
+  - «Firma de Twilio inválida»: el Auth Token o `n8nUrl` no coinciden. Vuelve a copiarlos.
+  - «no está en Configuración»: revisa el número en `whatsapp`.
+  - Error `401`: el `orgId` o la `llave` están mal copiados.
+- *Contestas desde el Inbox y dice «no enviado»:* es lo esperado. TEST no envía.
+- *Twilio muestra una advertencia por la respuesta vacía:* ignórala si el mensaje sí llegó al Inbox.
+
+### Paso 8. Apaga la prueba
+
+1. En n8n, apaga el flujo. Debe decir **Inactive**.
+2. En Twilio, borra la dirección del paso 6 y guarda.
+
+**Qué no se puede probar así:** los avisos de citas. Usan plantillas propias, y el sandbox solo permite las de Twilio.
+
+**⚠️ Ojo con el costo:** la cuenta de prueba incluye 100 mensajes de WhatsApp. En una cuenta de pago, los mensajes del sandbox **sí se cobran**.
+
+---
+
+## Parte B. Conectar el número real
+
+**⚠️ DETENERSE antes de empezar.** Esta parte cobra. La autoriza Reynol, con el número ya elegido.
+
+Reynol debe tener:
+- Un número **nuevo** que reciba SMS o llamadas y que no esté en WhatsApp.
+- Acceso de administrador a la cuenta de negocio de Meta del taller (Meta Business).
+- El nombre que verán los clientes. Meta lo revisa.
+
+### Paso 1. Pasa la cuenta de Twilio a pago
+
+**⚠️ DETENERSE.** Pide tarjeta, dirección y un saldo inicial. Lo hace Reynol.
+
+**Debes ver:** la cuenta ya no dice Trial.
+
+### Paso 2. Registra el número
+
+1. En Twilio abre **Messaging → Senders → WhatsApp senders** y crea uno nuevo.
+2. Sigue las ventanas de Meta. Si preguntan por una cuenta de WhatsApp Business, crea una nueva ahí mismo.
+3. Escribe el código que llega al número.
+
+**Debes ver:** el número en la lista, con estado **Online**. Puede tardar unos minutos.
+
+**Pasa si…**
+- *Dice que el número ya está registrado (63110):* ya se usa en WhatsApp. **⚠️ DETENERSE.** No borres nada; hay que elegir otro.
+- *No llega el código:* espera unos minutos y pide que te llamen.
+- *Es un número mexicano y no lo acepta:* Twilio pide un `1` después de `+52` (`+521…`).
+- *Meta pide verificar el negocio:* es gratis, pero puede tardar varias semanas.
+
+### Paso 3. Configura n8n para producción
+
+Repite los pasos 5 y 6 de la Parte A, con estos cambios:
+
+- `reymenUrl`: `https://app.reymen.mx`.
+- `whatsapp`: el número nuevo.
+- `orgId` y `llave`: los de Taller Wolf en **producción**, no los de apptest.
+- `dueno`: el WhatsApp de quien autoriza las citas.
+- En **Twilio: enviar WhatsApp**, crea la credencial «Twilio» con el Account SID y el Auth Token 🔑.
+- La dirección del paso 6 se pega en el número nuevo, no en el sandbox.
+
+**Debes ver:** un mensaje de prueba entra al Inbox, y lo que contestas llega a tu celular.
+
+**Pasa si…**
+- *«Falta el secreto de Reymen»:* falta `secretoReymen`. Lo pone quien administra el servidor, directamente en n8n.
+- *Error 63016:* pasaron más de 24 horas desde el último mensaje del cliente. WhatsApp ya no deja escribirle texto libre.
+- *Error 63007:* Twilio no reconoce el número que envía. Avísale a Claude; puede ser el `1` de los números mexicanos.
+
+---
+
+## Parte C. Pedir las plantillas
+
+WhatsApp solo deja escribirle primero a alguien con un texto aprobado. Los avisos de citas siempre lo usan.
+
+Por cada plantilla de la lista del final:
+
+1. En Twilio abre **Messaging → Content Template Builder** y elige **Create new**.
+2. Copia el nombre, el idioma, el tipo y el texto **tal cual**, con sus renglones.
+3. Pon los ejemplos que pide Meta.
+4. Envíala a aprobación con categoría **Utility**.
+5. Cuando esté aprobada, copia su código (empieza con `HX`) en n8n → **Configuración** → `plantillasCitas`, en el renglón con el mismo nombre.
+
+**Debes ver:** estado **Approved**. Suele tardar entre 5 minutos y 24 horas.
+
+**Pasa si…**
+- *La rechazan:* no se puede editar una ya enviada. Pásale a Claude el motivo para redactar otra.
+- *Meta la cambia a Marketing:* **⚠️ DETENERSE.** Puede costar distinto.
+
+Para empezar bastan `wolf_appt_owner_link_es` y, si el dueño usa la app en inglés, `wolf_appt_owner_link_en`.
+
+---
+
+## Parte D. Encender los avisos
+
+Lo hace quien administra el servidor, con permiso de Reynol. Se enciende **uno por uno**, y cada interruptor se puede volver a apagar solo. En TEST no sale nada aunque se enciendan.
+
+| Orden | Interruptor | Qué hace |
+|---|---|---|
+| 1 | `WORKSHOP_WOLF_WHATSAPP_OWNER_ENABLED` | El dueño recibe cada solicitud nueva, con un enlace a la app |
+| 2 | `WORKSHOP_WOLF_WHATSAPP_CUSTOMER_ENABLED` | El chat muestra la casilla del permiso. El cliente que la marque recibe los avisos de esa cita |
+| 3 | `WORKSHOP_WOLF_WHATSAPP_DECISIONS_ENABLED` | El aviso del dueño lleva botones para autorizar o rechazar desde WhatsApp |
+
+El primero necesita además `WORKSHOP_WOLF_OWNER_WHATSAPP` (el mismo número que `dueno`) y `WORKSHOP_WOLF_OWNER_USER_ID` (el usuario de Reymen que autoriza citas).
+
+**Antes del segundo:** el taller debe aprobar el texto del permiso, y el aviso de privacidad debe decir que los avisos viajan por Twilio y WhatsApp.
+
+**Por qué el tercero va al final.** Un botón en WhatsApp decide sin pedir la contraseña de Reymen: quien tenga el teléfono desbloqueado puede tocarlo. El enlace, en cambio, pide iniciar sesión. Recomendamos empezar con el enlace.
+
+Si se encienden los botones, cada uno:
+- sirve para una sola solicitud, tal como estaba al mandar el aviso;
+- solo funciona desde el número del dueño, aunque se reenvíe;
+- vence a las 24 horas, o antes si llega la hora de la cita;
+- deja de servir cuando alguien ya decidió, o si a esa persona le quitan el permiso.
+
+Escribir «sí» o «autorizar» no decide nada: Reymen contesta con el enlace. «Proponer otra hora» también abre la app, porque hay que elegir un horario libre.
+
+**Para comprobarlo:** pide una cita de prueba en el chat. El aviso sale en la siguiente vuelta del reloj de Reymen, que corre cada 5 minutos.
+
+**Pasa si…**
+- *No llega:* en n8n, **Executions** dice por qué. Lo más común es que falte una plantilla o que `dueno` no coincida. Reymen lo reintenta solo durante unas dos horas y media.
+- *Mientras tanto:* la solicitud siempre está en la campana y en **Citas → Ver por autorizar**. WhatsApp es un extra.
+
+**Si un cliente ya no quiere avisos:** responde BAJA o STOP, y se detienen los de sus citas y los recordatorios de mantenimiento.
+
+---
+
+## Cuánto cuesta
+
+- **Twilio:** 0.005 USD por cada mensaje, enviado o recibido. Además, 0.001 USD por cada mensaje que termina como fallido.
+- **Meta cobra aparte.** Desde el 1 de octubre de 2026 cobra las plantillas de utilidad también dentro de las 24 horas. Las respuestas de texto libre tienen 1,000 gratis al mes por número; después se cobran.
+- **La tarifa de Meta para México no la pudimos confirmar.** Está en la lista de precios de Meta, que se descarga de su página. Reynol debe verla antes de aceptar.
+- La página de precios de Twilio dice «vigente a septiembre de 2026» y todavía muestra gratis las plantillas dentro de las 24 horas. Meta dice lo contrario. Cuenta con que se cobran.
+
+## ¿Twilio o la API de Meta directa?
+
+Con Twilio, Reymen ya tiene el flujo hecho y los mensajes, plantillas y errores se ven en un solo lugar; a cambio, cobra 0.005 USD por mensaje además de Meta. La API de Meta (Cloud API) evita ese cargo y permite probar con un número gratis sin registrar forma de pago, pero habría que construir otro flujo en n8n y administrar la app, los permisos y las claves en Meta. Nuestra recomendación es empezar con Twilio. Cambiar después no toca las citas ni la bandeja: solo el flujo de n8n.
+
+---
+
+## Textos de las plantillas
+
+Salen del código (`src/lib/workshop/appointment-whatsapp.ts`); una prueba revisa que sean iguales.
+
+**wolf_appt_owner_link_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Nueva solicitud de cita en Taller Wolf
+Cliente: {{1}}
+Fecha: {{2}}
+Motivo: {{3}}
+Ábrela para autorizarla, proponer otra hora o rechazarla: {{4}}
+Todavía no está confirmada.
+```
+
+Ejemplos para la revisión: `{{1}}` = Cliente de ejemplo; `{{2}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.; `{{3}}` = Ruido al frenar; `{{4}}` = https://app.reymen.mx/portal/appointments/ejemplo
+
+**wolf_appt_owner_link_en** · idioma English (US) · tipo Text
+
+```text
+New appointment request at Taller Wolf
+Customer: {{1}}
+Date: {{2}}
+Reason: {{3}}
+Open it to approve it, suggest another time or decline it: {{4}}
+It is not confirmed yet.
+```
+
+Ejemplos para la revisión: `{{1}}` = Sample customer; `{{2}}` = Monday, December 7, 2026 at 9:00 AM; `{{3}}` = Noise when braking; `{{4}}` = https://app.reymen.mx/portal/appointments/ejemplo
+
+**wolf_appt_owner_buttons_es** · idioma Spanish (MEX) · tipo Quick reply
+
+```text
+Nueva solicitud de cita en Taller Wolf
+Cliente: {{1}}
+Fecha: {{2}}
+Motivo: {{3}}
+Responde con un botón o ábrela en la app: {{4}}
+Todavía no está confirmada.
+```
+
+Botones (texto → ID): «Autorizar» → `{{5}}`, «Proponer otra hora» → `{{6}}`, «Rechazar» → `{{7}}`
+
+Ejemplos para la revisión: `{{1}}` = Cliente de ejemplo; `{{2}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.; `{{3}}` = Ruido al frenar; `{{4}}` = https://app.reymen.mx/portal/appointments/ejemplo; `{{5}}` = ejemplo-a; `{{6}}` = ejemplo-p; `{{7}}` = ejemplo-r
+
+**wolf_appt_owner_buttons_en** · idioma English (US) · tipo Quick reply
+
+```text
+New appointment request at Taller Wolf
+Customer: {{1}}
+Date: {{2}}
+Reason: {{3}}
+Reply with a button or open it in the app: {{4}}
+It is not confirmed yet.
+```
+
+Botones (texto → ID): «Approve» → `{{5}}`, «Suggest a time» → `{{6}}`, «Decline» → `{{7}}`
+
+Ejemplos para la revisión: `{{1}}` = Sample customer; `{{2}}` = Monday, December 7, 2026 at 9:00 AM; `{{3}}` = Noise when braking; `{{4}}` = https://app.reymen.mx/portal/appointments/ejemplo; `{{5}}` = ejemplo-a; `{{6}}` = ejemplo-p; `{{7}}` = ejemplo-r
+
+**wolf_appt_approved_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf confirmó tu cita para el {{1}}
+Es tu horario de llegada y no garantiza atención inmediata.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_approved_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf confirmed your appointment for {{1}}
+This is your arrival time and does not guarantee immediate service.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+**wolf_appt_proposed_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf te propone otra hora para tu cita: {{1}}
+Todavía no está confirmada. Para aceptarla, abre el chat de tallerwolf.com en el mismo navegador donde la pediste, o responde a este mensaje.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_proposed_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf suggests another time for your appointment: {{1}}
+It is not confirmed yet. To accept it, open the chat at tallerwolf.com in the browser you used to request it, or reply to this message.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+**wolf_appt_rejected_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf no puede recibirte el {{1}}
+Puedes pedir otro horario en tallerwolf.com.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_rejected_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf can’t see you on {{1}}
+You can request another time at tallerwolf.com.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+**wolf_appt_rescheduled_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf cambió tu cita: ahora es el {{1}}
+Si no te queda bien, responde a este mensaje.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_rescheduled_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf changed your appointment: it is now {{1}}
+If it doesn’t work for you, reply to this message.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+**wolf_appt_cancelled_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf canceló tu cita del {{1}}
+Puedes pedir otro horario en tallerwolf.com.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_cancelled_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf cancelled your appointment on {{1}}
+You can request another time at tallerwolf.com.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+**wolf_appt_restored_es** · idioma Spanish (MEX) · tipo Text
+
+```text
+Taller Wolf reactivó tu cita: está programada para el {{1}}
+Todavía no está confirmada.
+Para no recibir avisos de tus citas, responde BAJA.
+```
+
+Ejemplos para la revisión: `{{1}}` = lunes, 7 de diciembre de 2026, 9:00 a.m.
+
+**wolf_appt_restored_en** · idioma English (US) · tipo Text
+
+```text
+Taller Wolf reactivated your appointment: it is scheduled for {{1}}
+It is not confirmed yet.
+To stop receiving appointment updates, reply STOP.
+```
+
+Ejemplos para la revisión: `{{1}}` = Monday, December 7, 2026 at 9:00 AM
+
+---
+
+## Páginas consultadas (19 de diciembre de 2026)
+
+- Cuenta de prueba: <https://www.twilio.com/docs/usage/trials>, <https://www.twilio.com/docs/usage/trials/try-out-whatsapp>
+- Sandbox: <https://www.twilio.com/docs/whatsapp/sandbox>, <https://www.twilio.com/docs/api/errors/63015>
+- Registrar el número: <https://www.twilio.com/docs/whatsapp/self-sign-up>, <https://www.twilio.com/docs/whatsapp/register-senders-using-api>, <https://www.twilio.com/docs/api/errors/63110>
+- Ventana de 24 horas y plantillas: <https://www.twilio.com/docs/api/errors/63016>, <https://www.twilio.com/docs/content/twilio-quick-reply>
+- Firma de los mensajes: <https://www.twilio.com/docs/usage/webhooks/webhooks-security>
+- Precios: <https://www.twilio.com/en-us/whatsapp/pricing>, <https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/>, <https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages>
+- API de Meta: <https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started>
+
+No pudimos leer el artículo de ayuda de Twilio sobre el cambio de precios de octubre de 2026: su página no mostró el texto.

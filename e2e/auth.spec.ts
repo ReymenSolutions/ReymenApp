@@ -6,7 +6,7 @@ test.describe("authentication", () => {
     await page.fill('input[type="email"]', "nobody@example.com");
     await page.fill('input[type="password"]', "wrong-password");
     await page.click('button[type="submit"]');
-    await expect(page.getByText(/credenciales incorrectas/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("alert").filter({ hasText: /contraseña incorrectos/i })).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/\/login/);
   });
 

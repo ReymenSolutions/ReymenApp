@@ -68,7 +68,7 @@ export async function getOnboardingStatus(organizationId: string): Promise<Onboa
         ? "Registra manualmente un prospecto, o deja que tus automatizaciones los capturen por ti."
         : "Manually register a prospect, or let your automations capture them for you.",
       href: "/portal/leads",
-      ctaLabel: isEs ? "Ir a Leads" : "Go to Leads",
+      ctaLabel: isEs ? "Ir a Contactos" : "Go to Leads",
       completed: leadCount > 0,
     });
   }
@@ -78,10 +78,10 @@ export async function getOnboardingStatus(organizationId: string): Promise<Onboa
       id: "first_automation",
       title: isEs ? "Instala tu primera automatización" : "Install your first automation",
       description: isEs
-        ? "Elige un template del marketplace para activar tu primer flujo automatizado."
+        ? "Elige una plantilla para activar tu primera automatización."
         : "Choose a template from the marketplace to activate your first automated flow.",
       href: "/portal/templates",
-      ctaLabel: isEs ? "Ver templates" : "View templates",
+      ctaLabel: isEs ? "Ver plantillas" : "View templates",
       completed: automationCount > 0,
     });
   }

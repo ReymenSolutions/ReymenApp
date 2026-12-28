@@ -8,28 +8,31 @@
 //     nombres, ventas, historial y cantidades).
 //   - Automatizaciones activas → pausadas. Llaves de n8n, del POS y de las automatizaciones → nuevas.
 //   - Canales (WhatsApp/Meta) → apagados. Suscripciones push y dispositivos de Wallet → borrados.
-//   - Contraseñas de todos los usuarios → TEST_PASSWORD; sin 2FA; sesiones cerradas.
+//   - Datos identificables de Workshop → datos de prueba, incluidas fotos y notas.
+//   - Solo TEST_CLONE_LOGIN_ALLOWLIST conserva acceso al portal, con TEST_PASSWORD y sesiones nuevas.
 // Si se pasa un archivo, escribe ahí la configuración del POS de prueba (REYMEN_ORGS) para los negocios con POS.
 //
 // Se niega a correr si REYMEN_ENV no es "test" o si la base parece la de producción.
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
-
-/** Nombres de host de la base de producción en el VPS: nunca se limpia esa. */
-const PROD_DB_HOSTS = ["reymen-ai-ops-preview-postgres", "reymen_postgres"];
+import { Prisma, PrismaClient } from "@prisma/client";
+import sharp from "sharp";
 
 export function assertSafeTarget(env: Record<string, string | undefined>): void {
   if (env.REYMEN_ENV !== "test") throw new Error("Solo corre con REYMEN_ENV=test (ambiente de prueba).");
   const url = env.DATABASE_URL ?? "";
-  let host = "";
+  let target: URL;
   try {
-    host = new URL(url).hostname;
+    target = new URL(url);
   } catch {
     throw new Error("DATABASE_URL inválida.");
   }
-  if (PROD_DB_HOSTS.includes(host)) throw new Error(`DATABASE_URL apunta a la base de PRODUCCIÓN (${host}). No se tocó nada.`);
+  if (target.protocol !== "postgresql:" || target.hostname !== "reymen-test-postgres" || target.port !== "5432" ||
+      target.username !== "reymen_test" || target.search || target.hash ||
+      !/^\/reymen_test_candidate_\d{14}_\d+$/.test(target.pathname)) {
+    throw new Error("DATABASE_URL debe apuntar a una base candidata del clonado de TEST.");
+  }
   if ((env.TEST_PASSWORD ?? "").length < 10) throw new Error("Indica TEST_PASSWORD (mínimo 10 caracteres): será la contraseña de todos los usuarios en prueba.");
 }
 
@@ -39,11 +42,62 @@ const secret = () => randomBytes(32).toString("hex");
 const FAKE_PHONE = (rn: string) => `'+5255' || lpad((${rn})::text, 8, '0')`;
 const FAKE_KEY = (rn: string) => `'55' || lpad((${rn})::text, 8, '0')`;
 
+async function sanitizeWorkshop(tx: Prisma.TransactionClient, orgIds?: string[]) {
+  const scope = orgIds ? { organizationId: { in: orgIds } } : {};
+  const workshopCustomer: Prisma.CustomerWhereInput = {
+    OR: [{ workshopVehicles: { some: scope } }, { workshopQuotes: { some: scope } }, { workshopOrders: { some: scope } }],
+  };
+  const workshopLead: Prisma.LeadWhereInput = {
+    OR: [
+      { workshopRequests: { some: scope } },
+      { customers: { some: { ...scope, ...workshopCustomer } } },
+      { tags: { has: "workshop" } },
+      { metadata: { path: ["landing"], equals: "taller-wolf" } },
+    ],
+  };
+  const photo = await sharp({ create: { width: 32, height: 24, channels: 3, background: "#747e8a" } }).jpeg().toBuffer();
+  return {
+    workshopLeads: (await tx.lead.updateMany({ where: { ...scope, ...workshopLead }, data: {
+      name: "Contacto de prueba", notes: null, scoreReason: null, metadata: Prisma.DbNull, customFields: Prisma.DbNull,
+      doNotContact: true, tags: ["workshop"],
+    } })).count,
+    workshopLeadNotes: (await tx.note.updateMany({ where: { ...scope, lead: { ...scope, ...workshopLead } }, data: { content: "Nota de prueba" } })).count,
+    workshopCustomers: (await tx.customer.updateMany({ where: { ...scope, ...workshopCustomer }, data: {
+      name: "Cliente de prueba", postalCode: null, birthMonth: null, birthDay: null, consentAccepted: false, consentAt: null, consentTextVersion: null,
+    } })).count,
+    workshopVehicles: (await tx.workshopVehicle.updateMany({ where: scope, data: {
+      placas: null, vin: null, marca: "Marca de prueba", modelo: "Modelo de prueba", anio: null, version: null, motor: null,
+      color: null, kilometrajeActual: null, proximoServicioKm: null, proximoServicioFecha: null,
+    } })).count,
+    workshopRequests: (await tx.workshopLeadRequest.updateMany({ where: scope, data: {
+      placas: null, kilometraje: null, marca: "Marca de prueba", modelo: "Modelo de prueba", anio: 2020, servicioFalla: "Solicitud de prueba",
+    } })).count,
+    workshopQuotes: (await tx.workshopQuote.updateMany({ where: scope, data: {
+      servicioTitulo: "Cotización de prueba", notas: null, tiempoEstimado: null, aprobadaVia: "Prueba",
+    } })).count,
+    workshopQuoteItems: (await tx.workshopQuoteItem.updateMany({ where: scope, data: { concepto: "Concepto de prueba", detalle: null, unidad: "pza" } })).count,
+    workshopOrders: (await tx.workshopWorkOrder.updateMany({ where: scope, data: {
+      fallaReportada: "Falla de prueba", diagnostico: "Diagnóstico de prueba", kilometrajeIngreso: 0, kilometrajeEntrega: null, nivelCombustible: null,
+      checklistRecepcion: Prisma.DbNull, fotosRecepcion: Prisma.DbNull, fotosProceso: Prisma.DbNull, fotosEntrega: Prisma.DbNull, creditoAutorizadoNota: null,
+    } })).count,
+    workshopOrderItems: (await tx.workshopOrderItem.updateMany({ where: scope, data: {
+      concepto: "Concepto de prueba", detalle: null, unidad: "pza", autorizadaVia: "Prueba",
+    } })).count,
+    workshopPhotos: (await tx.workshopPhoto.updateMany({ where: scope, data: { bytes: new Uint8Array(photo), contentType: "image/jpeg" } })).count,
+    workshopPurchases: (await tx.workshopPurchase.updateMany({ where: scope, data: { proveedor: "Proveedor de prueba", folioProveedor: null } })).count,
+    workshopParts: (await tx.workshopPart.updateMany({ where: scope, data: { nombre: "Refacción de prueba", descripcion: null, proveedorHabitual: null, unidad: "pza" } })).count,
+    workshopInventory: (await tx.workshopInventoryMovement.updateMany({ where: scope, data: { motivo: null } })).count,
+    workshopCash: (await tx.workshopCashMovement.updateMany({ where: scope, data: { concepto: "Movimiento de prueba", notas: null } })).count,
+    workshopAudit: (await tx.auditLog.updateMany({ where: { ...scope, action: { startsWith: "workshop." } }, data: { metadata: Prisma.DbNull, ipAddress: null } })).count,
+  };
+}
+
 /**
  * `orgIds` limita la limpieza a esos negocios (para las pruebas automáticas, que comparten base). Sin él se limpia
  * TODA la base, que es lo que hace el ambiente de prueba.
  */
-export async function sanitize(prisma: PrismaClient, opts: { password: string; posFile?: string; orgIds?: string[] }) {
+export async function sanitize(prisma: PrismaClient, opts: { password: string; posFile?: string; orgIds?: string[]; allowedEmails?: string[] }) {
+  if (opts.orgIds?.length === 0) throw new Error("Indica al menos una organización para limpiar.");
   const hash = await bcrypt.hash(opts.password, 10);
   const ids = opts.orgIds?.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
   /** Filtro SQL por negocio (vacío = todos). */
@@ -61,6 +115,14 @@ export async function sanitize(prisma: PrismaClient, opts: { password: string; p
     async (tx) => {
       const run = (sql: string) => tx.$executeRawUnsafe(sql);
       const c: Record<string, number> = {};
+      const userScope = opts.orgIds ? { organizationId: { in: opts.orgIds } } : {};
+      const allowed = opts.allowedEmails && await tx.user.findMany({
+        where: { ...userScope, isActive: true, email: { in: opts.allowedEmails, mode: "insensitive" } },
+        select: { id: true, email: true },
+      });
+      if (allowed && (allowed.length === 0 || opts.allowedEmails!.some((email) => !allowed.some((user) => user.email.toLowerCase() === email)))) {
+        throw new Error("TEST_CLONE_LOGIN_ALLOWLIST debe indicar únicamente usuarios activos existentes.");
+      }
 
       // ── Datos personales ──
       c.leads = await run(`UPDATE "Lead" l SET
@@ -82,6 +144,7 @@ export async function sanitize(prisma: PrismaClient, opts: { password: string; p
           phone = CASE WHEN s.phone IS NULL THEN NULL ELSE ${FAKE_PHONE("x.rn + 40000000")} END,
           email = CASE WHEN s.email IS NULL THEN NULL ELSE 'proveedor-' || x.rn || '@prueba.reymen.mx' END
         FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM "FoodSupplier"${inOrgs()}) x WHERE x.id = s.id`);
+      Object.assign(c, await sanitizeWorkshop(tx, opts.orgIds));
 
       // ── Nada sale hacia afuera ──
       c.automationsPaused = await run(`UPDATE "Automation" SET status = 'PAUSED' WHERE status = 'ACTIVE'${andOrgs()}`);
@@ -104,8 +167,14 @@ export async function sanitize(prisma: PrismaClient, opts: { password: string; p
 
       // ── Acceso: contraseña de prueba, sin 2FA, sin sesiones abiertas ──
       c.users = await tx.user
-        .updateMany({ where: opts.orgIds ? { organizationId: { in: opts.orgIds } } : {}, data: { passwordHash: hash, totpSecret: null, totpPendingSecret: null } })
+        .updateMany({ where: userScope, data: {
+          passwordHash: hash, totpSecret: null, totpPendingSecret: null, totpEnabled: false, totpBackupCodeHashes: [], sessionVersion: { increment: 1 },
+        } })
         .then((r) => r.count);
+      if (allowed) c.usersDisabled = (await tx.user.updateMany({
+        where: { ...userScope, isActive: true, id: { notIn: allowed.map((user) => user.id) } },
+        data: { isActive: false },
+      })).count;
       await run(`DELETE FROM "Session"${orgUsers}`);
       if (!ids) await run(`DELETE FROM "VerificationToken"`);
       return c;
@@ -119,9 +188,11 @@ export async function sanitize(prisma: PrismaClient, opts: { password: string; p
 
 async function main() {
   assertSafeTarget(process.env);
+  const allowedEmails = [...new Set((process.env.TEST_CLONE_LOGIN_ALLOWLIST ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))];
+  if (!allowedEmails.length) throw new Error("Configura TEST_CLONE_LOGIN_ALLOWLIST con las cuentas autorizadas.");
   const prisma = new PrismaClient();
   try {
-    const { counts, enrollment } = await sanitize(prisma, { password: process.env.TEST_PASSWORD!, posFile: process.argv[2] });
+    const { counts, enrollment } = await sanitize(prisma, { password: process.env.TEST_PASSWORD!, posFile: process.argv[2], allowedEmails });
     console.log("✓ Copia limpia para prueba:");
     for (const [k, v] of Object.entries(counts)) console.log(`  ${k}: ${v}`);
     if (enrollment.length) {

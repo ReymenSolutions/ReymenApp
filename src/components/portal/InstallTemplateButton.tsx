@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { installTemplate, uninstallTemplate } from "@/actions/templates";
 import { usePreferences } from "@/context/preferences";
 import { getErrorMessage } from "@/lib/user-error";
+import { askConfirm } from "@/components/ui/confirm";
 
 interface InstallTemplateButtonProps {
   templateId: string;
@@ -33,7 +34,7 @@ export function InstallTemplateButton({ templateId, isInstalled: initialInstalle
   }
 
   async function handleUninstall() {
-    if (!confirm(lang === "es" ? "¿Desinstalar este template? La automatización asociada será archivada." : "Uninstall this template? The associated automation will be archived.")) return;
+    if (!(await askConfirm(lang === "es" ? { title: "¿Quitar esta plantilla?", note: "La automatización asociada se archivará.", confirm: "Sí, quitar", danger: true } : { title: "Uninstall this template?", note: "The associated automation will be archived.", confirm: "Yes, uninstall", danger: true }))) return;
     setLoading(true);
     try {
       await uninstallTemplate(templateId);

@@ -1,6 +1,7 @@
 import { fingerprint } from "@/lib/ai/agents/legacy";
 import { readKnowledge, renderKnowledge } from "@/lib/ai/knowledge/retrieval";
 import { prisma } from "@/lib/prisma";
+import { workshopFacts } from "@/lib/workshop/agent-facts";
 
 /** Secciones del rulebook. Cada una es texto libre que la IA sigue en cada respuesta del negocio. */
 export const RULEBOOK_SECTIONS = ["voice", "greeting", "rules", "pricing"] as const;
@@ -74,6 +75,7 @@ export async function buildBusinessContext(organizationId: string, query = "", r
     knowledge?.enabled ? Promise.resolve([]) : prisma.knowledgeBase.findMany({ where: { organizationId, isActive: true }, orderBy: { updatedAt: "desc" }, take: KB_ARTICLES_LIMIT, select: { title: true, content: true, category: true } }),
   ]);
   const base = renderRulebookPrompt(rulebook, articles, assistant?.name);
+  const facts = await workshopFacts(organizationId);
   const references = knowledge?.enabled ? renderKnowledge(knowledge) : "";
   if (knowledge?.enabled) await prisma.auditLog.create({ data: { organizationId, action: "knowledge.retrieve", resource: "AgentInstance", resourceId: knowledge.instanceId, metadata: {
     policyVersion: knowledge.policyVersion, queryHash: fingerprint(query), requestKey: requestKey ?? null,
@@ -81,7 +83,7 @@ export async function buildBusinessContext(organizationId: string, query = "", r
     characters: knowledge.characters, estimatedTokens: knowledge.estimatedTokens,
     sources: knowledge.selected.map(s => ({ articleId: s.articleId, version: s.version, sourceHash: s.sourceHash, start: s.start, characters: s.content.length, truncated: s.truncated })),
   } } });
-  return { instructions: [base, references].filter(Boolean).join("\n\n"), knowledgeVersion: knowledge?.policyVersion ?? null, knowledgeManaged: knowledge?.enabled ?? false };
+  return { instructions: [facts, base, references].filter(Boolean).join("\n\n"), knowledgeVersion: knowledge?.policyVersion ?? null, knowledgeManaged: knowledge?.enabled ?? false };
 }
 export async function buildBusinessInstructions(organizationId: string, query = ""): Promise<string> {
   return (await buildBusinessContext(organizationId, query)).instructions;

@@ -98,11 +98,13 @@ test.describe("Phase 2 responsive AI Center", () => {
     await page.getByLabel("Buscar artículos", { exact: true }).fill("No existe"); await page.getByRole("button", { name: "Buscar", exact: true }).click();
     await expect(page.getByText("No hay artículos para esta búsqueda", { exact: true })).toBeVisible();
   });
-  test("channel modes do not claim verified health; automatic mode requires accessible confirmation", async ({ page }) => {
+  test("channel modes do not claim verified health; automatic mode stays blocked while AI is not connected", async ({ page }) => {
     await page.goto("/portal/ai-channels"); await expect(page.getByText("Conexión sin verificar", { exact: true })).toHaveCount(6);
     const group = page.getByRole("radiogroup", { name: "WhatsApp", exact: true }); await group.getByRole("radio", { name: "Con aprobación", exact: true }).focus();
-    await page.keyboard.press("ArrowRight"); await expect(page.getByRole("dialog")).toBeVisible(); await page.keyboard.press("Escape");
-    await expect(group.getByRole("radio", { name: "Autónomo", exact: true })).toBeFocused();
+    // Este ambiente no tiene IA conectada. La confirmación con IA se prueba en AgentModesPanel.test.tsx.
+    await expect(group.getByRole("radio", { name: "Autónomo", exact: true })).toBeDisabled();
+    await expect(page.getByText("Autónomo no disponible hasta conectar la IA.", { exact: true }).first()).toBeVisible();
+    await page.keyboard.press("End"); await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await prisma.agentChannelSetting.findUnique({ where: { organizationId_channel: { organizationId, channel: "whatsapp" } } })).toMatchObject({ mode: "SUGGEST" });
     await expect(page.getByText(/ANTHROPIC_API_KEY|n8n/)).toHaveCount(0);
   });
