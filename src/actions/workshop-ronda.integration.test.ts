@@ -259,4 +259,16 @@ describe("Taller Wolf · segunda ronda", () => {
     await syncOrderTasks(other, work); // otro negocio no toca nada
     expect(await prisma.task.count({ where: { organizationId: other } })).toBe(0);
   });
+
+  it("entregar una orden suma una visita de lealtad al cliente inscrito, y repetirlo no suma otra", async () => {
+    const { loyaltyVisitForDelivery } = await import("@/lib/workshop/loyalty-visit");
+    const work = await prisma.workshopWorkOrder.findFirstOrThrow({ where: { organizationId: org, estado: "ENTREGADA" }, select: { id: true, customerId: true } });
+    expect(await loyaltyVisitForDelivery(org, work.id, userId)).toBe(false); // sin inscribirse no hay visita
+    const program = await prisma.loyaltyProgram.create({ data: { organizationId: org, name: "Cliente frecuente", isPrimary: true, versions: { create: { organizationId: org, version: 1, visitGoal: 5, rewardType: "FREE_ITEM", rewardName: "Revisión sin costo" } } } });
+    const member = await prisma.loyaltyMember.create({ data: { organizationId: org, programId: program.id, customerId: work.customerId, name: "Seguimiento Prueba", whatsapp: "+528100000123", whatsappKey: "8100000123", postalCode: "64000", publicToken: key(), consentTextVersion: "prueba", consentAt: new Date() } });
+    expect(await loyaltyVisitForDelivery(org, work.id, userId)).toBe(true);
+    await loyaltyVisitForDelivery(org, work.id, userId);
+    expect(await prisma.loyaltyMember.findUniqueOrThrow({ where: { id: member.id }, select: { cycleVisits: true, totalVisits: true } })).toEqual({ cycleVisits: 1, totalVisits: 1 });
+    expect(await loyaltyVisitForDelivery(other, work.id, otherUser)).toBe(false);
+  });
 });
