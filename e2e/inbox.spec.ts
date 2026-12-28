@@ -86,7 +86,7 @@ test.describe("inbox unificado", () => {
 
   test("la búsqueda encuentra por nombre o mensaje", async ({ page }) => {
     await page.goto("/portal/inbox?folder=all");
-    await page.getByPlaceholder(/Buscar por nombre/).fill("sábados");
+    await page.getByPlaceholder("Nombre, teléfono o mensaje").fill("sábados");
     await expect(page.getByRole("button", { name: /Tahlia Chat/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Shannon Correo/ })).toHaveCount(0);
   });

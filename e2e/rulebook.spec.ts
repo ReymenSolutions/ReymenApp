@@ -45,7 +45,7 @@ test.describe("rulebook del negocio", () => {
     await page.getByLabel("Reglas duras").fill("Nunca inventes precios");
     await page.getByLabel("Precios").fill("Revisión: $500");
     await page.getByRole("button", { name: "Guardar cambios" }).click();
-    await expect(page.getByText("Rulebook guardado")).toBeVisible();
+    await expect(page.getByText("Reglas guardadas")).toBeVisible();
 
     await page.reload();
     await expect(page.locator("main")).toContainText(/Reglas del negocio|Rulebook del negocio/);

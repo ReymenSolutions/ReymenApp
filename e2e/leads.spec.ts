@@ -13,7 +13,7 @@ test.describe("leads", () => {
     await page.goto("/portal/leads");
     const before = await page.locator("table tbody tr").count();
 
-    await page.getByRole("button", { name: /nuevo lead/i }).click();
+    await page.getByRole("button", { name: /nuevo contacto/i }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
 
@@ -28,7 +28,7 @@ test.describe("leads", () => {
 
   test("rejects an empty lead name client-side", async ({ page }) => {
     await page.goto("/portal/leads");
-    await page.getByRole("button", { name: /nuevo lead/i }).click();
+    await page.getByRole("button", { name: /nuevo contacto/i }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator('button[type="submit"]').click();
     await expect(dialog).toBeVisible();
