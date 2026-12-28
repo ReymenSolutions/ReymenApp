@@ -33,7 +33,7 @@ describe('Agenda audited UI',()=>{
  it('avisa de las citas por autorizar y las filtra; sin ellas no aparece',()=>{
   prefs.lang='es';const {unmount}=setup();expect(screen.queryByText(/espera autorización/)).toBeNull();unmount();
   setup(true,[first,{...second,status:'PENDING_APPROVAL',source:'wolf_chat'}]);
-  expect(screen.getByText(/cita espera autorización\. No está confirmada/)).toBeVisible();expect(screen.getByText('1 próximas · 0 pasadas · 1 hoy')).toBeVisible();
+  expect(screen.getByText(/cita espera autorización\. No está confirmada/)).toBeVisible();expect(screen.getByText('1 próxima · 0 pasadas · 1 hoy')).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'Ver por autorizar'}));
   expect(screen.getAllByRole('article')).toHaveLength(1);expect(screen.getByRole('article')).toHaveTextContent('Por autorizar');
  });

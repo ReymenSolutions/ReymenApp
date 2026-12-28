@@ -1230,6 +1230,9 @@ export async function saveWorkshopSettings(input: z.input<typeof settingsInput>)
   const { orgId, userId } = await requireWorkshopOwner();
   const parsed = settingsInput.safeParse(input);
   if (!parsed.success) throw new UserError("Revisa la vigencia, la garantía, el teléfono, la dirección y los días cerrados");
+  // Una fecha marcada como abierta no se queda también en la lista de cerradas.
+  const opened = parsed.data.festivosAbiertos;
+  if (opened && parsed.data.diasCerrados) parsed.data.diasCerrados = parsed.data.diasCerrados.filter((day) => !opened.includes(day));
   await prisma.workshopSettings.upsert({
     where: { organizationId: orgId },
     create: { organizationId: orgId, ...parsed.data },

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { messagePreview } from "@/lib/channels";
+import { phoneContact, sameName } from "./customers";
 import { taskForEscalation } from "./auto-tasks";
 import { METRIC_KEYS, recordMetric } from "@/lib/metrics";
 import { hasModule } from "@/lib/modules";
@@ -61,24 +62,28 @@ async function lockConversation(tx: Tx, organizationId: string, conversationId: 
   return tx.conversation.findFirstOrThrow({ where: { id: conversationId, organizationId } });
 }
 
+/** `topic`: el tema que puso el servidor al armar la respuesta. Sin él, el texto solo vale si está en el catálogo. */
+export type SavedReply = { reply: string; topic: string | null };
+export const savedTopic = (metadata: unknown): string | null => { const topic = asObject(metadata).chatTopic; return typeof topic === "string" ? topic : null; };
+
 /**
  * Guarda la respuesta del asistente solo si la conversación sigue siendo suya. Redactar tarda: mientras tanto pudo tomarla
  * una persona, o un reintento pudo contestar antes. Devuelve lo que debe ver el visitante (null = lo atiende una persona).
  */
-export async function saveAssistantReply(organizationId: string, conversationId: string, reply: string, messageId?: string): Promise<string | null> {
+export async function saveAssistantReply(organizationId: string, conversationId: string, reply: string, messageId?: string, topic?: string): Promise<SavedReply | null> {
   const saved = await prisma.$transaction(async (tx) => {
     const conversation = await lockConversation(tx, organizationId, conversationId);
     if (messageId) {
-      const earlier = await tx.message.findFirst({ where: { conversationId, externalId: replyKey(messageId) }, select: { content: true } });
-      if (earlier) return { reply: earlier.content, created: false };
+      const earlier = await tx.message.findFirst({ where: { conversationId, externalId: replyKey(messageId) }, select: { content: true, metadata: true } });
+      if (earlier) return { saved: { reply: earlier.content, topic: savedTopic(earlier.metadata) }, created: false };
     }
-    if (heldByPerson(conversation)) return { reply: null, created: false };
-    const message = await tx.message.create({ data: { conversationId, role: "ASSISTANT", content: reply, externalId: messageId ? replyKey(messageId) : null } });
+    if (heldByPerson(conversation)) return { saved: null, created: false };
+    const message = await tx.message.create({ data: { conversationId, role: "ASSISTANT", content: reply, externalId: messageId ? replyKey(messageId) : null, ...(topic ? { metadata: { chatTopic: topic } } : {}) } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt, lastMessagePreview: messagePreview(reply), lastMessageRole: "ASSISTANT" } });
-    return { reply, created: true };
+    return { saved: { reply, topic: topic ?? null }, created: true };
   });
   if (saved.created) await recordMetric(organizationId, METRIC_KEYS.MESSAGES_SENT);
-  return saved.reply;
+  return saved.saved;
 }
 
 /** Pasa la conversación a una persona, una sola vez aunque lleguen varios intentos a la vez. */
@@ -113,13 +118,13 @@ async function keepForAppointment(tx: Tx, organizationId: string, lead: KeptCont
 
 /** Para el equipo: alguien dejó otros datos en el chat de una persona que tiene una cita en pie. */
 export async function noteKeptContact(tx: Tx, conversationId: string, key: string, kept: KeptContact, name: string, phone: string, at = new Date()) {
-  await tx.message.create({ data: { conversationId, role: "SYSTEM", externalId: `kept:${key}`, createdAt: at, content: `Dejaron otros datos en este chat: ${name}, ${phone}. Puede ser otra persona. El contacto sigue como ${[kept.name, kept.phone].filter(Boolean).join(", ") || "estaba"} porque tiene una cita en pie; confírmalo antes de cambiarlo.` } });
+  await tx.message.create({ data: { conversationId, role: "SYSTEM", externalId: `kept:${key}`, createdAt: at, content: `Dejaron otros datos en este chat: ${name}, ${phone}. Puede ser otra persona. El contacto sigue como ${[kept.name, kept.phone].filter(Boolean).join(", ") || "estaba"} porque ya estaba en el CRM con ese teléfono o tiene una cita en pie; confírmalo antes de cambiarlo.` } });
 }
 
 /**
  * Contacto del CRM de una sesión del chat, con llave estable `webchat:<sesión>`. Si ya existe, se actualiza con el último
- * dato que dejó la persona, salvo que el equipo haya corregido el teléfono a mano o que tenga una cita en pie. Nunca toca a
- * otro contacto que tenga ese teléfono: no está verificado, y el equipo puede fusionarlos. Null = no existe y no se puede crear.
+ * dato que dejó la persona, salvo que el equipo haya corregido el teléfono a mano o que tenga una cita en pie. Si el
+ * teléfono ya es de otro contacto se liga a él sin cambiarle nada. Null = no existe y no se puede crear.
  */
 export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadId: string | null, contact: ChatContact, mayCreate: boolean, now = new Date()): Promise<ChatLead | null> {
   const externalId = `webchat:${contact.sessionId}`;
@@ -136,7 +141,11 @@ export async function upsertChatLead(tx: Tx, organizationId: string, linkedLeadI
   }
   // El equipo fusionó el contacto del chat con otro: se respeta ese y el dato nuevo queda en la conversación.
   const linked = linkedLeadId ? await tx.lead.findFirst({ where: { id: linkedLeadId, organizationId, deletedAt: null }, select: { id: true, name: true, phone: true } }) : null;
-  if (linked) return { id: linked.id, created: false, kept: await keepForAppointment(tx, organizationId, linked, contact, now) };
+  if (linked && (keyed?.deletedAt || !phoneKey(contact.phone) || phoneKey(linked.phone) === phoneKey(contact.phone))) return { id: linked.id, created: false, kept: await keepForAppointment(tx, organizationId, linked, contact, now) };
+  // Ese teléfono ya es de alguien del CRM: la solicitud se liga a su ficha y no se crea otra. El teléfono no está verificado,
+  // así que la ficha no se cambia; si dejó otro nombre, queda anotado para el equipo.
+  const same = await phoneContact(tx, organizationId, contact.name, contact.phone);
+  if (same) return { id: same.id, created: false, ...(sameName(same.name, contact.name) ? {} : { kept: { name: same.name, phone: same.phone } }) };
   if (!mayCreate) return null;
   if (keyed) await tx.lead.update({ where: { id: keyed.id }, data: { externalId: null } });
   const lead = await tx.lead.create({

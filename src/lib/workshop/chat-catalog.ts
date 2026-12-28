@@ -17,7 +17,7 @@ export const CHAT_DISCLAIMER = {
 } as const;
 
 /** Los once servicios de servicios.html: [id, nombre, descripción] en español e inglés. */
-const SERVICES: [string, string, string, string, string][] = [
+export const SITE_SERVICES: [string, string, string, string, string][] = [
   ["afinacion-mayor", "Afinación mayor", "Servicio completo de afinación para que tu motor recupere potencia, arranque bien y gaste menos combustible.", "Major tune-up", "A complete tune-up so your engine gets its power back, starts reliably and uses less fuel."],
   ["afinacion-menor", "Afinación menor", "Mantenimiento preventivo para mantener tu motor en buen estado entre una afinación mayor y otra.", "Minor tune-up", "Preventive maintenance to keep your engine in good shape between major tune-ups."],
   ["aceite-filtros", "Cambio de aceite y filtros", "Aceite y filtros de acuerdo con lo que pide el fabricante de tu vehículo.", "Oil and filter change", "Oil and filters according to your vehicle manufacturer's requirements."],
@@ -45,11 +45,11 @@ const GENERAL = {
   },
   services: {
     when: "Which services the shop offers, in general.",
-    es: `Nuestros servicios: ${SERVICES.map((s) => s[1]).join(", ")}. ${QUOTE_HINT.es}`,
-    en: `Our services: ${SERVICES.map((s) => s[3]).join(", ")}. ${QUOTE_HINT.en}`,
+    es: `Nuestros servicios: ${SITE_SERVICES.map((s) => s[1]).join(", ")}. ${QUOTE_HINT.es}`,
+    en: `Our services: ${SITE_SERVICES.map((s) => s[3]).join(", ")}. ${QUOTE_HINT.en}`,
   },
   hours: {
-    when: "General opening hours or which days the shop opens. NOT whether there is room, or whether a vehicle can be taken at some time. NOT holidays, special dates, or whether the shop is open today, tomorrow or right now: choose \"handoff\" for those.",
+    when: "General opening hours or which days the shop opens. NOT whether there is room, or whether a vehicle can be taken at some time. Also choose it for holidays, special dates, or whether the shop is open today, tomorrow or right now: the server answers those from the live calendar.",
     es: "Nuestro horario es de lunes a viernes de 9:00 am a 7:00 pm y sábado de 9:00 am a 3:00 pm.",
     en: "Our hours are Monday to Friday from 9:00 am to 7:00 pm and Saturday from 9:00 am to 3:00 pm.",
   },
@@ -97,7 +97,7 @@ export const CHAT_CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
     es: "No te entendí bien. Elige un tema abajo o pregúntame de otra forma.",
     en: "I didn’t quite understand. Choose a topic below or ask another way.",
   },
-  ...Object.fromEntries(SERVICES.map(([id, es, esText, en, enText]) => [`service:${id}`, { when: `A question, symptom or problem that clearly matches this service: ${en}. ${enText}`, es: `${es}: ${esText} ${QUOTE_HINT.es}`, en: `${en}: ${enText} ${QUOTE_HINT.en}` }])),
+  ...Object.fromEntries(SITE_SERVICES.map(([id, es, esText, en, enText]) => [`service:${id}`, { when: `A question, symptom or problem that clearly matches this service: ${en}. ${enText}`, es: `${es}: ${esText} ${QUOTE_HINT.es}`, en: `${en}: ${enText} ${QUOTE_HINT.en}` }])),
 });
 /** Textos que elige el servidor en vez de `appointment`, según lo que esa persona puede hacer. La IA no puede elegirlos. */
 const SERVER_TEXTS = {
@@ -179,16 +179,20 @@ const CLASSIFY_TIMEOUT_MS = 20_000;
 const MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|january|february|march|april|may|june|july|august|september|october|november|december";
 const CONCRETE_DAY = new RegExp(`\\b(?:festiv\\w*|feriad\\w*|puente|asueto|inhabil\\w*|navidad|nochebuena|ano nuevo|fin de ano|semana santa|viernes santo|dia de|holidays?|christmas|xmas|new year\\w*|easter|thanksgiving|hoy|ahorita|ahora|en este momento|(?<!\\bla )manana|today|tonight|tomorrow|now|currently|\\d{1,2}(?:st|nd|rd|th)?(?: de| of)? (?:${MONTHS})|(?:${MONTHS}) \\d{1,2})\\b`);
 /**
- * El horario general no contesta si abren hoy o en un festivo: eso solo lo sabe el taller. Se comprueba aquí además de
- * pedírselo a la IA, y solo frente a la respuesta de horario; «quiero una cita para hoy» sigue su camino.
+ * El horario general no contesta si abren hoy o en un festivo: eso lo dice el calendario del taller (chat-live.ts). Preguntar
+ * si abren un día concreto no necesita IA; «quiero una cita para hoy» sigue su camino.
  */
+const ASKS_OPEN = /\b(abr(?:en|es|iran|ir|imos)|abiert[oa]s?|cierran?|cerrad[oa]s?|cerraran|trabaja(?:n|ran)|labora(?:n|ran)|atienden|atenderan|horarios?|open|closed?|hours)\b/;
+const ABOUT_VISIT = /\b([cs]itas?|ajend\w*|agend\w*|apart\w*|espacio|lugar|llevar\w*|traer\w*|cotiz\w*|appointment|book\w*|schedule|bring|quote)\b/;
 const asksConcreteDay = (message: string) => CONCRETE_DAY.test(message.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
 
-/** `reason` es un texto nuestro para el equipo: tampoco al Inbox llega lo que escriba el modelo. */
+/** `id` es del catálogo, o `day`: si el taller abre un día concreto. `reason` es un texto nuestro para el equipo: tampoco al Inbox llega lo que escriba el modelo. */
 export type ChatChoice = { action: "reply"; id: string } | { action: "handoff"; reason: string };
 
 /** Pide la clasificación. `turns` termina con el mensaje del visitante. */
 export async function chooseChatReply(organizationId: string, conversationId: string, turns: { role: "USER" | "ASSISTANT"; content: string }[]): Promise<ChatChoice> {
+  const last = turns.at(-1)?.content ?? "", asked = last.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (asksConcreteDay(last) && ASKS_OPEN.test(asked) && !ABOUT_VISIT.test(asked)) return { action: "reply", id: "day" };
   const recent = turns.slice(-7);
   while (recent[0]?.role === "ASSISTANT") recent.shift();
   let raw: string;
@@ -205,7 +209,7 @@ export async function chooseChatReply(organizationId: string, conversationId: st
     return { action: "handoff", reason: error instanceof AiBudgetError ? "el Agente IA está en pausa: se agotó la capacidad de IA del periodo" : "el Agente IA no pudo responder" };
   }
   const id = parseChoice(raw);
-  if ((id === "hours" || id === "hours_location") && asksConcreteDay(recent.at(-1)?.content ?? "")) return { action: "handoff", reason: "pregunta si el taller abre un día concreto" };
+  if ((id === "hours" || id === "hours_location") && asksConcreteDay(recent.at(-1)?.content ?? "")) return { action: "reply", id: "day" };
   const previous = recent.at(-2);
   if (id === "clarify" && previous?.role === "ASSISTANT" && catalogIdOf(previous.content) === "clarify") {
     return { action: "handoff", reason: "dos mensajes seguidos sin respuesta aprobada" };

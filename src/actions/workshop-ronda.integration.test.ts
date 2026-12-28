@@ -214,6 +214,81 @@ describe("Taller Wolf · segunda ronda", () => {
     expect(await workshopFacts(other)).toBe("");
   });
 
+  it("abrir un festivo manda aunque la misma fecha siga en la lista de cerrados: sitio, cita interna y chat dicen lo mismo", async () => {
+    const now = new Date("2026-12-28T16:00:00Z");
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      const { liveChatText } = await import("@/lib/workshop/chat-live");
+      const both = async () => [(await getArrivalSlots("2027-01-01", now)).slots.length, (await getWorkshopSlots(serviceId, "2027-01-01")).length];
+      const chat = async (text: string, lang: "es" | "en" = "es") => (await liveChatText(org, "day", text, lang, now))?.text;
+      const settings = { vigenciaDias: 15, garantiaDias: 90, garantiaKm: 5000 };
+      await prisma.workshopSettings.update({ where: { organizationId: org }, data: { diasCerrados: ["2027-01-01"], festivosAbiertos: [] } });
+      expect(await both()).toEqual([0, 0]);
+      expect(await chat("¿Abren el 1 de enero?")).toBe("El viernes 1 de enero estamos cerrados. Nuestro horario normal: Lun a Vie 9:00 a 19:00 · Sáb 9:00 a 15:00.");
+      expect(await chat("Are you open on January 1?", "en")).toContain("we are closed. Our regular hours: Mon to Fri 9:00 to 19:00");
+      // Como lo dejó Muse: la fecha en las dos listas.
+      await prisma.workshopSettings.update({ where: { organizationId: org }, data: { festivosAbiertos: ["2027-01-01"] } });
+      expect(await both()).toEqual([20, 20]);
+      expect(await chat("¿Abren el 1 de enero?")).toBe("El viernes 1 de enero sí abrimos: 9:00 a 19:00.");
+      await workshop.saveWorkshopSettings({ ...settings, festivosAbiertos: ["2027-01-01"], diasCerrados: ["2027-01-01", "2027-01-08"] });
+      expect((await prisma.workshopSettings.findUniqueOrThrow({ where: { organizationId: org } })).diasCerrados).toEqual(["2027-01-08"]);
+      await workshop.saveWorkshopSettings({ ...settings, festivosAbiertos: [], diasCerrados: [] });
+      expect(await both()).toEqual([0, 0]);
+      expect(await chat("¿Abren mañana?")).toBe("El martes 29 de diciembre sí abrimos: 9:00 a 19:00.");
+      expect(await chat("¿abren en el puente?")).toContain("Próximos días cerrados: viernes 1 de enero");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("cita interna con servicio del catálogo: 60 min editables, y ocupa ese tiempo en el sitio", async () => {
+    const now = new Date("2026-12-28T16:00:00Z");
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      const catalog = await prisma.workshopService.findFirstOrThrow({ where: { organizationId: org, nameEs: "Afinación mayor" } });
+      const vehicle = await prisma.workshopVehicle.findFirstOrThrow({ where: { organizationId: org } });
+      const day = "2027-01-06", at = (hour: string) => new Date(`${day}T${hour}:00-06:00`).toISOString();
+      const long = await getWorkshopSlots(serviceId, day, 60);
+      expect([long.length, long.at(-1)]).toEqual([19, at("18:00")]);
+      const book = (startsAt: string, durationMinutes?: number) => createWorkshopAppointment({ serviceId, catalogServiceId: catalog.id, durationMinutes, startsAt, vehicleId: vehicle.id });
+      const first = await book(at("09:00")), second = await book(at("11:00"), 90);
+      const rows = await prisma.appointment.findMany({ where: { id: { in: [first, second].map((r) => ("id" in r ? r.id : "")) } }, orderBy: { startTime: "asc" } });
+      expect(rows.map((r) => [r.title, (r.endTime.getTime() - r.startTime.getTime()) / 60_000])).toEqual([["Afinación mayor", 60], ["Afinación mayor", 90]]);
+      expect(rows[0]).toMatchObject({ leadId: expect.any(String), metadata: { workshopService: { id: catalog.id, minutes: 60 }, customerId: vehicle.customerId, vehicle: { id: vehicle.id } } });
+      const web = (await getArrivalSlots(day, now)).slots;
+      for (const hour of ["09:00", "09:30", "11:00", "11:30", "12:00"]) expect(web).not.toContain(at(hour));
+      for (const hour of ["10:00", "10:30", "12:30"]) expect(web).toContain(at(hour));
+      await expect(getWorkshopSlots(serviceId, day, 1000)).rejects.toThrow("La duración va de 5 minutos a 10 horas");
+      expect(await getWorkshopSlots(serviceId, "2027-01-01", 60)).toEqual([]);
+      await prisma.appointment.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("el chat da el precio del catálogo o dice que se cotiza, y usa la dirección de Configuración", async () => {
+    const { liveChatText } = await import("@/lib/workshop/chat-live");
+    const say = async (id: string, text: string) => (await liveChatText(org, id, text, "es"))!.text;
+    expect(await say("service:afinacion-mayor", "¿Cuánto cuesta la afinación mayor?")).toContain("precio de lista $1,250.00 MXN más IVA");
+    const oil = await say("service:aceite-filtros", "precio del cambio de aceite");
+    expect(oil).toContain("se cotiza según tu vehículo"); expect(oil).not.toMatch(/\$|\d/);
+    expect(await say("location", "¿dónde están?")).toContain("Burocratas 515");
+    await prisma.workshopSettings.update({ where: { organizationId: org }, data: { direccion: "Calle Nueva 1, Monterrey" } });
+    expect(await say("hours_location", "horario y dirección")).toContain("Estamos en Calle Nueva 1, Monterrey. Teléfono y WhatsApp: 871 107 9931.");
+    await prisma.workshopSettings.update({ where: { organizationId: org }, data: { direccion: null } });
+  });
+
+  it("dejar los datos en el chat se liga al contacto que ya tiene ese teléfono y no crea otro", async () => {
+    const { saveChatContact } = await import("@/lib/workshop/web-chat");
+    const phoneKey = "8100000961";
+    const { id } = await prisma.lead.create({ data: { organizationId: org, name: "PRUEBA MUSE", phone: "+528100000961", phoneKey, source: "landing" } });
+    const leave = (n: number, name: string) => saveChatContact(org, { sessionId: `sesion-ronda-chat-${n}`, name, phone: "+528100000961", message: "Quiero cotizar cambio de aceite", operationId: `operacion-ronda-${n}`, contactVersion: 0, privacyVersion: "wolf-2026-12" });
+    for (const [n, name] of [[1, "PRUEBA-MUSE"], [2, "Otro Nombre"]] as const) {
+      const saved = await leave(n, name);
+      if (saved.status !== "saved") throw new Error("no se guardó");
+      const conversation = await prisma.conversation.findUniqueOrThrow({ where: { id: saved.conversationId }, include: { messages: true } });
+      expect(conversation).toMatchObject({ leadId: id, status: "ESCALATED" });
+      expect(conversation.messages.some((m) => m.content.includes("Dejaron otros datos en este chat: Otro Nombre"))).toBe(n === 2);
+    }
+    expect(await prisma.lead.findMany({ where: { organizationId: org, phoneKey } })).toMatchObject([{ id, name: "PRUEBA MUSE" }]);
+  });
+
   it("fusionar duplicados conserva autos, cotizaciones, citas, tareas y notas en el contacto que queda", async () => {
     const customer = await prisma.customer.findFirstOrThrow({ where: { organizationId: org, phoneKey: "8100000023" }, include: { workshopVehicles: true } });
     const [keep, extra] = await Promise.all(["PRUEBA AMBAR", "PRUEBA AMBAR 23DIC (repetido)"].map((name) => prisma.lead.create({ data: { organizationId: org, name, phone: "+528100000023", phoneKey: "8100000023" } })));

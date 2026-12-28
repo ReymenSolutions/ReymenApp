@@ -44,8 +44,8 @@ function boundaries(timezone: string, now: Date) {
   const today=localDateString(now,timezone);const max=dayKeyFromString(today);max.setUTCDate(max.getUTCDate()+MAX_DAYS);
   return {today,maxDate:max.toISOString().slice(0,10)};
 }
-/** Horarios libres de un día. `excludeAppointmentId`: la cita que se está moviendo no se estorba a sí misma. */
-export async function arrivalSlotsInTx(tx: Prisma.TransactionClient, orgId: string, config: Awaited<ReturnType<typeof arrivalConfiguration>>, day: string, now: Date, excludeAppointmentId?: string) {
+/** Horarios libres de un día. `durationMinutes`: cuánto dura esta cita, si no es la visita normal. `excludeAppointmentId`: la cita que se está moviendo no se estorba a sí misma. */
+export async function arrivalSlotsInTx(tx: Prisma.TransactionClient, orgId: string, config: Awaited<ReturnType<typeof arrivalConfiguration>>, day: string, now: Date, excludeAppointmentId?: string, durationMinutes = config.service.durationMinutes) {
   let date: Date;try {if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error("date");date=dayKeyFromString(day);}catch{throw new ArrivalBookingError("date_invalid");}
   const {today,maxDate}=boundaries(config.timezone,now);
   if(day<today||day>maxDate)throw new ArrivalBookingError("date_invalid");
@@ -54,8 +54,8 @@ export async function arrivalSlotsInTx(tx: Prisma.TransactionClient, orgId: stri
   const busy=await tx.appointment.findMany({where:{organizationId:orgId,...(excludeAppointmentId?{id:{not:excludeAppointmentId}}:{}),status:{in:LIVE},startTime:{lt:new Date(dayEnd.getTime()+MAX_APPOINTMENT_BUFFER_MS)},endTime:{gt:new Date(dayStart.getTime()-MAX_APPOINTMENT_BUFFER_MS)}},select:{startTime:true,endTime:true,service:{select:{bufferMinutes:true}}}});
   const candidates=new Map<string,Date>();
   for(const rule of config.rules.filter(r=>r.dayOfWeek===date.getUTCDay())) {
-    for(let minute=rule.startMinute;minute+config.service.durationMinutes<=rule.endMinute;minute+=config.service.durationMinutes) {
-      const start=zonedMinuteToUtc(day,minute,config.timezone);const end=new Date(start.getTime()+(config.service.durationMinutes+config.service.bufferMinutes)*60_000);
+    for(let minute=rule.startMinute;minute+durationMinutes<=rule.endMinute;minute+=config.service.durationMinutes) {
+      const start=zonedMinuteToUtc(day,minute,config.timezone);const end=new Date(start.getTime()+(durationMinutes+config.service.bufferMinutes)*60_000);
       if(start>now&&!busy.some(existing=>appointmentOverlaps(existing,start,end)))candidates.set(start.toISOString(),start);
     }
   }

@@ -12,9 +12,10 @@ import { AiBudgetError } from "@/lib/ai/budget";
 import { processConversationEvent } from "@/lib/webhook-processors";
 import { ipLimited, jsonWithCors, originRejected, preflight } from "@/lib/public-api";
 import { visitorBucket } from "@/lib/workshop/visitor-bucket";
-import { appointmentText, catalogIdOf, catalogText, chooseChatReply } from "@/lib/workshop/chat-catalog";
+import { appointmentText, catalogIdOf, chooseChatReply } from "@/lib/workshop/chat-catalog";
+import { liveChatText } from "@/lib/workshop/chat-live";
 import { chatAppointmentState } from "@/lib/workshop/appointment-requests";
-import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, linkSessionContact, replyKey, resolvePublicSite, saveAssistantReply, visitorMessageKey } from "@/lib/workshop/web-chat";
+import { ANONYMOUS_VISITOR, CHAT_SUBJECT, SESSION_ID_RE, chatHandle, escalateChat, heldByPerson, linkSessionContact, replyKey, resolvePublicSite, saveAssistantReply, savedTopic, visitorMessageKey, type SavedReply } from "@/lib/workshop/web-chat";
 
 export const OPTIONS = preflight;
 
@@ -73,16 +74,17 @@ export async function POST(req: NextRequest) {
     return jsonWithCors(req, { error: "Chat unavailable" }, { status: 503 });
   }
 
-  // Última puerta: en Wolf solo sale un texto del catálogo aprobado, aunque lo guardado en la conversación dijera otra cosa.
-  const answer = (reply: string | null) => {
-    const topic = wolf && reply !== null ? catalogIdOf(reply) : null;
+  // Última puerta: en Wolf solo sale un texto del catálogo o uno que armó el servidor con los datos del taller, aunque lo guardado en la conversación dijera otra cosa.
+  const approvedTopic = (saved: SavedReply) => catalogIdOf(saved.reply) ?? saved.topic;
+  const answer = (saved: SavedReply | null) => {
+    const reply = saved?.reply ?? null, topic = wolf && saved ? approvedTopic(saved) : null;
     if (reply === null || (wolf && !topic)) return jsonWithCors(req, { reply: null, handoff: true, notice: HANDOFF });
     return jsonWithCors(req, { reply, handoff: false, ...(topic ? { topic } : {}) });
   };
   /** Entrega lo guardado. Si ya no es un texto aprobado, la conversación pasa de verdad a una persona, no solo en pantalla. */
-  const settle = async (conversationId: string, reply: string | null) => {
-    if (wolf && reply !== null && !catalogIdOf(reply)) await escalateChat(org.id, conversationId, "la respuesta guardada ya no está entre las aprobadas");
-    return answer(reply);
+  const settle = async (conversationId: string, saved: SavedReply | null) => {
+    if (wolf && saved && !approvedTopic(saved)) await escalateChat(org.id, conversationId, "la respuesta guardada ya no está entre las aprobadas");
+    return answer(saved);
   };
   const identity = { organizationId: org.id, channel: "webchat", contactHandle: chatHandle(sessionId) };
 
@@ -92,8 +94,8 @@ export async function POST(req: NextRequest) {
     : null;
   if (prior) {
     if (prior.content !== message) return jsonWithCors(req, { error: "Message id reused" }, { status: 409 });
-    const reply = await prisma.message.findFirst({ where: { conversationId: prior.conversationId, externalId: replyKey(messageId!) }, select: { content: true } });
-    if (reply) return settle(prior.conversationId, reply.content);
+    const reply = await prisma.message.findFirst({ where: { conversationId: prior.conversationId, externalId: replyKey(messageId!) }, select: { content: true, metadata: true } });
+    if (reply) return settle(prior.conversationId, { reply: reply.content, topic: savedTopic(reply.metadata) });
   }
 
   if (wolf && !prior) {
@@ -126,7 +128,7 @@ export async function POST(req: NextRequest) {
     await escalateChat(org.id, conversationId, reason);
     return answer(null);
   };
-  const deliver = async (reply: string) => settle(conversationId, await saveAssistantReply(org.id, conversationId, reply, messageId));
+  const deliver = async (reply: string, topic?: string) => settle(conversationId, await saveAssistantReply(org.id, conversationId, reply, messageId, topic));
 
   if (wolf && mode !== "AUTO") return escalate("el canal está en modo Sugerir; responde una persona");
   if (wolf && (customerNeedsHuman(message) || /\b(talk to a person|no frena\w*|sin frenos|brakes? fail\w*|peligro|incendio|humo|smoke|angry|upset|molest[oa]|enojad[oa]|furios[oa])\b/i.test(message))) return escalate("el cliente pidió a una persona o trae un tema delicado");
@@ -136,7 +138,9 @@ export async function POST(req: NextRequest) {
   if (wolf) {
     const choice = await chooseChatReply(org.id, conversationId, turns);
     if (choice.action === "handoff") return escalate(choice.reason);
-    return deliver(choice.id === "appointment" ? appointmentText(await chatAppointmentState(org.id, identity.contactHandle), lang) : catalogText(choice.id, lang));
+    if (choice.id === "appointment") return deliver(appointmentText(await chatAppointmentState(org.id, identity.contactHandle), lang));
+    const live = await liveChatText(org.id, choice.id, message, lang);
+    return live ? deliver(live.text, catalogIdOf(live.text) ? undefined : live.topic) : escalate("el taller no tiene guardado su horario");
   }
 
   let outcome;

@@ -7,10 +7,10 @@ type Inquiry = { id: string; marca: string; modelo: string; anio: number; placas
 type Customer = { id: string; name: string | null; phone: string; postalCode: string | null; leadId: string | null; createdAt: Date; lead: { workshopRequests: Inquiry[] } | null; workshopVehicles: Vehicle[] };
 type Lead = { id: string; name: string; phone: string | null; email: string | null; source: string | null; status: string; createdAt: Date; workshopRequests: Inquiry[] };
 
-export function WorkshopContactsTable({ lang, customers, leads, customerCount, leadCount, canConvert = false }: { canConvert?: boolean; customerCount:number; leadCount:number; lang: string; customers: Customer[]; leads: Lead[]; }) {
+export function WorkshopContactsTable({ timezone, lang, customers, leads, customerCount, leadCount, canConvert = false }: { timezone: string; canConvert?: boolean; customerCount:number; leadCount:number; lang: string; customers: Customer[]; leads: Lead[]; }) {
   const es = lang === "es";
   const status: Record<string, string> = es ? { NEW: "Nuevo", CONTACTED: "Contactado", QUALIFIED: "Calificado", PROPOSAL: "Propuesta", WON: "Ganado, falta convertir", LOST: "Perdido" } : { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", PROPOSAL: "Proposal", WON: "Won, not converted yet", LOST: "Lost" };
-  const date = (value: Date) => value.toLocaleDateString(es ? "es-MX" : "en-US");
+  const date = (value: Date) => value.toLocaleDateString(es ? "es-MX" : "en-US", { timeZone: timezone });
   return <section className="rounded-card border border-slate-200 bg-white p-4 shadow-card">
     <h2 className="font-semibold text-slate-900">{es ? "Contactos del taller" : "Workshop contacts"}</h2>
     <p className="mt-1 text-xs text-slate-600">{es ? "Clientes y prospectos del CRM. Abre una ficha para ver el historial completo." : "CRM customers and leads. Open a record for the full history."}</p>

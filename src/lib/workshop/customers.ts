@@ -42,6 +42,19 @@ export async function phoneOwner(tx: Tx, organizationId: string, phone: string |
   return lead ? { name: lead.name, phone: lead.phone ?? phone!, customer: false, vehicles: [] } : null;
 }
 
+const nameKey = (name: string | null) => { const key = searchKey(name ?? ""); return key.replace(/[^\p{L}\p{N}]+/gu, " ").trim() || key; };
+/** «PRUEBA-MUSE» y «Prueba Muse» son la misma persona: no cuentan mayúsculas, acentos ni signos. */
+export const sameName = (a: string | null, b: string | null) => nameKey(a) === nameKey(b);
+
+/** Contacto vigente con ese teléfono: primero el del mismo nombre y, si no, el más antiguo. */
+export async function phoneContact(tx: Tx, organizationId: string, name: string, phone: string) {
+  const key = phoneKey(phone);
+  if (!key || key.length < 10) return null;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`web-contact:${organizationId}:${key}`}))`;
+  const rows = await tx.lead.findMany({ where: { organizationId, phoneKey: key, deletedAt: null }, select: { id: true, name: true, phone: true }, orderBy: { createdAt: "asc" } });
+  return rows.find((row) => sameName(row.name, name)) ?? rows[0] ?? null;
+}
+
 /**
  * Quien ya es contacto y vuelve a llenar un formulario del sitio (mismo teléfono y mismo nombre) usa su misma ficha. Con otro
  * nombre se crea aparte, porque el teléfono no está verificado, y el equipo lo ve en «posibles duplicados».
@@ -51,7 +64,7 @@ export async function sameWebContact(tx: Tx, organizationId: string, name: strin
   if (!key) return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`web-contact:${organizationId}:${key}`}))`;
   const rows = await tx.lead.findMany({ where: { organizationId, phoneKey: key, deletedAt: null }, select: { id: true, name: true, metadata: true }, orderBy: { createdAt: "asc" } });
-  return rows.find((row) => searchKey(row.name) === searchKey(name)) ?? null;
+  return rows.find((row) => sameName(row.name, name)) ?? null;
 }
 
 /** Un contacto ganado pasa a ser cliente del taller. Sin módulo Talleres o sin teléfono completo no hace nada. */

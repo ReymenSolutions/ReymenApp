@@ -96,11 +96,13 @@ describe("pedir una cita", () => {
     expect(db.tables.conversation).toHaveLength(1);
   });
 
-  it("un cliente que ya existía con ese teléfono no se modifica; el dueño ve el aviso", async () => {
+  it("un cliente que ya existía con ese teléfono no se modifica ni se duplica; el dueño ve quién la pidió", async () => {
     await db.client.lead.create({ data: { organizationId: ORG, name: "Cliente anterior", phone: "+528123456789", phoneKey: "8123456789" } });
     await requestAppointment(ask(), now);
-    expect(db.tables.lead).toMatchObject([{ name: "Cliente anterior", doNotContact: false }, { name: "Luis Prueba", doNotContact: true }]);
-    expect(await getStaffRequest(ORG, String(appointment().id))).toMatchObject({ status: "PENDING", samePhone: true });
+    expect(db.tables.lead).toMatchObject([{ name: "Cliente anterior", doNotContact: false }]);
+    expect(db.tables.lead).toHaveLength(1);
+    expect(appointment()).toMatchObject({ leadId: db.tables.lead[0].id, description: expect.stringContaining("La pidió: Luis Prueba") });
+    expect(await getStaffRequest(ORG, String(appointment().id))).toMatchObject({ status: "PENDING" });
   });
 
   it("por teléfono cuenta solo las creadas: cinco en 24 horas, desde cualquier sesión", async () => {

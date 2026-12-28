@@ -1,4 +1,4 @@
-import { WOLF_PUBLIC_PHONE, workshopPhone } from "@/lib/workshop/business";
+import { WOLF_PUBLIC_ADDRESS, WOLF_PUBLIC_PHONE, workshopBusiness } from "@/lib/workshop/business";
 import { WolfLoyaltyDetails } from "@/components/loyalty/WolfLoyaltyDetails";
 import { loyaltyBranding } from "@/lib/loyalty/branding";
 import { EnrollmentProgramChoice } from "@/components/loyalty/EnrollmentProgramChoice";
@@ -33,6 +33,7 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
   const style = cardStyle(brand.theme);
   const wolfBlack = brand.wolf && brand.theme.cardTemplate === "premium";
 
+  const wolf = brand.wolf ? await workshopBusiness(org.id, lang === "en" ? "en" : "es") : null;
   return (
     <PublicShell wolfBlack={wolfBlack} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       <div className="rounded-2xl bg-white p-6 text-center">
@@ -66,7 +67,7 @@ export default async function LoyaltyEnrollPage({ params, searchParams }: { para
           <p className="rounded-xl bg-amber-50 p-4 text-center text-sm text-amber-800">{L.programPausedPublic}</p>
         )}
       </div>
-      {brand.wolf && <WolfLoyaltyDetails lang={lang} phone={await workshopPhone(org.id) ?? WOLF_PUBLIC_PHONE} />}
+      {wolf && <WolfLoyaltyDetails lang={lang} phone={wolf.phone ?? WOLF_PUBLIC_PHONE} address={wolf.address ?? WOLF_PUBLIC_ADDRESS} hours={wolf.hours} />}
     </PublicShell>
   );
 }

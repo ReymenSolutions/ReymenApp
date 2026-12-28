@@ -13,8 +13,13 @@ export function officialHolidays(year: number): string[] {
   ];
 }
 
-/** Festivos cerrados de fábrica, menos los que el taller marcó como abiertos, más los días que cerró por su cuenta. */
+export const isOfficialHoliday = (day: string) => officialHolidays(Number(day.slice(0, 4))).includes(day);
+
+/**
+ * Festivos cerrados de fábrica más los días que el taller cerró por su cuenta, menos los que marcó como abiertos. Una sola
+ * respuesta por fecha: si el taller marcó que sí abre, abre, aunque esa fecha siga en su lista de cerrados.
+ */
 export function closedDaysFor(year: number, closed: readonly string[], opened: readonly string[]): string[] {
   const official = [year - 1, year, year + 1, year + 2].flatMap(officialHolidays);
-  return [...new Set([...official.filter((d) => !opened.includes(d)), ...closed])].sort();
+  return [...new Set([...official, ...closed])].filter((d) => !opened.includes(d)).sort();
 }

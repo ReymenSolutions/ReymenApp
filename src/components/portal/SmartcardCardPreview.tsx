@@ -16,6 +16,10 @@ import { SmartcardCardFrame } from "./SmartcardCardFrame";
 export interface CardPreviewData {
   /** Garantía guardada en la configuración del taller; sin ella la tarjeta no promete ninguna. */
   warranty?: string;
+  /** Teléfono escrito, para leerlo sin tocar «Llamar». */
+  phoneLabel?: string;
+  /** Destinos de los botones; solo la vista del taller los usa. */
+  actions?: { call?: string; whatsapp?: string; email?: string; save?: string; maps?: string };
   displayName: string;
   jobTitle?: string;
   company?: string;
@@ -41,6 +45,7 @@ export interface CardPreviewLink {
   icon?: string | null;
   /** Línea secundaria opcional bajo el título (como `subtitle` en la tarjeta pública). */
   subtitle?: string | null;
+  href?: string;
 }
 
 function initials(name: string) {

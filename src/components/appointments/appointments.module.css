@@ -166,7 +166,7 @@
 .calendarNav {
   background:transparent;
   border:0;
-  color:var(--accent);
+  color:inherit;
   font-size:22px;
   cursor:pointer;
   padding:5px

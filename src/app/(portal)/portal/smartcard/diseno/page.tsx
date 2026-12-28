@@ -4,8 +4,9 @@ import { auth } from "@/lib/auth";
 import { isTestEnv } from "@/lib/app-env";
 import { getServerLang } from "@/lib/i18n-server";
 import { isWorkshopOrg } from "@/lib/modules";
-import { normalizeWhatsapp } from "@/lib/public-api";
+import { normalizeWhatsapp, wolfSiteOrigin } from "@/lib/public-api";
 import { prisma } from "@/lib/prisma";
+import { spacedPhone } from "@/lib/phone";
 import { workshopBusiness } from "@/lib/workshop/business";
 import { SmartcardCardPreview } from "@/components/portal/SmartcardCardPreview";
 import type { CardTokens } from "@/lib/smartcard-theme";
@@ -93,13 +94,20 @@ async function WorkshopCard({ organizationId, es }: { organizationId: string; es
   const [business, settings] = await Promise.all([workshopBusiness(organizationId), prisma.workshopSettings.findUnique({ where: { organizationId }, select: { garantiaDias: true, garantiaKm: true } })]);
   const phone = business.phone ? normalizeWhatsapp(business.phone) ?? business.phone : undefined;
   const missing = [!business.phone && (es ? "teléfono" : "phone"), !business.address && (es ? "dirección" : "address"), !business.hours && (es ? "horario" : "hours")].filter(Boolean);
-  const data = { ...WOLF_DATA, phone, whatsapp: phone, address: business.address ?? undefined, bio: business.hours ?? undefined,
+  // Cotizar y agendar abren los formularios del sitio: llegan a Contactos y a «Por atender» marcados como SmartCard.
+  const site = wolfSiteOrigin();
+  const pages: Record<string, string> = { w1: "cotizar.html", w2: "agendar.html", w3: "cotizar.html" };
+  const links = WOLF_LINKS.map((link) => ({ ...link, href: site ? `${site}/${pages[link.id]}?source=smartcard` : undefined }));
+  const vcard = ["BEGIN:VCARD", "VERSION:3.0", `FN:${WOLF_DATA.displayName}`, `ORG:${WOLF_DATA.displayName}`, phone && `TEL;TYPE=WORK,VOICE:${phone}`, `EMAIL:${WOLF_DATA.email}`, `URL:${WOLF_DATA.website}`, business.address && `ADR;TYPE=WORK:;;${business.address.replace(/([,;\\])/g, "\\$1")};;;;`, "END:VCARD"].filter(Boolean).join("\r\n");
+  const actions = { call: phone && `tel:${phone}`, whatsapp: phone && `https://wa.me/${phone.replace(/\D/g, "")}`, email: `mailto:${WOLF_DATA.email}`, save: `data:text/vcard;charset=utf-8,${encodeURIComponent(vcard)}`, maps: business.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}` : undefined };
+  const data = { ...WOLF_DATA, actions, phoneLabel: business.phone ? spacedPhone(business.phone) : undefined, phone, whatsapp: phone, address: business.address ?? undefined, bio: business.hours ?? undefined,
     warranty: settings && settings.garantiaDias > 0 ? (es ? `Garantía ${settings.garantiaDias} días / ${settings.garantiaKm.toLocaleString("en-US")} km` : `${settings.garantiaDias}-day / ${settings.garantiaKm.toLocaleString("en-US")} km warranty`) : undefined };
   return <section className="mx-auto w-full max-w-6xl">
     <h1 className="text-2xl font-semibold">{es ? "Diseño de tu tarjeta digital" : "Your digital card design"}</h1>
     <p className="mt-2 max-w-xl text-sm text-slate-700">{es ? "Vista previa del ambiente de prueba, con los datos de Talleres → Configuración. La tarjeta publicada se actualiza aparte." : "Test environment preview using Workshop → Settings. The published card is updated separately."}</p>
     {missing.length > 0 && <p role="status" className="mt-3 max-w-xl rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{es ? `Falta guardar: ${missing.join(", ")}.` : `Missing: ${missing.join(", ")}.`}</p>}
-    <div className="mt-6 max-w-[320px]"><SmartcardCardPreview data={data} links={WOLF_LINKS} products={[]} tokens={WOLF_TOKENS} lang={es ? "es" : "en"} caption={false} /></div>
+    <div className="mt-6 max-w-[320px]"><SmartcardCardPreview data={data} links={links} products={[]} tokens={WOLF_TOKENS} lang={es ? "es" : "en"} caption={false} /></div>
+    {site && <p className="mt-4 max-w-xl text-sm text-slate-700">{es ? "«Cotizar» y «Agenda tu cita» abren los formularios del sitio. Lo que envíe el cliente llega a Contactos y a Talleres → Por atender." : "“Quote” and “Book” open the website forms. What the customer sends reaches Contacts and Workshop → To review."}</p>}
     <p className="mt-6 text-sm"><Link href="/portal/workshop?tab=settings" className="mr-4 text-blue-800 underline">{es ? "Cambiar estos datos" : "Change these details"}</Link><Link href="/portal/smartcard" className="text-blue-800 underline">{es ? "Volver a SmartCard" : "Back to SmartCard"}</Link></p>
   </section>;
 }

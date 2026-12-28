@@ -15,34 +15,35 @@ export async function workshopPhone(organizationId: string): Promise<string | nu
   return row?.telefono ?? (organizationId === process.env.WORKSHOP_WOLF_ORG_ID ? WOLF_PUBLIC_PHONE : null);
 }
 
-const DAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const DAYS = { es: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
 const clock = (minute: number) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
 
-/** «Lun a Vie 9:00 a 19:00 · Sáb 9:00 a 15:00», del mismo horario semanal que abre las citas. Null = sin horario guardado. */
-export function weeklyHours(rules: { dayOfWeek: number; startMinute: number; endMinute: number }[]): string | null {
+/** `hoursOnly`: sin el nombre de los días. «Lun a Vie 9:00 a 19:00 · Sáb 9:00 a 15:00», del mismo horario semanal que abre las citas. Null = sin horario guardado. */
+export function weeklyHours(rules: { dayOfWeek: number; startMinute: number; endMinute: number }[], lang: "es" | "en" = "es", hoursOnly = false): string | null {
+  const to = lang === "es" ? "a" : "to", and = lang === "es" ? "y" : "and";
   // La semana empieza en lunes; los días seguidos con el mismo horario se juntan.
   const groups: { from: number; to: number; text: string }[] = [];
   for (const [position, day] of [1, 2, 3, 4, 5, 6, 0].entries()) {
-    const text = rules.filter((r) => r.dayOfWeek === day).sort((a, b) => a.startMinute - b.startMinute).map((r) => `${clock(r.startMinute)} a ${clock(r.endMinute)}`).join(" y ");
+    const text = rules.filter((r) => r.dayOfWeek === day).sort((a, b) => a.startMinute - b.startMinute).map((r) => `${clock(r.startMinute)} ${to} ${clock(r.endMinute)}`).join(` ${and} `);
     const last = groups.at(-1);
     if (!text) continue;
     if (last && last.text === text && last.to === position - 1) last.to = position;
     else groups.push({ from: position, to: position, text });
   }
-  const name = (position: number) => DAYS[(position + 1) % 7];
-  return groups.map((g) => `${g.from === g.to ? name(g.from) : `${name(g.from)} a ${name(g.to)}`} ${g.text}`).join(" · ") || null;
+  const name = (position: number) => DAYS[lang][(position + 1) % 7];
+  return groups.map((g) => hoursOnly ? g.text : `${g.from === g.to ? name(g.from) : `${name(g.from)} ${to} ${name(g.to)}`} ${g.text}`).join(" · ") || null;
 }
 
 export type WorkshopBusiness = { phone: string | null; address: string | null; hours: string | null; timezone: string };
 /** Teléfono, dirección, horario y zona del taller: una sola lectura para el PDF, Configuración y la tarjeta. */
-export async function workshopBusiness(organizationId: string): Promise<WorkshopBusiness> {
+export async function workshopBusiness(organizationId: string, lang: "es" | "en" = "es"): Promise<WorkshopBusiness> {
   const [phone, settings, rules, org] = await Promise.all([
     workshopPhone(organizationId),
     prisma.workshopSettings.findUnique({ where: { organizationId }, select: { direccion: true } }),
     prisma.availabilityRule.findMany({ where: { organizationId, isActive: true }, select: { dayOfWeek: true, startMinute: true, endMinute: true } }),
     prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } }),
   ]);
-  return { phone, address: settings?.direccion ?? (organizationId === process.env.WORKSHOP_WOLF_ORG_ID ? WOLF_PUBLIC_ADDRESS : null), hours: weeklyHours(rules), timezone: org.timezone };
+  return { phone, address: settings?.direccion ?? (organizationId === process.env.WORKSHOP_WOLF_ORG_ID ? WOLF_PUBLIC_ADDRESS : null), hours: weeklyHours(rules, lang), timezone: org.timezone };
 }
 
 /** Días sin horarios: los leen por igual el sitio, el chat, las citas internas y la disponibilidad general. */

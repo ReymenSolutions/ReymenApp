@@ -13,6 +13,12 @@ import { SmartcardCardFrame } from "./SmartcardCardFrame";
  */
 const RED = "#E11D2E";
 const BUTTON_BG = "#1C1C21";
+const WHITE = "#FFFFFF";
+/** Con enlace (la vista del taller) el botón se puede tocar; sin él es solo dibujo. */
+function Tap({ href, download, style, children }: { href?: string; download?: string; style: React.CSSProperties; children: React.ReactNode }) {
+  if (!href) return <span style={style}>{children}</span>;
+  return <a href={href} download={download} {...(href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})} style={{ ...style, textDecoration: "none" }}>{children}</a>;
+}
 const CTA_RED = "#B5212F";
 const ICON_RED = "#B82A2E";
 const WOLF_IMAGE = "/taller-wolf-lobo.webp";
@@ -107,10 +113,10 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
   const [primary, ...rest] = links;
   const line = (fontSize: number, color: string, marginTop: number): React.CSSProperties => ({ margin: `${marginTop}px 0 0`, fontSize, lineHeight: 1.3, color, textAlign: "center" });
   const contacts = [
-    data.phone?.trim() && { key: "call", label: t("Llamar", "Call"), icon: <Phone size={21} color="#FFFFFF" strokeWidth={1.75} aria-hidden="true" /> },
-    data.whatsapp?.trim() && { key: "wa", label: "WhatsApp", icon: <IconWhatsapp size={23} /> },
-    data.email?.trim() && { key: "mail", label: t("Correo", "Email"), icon: <Mail size={22} color="#FFFFFF" strokeWidth={1.75} aria-hidden="true" /> },
-  ].filter(Boolean) as { key: string; label: string; icon: React.ReactNode }[];
+    data.phone?.trim() && { key: "call", href: data.actions?.call, label: t("Llamar", "Call"), icon: <Phone size={21} color="#FFFFFF" strokeWidth={1.75} aria-hidden="true" /> },
+    data.whatsapp?.trim() && { key: "wa", href: data.actions?.whatsapp, label: "WhatsApp", icon: <IconWhatsapp size={23} /> },
+    data.email?.trim() && { key: "mail", href: data.actions?.email, label: t("Correo", "Email"), icon: <Mail size={22} color="#FFFFFF" strokeWidth={1.75} aria-hidden="true" /> },
+  ].filter(Boolean) as { key: string; href?: string; label: string; icon: React.ReactNode }[];
   return (
     <SmartcardCardFrame
       label={t("Vista previa de la tarjeta", "Card preview")}
@@ -154,36 +160,37 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
             {data.website?.trim() && <p style={line(13.5, "#C2C3CA", 3.2)}>{t("Toca el lobo • Visita nuestra web", "Tap the wolf • Visit our website")}</p>}
             {data.jobTitle?.trim() && <p style={line(13.6, "#D0D3D9", 5.5)}>{data.jobTitle}</p>}
             {data.address?.trim() && <p style={line(12.2, "#C4C6CC", 4.6)}>{data.address}</p>}
+            {data.phoneLabel && <p style={{ ...line(16, WHITE, 6), fontWeight: 700 }}>{data.phoneLabel}</p>}
             {data.bio?.trim() && <p style={line(12.5, "#C2C3CA", 6.6)}>{data.bio}</p>}
 
             {contacts.length > 0 && (
               <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${contacts.length}, minmax(0, 1fr))`, gap: 20, marginTop: 11 }}>
                 {contacts.map((b) => (
-                  <span key={b.key} style={{ height: 46, borderRadius: 10, background: BUTTON_BG, border: `1px solid ${RED}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}>
+                  <Tap key={b.key} href={b.href} style={{ color: WHITE, height: 46, borderRadius: 10, background: BUTTON_BG, border: `1px solid ${RED}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}>
                     {b.icon}
                     <span style={{ fontSize: 13.5, fontWeight: 500, lineHeight: 1.1 }}>{b.label}</span>
-                  </span>
+                  </Tap>
                 ))}
               </div>
             )}
-            <span style={{ marginTop: 10, width: "100%", height: 37, borderRadius: 10, border: `1px solid ${RED}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <Tap href={data.actions?.save} download="taller-wolf.vcf" style={{ color: WHITE, backgroundColor: "#121217", marginTop: 10, width: "100%", height: 37, borderRadius: 10, border: `1px solid ${RED}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
               <IconBookmark size={17} />
               <span style={{ fontSize: 15, fontWeight: 700 }}>{t("Guardar contacto", "Save contact")}</span>
-            </span>
+            </Tap>
             <p style={line(11.3, "#BFBEC5", 3.4)}>{t("Se guarda en tu teléfono en 1 toque", "Saves to your phone in one tap")}</p>
 
             {primary && (
               <div style={{ width: "100%", marginTop: 11.2 }}>
                 <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.2, fontWeight: 500, letterSpacing: "0.01em", textTransform: "uppercase", color: "#95838B" }}>{t("Enlaces", "Links")}</p>
-                <span style={{ marginTop: 5.6, width: "100%", height: 49, borderRadius: 12, background: `linear-gradient(180deg, #BB2332, ${CTA_RED} 60%, #AE1F2D)`, boxShadow: "0 6px 16px rgba(181,33,47,0.18), inset 0 1px 0 rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <Tap href={primary.href} style={{ color: WHITE, backgroundColor: CTA_RED, marginTop: 5.6, width: "100%", height: 49, borderRadius: 12, backgroundImage: `linear-gradient(180deg, #BB2332, ${CTA_RED} 60%, #AE1F2D)`, boxShadow: "0 6px 16px rgba(181,33,47,0.18), inset 0 1px 0 rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                   <WolfGlyph icon={primary.icon} size={23} fallback="document" />
                   <span style={{ fontSize: 18.5, fontWeight: 700, letterSpacing: "-0.01em" }}>{primary.title}</span>
-                </span>
+                </Tap>
                 {primary.subtitle && <p style={line(12, "#BDBFC3", 5.6)}>{primary.subtitle}</p>}
                 {rest.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 15.5, marginTop: 26.5 }}>
                     {rest.map((l) => (
-                      <span key={l.id} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 56.5, padding: "9px 14px 9px 8px", borderRadius: 13, background: "rgba(255,255,255,0.055)" }}>
+                      <Tap key={l.id} href={l.href} style={{ color: WHITE, display: "flex", alignItems: "center", gap: 10, minHeight: 56.5, padding: "9px 14px 9px 8px", borderRadius: 13, backgroundColor: "#1B1B20" }}>
                         <span style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 9, background: ICON_RED, display: "flex", alignItems: "center", justifyContent: "center" }}>
                           <WolfGlyph icon={l.icon} size={22} />
                         </span>
@@ -191,8 +198,8 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
                           <span style={{ display: "block", fontSize: 17.5, fontWeight: 700, lineHeight: 1.2 }}>{l.title}</span>
                           {l.subtitle && <span style={{ display: "block", marginTop: 1, fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>{l.subtitle}</span>}
                         </span>
-                        <ChevronRight size={20} color="#636266" aria-hidden="true" />
-                      </span>
+                        <ChevronRight size={20} color="#9A9AA0" aria-hidden="true" />
+                      </Tap>
                     ))}
                   </div>
                 )}
@@ -212,10 +219,10 @@ export function WolfCardReplica({ data, links, products, lang, caption }: { data
             )}
 
             {(data.address?.trim() || data.mapsUrl?.trim()) && (
-              <span style={{ width: "100%", marginTop: 8.7, height: 42, borderRadius: 11, border: "1.5px solid #7A7A80", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+              <Tap href={data.actions?.maps} style={{ color: WHITE, backgroundColor: "#121217", width: "100%", marginTop: 8.7, height: 42, borderRadius: 11, border: "1.5px solid #7A7A80", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
                 <IconPin size={21} />
                 <span style={{ fontSize: 17, fontWeight: 700 }}>{t("Cómo llegar", "Get directions")}</span>
-              </span>
+              </Tap>
             )}
             {data.warranty && <p style={line(9.5, "#B4B5BC", 8.2)}>{data.warranty}</p>}
             <p style={line(11, "#B3B4BB", 13.5)}>

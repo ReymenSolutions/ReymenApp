@@ -1,4 +1,4 @@
-import { WOLF_PUBLIC_PHONE, workshopPhone } from "@/lib/workshop/business";
+import { WOLF_PUBLIC_ADDRESS, WOLF_PUBLIC_PHONE, workshopBusiness } from "@/lib/workshop/business";
 import classicCss from "@/components/loyalty/ClassicLoyaltyCard.module.css";
 import { LoyaltyBusinessFooter } from "@/components/loyalty/LoyaltyBusinessFooter";
 import premiumCss from "@/components/loyalty/PremiumLoyaltyCard.module.css";
@@ -66,6 +66,7 @@ export default async function LoyaltyCardPage({
           )}
   </>;
 
+  const wolf = brand.wolf ? await workshopBusiness(org.id, lang === "en" ? "en" : "es") : null;
   return (
     <PublicShell wolfBlack={brand.wolf && premium} unified={premium} businessName={org.name} logoUrl={brand.logoUrl} theme={brand.theme}>
       {/* Tarjeta */}
@@ -144,7 +145,7 @@ export default async function LoyaltyCardPage({
           {member.redeemedCount > 0 ? ` · ${L.redeemedSoFar(member.redeemedCount)}` : ""}
         </p>
       </div>
-      {!premium ? <LoyaltyBusinessFooter name={org.name} /> : brand.wolf && <WolfLoyaltyDetails lang={lang} phone={await workshopPhone(org.id) ?? WOLF_PUBLIC_PHONE} joined={premium} />}
+      {!premium ? <LoyaltyBusinessFooter name={org.name} /> : wolf && <WolfLoyaltyDetails lang={lang} phone={wolf.phone ?? WOLF_PUBLIC_PHONE} address={wolf.address ?? WOLF_PUBLIC_ADDRESS} hours={wolf.hours} joined={premium} />}
     </PublicShell>
   );
 }

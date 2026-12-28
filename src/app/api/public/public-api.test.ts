@@ -182,16 +182,19 @@ describe("API pública del sitio", () => {
       expect(await prisma.lead.count({ where: { organizationId: org.id, phoneKey: "8123456789" } })).toBe(0);
     });
 
-    it("un reintento no duplica el mensaje y no toca a un contacto que ya tenía ese teléfono", async () => {
+    it("un reintento no duplica el mensaje; se liga al contacto que ya tenía ese teléfono sin cambiarlo", async () => {
       const existing = await prisma.lead.create({ data: { organizationId: wolf.id, name: "Cliente anterior", phone: "+528111112222", phoneKey: "8111112222" } });
       const sessionId = "wolf_session_0000002";
       const body = contact(sessionId, { contact: "8111112222", message: "Hace ruido al frenar" });
       expect((await leads.POST(from("leads", body))).status).toBe(200);
       expect((await leads.POST(from("leads", body))).status).toBe(200);
       const conversation = await prisma.conversation.findFirstOrThrow({ where: { organizationId: wolf.id, contactHandle: `web:${sessionId}` }, include: { messages: true } });
-      expect(conversation.messages).toHaveLength(1);
-      expect(conversation.messages[0].content).toContain("Hace ruido al frenar");
-      expect(conversation.leadId).not.toBe(existing.id);
+      const written = conversation.messages.filter((m) => m.role === "USER");
+      expect(written).toHaveLength(1);
+      expect(written[0].content).toContain("Hace ruido al frenar");
+      expect(conversation.messages.filter((m) => m.role === "SYSTEM")).toHaveLength(1);
+      expect(conversation.leadId).toBe(existing.id);
+      expect(await prisma.lead.count({ where: { organizationId: wolf.id, phoneKey: "8111112222" } })).toBe(1);
       expect(await prisma.lead.findUniqueOrThrow({ where: { id: existing.id } })).toMatchObject({ name: "Cliente anterior", doNotContact: false });
     });
 

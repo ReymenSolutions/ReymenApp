@@ -1,5 +1,6 @@
 import { requireModule, getEnabledModules } from '@/lib/modules';
 import { WorkshopAppointmentDialog } from '@/components/workshop/WorkshopAppointmentDialog';
+import { mxn } from '@/lib/workshop/format';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -31,5 +32,6 @@ export default async function PortalAppointmentsPage() {
   const items=appointments.map(a=>({id:a.id,title:a.title,description:a.description,startTime:a.startTime.toISOString(),endTime:a.endTime.toISOString(),status:a.status,source:a.source,contact:a.leadId?byId.get(a.leadId)??null:null,vehicle:vehicleFromMetadata(a.metadata)}));
   const canManage=['OWNER','ADMIN','SUPER_ADMIN'].includes(session.user.role);
   const customers=workshop?await prisma.customer.findMany({where:{organizationId:orgId},select:{id:true,name:true,phone:true,workshopVehicles:{select:{id:true,marca:true,modelo:true,anio:true,placas:true}}},orderBy:{createdAt:'desc'},take:200}):[];
-  return <Agenda newAppointment={workshop?<WorkshopAppointmentDialog customers={customers} services={services} timezone={org.timezone} canCreateCustomer={canManage}/>:undefined} key={`${orgId}:${org.timezone}`} workshop={workshop} now={new Date().toISOString()} items={items} timezone={org.timezone} today={dayKey(new Date(),org.timezone)} canConfigure={can(session.user.role as UserRole,'settings:manage')} services={services}/>;
+  const catalog=workshop?(await prisma.workshopService.findMany({where:{organizationId:orgId,active:true},select:{id:true,nameEs:true,nameEn:true,precioVentaNeto:true,duracionMin:true},orderBy:{nameEs:'asc'},take:200})).map(s=>({id:s.id,nameEs:s.nameEs,nameEn:s.nameEn,minutes:s.duracionMin,price:s.precioVentaNeto===null?null:mxn(s.precioVentaNeto)})):[];
+  return <Agenda newAppointment={workshop?<WorkshopAppointmentDialog customers={customers} catalog={catalog} services={services} timezone={org.timezone} canCreateCustomer={canManage}/>:undefined} key={`${orgId}:${org.timezone}`} workshop={workshop} now={new Date().toISOString()} items={items} timezone={org.timezone} today={dayKey(new Date(),org.timezone)} canConfigure={can(session.user.role as UserRole,'settings:manage')} services={services}/>;
 }

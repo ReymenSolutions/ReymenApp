@@ -17,28 +17,40 @@ type Customer = { id: string; name: string | null; phone: string; workshopVehicl
 const NEW = "new";
 const field = "mt-1 block w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
 
-/** Cita interna del taller: cliente, auto y uno de los horarios libres, los mismos que ofrece el sitio. */
-export function WorkshopAppointmentDialog({ customers, services, timezone, canCreateCustomer }: { customers: Customer[]; services: { id: string; name: string }[]; timezone: string; canCreateCustomer: boolean }) {
+type CatalogService = { id: string; nameEs: string; nameEn: string; minutes: number | null; price: string | null };
+const CATALOG = "catalogo:";
+
+/** Cita interna del taller: cliente, auto, servicio del catálogo con su duración, y uno de los horarios libres, los mismos que ofrece el sitio. */
+export function WorkshopAppointmentDialog({ customers, services, catalog, timezone, canCreateCustomer }: { customers: Customer[]; services: { id: string; name: string; durationMinutes: number }[]; catalog: CatalogService[]; timezone: string; canCreateCustomer: boolean }) {
   const { lang } = usePreferences();
   const es = lang === "es";
   const router = useRouter();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [customerId, setCustomerId] = useState(""), [vehicleId, setVehicleId] = useState(""), [savedVehicle, setSavedVehicle] = useState("");
-  const [serviceId, setServiceId] = useState((services.find((s) => /recepci/i.test(s.name)) ?? services[0])?.id ?? "");
+  const visit = services.find((s) => /recepci/i.test(s.name)) ?? services[0];
+  const [choice, setChoice] = useState(visit?.id ?? ""), [minutes, setMinutes] = useState(visit?.durationMinutes ?? 30);
+  const picked = catalog.find((s) => CATALOG + s.id === choice);
+  // El servicio de agenda pone el horario y la separación entre citas; el del catálogo dice qué trabajo es y cuánto dura.
+  const serviceId = picked ? visit?.id ?? "" : choice;
   const [day, setDay] = useState(""), [slots, setSlots] = useState<string[] | null>(null), [slot, setSlot] = useState(""), [slotError, setSlotError] = useState("");
   const asked = useRef(0);
   const vehicles = customers.find((c) => c.id === customerId)?.workshopVehicles ?? [];
   const newVehicle = !savedVehicle && (customerId === NEW || vehicleId === NEW);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
 
-  async function load(service: string, date: string) {
+  async function load(service: string, date: string, length = minutes) {
     const turn = ++asked.current;
     setSlot(""); setSlots(null); setSlotError("");
-    if (!service || !date) return;
-    try { const found = await getWorkshopSlots(service, date); if (turn === asked.current) setSlots(found); }
+    if (!service || !date || !(length >= 5 && length <= 600)) return;
+    try { const found = await getWorkshopSlots(service, date, length); if (turn === asked.current) setSlots(found); }
     catch (error) { if (turn === asked.current) setSlotError(getErrorMessage(error, es ? "No se pudieron consultar los horarios" : "Could not load times")); }
   }
-  function reset() { setCustomerId(""); setVehicleId(""); setSavedVehicle(""); setDay(""); setSlots(null); setSlot(""); setSlotError(""); }
+  function choose(value: string) {
+    const service = catalog.find((s) => CATALOG + s.id === value);
+    const length = (service ? service.minutes : services.find((s) => s.id === value)?.durationMinutes) ?? visit?.durationMinutes ?? 30;
+    setChoice(value); setMinutes(length); void load(service ? visit?.id ?? "" : value, day, length);
+  }
+  function reset() { setChoice(visit?.id ?? ""); setMinutes(visit?.durationMinutes ?? 30); setCustomerId(""); setVehicleId(""); setSavedVehicle(""); setDay(""); setSlots(null); setSlot(""); setSlotError(""); }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +59,7 @@ export function WorkshopAppointmentDialog({ customers, services, timezone, canCr
     setBusy(true);
     try {
       const send = (phoneConfirmed: boolean) => createWorkshopAppointment({
-        serviceId, startsAt: slot, reason: text("reason"),
+        serviceId, catalogServiceId: picked?.id, durationMinutes: minutes, startsAt: slot, reason: text("reason"),
         ...(newVehicle ? { vehicle: { phoneConfirmed, customerId: customerId === NEW ? "" : customerId, newCustomer: customerId === NEW ? { name: text("name"), phone: text("phone") } : undefined, marca: text("marca"), modelo: text("modelo"), anio: text("anio"), placas: text("placas") } } : { vehicleId: savedVehicle || vehicleId }),
       });
       let result = await send(false);
@@ -87,7 +99,9 @@ export function WorkshopAppointmentDialog({ customers, services, timezone, canCr
           <label>{es ? "Placas (opcional)" : "Plates (optional)"}<input className={field} name="placas" maxLength={20} /></label>
         </div>}
         {savedVehicle && <p role="status">{es ? "El auto ya quedó guardado. Solo falta elegir otro horario." : "The vehicle is saved. Just choose another time."}</p>}
-        <label className="block">{es ? "Servicio de agenda" : "Booking service"}<select className={field} required value={serviceId} onChange={(e) => { setServiceId(e.target.value); void load(e.target.value, day); }}><option value="">{es ? "Seleccionar" : "Select"}</option>{services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="block">{es ? "Servicio" : "Service"}<select className={field} required value={choice} onChange={(e) => choose(e.target.value)}><option value="">{es ? "Seleccionar" : "Select"}</option>{services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {catalog.length > 0 && <optgroup label={es ? "Catálogo del taller" : "Workshop catalog"}>{catalog.map((s) => <option key={s.id} value={CATALOG + s.id}>{es ? s.nameEs : s.nameEn} · {s.price ?? (es ? "Precio por definir" : "Price to be set")}</option>)}</optgroup>}</select></label>
+        <label className="block">{es ? "Duración (minutos)" : "Duration (minutes)"}<input className={field} type="number" inputMode="numeric" required min={5} max={600} value={minutes || ""} onChange={(e) => { const length = Number(e.target.value); setMinutes(length); void load(serviceId, day, length); }} />{picked && picked.minutes === null && <span className="mt-1 block text-xs text-slate-600">{es ? "Este servicio no tiene duración en el catálogo. Ajústala aquí." : "This service has no duration in the catalog. Adjust it here."}</span>}</label>
         <label className="block">{es ? "Fecha" : "Date"}<input className={field} type="date" required min={today} value={day} onChange={(e) => { setDay(e.target.value); void load(serviceId, e.target.value); }} /></label>
         {slotError ? <p role="alert" className="text-red-700">{slotError}</p> : day && serviceId && <fieldset><legend>{es ? "Horarios libres" : "Available times"}</legend>
           {slots === null ? <p>{es ? "Consultando…" : "Loading…"}</p> : !slots.length ? <p>{es ? "No hay horarios ese día: está cerrado o lleno." : "No times that day: closed or full."}</p>

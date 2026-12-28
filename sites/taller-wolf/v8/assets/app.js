@@ -627,7 +627,7 @@
       status.hidden = false;
       status.textContent = t("sending");
       try {
-        var body = JSON.stringify(Object.assign({ requestKey: requestKey }, payload));
+        var body = JSON.stringify(Object.assign({ requestKey: requestKey }, new URLSearchParams(location.search).get("source") === "smartcard" ? { source: "smartcard" } : {}, payload));
         var confirmed = false, rejected = false, rateLimited = false;
         // El mismo requestKey permite repetir una petición cuya respuesta se perdió sin crear otro lead.
         for (var attempt = 0; attempt < 2 && !confirmed && !rejected; attempt++) {
@@ -723,7 +723,7 @@
       if (item.topic === "location" || item.topic === "hours_location") {
         action("https://www.google.com/maps/search/?api=1&query=Burocratas%20515%2C%20Bur%C3%B3cratas%20del%20Estado%2C%2064380%20Monterrey%2C%20N.L.", "Cómo llegar", "Get directions");
       }
-      if (item.topic.indexOf("service:") === 0 || ["quote", "services", "process"].includes(item.topic)) action("cotizar.html", "Cotizar", "Get a quote");
+      if (item.topic.indexOf("service:") === 0 || ["quote", "services", "process"].includes(item.topic)) action("cotizar.html" + (item.topic.indexOf("service:") === 0 ? "?service=" + encodeURIComponent(item.topic.slice(8)) : ""), "Cotizar", "Get a quote");
       if (["hours", "location", "hours_location", "quote", "warranty"].includes(item.topic)) action("tel:+528711079931", "Llamar al taller", "Call the shop");
     };
     var shown = [];

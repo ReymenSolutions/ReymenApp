@@ -36,6 +36,7 @@ export const wolfInquirySchema = z.object({
   consent: z.literal(true),
   maintenanceConsent: z.boolean().optional(),
   website: z.string().max(200).optional(),
+  source: z.enum(["web", "smartcard"]).optional(),
 });
 
 export type WolfInquiry = z.infer<typeof wolfInquirySchema>;
@@ -56,9 +57,9 @@ export async function submitWolfInquiry(orgId: string, input: WolfInquiry) {
         await tx.lead.update({ where: { id: known.id }, data: { metadata: { ...old, consent: { contactForRequest: true, maintenanceReminders: true, at: new Date().toISOString() } } } });
       }
       const lead = known ?? await tx.lead.create({ data: {
-        organizationId: orgId, name: input.name, phone, phoneKey: phoneKey(phone), source: "landing", externalId: `workshop:${input.requestKey}`,
+        organizationId: orgId, name: input.name, phone, phoneKey: phoneKey(phone), source: input.source === "smartcard" ? "smartcard" : "landing", externalId: `workshop:${input.requestKey}`,
         tags: ["workshop"], doNotContact: true,
-        metadata: { channel: "web", landing: "taller-wolf", vehicle: { marca: input.marca, modelo: input.modelo, anio: input.anio, placas: plates, kilometraje: input.kilometraje }, servicioFalla: input.servicioFalla, consent: { contactForRequest: true, maintenanceReminders: input.maintenanceConsent === true, at: new Date().toISOString() } },
+        metadata: { channel: input.source ?? "web", landing: "taller-wolf", vehicle: { marca: input.marca, modelo: input.modelo, anio: input.anio, placas: plates, kilometraje: input.kilometraje }, servicioFalla: input.servicioFalla, consent: { contactForRequest: true, maintenanceReminders: input.maintenanceConsent === true, at: new Date().toISOString() } },
       }, select: { id: true } });
       const request = await tx.workshopLeadRequest.create({ data: {
         organizationId: orgId, leadId: lead.id, requestKey: input.requestKey, marca: input.marca, modelo: input.modelo,

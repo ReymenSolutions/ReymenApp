@@ -86,9 +86,9 @@ describe("festivos y días concretos", () => {
   beforeEach(() => { vi.stubEnv("AI_DRAFT_PROVIDER", "mock"); });
   afterEach(() => vi.unstubAllEnvs());
   const ask = (content: string) => chooseChatReply("org", "conv", [{ role: "USER", content }]);
-  // El proveedor simulado elige «hours» en todas: quien las detiene es el servidor.
-  it.each(["¿Abren hoy?", "¿ABREN MAÑANA?", "¿Qué horario tienen en Navidad?", "¿Cierran el día festivo?", "Horario del 16 de septiembre", "¿Abren en el puente?", "Are you open today?", "Open on Christmas?", "Are you open right now?", "What are your holiday hours?", "Are you open on May 1?"])("%s pasa a una persona", async (text) => {
-    expect(await ask(text)).toEqual({ action: "handoff", reason: "pregunta si el taller abre un día concreto" });
+  // Las contesta el servidor con el calendario del taller (chat-live.ts), sin gastar IA.
+  it.each(["¿Abren hoy?", "¿ABREN MAÑANA?", "¿Qué horario tienen en Navidad?", "¿Cierran el día festivo?", "Horario del 16 de septiembre", "¿Abren en el puente?", "Are you open today?", "Open on Christmas?", "Are you open right now?", "What are your holiday hours?", "Are you open on May 1?"])("%s se contesta con el calendario", async (text) => {
+    expect(await ask(text)).toEqual({ action: "reply", id: "day" });
   });
   it.each(["¿Qué horario tienen?", "¿Abren los sábados?", "¿A qué hora abren en la mañana?", "What are your hours?", "Are you open on Saturdays?"])("%s recibe el horario general", async (text) => {
     expect(await ask(text)).toEqual({ action: "reply", id: "hours" });

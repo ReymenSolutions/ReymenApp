@@ -35,16 +35,22 @@ function explain(error: unknown): never {
   throw error;
 }
 
+const duration = z.number().int().min(5).max(600).optional();
+
 /** Los mismos horarios que ofrece el sitio: horario semanal, días cerrados y citas ya tomadas. */
-export async function getWorkshopSlots(serviceId: string, day: string): Promise<string[]> {
+export async function getWorkshopSlots(serviceId: string, day: string, durationMinutes?: number): Promise<string[]> {
   const { orgId } = await requireAgenda();
+  if (!duration.safeParse(durationMinutes).success) throw new UserError("La duración va de 5 minutos a 10 horas");
   try {
-    return await prisma.$transaction(async (tx) => arrivalSlotsInTx(tx, orgId, await arrivalConfiguration(tx, orgId, serviceId), day, new Date()));
+    return await prisma.$transaction(async (tx) => arrivalSlotsInTx(tx, orgId, await arrivalConfiguration(tx, orgId, serviceId), day, new Date(), undefined, durationMinutes));
   } catch (error) { return explain(error); }
 }
 
 const input = z.object({
   serviceId: z.string().min(1),
+  /** Servicio del catálogo de Talleres, el mismo de las cotizaciones. Sin él es una visita normal. */
+  catalogServiceId: z.string().min(1).optional(),
+  durationMinutes: duration,
   startsAt: z.string().datetime({ offset: true }),
   reason: z.string().trim().max(1500).optional(),
   vehicleId: z.string().min(1).optional(),
@@ -70,16 +76,18 @@ export async function createWorkshopAppointment(raw: z.input<typeof input>): Pro
   try {
     const vehicle = await prisma.workshopVehicle.findFirst({ where: { id: vehicleId, organizationId: orgId }, select: { id: true, marca: true, modelo: true, placas: true, customerId: true } });
     if (!vehicle) throw new UserError("Vehículo no encontrado");
+    const catalog = d.catalogServiceId ? await prisma.workshopService.findFirst({ where: { id: d.catalogServiceId, organizationId: orgId, active: true }, select: { id: true, nameEs: true, duracionMin: true } }) : null;
+    if (d.catalogServiceId && !catalog) throw new UserError("Ese servicio ya no está en el catálogo. Elige otro.");
     const contact = await ensureCustomerContact(orgId, vehicle.customerId, { manual: true, userId });
     const appointment = await prisma.$transaction(async (tx) => {
       const config = await arrivalConfiguration(tx, orgId, d.serviceId);
-      const start = new Date(d.startsAt);
-      if (!(await arrivalSlotsInTx(tx, orgId, config, localDateString(start, config.timezone), new Date())).includes(start.toISOString())) throw new ArrivalBookingError("slot_unavailable");
+      const start = new Date(d.startsAt), minutes = d.durationMinutes ?? catalog?.duracionMin ?? config.service.durationMinutes;
+      if (!(await arrivalSlotsInTx(tx, orgId, config, localDateString(start, config.timezone), new Date(), undefined, minutes)).includes(start.toISOString())) throw new ArrivalBookingError("slot_unavailable");
       return tx.appointment.create({
         data: {
-          organizationId: orgId, leadId: contact?.leadId, serviceId: config.service.id, title: config.service.name, description: d.reason || null,
-          startTime: start, endTime: new Date(start.getTime() + config.service.durationMinutes * 60_000), source: "manual",
-          metadata: { customerId: vehicle.customerId, vehicle: { id: vehicle.id, marca: vehicle.marca, modelo: vehicle.modelo, placas: vehicle.placas } },
+          organizationId: orgId, leadId: contact?.leadId, serviceId: config.service.id, title: catalog?.nameEs ?? config.service.name, description: d.reason || null,
+          startTime: start, endTime: new Date(start.getTime() + minutes * 60_000), source: "manual",
+          metadata: { ...(catalog ? { workshopService: { id: catalog.id, name: catalog.nameEs, minutes } } : {}), customerId: vehicle.customerId, vehicle: { id: vehicle.id, marca: vehicle.marca, modelo: vehicle.modelo, placas: vehicle.placas } },
         }, select: { id: true },
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

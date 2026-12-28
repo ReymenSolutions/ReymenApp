@@ -242,6 +242,8 @@ const EN: Record<string, string> = {
   "Selecciona el método de pago": "Select a payment method",
   "Configura el servicio y el horario semanal en Citas → Configurar": "Set up the service and weekly hours in Appointments → Configure",
   "Elige una fecha dentro de los próximos 30 días": "Choose a date within the next 30 days",
+  "La duración va de 5 minutos a 10 horas": "Duration must be between 5 minutes and 10 hours",
+  "Ese servicio ya no está en el catálogo. Elige otro.": "That service is no longer in the catalog. Choose another one.",
   "Ese horario acaba de ocuparse. Elige otro.": "That time was just taken. Choose another one.",
   "Agrega un teléfono de 10 dígitos al contacto para convertirlo en cliente": "Add a 10-digit phone to the contact to make them a customer",
   "Escribe un teléfono de 10 dígitos para el cliente": "Enter a 10-digit phone for the customer",

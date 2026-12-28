@@ -372,7 +372,7 @@ export function TopBar({ title, onMenuClick }: TopBarProps) {
           >
             <Bell className="h-4 w-4" />
             {notifications.count > 0 && (
-              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
                 {notifications.count > 9 ? "9+" : notifications.count}
               </span>
             )}
